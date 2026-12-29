@@ -8,6 +8,40 @@ pub enum Node {
     Constant(f32),
     Noise(Noise),
     Gradient,
+    Cells {
+        seed: u64,
+        periods: [u32; 2],
+        jitter: f32,
+    },
+    Distance {
+        input: String,
+        cap: f32,
+    },
+    Bevel {
+        input: String,
+        radius: f32,
+    },
+    EdgeDetect {
+        input: String,
+    },
+    SlopeBlur {
+        input: String,
+        guide: String,
+        radius: f32,
+        samples: u8,
+    },
+    HistogramScan {
+        input: String,
+        position: f32,
+        width: f32,
+    },
+    FloodFill {
+        input: String,
+    },
+    RegionRandom {
+        input: String,
+        seed: u64,
+    },
     Circle {
         center: [f32; 2],
         radius: f32,
@@ -65,6 +99,7 @@ impl Node {
     pub(crate) fn inputs(&self) -> impl Iterator<Item = &str> {
         match self {
             Self::Gradient
+            | Self::Cells { .. }
             | Self::Constant(_)
             | Self::Noise(_)
             | Self::Circle { .. }
@@ -80,10 +115,19 @@ impl Node {
             Self::DirectionalWarp {
                 input: a, map: b, ..
             }
+            | Self::SlopeBlur {
+                input: a, guide: b, ..
+            }
             | Self::Subtract(a, b)
             | Self::Add(a, b)
             | Self::Multiply(a, b) => [Some(a.as_str()), Some(b.as_str()), None],
             Self::Levels { input, .. }
+            | Self::Distance { input, .. }
+            | Self::Bevel { input, .. }
+            | Self::EdgeDetect { input }
+            | Self::HistogramScan { input, .. }
+            | Self::FloodFill { input }
+            | Self::RegionRandom { input, .. }
             | Self::Blur { input, .. }
             | Self::Copy(input)
             | Self::Invert(input)
@@ -98,6 +142,7 @@ impl Node {
 pub struct Graph {
     pub(crate) nodes: Vec<(String, Node)>,
     indices: HashMap<String, usize>,
+    labeled: HashSet<usize>,
 }
 
 /// One run retains each requested result and its ancestors in evaluation order.
@@ -141,6 +186,21 @@ impl Graph {
         node.validate_material()?;
         for input in node.inputs() {
             self.index(input)?;
+        }
+        let labeled = |k: &str| self.labeled.contains(&self.indices[k]);
+        match &node {
+            Node::RegionRandom { input, .. } if !labeled(input) => {
+                return Err(Error::InvalidParameter(
+                    "region_random requires flood_fill or alias",
+                ));
+            }
+            Node::FloodFill { .. } => {
+                self.labeled.insert(self.nodes.len());
+            }
+            Node::Copy(k) if labeled(k) => {
+                self.labeled.insert(self.nodes.len());
+            }
+            _ => {}
         }
         self.indices.insert(name.into(), self.nodes.len());
         self.nodes.push((name.into(), node));
@@ -195,6 +255,14 @@ impl Graph {
             }
             let input = |key: &String| run.fields[key.as_str()].pixels();
             let field = match node {
+                Node::Cells { .. }
+                | Node::Distance { .. }
+                | Node::Bevel { .. }
+                | Node::EdgeDetect { .. }
+                | Node::SlopeBlur { .. }
+                | Node::HistogramScan { .. }
+                | Node::FloodFill { .. }
+                | Node::RegionRandom { .. } => node.stone(width, height, |k| &run.fields[k])?,
                 Node::Circle { .. }
                 | Node::RoundedBox { .. }
                 | Node::Fbm { .. }

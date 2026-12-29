@@ -5,6 +5,7 @@ mod graph;
 mod lang;
 mod material;
 mod session;
+mod stone;
 pub use field::{Field, Noise};
 pub use graph::{Graph, Node, Run};
 pub use session::{Edit, Session};

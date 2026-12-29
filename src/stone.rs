@@ -1,0 +1,255 @@
+#[cfg(test)]
+mod tests;
+
+use crate::{Error, Field, Node, field::random};
+
+impl Node {
+    pub(crate) fn stone<'a>(
+        &self,
+        w: u32,
+        h: u32,
+        get: impl Fn(&str) -> &'a Field,
+    ) -> Result<Field, Error> {
+        use Node::*;
+        let scale = w.min(h) as f64;
+        match self {
+            Cells {
+                seed,
+                periods,
+                jitter,
+            } => cells(w, h, *seed, *periods, *jitter),
+            Distance { input, cap } => distance(get(input), *cap, false),
+            Bevel { input, radius } => distance(get(input), *radius, true),
+            FloodFill { input } => fill(get(input)),
+            RegionRandom { input, seed } => {
+                let ids = get(input).labels().expect("validated label input");
+                Field::generate(w, h, |i| shade(*seed, ids[i]))
+            }
+            HistogramScan {
+                input,
+                position,
+                width,
+            } => {
+                let a = get(input).pixels();
+                Field::generate(w, h, |i| {
+                    if *width == 0. {
+                        f32::from(a[i] > *position)
+                    } else {
+                        ((a[i] as f64 - *position as f64) / *width as f64 + 0.5).clamp(0., 1.)
+                            as f32
+                    }
+                })
+            }
+            EdgeDetect { input } => {
+                let a = get(input).pixels();
+                Field::generate(w, h, |i| {
+                    neighbors(i, w as usize, a.len())
+                        .into_iter()
+                        .map(|j| (a[i] - a[j]).abs())
+                        .fold(0., f32::max)
+                })
+            }
+            SlopeBlur {
+                input,
+                guide,
+                radius,
+                samples,
+            } => {
+                let src = get(input);
+                let g = get(guide).pixels();
+                let n = *samples as usize;
+                let radius = *radius as f64 * scale;
+                Field::generate(w, h, |i| {
+                    let center = src.pixels()[i];
+                    let [l, r, t, b] = neighbors(i, w as usize, g.len());
+                    let dx = (g[r] as f64 - g[l] as f64) * 0.5;
+                    let dy = (g[b] as f64 - g[t] as f64) * 0.5;
+                    let len = (dx * dx + dy * dy).sqrt();
+                    if len == 0. || radius == 0. {
+                        return center;
+                    }
+                    // A unit change across one radius reaches full displacement.
+                    let step = radius * (len * radius).min(1.) / (len * n as f64);
+                    let x = (i % w as usize) as f64 + 0.5;
+                    let y = (i / w as usize) as f64 + 0.5;
+                    let mut sum = center as f64;
+                    for k in 1..=n {
+                        let d = k as f64 * step;
+                        sum += src
+                            .sample((x + d * dx) / w as f64, (y + d * dy) / h as f64)
+                            .expect("bounded offset") as f64;
+                    }
+                    (sum / (n + 1) as f64) as f32
+                })
+            }
+            _ => unreachable!("not a stone operation"),
+        }
+    }
+}
+
+fn neighbors(i: usize, w: usize, len: usize) -> [usize; 4] {
+    let x = i % w;
+    [
+        if x == 0 { i + w - 1 } else { i - 1 },
+        if x + 1 == w { i - x } else { i + 1 },
+        if i < w { i + len - w } else { i - w },
+        if i + w >= len { i + w - len } else { i + w },
+    ]
+}
+fn shade(seed: u64, id: u32) -> f32 {
+    if id == 0 { 0. } else { random(seed, id.into()) }
+}
+
+fn fill(src: &Field) -> Result<Field, Error> {
+    let [w, h] = src.dimensions();
+    let a = src.pixels();
+    if a.len() > u32::MAX as usize {
+        return Err(Error::InvalidExtent);
+    }
+    let mut ids = vec![0; a.len()];
+    let mut stack = Vec::new();
+    for i in 0..a.len() {
+        if ids[i] != 0 || a[i] <= 0.5 {
+            continue;
+        }
+        // The first unvisited pixel is the minimum row-major index in this component.
+        let id = i as u32 + 1;
+        ids[i] = id;
+        stack.push(i);
+        while let Some(j) = stack.pop() {
+            for k in neighbors(j, w as usize, a.len()) {
+                if ids[k] == 0 && a[k] > 0.5 {
+                    ids[k] = id;
+                    stack.push(k);
+                }
+            }
+        }
+    }
+    let mut out = Field::generate(w, h, |i| shade(0, ids[i]))?;
+    out.labels = Some(ids);
+    Ok(out)
+}
+
+// Nearest seed in each circular row, followed by the lower envelope of
+// squared-distance parabolas in each column. Only the central period is read.
+fn distance(src: &Field, cap: f32, inside: bool) -> Result<Field, Error> {
+    let [width, height] = src.dimensions();
+    let (w, h) = (width as usize, height as usize);
+    let mut d = vec![f64::INFINITY; src.pixels().len()];
+    for (row, out) in src.pixels().chunks_exact(w).zip(d.chunks_exact_mut(w)) {
+        let seed = |v: &f32| (*v > 0.5) != inside;
+        let Some(last) = row.iter().rposition(seed) else {
+            continue;
+        };
+        let mut gap = w - last;
+        for (v, x) in row.iter().zip(out.iter_mut()) {
+            if seed(v) {
+                gap = 0;
+            }
+            *x = gap as f64;
+            gap += 1;
+        }
+        gap = row.iter().position(seed).unwrap() + 1;
+        for x in out.iter_mut().rev() {
+            if *x == 0. {
+                gap = 0;
+            }
+            *x = x.min(gap as f64).powi(2);
+            gap += 1;
+        }
+    }
+    let mut hull: Vec<(f64, f64, f64)> = Vec::new(); // center, cost, start
+    for x in 0..w {
+        hull.clear();
+        for j in 0..3 * h {
+            let cost = d[(j % h) * w + x];
+            if !cost.is_finite() {
+                continue;
+            }
+            let y = j as f64 - h as f64;
+            let mut start = f64::NEG_INFINITY;
+            while let Some(&(p, c, s)) = hull.last() {
+                start = 0.5 * (y + p + (cost - c) / (y - p));
+                if start > s {
+                    break;
+                }
+                hull.pop();
+            }
+            hull.push((y, cost, start));
+        }
+        if hull.is_empty() {
+            continue;
+        }
+        let mut k = 0;
+        for y in 0..h {
+            while k + 1 < hull.len() && hull[k + 1].2 <= y as f64 {
+                k += 1;
+            }
+            let (p, c, _) = hull[k];
+            d[y * w + x] = c + (y as f64 - p).powi(2);
+        }
+    }
+    let scale = w.min(h) as f64;
+    Field::generate(width, height, |i| {
+        let v = (d[i].sqrt() / scale).min(cap as f64);
+        if inside {
+            let t = v / cap as f64;
+            (t * t * (3. - 2. * t)) as f32
+        } else {
+            v as f32
+        }
+    })
+}
+
+fn cells(w: u32, h: u32, seed: u64, [nx, ny]: [u32; 2], jitter: f32) -> Result<Field, Error> {
+    if w == 0 || h == 0 {
+        return Err(Error::InvalidExtent);
+    }
+    // Padded sites: wrap only the random key, never the geometry.
+    let stride = nx as usize + 10;
+    let mut sites = Vec::with_capacity(stride * (ny as usize + 10));
+    for y in -5..ny as i64 + 5 {
+        for x in -5..nx as i64 + 5 {
+            let key = y.rem_euclid(ny as i64) as u64 * nx as u64 + x.rem_euclid(nx as i64) as u64;
+            let offset = |k| 0.5 + (random(seed, k) as f64 - 0.5) * jitter as f64;
+            sites.push((x as f64 + offset(2 * key), y as f64 + offset(2 * key + 1)));
+        }
+    }
+    Field::generate(w, h, |i| {
+        let x = ((i % w as usize) as f64 + 0.5) * nx as f64 / w as f64;
+        let y = ((i / w as usize) as f64 + 0.5) * ny as f64 / h as f64;
+        let center = (y as usize + 5) * stride + x as usize + 5;
+        let sites = &sites;
+        let square = |r: usize| {
+            (center - r * stride..=center + r * stride)
+                .step_by(stride)
+                .flat_map(move |row| &sites[row - r..=row + r])
+        };
+        let dist = |(u, v): (f64, f64)| (u - x).powi(2) + (v - y).powi(2);
+        // Own site <= sqrt(2); sites beyond the 5x5 square are >= 2 away.
+        let mut a = sites[center];
+        let mut best = dist(a);
+        for &b in square(2) {
+            let d = dist(b);
+            if d < best {
+                best = d;
+                a = b;
+            }
+        }
+        let mut edge = f64::INFINITY;
+        for r in 2..=5 {
+            for &b in square(r) {
+                let sep = (a.0 - b.0).powi(2) + (a.1 - b.1).powi(2);
+                if sep > 0. {
+                    edge = edge.min((dist(b) - best) / (2. * sep.sqrt()));
+                }
+            }
+            // Outside sites cannot bisect closer than (r - |p-a|)/2.
+            // Everywhere the covering radius is sqrt(2), so even 5 suffices.
+            if best.sqrt() + 2. * edge <= r as f64 {
+                break;
+            }
+        }
+        edge as f32
+    })
+}

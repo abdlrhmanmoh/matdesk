@@ -21,6 +21,7 @@ fn layout(width: u32, height: u32) -> Result<(Size, usize), Error> {
 pub struct Field {
     dims: Size,
     pixels: Vec<f32>,
+    pub(crate) labels: Option<Vec<u32>>,
 }
 
 impl Field {
@@ -32,7 +33,15 @@ impl Field {
         if !pixels.iter().all(|x| x.is_finite()) {
             return Err(Error::NonFinite);
         }
-        Ok(Self { dims, pixels })
+        Ok(Self {
+            dims,
+            pixels,
+            labels: None,
+        })
+    }
+    /// Exact component labels for flood fill (including aliases), zero for background.
+    pub fn labels(&self) -> Option<&[u32]> {
+        self.labels.as_deref()
     }
     pub fn dimensions(&self) -> [u32; 2] {
         self.dims.map(NonZeroU32::get)
@@ -58,7 +67,11 @@ impl Field {
             }
             pixels.push(value);
         }
-        Ok(Self { dims, pixels })
+        Ok(Self {
+            dims,
+            pixels,
+            labels: None,
+        })
     }
 
     /// Periodic bilinear lookup. Texel (x,y) is centered at ((x+.5)/width,(y+.5)/height).
@@ -121,13 +134,17 @@ impl Noise {
     pub fn sample(&self, u: f64, v: f64) -> Result<f32, Error> {
         interpolate(self.periods, u, v, Grid::Lattice, |x, y| {
             // SplitMix64 finalizer on a seeded, packed lattice coordinate.
-            let mut z = ((u64::from(y) << 32) | u64::from(x))
-                .wrapping_add(self.seed.wrapping_mul(0x9e3779b97f4a7c15));
-            z = (z ^ (z >> 30)).wrapping_mul(0xbf58476d1ce4e5b9);
-            z = (z ^ (z >> 27)).wrapping_mul(0x94d049bb133111eb);
-            ((z ^ (z >> 31)) >> 40) as f32 / 16777216.0
+            random(self.seed, (u64::from(y) << 32) | u64::from(x))
         })
     }
+}
+pub(crate) fn random(seed: u64, key: u64) -> f32 {
+    let mut z = key.wrapping_add(seed.wrapping_mul(0x9e3779b97f4a7c15));
+    z = (z ^ (z >> 30)).wrapping_mul(0xbf58476d1ce4e5b9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94d049bb133111eb);
+    ((z ^ (z >> 31)) >> 40) as f32 / 16777216.0
+}
+impl Noise {
     pub fn render(&self, width: u32, height: u32) -> Result<Field, Error> {
         Field::generate(width, height, |i| {
             let x = i % width as usize;

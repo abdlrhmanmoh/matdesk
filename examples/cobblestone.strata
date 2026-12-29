@@ -1,0 +1,18 @@
+# Worn basalt setts. Joint half-width is in lattice cells.
+dx = fbm(83,13,13,5) - .5
+dy = fbm(95,13,13,5) - .5
+border = cells(47,9,11,.76) | warp(dx,dy,.021)
+grain = fbm(61,76,76,4)
+chips = grain | histogram_scan(.63,.18)
+stone = border - chips*.024 | histogram_scan(.026,0)
+regions = stone | flood_fill()
+lift = regions | region_random(123)
+# Round off the shoulders and abrade the outer lip.
+shoulder = stone | bevel(.011)
+lip = stone | edge_detect() | blur(.002)
+crown = invert(distance(invert(stone),.031) | levels(0,.031,1))
+slate = fbm(37,16,16,6)
+face = .53 + lift*.245 + slate*.22 - crown*.13 - chips*.09 - lip*.13
+grout = .055 + grain*.21
+rough = blend(grout,face,shoulder) + (grain-.5)*.16
+height = rough | slope_blur(grain,.0035,4) | blur(.00085)

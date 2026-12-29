@@ -204,7 +204,7 @@ impl<'a> Parser<'a> {
                     }
                 }
             }
-            "fbm" if pipe.is_none() => {
+            "fbm" | "cells" if pipe.is_none() => {
                 self.label("seed")?;
                 let seed = self.integer()?;
                 self.expect(",")?;
@@ -214,14 +214,36 @@ impl<'a> Parser<'a> {
                 self.label("y")?;
                 let y = self.integer()?;
                 self.expect(",")?;
-                self.label("octaves")?;
-                Node::Fbm {
-                    seed,
-                    periods: [x, y],
-                    octaves: self.integer()?,
+                if name == "cells" {
+                    Node::Cells {
+                        seed,
+                        periods: [x, y],
+                        jitter: self.scalar("jitter")?,
+                    }
+                } else {
+                    self.label("octaves")?;
+                    Node::Fbm {
+                        seed,
+                        periods: [x, y],
+                        octaves: self.integer()?,
+                    }
                 }
             }
-            "levels" | "blur" | "blend" | "warp" | "directional_warp" => {
+            "edge_detect" | "flood_fill" => {
+                let input = if let Some(key) = pipe {
+                    key
+                } else {
+                    self.label("input")?;
+                    self.expr(0, depth)?
+                };
+                if name == "edge_detect" {
+                    Node::EdgeDetect { input }
+                } else {
+                    Node::FloodFill { input }
+                }
+            }
+            "distance" | "bevel" | "histogram_scan" | "slope_blur" | "region_random" | "levels"
+            | "blur" | "blend" | "warp" | "directional_warp" => {
                 let piped = pipe.is_some();
                 let input = if let Some(key) = pipe {
                     key
@@ -233,6 +255,39 @@ impl<'a> Parser<'a> {
                     self.expect(",")?;
                 }
                 match name {
+                    "distance" => Node::Distance {
+                        input,
+                        cap: self.scalar("cap")?,
+                    },
+                    "bevel" => Node::Bevel {
+                        input,
+                        radius: self.scalar("radius")?,
+                    },
+                    "histogram_scan" => Node::HistogramScan {
+                        input,
+                        position: self.scalar("position")?,
+                        width: self.next_scalar("width")?,
+                    },
+                    "region_random" => {
+                        self.label("seed")?;
+                        Node::RegionRandom {
+                            input,
+                            seed: self.integer()?,
+                        }
+                    }
+                    "slope_blur" => {
+                        self.label("guide")?;
+                        let guide = self.expr(0, depth)?;
+                        let radius = self.next_scalar("radius")?;
+                        self.expect(",")?;
+                        self.label("samples")?;
+                        Node::SlopeBlur {
+                            input,
+                            guide,
+                            radius,
+                            samples: self.integer()?,
+                        }
+                    }
                     "levels" => Node::Levels {
                         input,
                         black: self.scalar("black")?,

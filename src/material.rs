@@ -5,6 +5,12 @@ impl Node {
     pub(crate) fn parameters(&self) -> [f32; 5] {
         use Node::*;
         match *self {
+            Cells { jitter, .. } => [jitter, 0., 0., 0., 0.],
+            Distance { cap, .. } => [cap, 0., 0., 0., 0.],
+            Bevel { radius, .. } | SlopeBlur { radius, .. } => [radius, 0., 0., 0., 0.],
+            HistogramScan {
+                position, width, ..
+            } => [position, width, 0., 0., 0.],
             Constant(x) => [x, 0., 0., 0., 0.],
             Clamp { min, max, .. } => [min, max, 0., 0., 0.],
             Circle {
@@ -36,6 +42,22 @@ impl Node {
             return Err(Error::NonFinite);
         }
         let issue = match *self {
+            Cells {
+                periods, jitter, ..
+            } if periods.iter().any(|n| !(1..=1024).contains(n))
+                || !(0.0..=1.0).contains(&jitter) =>
+            {
+                "cells periods 1..=1024 and jitter 0..=1"
+            }
+            Distance { cap, .. } | Bevel { radius: cap, .. } if cap <= 0. => {
+                "distance cap and bevel radius must be positive"
+            }
+            HistogramScan { width, .. } if width < 0. => "histogram width must be nonnegative",
+            SlopeBlur {
+                radius, samples, ..
+            } if !(0.0..=0.25).contains(&radius) || !(1..=32).contains(&samples) => {
+                "slope radius 0..=0.25 and samples 1..=32"
+            }
             Circle { radius, .. } if radius <= 0. => "circle radius > 0",
             RoundedBox {
                 size: [w, h],
