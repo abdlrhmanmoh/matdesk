@@ -1,5 +1,6 @@
 //! Headless procedural material primitives.
 
+mod composite;
 mod field;
 mod graph;
 pub mod inspect;
@@ -21,6 +22,7 @@ pub enum Error {
     InvalidPeriod,
     InvalidClamp,
     InvalidParameter(&'static str),
+    Composite(String),
     EmptyName,
     Duplicate(String),
     Unknown(String),
@@ -32,6 +34,7 @@ pub enum Error {
 impl std::fmt::Display for Error {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
+            Self::Composite(message) => f.write_str(message),
             Self::Syntax { line, message } => write!(f, "line {line}: {message}"),
             _ => write!(f, "{self:?}"),
         }

@@ -1,3 +1,4 @@
+use crate::composite::Definition;
 use crate::{Error, Graph, Node, Run, lang, pbr::Value};
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
@@ -13,6 +14,8 @@ pub enum Edit {
 /// A named graph and the most recent successful field per node.
 #[derive(Default, Debug)]
 pub struct Session {
+    definition: Arc<Definition>,
+    instances: HashSet<String>,
     graph: Graph,
     cache: HashMap<String, Arc<Value>>,
 }
@@ -33,9 +36,28 @@ impl Session {
         self.graph
             .run(targets, width, height, Some(&mut self.cache))
     }
-    /// Parse and commit a patch, retaining unmentioned bindings.
+    /// Apply a binding patch, or replace the entire document with a named graph.
     pub fn apply(&mut self, source: &str) -> Result<(), Error> {
-        self.commit(lang::parse(source)?)
+        let input = Definition::inline(source)?;
+        if input.named() {
+            return self.replace(Arc::new(input));
+        }
+        self.commit(self.definition.patch(input)?, false)
+    }
+    /// Replace the document and its imports atomically, retaining clean cached fields.
+    pub fn load(&mut self, path: impl AsRef<std::path::Path>) -> Result<(), Error> {
+        let path = path.as_ref();
+        let definition = Definition::load(path)?;
+        self.replace(definition)
+            .map_err(|e| Error::Composite(format!("{}: {e}", path.display())))
+    }
+    fn replace(&mut self, definition: Arc<Definition>) -> Result<(), Error> {
+        self.commit(definition.compile()?, true)?;
+        self.definition = definition;
+        Ok(())
+    }
+    pub fn interface(&self) -> String {
+        self.definition.interface(&self.graph)
     }
     /// Validate the final state, allowing forward references and coordinated deletion.
     pub fn edit(&mut self, edits: impl IntoIterator<Item = Edit>) -> Result<(), Error> {
@@ -58,24 +80,72 @@ impl Session {
             }
             batch.push((name, nodes));
         }
-        self.commit(batch)
+        self.commit(batch, false)
     }
-    fn commit(&mut self, batch: lang::Batch) -> Result<(), Error> {
+    fn commit(&mut self, batch: lang::Batch, replace: bool) -> Result<(), Error> {
         let old: BTreeMap<_, _> = self.graph.nodes.iter().cloned().collect();
+        let mut instances = if replace {
+            HashSet::new()
+        } else {
+            self.instances.clone()
+        };
         let mut touched = HashSet::new();
         for (name, nodes) in &batch {
             if !touched.insert(name.as_str()) {
                 return Err(Error::Duplicate(name.clone()));
             }
-            if nodes.is_empty() && !old.contains_key(name) {
+            if !replace
+                && name
+                    .split_once('.')
+                    .is_some_and(|(owner, _)| self.instances.contains(owner))
+            {
+                return Err(Error::InvalidParameter("edit the instance, not a port"));
+            }
+            // An instance owns private stages and public ports, but has no field of its own.
+            if !nodes.is_empty() && !nodes.iter().any(|(key, _)| key == name) {
+                instances.insert(name.clone());
+            } else {
+                instances.remove(name);
+            }
+            if nodes.is_empty() && !old.contains_key(name) && !self.instances.contains(name) {
                 return Err(Error::Unknown(name.clone()));
             }
         }
         // Discard the entire previous expression, including anonymous stages.
-        let mut next = old.clone();
-        next.retain(|key, _| !touched.contains(key.split('#').next().unwrap()));
+        let mut next = if replace {
+            BTreeMap::new()
+        } else {
+            old.clone()
+        };
+        next.retain(|key, _| {
+            let root = key.split('#').next().unwrap();
+            !touched.contains(root)
+                && !root.split_once('.').is_some_and(|(owner, _)| {
+                    self.instances.contains(owner) && touched.contains(owner)
+                })
+        });
+        // A pre-existing Rust binding like "a.extra" must not become a fake port.
+        for key in next.keys() {
+            if let Some((owner, _)) = key.split_once('.')
+                && instances.contains(owner)
+                && touched.contains(owner)
+            {
+                return Err(Error::Duplicate(key.clone()));
+            }
+        }
         for (_, nodes) in batch {
-            next.extend(nodes)
+            for (key, node) in nodes {
+                if next.insert(key.clone(), node).is_some() {
+                    return Err(Error::Duplicate(key));
+                }
+            }
+        }
+        if !replace {
+            for port in self.definition.outputs() {
+                if !next.contains_key(port) {
+                    return Err(Error::Unknown(port.clone()));
+                }
+            }
         }
         let graph = build(&next)?;
         // Topological order propagates dirtiness even through uncached nodes.
@@ -89,6 +159,7 @@ impl Session {
         }
         self.cache
             .retain(|name, _| next.contains_key(name) && !dirty.contains(name.as_str()));
+        self.instances = instances;
         self.graph = graph;
         Ok(())
     }

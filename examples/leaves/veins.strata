@@ -1,0 +1,8 @@
+graph Veins(seed=23, bend=1.6)
+x = gradient() - .5
+curve = x*x*$bend + (noise($seed,5,9)-.5)*.021
+a = (rounded_box(.5,.22,.62,.008,.004) | levels(-.002,.002,1) | invert()) + (rounded_box(.5,.32,.62,.009,.004) | levels(-.002,.002,1) | invert())
+b = (rounded_box(.5,.42,.62,.009,.004) | levels(-.002,.002,1) | invert()) + (rounded_box(.5,.52,.62,.01,.005) | levels(-.002,.002,1) | invert())
+c = (rounded_box(.5,.62,.62,.01,.005) | levels(-.002,.002,1) | invert()) + (rounded_box(.5,.72,.62,.011,.005) | levels(-.002,.002,1) | invert())
+rib = (rounded_box(.5,.55,.016,.78,.008) | levels(-.002,.002,1) | invert())
+out veins = (a+b+c | directional_warp(curve,1,90)) + rib | clamp(0,1)

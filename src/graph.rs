@@ -244,6 +244,9 @@ impl Graph {
         self.nodes.push((name.into(), node));
         Ok(())
     }
+    pub(crate) fn kind(&self, name: &str) -> Kind {
+        self.kinds[self.indices[name]]
+    }
     fn index(&self, name: &str) -> Result<usize, Error> {
         self.indices
             .get(name)

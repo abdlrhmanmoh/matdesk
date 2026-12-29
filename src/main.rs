@@ -150,13 +150,19 @@ fn export(run: &Run, dir: &Path) -> Result<()> {
 }
 fn render() -> Result<()> {
     let args: Vec<_> = env::args().skip(1).collect();
+    if let [file, flag] = args.as_slice()
+        && flag == "--interface"
+    {
+        println!("{}", load(file)?.interface());
+        return Ok(());
+    }
     if let [file, flag, rest @ ..] = args.as_slice()
         && flag == "--view"
     {
         return inspect(file, rest);
     }
     let [file, target, width, height, path] = args.as_slice() else {
-        return Err("usage: strata FILE|- NODE WIDTH HEIGHT OUTPUT.png | strata FILE|- --pbr WIDTH HEIGHT DIR | strata FILE|- --view VIEW SIZE OUTPUT.png [YAW PITCH ZOOM]".into());
+        return Err("usage: strata FILE|- --interface | strata FILE|- NODE WIDTH HEIGHT OUTPUT.png | strata FILE|- --pbr WIDTH HEIGHT DIR | strata FILE|- --view VIEW SIZE OUTPUT.png [YAW PITCH ZOOM]".into());
     };
     let (w, h) = (width.parse::<u32>()?, height.parse::<u32>()?);
     if !(1..=8192).contains(&w) || !(1..=8192).contains(&h) {
@@ -172,15 +178,14 @@ fn render() -> Result<()> {
     Ok(())
 }
 fn load(file: &str) -> Result<Session> {
-    let source = if file == "-" {
+    let mut session = Session::default();
+    if file == "-" {
         let mut s = String::new();
         io::stdin().read_to_string(&mut s)?;
-        s
+        session.apply(&s)?;
     } else {
-        fs::read_to_string(file)?
-    };
-    let mut session = Session::default();
-    session.apply(&source)?;
+        session.load(file)?;
+    }
     Ok(session)
 }
 fn main() -> ExitCode {

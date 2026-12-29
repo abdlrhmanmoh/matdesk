@@ -1,0 +1,59 @@
+# Phase 1G — reusable graphs
+
+A file is still a runnable graph. Give it one name, numeric defaults and explicit outputs to make it importable. For example, save as `grain.strata`:
+
+```text
+graph Grain(seed=17, amount=.2)
+raw = noise($seed, 6, 9)
+out height = raw * $amount
+out color = raw | gradient_map(rgb(.1,.05,.01), rgb(.4,.3,.2))
+```
+
+In a sibling file:
+
+```text
+graph Surface(seed=47)
+import "grain.strata"
+a = @Grain()
+b = @Grain(amount=.4, seed=$seed)
+out height = a.height + b.height
+out base_color = blend(a.color,b.color,b.height)
+```
+
+- One statement per line or separate with semicolons; `#` starts a comment. Graph names, parameters, bindings and ports use the existing ASCII identifier syntax. `out` marks an ordinary binding as public; forward references work. Export a port again with `out name = child.port`. A whole instance isn't a field.
+- Use `$name` where a literal would go, including integer arguments and scalar field constants. Defaults are mandatory; overrides are named, unordered numeric literals or forwarded parameters. No parameter expressions, field inputs, implicit seed changes or typed declarations yet. The consuming operation checks type and range; integer seeds parse directly from the literal, not via a float. An omitted override means the graph default, not the previous override.
+- Only directly imported names are visible. Paths are relative to the importing file's canonical directory, not the process directory. Imports require a relative `.strata` path and a named graph with at least one output. No escapes for `#`, quotes or semicolons in paths. Use trusted files: relative paths can include `..` and follow symlinks. stdin and in-memory source do not resolve files.
+- Imports are read once per canonical file per load. Import cycles, duplicate names, self-instantiation, missing bindings/ports and dependency cycles are errors. Limit: 32 files along an import path, 65,536 expanded statements per compilation/patch. File headers/imports are checked on load; operation bodies are checked when expanded (run a library file standalone to validate its defaults). No library registry or filesystem watching.
+
+## Inspect and render
+
+[Veins](../examples/leaves/veins.strata) feeds [Leaf](../examples/leaves/leaf.strata); [Pair](../examples/leaves/pair.strata) makes spring and autumn variants. The four aligned fields share a UV domain. Pair exposes spring for the PBR viewer; the second variant stays separately addressable, not scattered.
+
+```sh
+cargo run --release -- examples/leaves/leaf.strata --interface
+# Leaf(bend=1.6, green=.4, seed=23) -> mask:Gray, height:Gray, base_color:Color, roughness:Gray
+target/release/strata examples/leaves/veins.strata veins 320 320 target/veins.png
+target/release/strata examples/leaves/leaf.strata height 320 320 target/leaf.png
+target/release/strata examples/leaves/pair.strata autumn.base_color 320 320 target/autumn.base_color.png
+target/release/strata examples/leaves/pair.strata --view quad 256 target/leaves.png
+```
+
+## Sessions and cache scope
+
+```rust
+let mut s = strata::Session::default();
+s.load("examples/leaves/pair.strata")?;
+println!("{}", s.interface()); // declared interface; no pixels
+s.evaluate(&["spring.height", "autumn.base_color"], 512, 320)?;
+s.apply("spring = @Leaf(green=.2)")?; // uses the loaded imports
+let run = s.evaluate(&["spring.height", "autumn.base_color"], 512, 320)?;
+assert_eq!(run.evaluated_count(), 0);
+```
+
+`Session::load` replaces the document, rereading dependencies. `apply` with a graph header replaces it with a standalone in-memory definition; plain bindings patch the existing root. Edit an entire instance, never one of its ports. Use a full replacement to change the interface. Invalid edits leave the previous graph, imports, interface and cache intact. As before, evaluation is separate from edit validation.
+
+Expansion lowers each instance to isolated names (e.g. debug stage `spring#v#veins`) and typed port aliases sharing field allocations. The DSL cannot capture caller bindings or refer to private instance stages. Evaluation visits only requested ancestors. No cross-instance deduplication: two instances have independent cache entries even with equal seeds. On recompile, identical named nodes retain their last successful field; changed operations, parameters (including signed zero) or input names invalidate that node and its downstream closure. Removed names are dropped. Changing green need not invalidate height; changing a forwarded seed invalidates consumers, not an unrelated sibling. Renaming an instance or renumbering anonymous expression stages can cost reuse. One resolution per cached node, no persistent cache or whole-file digest. See [incremental sessions](incremental.md).
+
+## Phase 1H direction (not implemented)
+
+Splatter should accept arbitrary patterns as aligned port sets such as `{mask, height, base_color, roughness}`. Generate one seeded list of pattern choices, transforms and stable overlap order; reuse that exact layout and mask coverage for every channel. Wrap stamps crossing either edge, including corners, without drawing a new random transform. Keep layout independent of tint edits. This is a future Splatter operation, not a Tile Sampler or a built-in leaf kernel.

@@ -1,0 +1,12 @@
+graph Pair(seed=47)
+import "leaf.strata"
+spring = @Leaf(green=.68)
+autumn = @Leaf(seed=$seed,green=.18,bend=2.4)
+out mask = spring.mask
+out height = spring.height
+out base_color = spring.base_color
+out roughness = spring.roughness
+out normal = height | normal(.025)
+out ao = height | ao(.03)
+out metallic = 0
+out alternate = autumn.base_color

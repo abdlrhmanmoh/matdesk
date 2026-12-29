@@ -1,39 +1,38 @@
 use crate::{Error, Node, Noise};
 
-pub(crate) type Batch = Vec<(String, Vec<(String, Node)>)>;
+use crate::composite::Params;
 
-pub(crate) fn parse(source: &str) -> Result<Batch, Error> {
-    let mut batch = vec![];
-    for (i, line) in source.lines().enumerate() {
-        for statement in line
-            .split('#')
-            .next()
-            .unwrap()
-            .split(';')
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-        {
-            let mut p = Parser {
-                rest: statement,
-                owner: "",
-                nodes: vec![],
-            };
-            batch.push(p.assignment().map_err(|message| Error::Syntax {
-                line: i + 1,
-                message: format!(
-                    "{message} near `{}`",
-                    p.rest.chars().take(20).collect::<String>()
-                ),
-            })?);
-        }
-    }
-    Ok(batch)
+pub(crate) type Binding = (String, Vec<(String, Node)>);
+pub(crate) type Batch = Vec<Binding>;
+
+pub(crate) fn parse(
+    statement: &str,
+    line: usize,
+    scope: &str,
+    params: &Params,
+) -> Result<Binding, Error> {
+    let mut p = Parser {
+        rest: statement,
+        owner: String::new(),
+        scope,
+        params,
+        nodes: vec![],
+    };
+    p.assignment().map_err(|message| Error::Syntax {
+        line,
+        message: format!(
+            "{message} near `{}`",
+            p.rest.chars().take(20).collect::<String>()
+        ),
+    })
 }
 
 type Parsed<T> = Result<T, String>;
 struct Parser<'a> {
     rest: &'a str,
-    owner: &'a str,
+    owner: String,
+    scope: &'a str,
+    params: &'a Params,
     nodes: Vec<(String, Node)>,
 }
 impl<'a> Parser<'a> {
@@ -68,13 +67,30 @@ impl<'a> Parser<'a> {
             Ok(word)
         }
     }
+    fn parameter(&mut self) -> Parsed<&'a str> {
+        let key = self.name()?;
+        self.params
+            .get(key)
+            .map(String::as_str)
+            .ok_or_else(|| format!("unknown parameter ${key}"))
+    }
     fn integer<T: std::str::FromStr>(&mut self) -> Parsed<T> {
-        self.take(|c| c.is_ascii_digit())
-            .parse()
-            .map_err(|_| "expected unsigned integer".into())
+        (if self.eat("$") {
+            self.parameter()?
+        } else {
+            self.take(|c| c.is_ascii_digit())
+        })
+        .parse()
+        .map_err(|_| "expected unsigned integer".into())
     }
     fn number(&mut self) -> Parsed<f32> {
         self.rest = self.rest.trim_start();
+        if self.eat("$") {
+            return self
+                .parameter()?
+                .parse()
+                .map_err(|_| "expected numeric parameter".into());
+        }
         let start = self.rest;
         let mut end = 0;
         for (i, c) in start.char_indices() {
@@ -98,19 +114,20 @@ impl<'a> Parser<'a> {
         self.nodes.push((key.clone(), node));
         key
     }
-    fn assignment(&mut self) -> Parsed<(String, Vec<(String, Node)>)> {
-        self.owner = self.name()?;
+    fn assignment(&mut self) -> Parsed<Binding> {
+        let name = self.name()?;
+        self.owner = format!("{}{name}", self.scope);
         self.expect("=")?;
         let root = self.expr(0, 0)?;
         if !self.rest.trim().is_empty() {
             return Err("unexpected token".into());
         }
         if let Some((name, _)) = self.nodes.last_mut() {
-            *name = self.owner.into()
+            *name = self.owner.clone()
         } else {
-            self.nodes.push((self.owner.into(), Node::Copy(root)))
+            self.nodes.push((self.owner.clone(), Node::Copy(root)))
         }
-        Ok((self.owner.into(), std::mem::take(&mut self.nodes)))
+        Ok((self.owner.clone(), std::mem::take(&mut self.nodes)))
     }
     fn expr(&mut self, min: u8, depth: u8) -> Parsed<String> {
         if depth > 64 {
@@ -123,7 +140,7 @@ impl<'a> Parser<'a> {
             value
         } else if self
             .rest
-            .starts_with(|c: char| c.is_ascii_digit() || matches!(c, '.' | '-' | '+'))
+            .starts_with(|c: char| c.is_ascii_digit() || matches!(c, '.' | '-' | '+' | '$'))
         {
             let n = self.number()?;
             self.emit(Node::Constant(n))
@@ -132,7 +149,12 @@ impl<'a> Parser<'a> {
             if self.eat("(") {
                 self.call(name, None, depth + 1)?
             } else {
-                name.into()
+                let mut key = format!("{}{name}", self.scope);
+                if self.eat(".") {
+                    key.push('.');
+                    key.push_str(self.name()?);
+                }
+                key
             }
         };
         loop {

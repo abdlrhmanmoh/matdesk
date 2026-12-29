@@ -1,0 +1,14 @@
+graph Leaf(seed=23, green=.4, bend=1.6)
+import "veins.strata"
+v = @Veins(seed=$seed,bend=$bend)
+grain = fbm($seed,13,19,4)
+blade = (circle(.28,.48,.45) | levels(-.002,.002,1) | invert())*(circle(.72,.48,.45) | levels(-.002,.002,1) | invert())*(rounded_box(.5,.48,.55,.84,.02) | levels(-.002,.002,1) | invert())
+stem = (rounded_box(.5,.87,.021,.16,.01) | levels(-.002,.002,1) | invert())
+shape = blade + stem | clamp(0,1) | directional_warp(grain-.5,.026,0)
+out mask = shape | blur(.0015)
+ridge = v.veins | blur(.002)
+out height = mask*(.22+ridge*.24+grain*.12) + bevel(shape,.18)*.36
+tone = grain*.59 + ridge*.36 + height*.35
+tint = tone | gradient_map(rgb(.009,.042,.004),rgb(.31,$green,.035))
+out base_color = blend(rgb(.012,.016,.019),tint,mask)
+out roughness = .91-mask*(.12+grain*.24+ridge*.15)
