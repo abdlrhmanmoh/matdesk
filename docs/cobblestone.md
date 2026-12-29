@@ -19,8 +19,21 @@ Try `stone`, `regions`, `shoulder`, `lift` or `rough` instead of `height`. Incre
 - `bevel(input,radius)` uses distance to the nearest background center divided by positive radius, clamped to `t` in [0,1], then `t²(3−2t)`. Empty → zero, full → one. See [bevel controls](#bevel-controls) for other profiles and outward relief.
 - `edge_detect(input)` returns the maximum absolute difference from the four axial neighbors. A binary step marks both sides. No normalization or threshold.
 - `slope_blur(input,guide,radius,samples)` averages the center and 1–32 additional equally spaced bilinear samples in the fixed uphill direction of the guide's centered one-pixel differences (divided by two). For radius `R` in pixels and gradient magnitude `g` per pixel, travel is `R * min(1,R*g)`. Radius parameter 0–0.25; zero or flat guide returns the center exactly. Mean only, no advection.
-- `flood_fill(input)` labels four-connected foreground, including both seams, with one plus the component's minimum row-major index. Background is zero. At most `u32::MAX` pixels. `Run::get(name).unwrap().labels()` exposes the exact u32 plane; pixels are only a seed-zero random preview. Aliases and cached fields retain the plane. Other scalar operations consume the preview, not IDs, and don't propagate labels.
-- `region_random(input,seed)` accepts only flood fill or an alias, checked when building the graph. It hashes the integer label and seed to [0,1); background stays zero. Shades can collide without merging components. IDs and therefore shades can change with resolution, edits or narrow joints closing on the sampled grid. These are raster components, not persistent analytic site IDs.
+- `flood_fill(input)` finds four-connected foreground components, wrapping both seams, and returns a **region**, not gray. Regions pass through aliases, graph inputs declared `name:region` and graph outputs. Rust reads them with `Run::region(name)`: `labels()` is an exact u32 plane, zero for background and then 1..=`count()` in row-major order of each first texel. Labels belong to one raster and shift with resolution.
+- Where a gray field is expected (arithmetic, filters, `gray` graph inputs, PNG output), a region is read as `region_random(input,0)`, a preview shade per region. Older graphs that used `flood_fill` as gray keep loading. There is no way back: gray never becomes a region, and `Run::get` returns nothing for one.
+- `region_random(input,seed)` gives each region a random shade in [0,1); background stays zero. The shade depends on the seed and the region's center, so it survives a change of resolution or aspect. See [region identity](#region-identity).
+
+## Region identity
+
+A region is identified by its area center in UV, measured along the region itself so that one crossing a seam has a single center. The center is rounded to a 64×64 periodic grid. A region that circles the tile along an axis has no center there and uses a fixed value instead. Regions sharing a grid cell are told apart by size, largest first. The same mask at the same resolution always gives the same shades.
+
+Limits: the result is stable, not guaranteed. A shade changes when
+
+- regions merge or split as narrow joints close or open on the sampled grid (the usual cause in this material at 256²);
+- a center lies near a grid cell edge and resampling moves it across. Tiny regions, whose center moves most, are the likeliest;
+- several regions share a cell and their order by size changes, which takes hundreds of small regions.
+
+For this material's mask over six seeds, compared with 2048², the foreground area whose shade differs was about 9% at 256², 1.3% at 512² and 0.5% at 1024². Moving or reshaping a region by an edit can also change its shade. These are raster components, not analytic site IDs.
 
 ## Bevel controls
 
@@ -33,6 +46,6 @@ Try `stone`, `regions`, `shoulder`, `lift` or `rough` instead of `height`. Incre
 
 ## Implementation and cost
 
-Independent Rust kernels in `src/stone.rs`, informed by the [research notes and credits](research/algorithms.md); no upstream implementation or asset imported. The EDT uses circular row scans and a three-period column lower envelope (method reference: [Felzenszwalb and Huttenlocher, 2012](https://theoryofcomputing.org/articles/v008a019/index.html)). Linear work, one f64 scratch plane plus a column hull for distance and bevel; only `nearest_source` requests site indices. Cells minimize projected bisector distance, expanding the candidate window until a triangle-inequality bound excludes farther sites. The padded site grid uses 16 bytes per point. Iterative flood fill adds four retained bytes per pixel plus a temporary index stack. The session retains all evaluated stages, including anonymous fields; no memory admission control. Start small. The CLI's 8192-per-axis limit is not a memory guarantee.
+Independent Rust kernels in `src/stone.rs`, informed by the [research notes and credits](research/algorithms.md); no upstream implementation or asset imported. The EDT uses circular row scans and a three-period column lower envelope (method reference: [Felzenszwalb and Huttenlocher, 2012](https://theoryofcomputing.org/articles/v008a019/index.html)). Linear work, one f64 scratch plane plus a column hull for distance and bevel; only `nearest_source` requests site indices. Cells minimize projected bisector distance, expanding the candidate window until a triangle-inequality bound excludes farther sites. The padded site grid uses 16 bytes per point. Iterative flood fill retains four bytes per pixel and temporarily uses eight more plus a stack. The session retains all evaluated stages, including anonymous fields; no memory admission control. Start small. The CLI's 8192-per-axis limit is not a memory guarantee.
 
 On an i5-11400H, rustc 1.100.0, release build predating worker threads, median wall time of five fresh CLI renders of `height` including startup and PNG writing was 77 ms at 256², 694 ms at 768² and 622 ms at 1024×512. These are local observations, not warm session timings or the full design benchmark. Reuse `Session` for edits; e.g. changing `lift` alone reuses the flood labels and shoulder.

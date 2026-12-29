@@ -114,9 +114,11 @@ cargo run --release --example bench
 
 The [example](examples/preview.rs) writes or replaces `preview.pgm` in the working directory: a seamless 320×200 grayscale tile. It combines two seeded noise fields with a scalar weight, multiply, add and clamp.
 
-Use `Graph::insert` in dependency order, then `Graph::evaluate` with target names, width and height. Inspect computed fields with `Run::get` (scalar), `Run::color` or `Run::normal` and execution order with `Run::evaluated`. Only requested nodes and their ancestors run, once each per call.
+Use `Graph::insert` in dependency order, then `Graph::evaluate` with target names, width and height. Inspect computed fields with `Run::get` (scalar), `Run::color`, `Run::normal` or `Run::region` and execution order with `Run::evaluated`. Only requested nodes and their ancestors run, once each per call.
 
-For repeated edits, use `Session::apply("n=noise(47,8); out=n*.7 | clamp(0,1)")` on a mutable session and call `session.evaluate(&["out"], 320, 200)`. Later patches replace only the named bindings.
+Failures name the binding, operation and line, e.g. `line 2, b (blur): blur sigma in 0..=0.25`. See [errors](docs/incremental.md#errors).
+
+For repeated edits, use `Session::apply("n=noise(47,8); out=n*.7 | clamp(0,1)")` on a mutable session and call `session.evaluate(&["out"], 320, 200)`. Later patches replace only the named bindings. Results are [cached by content](docs/incremental.md#cache), so undo and earlier resolutions are reused; `evaluate_outputs` is the cheapest call at large sizes.
 
 - [Session API, compact syntax and benchmark](docs/incremental.md)
 - [CPU foundation decisions and sampling conventions](docs/cpu-foundation.md)

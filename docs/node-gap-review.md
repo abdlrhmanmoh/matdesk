@@ -8,7 +8,7 @@ Baseline: Strata `c74d4ec` (1L), 88 tests and 68 discoverable entries: 30 origin
 - **Borders:** `distance` returns a clipped scalar, not nearest-source propagation. `bevel` rounds inward on a binary mask only. `edge_detect` measures local differences without width or tolerance controls.
 - **Tone:** histogram range stretches an interval rather than compressing values into a range. Scan/select, curve and levels have limited shaping and channel controls. Add explicit alternatives instead of reversing existing results.
 - **Relief:** normal orientation and scale, curvature conventions and AO sampling quality need explicit comparisons on flat, ramp and ridge fixtures before graphs can be ported reliably.
-- **Placement:** raster component IDs need not survive resolution changes. Flood Fill needs useful region-local outputs. Splatter lacks per-instance control maps, selection weights and accessible IDs. Ordered tile placement is a separate workflow. Path stamps do not provide continuous texture mapping along a spline.
+- **Placement:** raster labels shift with resolution, though [region shades](cobblestone.md#region-identity) mostly survive it. Flood Fill still needs useful region-local outputs. Splatter lacks per-instance control maps, selection weights and accessible IDs. Ordered tile placement is a separate workflow. Path stamps do not provide continuous texture mapping along a spline.
 
 ## Border progress since baseline
 

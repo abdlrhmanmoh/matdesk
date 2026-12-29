@@ -201,7 +201,9 @@ impl Session {
             let inputs: Vec<_> = node.inputs().filter_map(|k| graph.position(k)).collect();
             let before = old.position(name);
             let id = match (node.as_ref(), before) {
-                (Node::Copy(_) | Node::Socket(..), _) => ids[inputs[0]],
+                (Node::Copy(_), _) => ids[inputs[0]],
+                // Reading a region through a gray socket is a conversion, not an alias.
+                (Node::Socket(k, kind), _) if graph.kind(k) == *kind => ids[inputs[0]],
                 (_, Some(i))
                     if Arc::ptr_eq(&old.nodes[i].node, node) && inputs.iter().all(|&k| kept[k]) =>
                 {

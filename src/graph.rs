@@ -1,4 +1,4 @@
-use crate::{Error, Field, NodeError, Noise};
+use crate::{Error, Field, NodeError, Noise, Regions};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
@@ -539,7 +539,6 @@ pub struct Graph {
     pub(crate) nodes: Vec<Stage>,
     indices: HashMap<Arc<str>, usize>,
     kinds: Vec<Kind>,
-    labeled: HashSet<usize>,
 }
 
 /// `evaluate` retains targets and ancestors; `evaluate_outputs` retains targets only.
@@ -559,6 +558,13 @@ impl<'a> Run<'a> {
     }
     pub fn get(&self, name: &str) -> Option<&Field> {
         self.fields.get(name)?.gray()
+    }
+    /// A flood fill result, also through aliases, sockets and graph outputs.
+    pub fn region(&self, name: &str) -> Option<&Regions> {
+        match self.fields.get(name)?.as_ref() {
+            Value::Region(regions) => Some(regions),
+            _ => None,
+        }
     }
     pub fn color(&self, name: &str) -> Option<&RgbField> {
         self.fields.get(name)?.color()
@@ -616,28 +622,21 @@ impl Graph {
         for input in node.inputs() {
             self.index(input)?;
         }
-        let kind = node.kind(|k| self.kinds[self.indices[k]])?;
-        let labeled = |k: &str| self.labeled.contains(&self.indices[k]);
-        match node {
-            Node::RegionRandom { input, .. } if !labeled(input) => {
-                return Err(Error::InvalidParameter(
-                    "region_random requires flood_fill or alias",
-                ));
+        let kind = node.kind(|k| match self.kind(k) {
+            Kind::Region if !node.takes_regions() => Kind::Gray,
+            kind => kind,
+        })?;
+        if let Node::Socket(k, expected) = node {
+            match (expected, self.kind(k)) {
+                (Kind::Gray, Kind::Region) => {}
+                (expected, found) if *expected == found => {}
+                (_, found) => {
+                    return Err(Error::Composite(format!(
+                        "expected {expected:?}, got {found:?} from {}",
+                        binding(k)
+                    )));
+                }
             }
-            Node::FloodFill { .. } => {
-                self.labeled.insert(self.nodes.len());
-            }
-            Node::Socket(k, expected) if self.kind(k) != *expected => {
-                return Err(Error::Composite(format!(
-                    "expected {expected:?}, got {:?} from {}",
-                    self.kind(k),
-                    binding(k)
-                )));
-            }
-            Node::Socket(k, _) | Node::Copy(k) if labeled(k) => {
-                self.labeled.insert(self.nodes.len());
-            }
-            _ => {}
         }
         self.indices
             .insert(Arc::clone(&stage.name), self.nodes.len());
@@ -794,16 +793,37 @@ impl Graph {
         run: &Run<'_>,
     ) -> Result<Arc<Value>, Error> {
         let Stage { name, node, .. } = &self.nodes[i];
+        // Gray consumers of regions read previews made just for them.
+        let previews = self.previews(node, run);
+        let run = previews.as_ref().unwrap_or(run);
         Ok(Arc::new(match node.as_ref() {
             Node::Input(_) => return Err(Error::Composite(format!("missing input {name}"))),
-            Node::Socket(key, _) | Node::Copy(key) => {
-                return Ok(Arc::clone(&run.fields[key.as_str()]));
+            Node::Socket(key, _) | Node::Copy(key) => match run.fields[key.as_str()].as_ref() {
+                Value::Region(r) if self.kinds[i] == Kind::Gray => Value::Gray(r.preview()),
+                _ => return Ok(Arc::clone(&run.fields[key.as_str()])),
+            },
+            Node::FloodFill { .. } | Node::RegionRandom { .. } => {
+                self.kernel(i, width, height, run)?
             }
             node => match node.texels(run) {
                 Some(texels) => self.kernel(i, 1, 1, &texels)?.spread(width, height)?,
                 None => self.kernel(i, width, height, run)?,
             },
         }))
+    }
+
+    fn previews<'a>(&self, node: &'a Node, run: &Run<'a>) -> Option<Run<'a>> {
+        if node.takes_regions() || node.inputs().all(|k| self.kind(k) != Kind::Region) {
+            return None;
+        }
+        let read = |key: &'a str| {
+            let value = match run.fields[key].as_ref() {
+                Value::Region(r) => Arc::new(Value::Gray(r.preview())),
+                _ => Arc::clone(&run.fields[key]),
+            };
+            (key, value)
+        };
+        Some(Run::of(node.inputs().map(read).collect()))
     }
 
     fn kernel(&self, i: usize, width: u32, height: u32, run: &Run<'_>) -> Result<Value, Error> {
@@ -828,7 +848,7 @@ impl Graph {
         if let Some(value) = crate::transform::evaluate(node, width, height, run)? {
             return Ok(value);
         }
-        if self.kinds[i] != Kind::Gray {
+        if !matches!(self.kinds[i], Kind::Gray | Kind::Region) {
             return node.rgb_value(width, height, run);
         }
         let field = match node {
@@ -848,9 +868,12 @@ impl Graph {
             | Node::SlopeWarp { .. }
             | Node::SlopeExtrema { .. }
             | Node::SlopeBlur { .. }
-            | Node::HistogramScan { .. }
-            | Node::FloodFill { .. }
-            | Node::RegionRandom { .. } => node.stone(width, height, gray)?,
+            | Node::HistogramScan { .. } => node.stone(width, height, gray)?,
+            Node::FloodFill { input } => return Ok(Value::Region(Regions::fill(gray(input))?)),
+            Node::RegionRandom { input, seed } => match run.fields[input.as_str()].as_ref() {
+                Value::Region(regions) => regions.shade(*seed)?,
+                _ => unreachable!("region input checked on insert"),
+            },
             Node::Circle { .. }
             | Node::RoundedBox { .. }
             | Node::Fbm { .. }

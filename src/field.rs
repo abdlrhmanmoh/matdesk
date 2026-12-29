@@ -138,12 +138,11 @@ pub struct Field {
     dims: Size,
     /// One value stands for a uniform field.
     data: Vec<f32>,
-    pub(crate) labels: Option<Vec<u32>>,
 }
 
 impl PartialEq for Field {
     fn eq(&self, other: &Self) -> bool {
-        self.dims == other.dims && self.pixels() == other.pixels() && self.labels == other.labels
+        self.dims == other.dims && self.pixels() == other.pixels()
     }
 }
 
@@ -151,10 +150,6 @@ impl Field {
     /// Heap bytes actually held.
     pub(crate) fn buffer_bytes(&self) -> usize {
         self.data.capacity() * size_of::<f32>()
-            + self
-                .labels
-                .as_ref()
-                .map_or(0, |v| v.capacity() * size_of::<u32>())
     }
     pub fn new(width: u32, height: u32, pixels: Vec<f32>) -> Result<Self, Error> {
         let (dims, len) = layout(width, height)?;
@@ -164,11 +159,7 @@ impl Field {
         if !pixels.iter().all(|x| x.is_finite()) {
             return Err(Error::NonFinite);
         }
-        Ok(Self {
-            dims,
-            data: pixels,
-            labels: None,
-        })
+        Ok(Self { dims, data: pixels })
     }
     /// The same value at every texel, without storing a plane.
     pub fn constant(width: u32, height: u32, value: f32) -> Result<Self, Error> {
@@ -178,12 +169,7 @@ impl Field {
         Ok(Self {
             dims: layout(width, height)?.0,
             data: vec![value],
-            labels: None,
         })
-    }
-    /// Exact component labels for flood fill (including aliases), zero for background.
-    pub fn labels(&self) -> Option<&[u32]> {
-        self.labels.as_deref()
     }
     pub fn dimensions(&self) -> [u32; 2] {
         self.dims.map(NonZeroU32::get)
@@ -210,11 +196,7 @@ impl Field {
             }
             pixels.push(value);
         }
-        Ok(Self {
-            dims,
-            data: pixels,
-            labels: None,
-        })
+        Ok(Self { dims, data: pixels })
     }
 
     /// `generate` for arithmetic on the same texel of each input.
@@ -229,7 +211,6 @@ impl Field {
         Ok(Self {
             dims,
             data: pointwise(len, inputs, none, |x: &f32| x.is_finite(), |x, []| at(x))?,
-            labels: None,
         })
     }
 
@@ -243,7 +224,6 @@ impl Field {
         Ok(Self {
             dims,
             data: crate::parallel::pixels(len, |x| x.is_finite(), pixel)?,
-            labels: None,
         })
     }
 

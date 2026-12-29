@@ -2,6 +2,8 @@
 
 ## Available now
 
+- **Core groundwork.** [Located errors](incremental.md#errors), [file versions](subgraphs.md#file-version), single-value uniform fields, a [content-keyed cache](incremental.md#cache) and a [region](cobblestone.md#region-identity) kind whose random shades survive resolution changes.
+
 - **1M.4: [advanced bevel](cobblestone.md#bevel-controls).** Inward and outward profiles, endpoint smoothing and gray width maps. [Editable comparison](../examples/bevel.strata); custom profiles use a downstream curve.
 
 - **1M.3: [nearest source](../README.md#nearest-source).** Periodic gray and color propagation with deterministic ties. [Editable example](../examples/nearest_source.strata).
@@ -23,7 +25,7 @@ See the [material authoring gap review](node-gap-review.md) for baseline semanti
 
 - **1M — Existing semantics and DSL.** Next (1M.5): add edge width and tolerance controls while preserving the axial difference default. Then extend tonal controls.
 - **1N — Sources.** Tileable noises, shapes and gradients.
-- **1O — Flood Fill.** Region IDs, local coordinates, gradients, statistics and mapper.
+- **1O — Flood Fill.** Local coordinates, gradients, statistics and mapper on the existing region kind.
 - **1P — Placement.** Ordered grid/Tile Sampler separate from random Splatter; add per-instance controls.
 - **1Q — Artist graphs.** Reusable grunge, weathering and fabric. Separate placement from appearance; swap weave and aging on stitched canvas without rewiring.
 - **1R — Filters and warps.** Directional and multi-pass variants.

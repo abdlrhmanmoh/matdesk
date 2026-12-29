@@ -155,9 +155,9 @@ builtins! {
                 }
             }
         };
-    flood_fill(input:"gray") -> "gray", "region", "Label connected foreground (> .5); gray preview retains labels", "noise(7,4)"
+    flood_fill(input:"gray") -> "region", "region", "Label connected foreground (> .5); gray inputs read a random preview shade per region", "noise(7,4)"
         => |a| Node::FloodFill { input: a.field(0)? };
-    region_random(input:"gray(labels)",seed:"integer") -> "gray", "region", "Random shade per flood_fill label", "flood_fill(noise(7,4)),12"
+    region_random(input:"region",seed:"integer") -> "gray", "region", "Random shade per flood_fill region, keyed by its center so it survives resolution changes", "flood_fill(noise(7,4)),12"
         => |a| Node::RegionRandom {
             input: a.field(0)?,
             seed: a.integer(1)?,

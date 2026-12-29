@@ -199,6 +199,7 @@ impl Definition {
                     "color" => Kind::Color,
                     "normal" => Kind::Normal,
                     "path" => Kind::Path,
+                    "region" => Kind::Region,
                     _ => return Err(err(format!("unknown field type {value}"))),
                 };
                 self.inputs.push((key.into(), kind));

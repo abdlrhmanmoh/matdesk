@@ -34,11 +34,6 @@ impl Node {
                 *smoothing,
                 width_map.as_deref().map(get),
             ),
-            FloodFill { input } => fill(get(input)),
-            RegionRandom { input, seed } => {
-                let ids = get(input).labels().expect("validated label input");
-                Field::generate(w, h, |i| shade(*seed, ids[i]))
-            }
             HistogramScan {
                 input,
                 position,
@@ -145,7 +140,7 @@ fn slope(
     })
 }
 
-fn neighbors(i: usize, w: usize, len: usize) -> [usize; 4] {
+pub(crate) fn neighbors(i: usize, w: usize, len: usize) -> [usize; 4] {
     let x = i % w;
     [
         if x == 0 { i + w - 1 } else { i - 1 },
@@ -153,39 +148,6 @@ fn neighbors(i: usize, w: usize, len: usize) -> [usize; 4] {
         if i < w { i + len - w } else { i - w },
         if i + w >= len { i + w - len } else { i + w },
     ]
-}
-fn shade(seed: u64, id: u32) -> f32 {
-    if id == 0 { 0. } else { random(seed, id.into()) }
-}
-
-fn fill(src: &Field) -> Result<Field, Error> {
-    let [w, h] = src.dimensions();
-    let a = src.pixels().to_slice();
-    if a.len() > u32::MAX as usize {
-        return Err(Error::InvalidExtent);
-    }
-    let mut ids = vec![0; a.len()];
-    let mut stack = Vec::new();
-    for i in 0..a.len() {
-        if ids[i] != 0 || a[i] <= 0.5 {
-            continue;
-        }
-        // The first unvisited pixel is the minimum row-major index in this component.
-        let id = i as u32 + 1;
-        ids[i] = id;
-        stack.push(i);
-        while let Some(j) = stack.pop() {
-            for k in neighbors(j, w as usize, a.len()) {
-                if ids[k] == 0 && a[k] > 0.5 {
-                    ids[k] = id;
-                    stack.push(k);
-                }
-            }
-        }
-    }
-    let mut out = Field::generate(w, h, |i| shade(0, ids[i]))?;
-    out.labels = Some(ids);
-    Ok(out)
 }
 
 // Nearest seed in each circular row, followed by the lower envelope of

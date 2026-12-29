@@ -43,12 +43,12 @@ Results are keyed by content: the operation, its exact parameter bits (`0` and `
 - `evaluate` visits every requested ancestor and keeps it inspectable, recomputing those no longer cached. `evaluate_outputs` keeps only targets and does not look behind a cached value, so repeating it costs nothing while the targets fit. Prefer it at large sizes.
 - `hits()` counts visited names whose value was cached before the run and `evaluated()` lists the others in execution order. Names for the same value (aliases, repeated expressions) are listed separately but computed once, budget permitting. `get(name)` includes hits. Inline expressions lower to ordinary nodes (including constants); generated names such as `mask#0` count too and are unstable across rewrites.
 - The budget defaults to 512 MiB. `set_cache_budget(bytes)` trims immediately; zero disables storage. When full, the entry with the lowest recompute cost per byte leaves first; age eventually removes unused expensive entries, and equal costs fall back to least recently used. `evaluate_outputs` favors its targets. Edits and resolution changes evict nothing by themselves, so a long session can grow to its budget. `clear_cache()` releases everything.
-- `cache_bytes()` counts held buffers (including labels and geometry) plus a few hundred bytes of bookkeeping per entry. Aliases share one entry. This is not a process memory limit: live runs, temporary buffers and the old cache during a pending run are separate.
+- `cache_bytes()` counts held buffers (including regions and geometry) plus a few hundred bytes of bookkeeping per entry. Aliases share one entry. This is not a process memory limit: live runs, temporary buffers and the old cache during a pending run are separate.
 - A failed run changes nothing in the cache, including eviction order.
 
-Without a session, `Graph::evaluate` and `Graph::evaluate_outputs` never cache; the latter releases each field after its last consumer. The CLI uses it. Allow four bytes per gray pixel, twelve for RGB or normals, plus four for flood labels. Constants and values derived only from constants store one texel at any size.
+Without a session, `Graph::evaluate` and `Graph::evaluate_outputs` never cache; the latter releases each field after its last consumer. The CLI uses it. Allow four bytes per gray pixel, twelve for RGB or normals, four for regions. Constants and values derived only from constants store one texel at any size.
 
-At 2048², repeating an unchanged evaluation of the six maps of [cobblestone](../examples/cobblestone.strata) (85 nodes, default budget) recomputes 0 with `evaluate_outputs`, and 28–35 cheap ones in about 0.2 s with `evaluate`, against 1.8 s cold on the i5-11400H below.
+At 2048², repeating an unchanged evaluation of the six maps of [cobblestone](../examples/cobblestone.strata) (85 nodes, default budget) recomputes 0 with `evaluate_outputs`, and about 30 cheap ones in 0.2 s with `evaluate`, against 1.8 s cold on the i5-11400H below.
 
 ## Release microbenchmark
 
@@ -58,9 +58,9 @@ Example measurement (i5-11400H, rustc 1.100.0, default release profile):
 
 | Case | Median | p95 | Hits | Evaluated |
 |---|---:|---:|---:|---:|
-| Cold | 14.628 ms | 15.397 ms | 0 | 7 |
-| Warm | 10.915 µs | 15.523 µs | 7 | 0 |
-| Gain edit | 3.931 ms | 4.064 ms | 3 | 4 |
-| Leaf edit, commit only | 130 µs | 138 µs | – | – |
+| Cold | 11.455 ms | 12.104 ms | 0 | 7 |
+| Warm | 8.19 µs | 9.252 µs | 7 | 0 |
+| Gain edit | 2.772 ms | 3.468 ms | 3 | 4 |
+| Leaf edit, commit only | 130 µs | 140 µs | – | – |
 
 The gain edit reuses both noise planes and roughness. Timing depends on hardware and system load.

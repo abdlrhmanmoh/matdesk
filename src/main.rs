@@ -29,7 +29,8 @@ fn png(
     Ok(())
 }
 fn map(run: &Run, name: &str, path: &Path) -> Result<()> {
-    if let Some(f) = run.get(name) {
+    let preview = run.region(name).map(|r| r.preview());
+    if let Some(f) = run.get(name).or(preview.as_ref()) {
         png(
             path,
             f.dimensions(),
@@ -51,7 +52,7 @@ fn map(run: &Run, name: &str, path: &Path) -> Result<()> {
     } else {
         let f = run
             .normal(name)
-            .ok_or("expected a gray, color or normal field; render a path through stroke or a layout through splatter")?;
+            .ok_or("expected a gray, color, normal or region field; render a path through stroke or a layout through splatter")?;
         png(
             path,
             f.dimensions(),

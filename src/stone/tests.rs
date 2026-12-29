@@ -112,16 +112,6 @@ fn nearest_source_matches_tiled_oracle() {
 }
 
 #[test]
-fn corner_wrap_and_diagonal_isolation() {
-    let src = Field::generate(5, 4, |i| f32::from([0, 4, 6, 15, 19].contains(&i))).unwrap();
-    let out = fill(&src).unwrap();
-    assert_eq!(
-        out.labels().unwrap(),
-        &[1, 0, 0, 0, 1, 0, 7, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1]
-    );
-}
-
-#[test]
 fn jittered_grid_matches_exhaustive_bisectors() {
     // Enumerate all sites in seven periods per axis, independent of the search window.
     let mut sites = vec![];

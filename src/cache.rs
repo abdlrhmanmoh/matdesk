@@ -196,7 +196,8 @@ impl Node {
             Self::SlopeBlur { samples, .. } | Self::SlopeExtrema { samples, .. } => {
                 4 + 2 * u64::from(*samples)
             }
-            Self::Binary {
+            Self::FloodFill { .. }
+            | Self::Binary {
                 op: BinaryOp::Power,
                 ..
             } => 8,
@@ -204,7 +205,6 @@ impl Node {
             | Self::Warp { .. }
             | Self::DirectionalWarp { .. }
             | Self::SlopeWarp { .. }
-            | Self::FloodFill { .. }
             | Self::Ao { .. } => 4,
             _ if self.resample().is_some() => 4,
             _ => 1,

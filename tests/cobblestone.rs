@@ -5,7 +5,7 @@ fn identity_survives_alias_and_cache_but_not_arithmetic() {
     let mut s = Session::default();
     s.apply("a=gradient(); m=(a-.5)*(a-.5) | histogram_scan(.08,0); ids=flood_fill(m); alias=ids; r=alias | region_random(17); edge=edge_detect(m)").unwrap();
     let run = s.evaluate(&["r", "edge"], 8, 3).unwrap();
-    let labels = run.get("alias").unwrap().labels().unwrap();
+    let labels = run.region("alias").unwrap().labels();
     assert_eq!(&labels[..8], &[1, 1, 0, 0, 0, 0, 1, 1]);
     assert_eq!(
         &run.get("edge").unwrap().pixels().to_vec()[..8],
@@ -22,7 +22,7 @@ fn identity_survives_alias_and_cache_but_not_arithmetic() {
     assert_ne!(run.get("r").unwrap().pixels(), before);
     s.apply("m=1").unwrap();
     let run = s.evaluate(&["r"], 8, 3).unwrap();
-    assert_eq!(run.get("ids").unwrap().labels().unwrap(), &[1; 24]);
+    assert_eq!(run.region("ids").unwrap().labels(), &[1; 24]);
     assert!(run.evaluated().contains(&"r"));
 }
 
