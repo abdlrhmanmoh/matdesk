@@ -23,20 +23,23 @@ Then submit just `gain=.8`. Evaluate any names with `session.evaluate(&["mask","
 
 Rust callers can also use `session.edit([Edit::Set("gain".into(), Node::Constant(0.8))])?` and `Edit::Remove(name)` in any combination. The session reserves # for generated stages. Both patch APIs upsert names, retain omitted bindings and validate the whole candidate DAG before publication. Forward references and coordinated deletes are allowed; duplicate edits, unknown names, dangling inputs, invalid parameters and cycles reject the entire batch without disturbing cached results. Evaluation is separate: arithmetic overflow fails the run without publishing partial cache entries, **not** rolling back a previously committed patch.
 
-Edits rebuild graph metadata, not pixels. Compare each definition and its inputs in dependency order, evicting changes and descendants. One immutable field per node survives in memory, reused only at matching width **and** height. The exception is a [path](path.md): its geometry has no resolution, so one cached value serves every size. Strokes and layouts made from it remain per-resolution. A successful different-size render replaces entries for its closure only. `clear_cache()` releases all session entries. Each run visits unique requested ancestors including targets: `hits()` counts reused fields, `evaluated_count()` counts misses, `evaluated()` lists misses in execution order, and `get(name)` includes hits. Inline expressions lower to ordinary nodes (including constants); generated names such as `mask#0` count too and are unstable across rewrites. Name expensive reusable stages explicitly.
+Edits share unchanged node definitions and rebuild graph metadata, not pixels. Compare each definition and its inputs in dependency order, evicting changes and descendants. Validation deliberately revisits the whole graph: see the leaf edit timing in the benchmark. At most one immutable field per node survives in the cache, reused only at matching width **and** height. The exception is a [path](path.md): its geometry has no resolution, so one cached value serves every size. Strokes and layouts made from it remain per-resolution. A successful different-size render drops all incompatible entries, even outside its closure. `clear_cache()` releases all session entries. Each run visits unique requested ancestors including targets: `hits()` counts reused fields, `evaluated_count()` counts misses, `evaluated()` lists misses in execution order, and `get(name)` includes hits. Inline expressions lower to ordinary nodes (including constants); generated names such as `mask#0` count too and are unstable across rewrites. Name expensive reusable stages explicitly.
 
-Single-threaded, grayscale, no history, disk persistence, resource budget or eviction policy beyond replacement. Allow roughly four bytes per pixel per materialized stage, including constants, plus temporary space during resolution changes. No GUI or MCP.
+The session cache defaults to 512 MiB. `set_cache_budget(bytes)` trims least recently used entries immediately; zero disables storage. Successful runs refresh recency in evaluation order. `cache_bytes()` counts buffer capacities (including labels and geometry), charging aliases separately. This is not a process memory limit: live runs, temporary buffers, metadata and the old cache during a pending run are separate.
+
+`Graph::evaluate` and `Session::evaluate` keep ancestors inspectable. Use `evaluate_outputs` on either to release non-target references after their last consumer; session cache references still apply. The CLI uses the uncached outputs-only path. Allow four bytes per gray pixel, twelve for RGB or normals, plus four for flood labels.
 
 ## Release microbenchmark
 
-`cargo run --release --example bench` runs the fixed two-noise graph in [bench.rs](../examples/bench.rs) at 1024×640, one discarded trial followed by 20 measured triplets. Each trial resets gain and clears the cache outside timing. Cold means empty-cache evaluation, not process startup; warm repeats identical targets; selective timing includes parsing and committing the gain change plus evaluation. Counts are asserted; the program reports median and nearest-rank p95. This is not the proposed cobblestone benchmark.
+`cargo run --release --example bench` runs the fixed two-noise graph in [bench.rs](../examples/bench.rs) at 1024×640, one discarded trial followed by 20 measured triplets. Each trial resets gain and clears the cache outside timing. Cold means empty-cache evaluation, not process startup; warm repeats identical targets; selective timing includes parsing and committing the gain change plus evaluation. Counts are asserted; the program reports median and nearest-rank p95. A chain of about 250 nodes then times one leaf edit without evaluation. The last suite times individual stages at 320×200 with cached inputs (wide blur, cells, mask, bevel, slope and relief), then a 192² cube preview. Each line reports cumulative cache bytes, not peak memory. This is not the proposed cobblestone benchmark.
 
 Example measurement (i5-11400H, rustc 1.100.0, default release profile):
 
 | Case | Median | p95 | Hits | Evaluated |
 |---|---:|---:|---:|---:|
-| Cold | 46.185 ms | 46.680 ms | 0 | 7 |
-| Warm | 4.303 µs | 5.769 µs | 7 | 0 |
-| Gain edit | 3.685 ms | 3.944 ms | 3 | 4 |
+| Cold | 14.628 ms | 15.397 ms | 0 | 7 |
+| Warm | 10.915 µs | 15.523 µs | 7 | 0 |
+| Gain edit | 3.931 ms | 4.064 ms | 3 | 4 |
+| Leaf edit, commit only | 130 µs | 138 µs | – | – |
 
 The gain edit reuses both noise planes and roughness. Timing depends on hardware and system load.

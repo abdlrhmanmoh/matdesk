@@ -1,5 +1,5 @@
 //! Process-wide searchable DSL index. No filesystem access or texture evaluation.
-use crate::{ArgInfo, ArgKind, NodeInfo, Session, builtin, bundled::GENERATORS, catalog};
+use crate::{ArgInfo, NodeInfo, Session, builtin, bundled::GENERATORS, catalog, catalog::Op};
 use std::sync::LazyLock;
 
 #[derive(Debug, PartialEq, Eq)]
@@ -24,7 +24,7 @@ pub struct Entry {
     pub category: &'static str,
     pub summary: &'static str,
     pub inputs: Vec<Input>,
-    /// Repeated trailing group for catalog operations.
+    /// Repeated trailing group.
     pub repeat: Vec<Input>,
     pub min_repeat: u8,
     /// Result type or named graph ports.
@@ -69,61 +69,38 @@ impl Entry {
     }
 }
 
-fn extension(spec: &'static NodeInfo) -> Entry {
+fn entry(origin: Origin, op: &'static Op) -> Entry {
+    let NodeInfo {
+        name,
+        category,
+        summary,
+        output,
+        args,
+        repeat,
+        min_repeat,
+    } = op.info;
     let input = |arg: &ArgInfo| Input {
         name: arg.name,
         default: arg.default,
-        kind: match arg.kind {
-            ArgKind::Integer if matches!(arg.name, "mode" | "resample") => "integer|name",
-            ArgKind::Integer => "integer",
-            ArgKind::Number => "number",
-            ArgKind::Field => match (spec.name, arg.name) {
-                (_, "path") => "path",
-                ("grayscale", _) | (_, "color") => "color",
-                (_, "mask") => "gray",
-                _ if spec.output == "gray|color" => spec.output,
-                _ => "gray",
-            },
-        },
-    };
-    let args = match spec.name {
-        "divide" | "power" | "modulo" | "min" | "max" => "gradient(),.5",
-        "smoothstep" | "histogram_range" => "gradient(),.2,.8",
-        "histogram_select" => "gradient(),.5,.3",
-        "remap" => "gradient(),0,1,.2,.8",
-        "quantize" => "gradient(),5",
-        "curve" => "gradient(),.3,.1,.7,.9",
-        "gradient_stops" => "gradient(),0,rgb(0,0,0),1,rgb(1,.5,0)",
-        "grayscale" => "rgb(.3,.5,.7)",
-        "transform2d" => "gradient(),.1,0,30,1,1",
-        "translate" => "gradient(),.2,0",
-        "rotate" => "gradient(),45,resample=nearest",
-        "scale" => "gradient(),.5,1",
-        "symmetry" | "tile" => "gradient(),3,2",
-        "skew" => "gradient(),.3",
-        "crop" => "gradient(),.1,.2,.5,.5",
-        "path" => "0,0,.1,.2,.9,.8",
-        "stroke" => "path(0,0,.1,.2,.9,.8),.05",
-        "curve_layout" => "path(0,0,.1,.2,.9,.8),7,10,.05,.1",
-        "blend_mode" => "gradient(),mode=overlay,b=.5,mask=1",
-        _ => "gradient()",
+        kind: arg.accepts,
     };
     Entry {
-        name: spec.name,
-        category: spec.category,
-        summary: spec.summary,
-        origin: Origin::Catalog,
-        inputs: spec.args.iter().map(input).collect(),
-        repeat: spec.repeat.iter().map(input).collect(),
-        min_repeat: spec.min_repeat,
-        output: spec.output.into(),
-        example: format!("result={}({args})", spec.name),
+        name,
+        origin,
+        category,
+        summary,
+        inputs: args.iter().map(input).collect(),
+        repeat: repeat.iter().map(input).collect(),
+        min_repeat,
+        output: output.into(),
+        example: format!("result={name}({})", op.example),
     }
 }
 
 static INDEX: LazyLock<Vec<Entry>> = LazyLock::new(|| {
-    let mut entries = builtin::entries();
-    entries.extend(catalog().iter().map(extension));
+    let native = builtin::OPS.iter().map(|op| entry(Origin::Builtin, op));
+    let extensions = catalog::OPS.iter().map(|op| entry(Origin::Catalog, op));
+    let mut entries: Vec<_> = native.chain(extensions).collect();
     for generator in GENERATORS.iter() {
         let def = &generator.definition;
         let mut session = Session::default();

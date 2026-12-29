@@ -25,6 +25,13 @@ pub struct Field {
 }
 
 impl Field {
+    pub(crate) fn buffer_bytes(&self) -> usize {
+        self.pixels.capacity() * size_of::<f32>()
+            + self
+                .labels
+                .as_ref()
+                .map_or(0, |v| v.capacity() * size_of::<u32>())
+    }
     pub fn new(width: u32, height: u32, pixels: Vec<f32>) -> Result<Self, Error> {
         let (dims, len) = layout(width, height)?;
         if len != pixels.len() {
@@ -70,6 +77,20 @@ impl Field {
         Ok(Self {
             dims,
             pixels,
+            labels: None,
+        })
+    }
+
+    /// `generate` for expensive pure kernels, spread over worker threads.
+    pub(crate) fn parallel(
+        width: u32,
+        height: u32,
+        pixel: impl Fn(usize) -> f32 + Sync,
+    ) -> Result<Self, Error> {
+        let (dims, len) = layout(width, height)?;
+        Ok(Self {
+            dims,
+            pixels: crate::parallel::pixels(len, |x| x.is_finite(), pixel)?,
             labels: None,
         })
     }
@@ -214,7 +235,7 @@ pub(crate) fn random(seed: u64, key: u64) -> f32 {
 }
 impl Noise {
     pub fn render(&self, width: u32, height: u32) -> Result<Field, Error> {
-        Field::generate(width, height, |i| {
+        Field::parallel(width, height, |i| {
             let x = i % width as usize;
             let y = i / width as usize;
             self.sample(

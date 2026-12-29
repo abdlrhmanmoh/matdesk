@@ -154,30 +154,22 @@ impl<'a> Material<'a> {
             let d = cy * z - sy * x;
             [cy * x + sy * z, cx * y - sx * d, sx * y + cx * d]
         };
-        let mut frame = Frame::new(size as usize);
+        let mut patches = Vec::new();
         let mut grid = |steps: usize, surface: &dyn Fn(f32, f32) -> Vertex| {
-            let mut prev = Vec::new();
+            let mut patch = Vec::with_capacity((steps + 1).pow(2));
             for j in 0..=steps {
-                let row: Vec<_> = (0..=steps)
-                    .map(|i| {
-                        let mut v = surface(i as f32 / steps as f32, j as f32 / steps as f32);
-                        let [x, y, z] = rotate(v.p);
-                        let half = size as f32 * 0.5;
-                        let scale = half * zoom * 0.94;
-                        v.p = [half + x * scale, half - y * scale, z];
-                        v.n = rotate(v.n);
-                        v.t = rotate(v.t);
-                        v
-                    })
-                    .collect();
-                if j > 0 {
-                    for i in 0..steps {
-                        frame.triangle([prev[i], row[i], prev[i + 1]], self);
-                        frame.triangle([prev[i + 1], row[i], row[i + 1]], self)
-                    }
-                }
-                prev = row;
+                patch.extend((0..=steps).map(|i| {
+                    let mut v = surface(i as f32 / steps as f32, j as f32 / steps as f32);
+                    let [x, y, z] = rotate(v.p);
+                    let half = size as f32 * 0.5;
+                    let scale = half * zoom * 0.94;
+                    v.p = [half + x * scale, half - y * scale, z];
+                    v.n = rotate(v.n);
+                    v.t = rotate(v.t);
+                    v
+                }));
             }
+            patches.push((steps + 1, patch));
         };
         match view {
             View::Sphere => grid(96, &|u, v| {
@@ -223,7 +215,25 @@ impl<'a> Material<'a> {
             }
             View::Quad => unreachable!(),
         }
-        Ok(frame.rgb)
+        let width = size as usize;
+        let mut rgb = vec![38; 3 * width * width];
+        crate::parallel::rows(&mut rgb, 3 * width, 3 * 8192, |top, rgb| {
+            self.draw(&patches, Frame::new(width, top, rgb));
+            Ok(())
+        })?;
+        Ok(rgb)
+    }
+    // Submission order decides equal depths, so each band replays every patch.
+    fn draw(&self, patches: &[(usize, Vec<Vertex>)], mut frame: Frame) {
+        for (stride, patch) in patches {
+            for rows in patch.windows(2 * stride).step_by(*stride) {
+                let (prev, row) = rows.split_at(*stride);
+                for i in 0..stride - 1 {
+                    frame.triangle([prev[i], row[i], prev[i + 1]], self);
+                    frame.triangle([prev[i + 1], row[i], row[i + 1]], self)
+                }
+            }
+        }
     }
     fn plane(&self, u: f32, v: f32, repeats: f32) -> Vertex {
         let h = Taps::new(self.dims, u * repeats, v * repeats).scalar(self.height);
@@ -277,31 +287,38 @@ impl Vertex {
         unit(add(add(mul(t, x), mul(cross(n, t), y)), mul(n, z)))
     }
 }
-struct Frame {
-    size: usize,
-    rgb: Vec<u8>,
+/// A horizontal band of whole rows starting at `top`.
+struct Frame<'a> {
+    width: usize,
+    top: usize,
+    rgb: &'a mut [u8],
     depth: Vec<f32>,
 }
-impl Frame {
-    fn new(size: usize) -> Self {
+impl<'a> Frame<'a> {
+    fn new(width: usize, top: usize, rgb: &'a mut [u8]) -> Self {
         Self {
-            size,
-            rgb: vec![38; 3 * size * size],
-            depth: vec![f32::NEG_INFINITY; size * size],
+            width,
+            top,
+            depth: vec![f32::NEG_INFINITY; rgb.len() / 3],
+            rgb,
         }
     }
     fn triangle(&mut self, [a, b, c]: [Vertex; 3], mat: &Material) {
+        let bounds = |i: usize, lo: usize, hi: usize| {
+            let (x, y, z) = (a.p[i], b.p[i], c.p[i]);
+            (x.min(y).min(z) as usize).max(lo)..(x.max(y).max(z).ceil() as usize).min(hi)
+        };
+        let rows = bounds(1, self.top, self.top + self.depth.len() / self.width);
+        if rows.is_empty() {
+            return;
+        }
         let edge = |p: V, q: V, r: V| (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
         let area = edge(a.p, b.p, c.p);
         if area >= -1e-8 {
             return;
         }
-        let bounds = |i: usize| {
-            let (x, y, z) = (a.p[i], b.p[i], c.p[i]);
-            x.min(y).min(z) as usize..(x.max(y).max(z).ceil() as usize).min(self.size)
-        };
-        for y in bounds(1) {
-            for x in bounds(0) {
+        for y in rows {
+            for x in bounds(0, 0, self.width) {
                 let p = [x as f32 + 0.5, y as f32 + 0.5, 0.];
                 let w = [
                     edge(b.p, c.p, p) / area,
@@ -311,7 +328,7 @@ impl Frame {
                 if w.iter().any(|&x| x < -1e-6) {
                     continue;
                 }
-                let i = y * self.size + x;
+                let i = (y - self.top) * self.width + x;
                 let z = dot(w, [a.p[2], b.p[2], c.p[2]]);
                 if z <= self.depth[i] {
                     continue;

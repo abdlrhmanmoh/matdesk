@@ -32,4 +32,4 @@ Only geometry and pixels are rebuilt. Quad borrows the same maps across panels; 
 - Both planes displace actual vertices by `(clamp(height,0,1) − .5) × .022` tile widths along local +Z, matching the example normal scale. Grid divisions per side equal panel size clamped to 32–384. The depth buffer resolves overlaps. Shading uses the original tangent frame to avoid counting the height slope twice; supply a corresponding normal map. Sphere and cube use normal shading only.
 - Linear studio approximation: upper-left key, rim, sky/ground reflection, roughness-dependent highlight, metallic tint and AO. Not a physical BRDF. No cast shadows, antialiasing, mipmaps or arbitrary meshes. Fine detail may alias at grazing angles or in repeats; highlights can clip.
 
-Original single-threaded Rust implementation; no upstream code, shaders or assets copied. See [research credits](research/README.md). No new dependencies.
+Original Rust implementation, rasterized in parallel horizontal bands; no upstream code, shaders or assets copied. See [research credits](research/README.md). No new dependencies.

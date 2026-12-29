@@ -56,7 +56,7 @@ impl Node {
             }
             EdgeDetect { input } => {
                 let a = get(input).pixels();
-                Field::generate(w, h, |i| {
+                Field::parallel(w, h, |i| {
                     neighbors(i, w as usize, a.len())
                         .into_iter()
                         .map(|j| (a[i] - a[j]).abs())
@@ -113,7 +113,7 @@ fn slope(
     let g = guide.pixels();
     let n = samples as usize;
     let radius = amount.abs() as f64 * w.min(h) as f64;
-    Field::generate(w, h, |i| {
+    Field::parallel(w, h, |i| {
         let center = src.pixels()[i];
         let [l, r, t, b] = neighbors(i, w as usize, g.len());
         let dx = (g[r] as f64 - g[l] as f64) * 0.5;
@@ -309,7 +309,7 @@ fn bevel(
     let d = periodic_edt(mask, inward, None);
     let scale = w.min(h) as f64;
     let smooth = |t: f64| t * t * (3. - 2. * t);
-    Field::generate(w, h, |i| {
+    Field::parallel(w, h, |i| {
         let factor = width_map.map_or(1., |map| map.pixels()[i].clamp(0., 1.));
         if factor == 0. {
             return f32::from(mask.pixels()[i] > 0.5);
@@ -343,7 +343,7 @@ fn cells(w: u32, h: u32, seed: u64, [nx, ny]: [u32; 2], jitter: f32) -> Result<F
             sites.push((x as f64 + offset(2 * key), y as f64 + offset(2 * key + 1)));
         }
     }
-    Field::generate(w, h, |i| {
+    Field::parallel(w, h, |i| {
         let x = ((i % w as usize) as f64 + 0.5) * nx as f64 / w as f64;
         let y = ((i / w as usize) as f64 + 0.5) * ny as f64 / h as f64;
         let center = (y as usize + 5) * stride + x as usize + 5;

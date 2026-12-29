@@ -33,7 +33,8 @@ fn near_wins_in_both_orders() {
     let run = run(&mut session);
     let mat = Material::new(&run).unwrap();
     for depths in [[1., 2.], [2., 1.]] {
-        let mut f = Frame::new(4);
+        let mut rgb = vec![38; 48];
+        let mut f = Frame::new(4, 0, &mut rgb);
         for z in depths {
             let mut vertex = mat.plane(0.5, 0.5, 1.);
             vertex.n = if z == 2. { Z } else { Y };
@@ -68,4 +69,34 @@ fn sheet_matches_independent_views() {
     let mut cam = View::Cube.camera();
     cam.yaw += 20.;
     assert_ne!(render(View::Cube), mat.render(View::Cube, 48, cam).unwrap());
+}
+#[test]
+fn bands_match_a_single_frame() {
+    let mut session = Session::default();
+    let run = run(&mut session);
+    let mat = Material::new(&run).unwrap();
+    // Two intersecting quads: visibility changes inside bands and across their edges.
+    let quad = |z: [f32; 4]| {
+        let corners = [[1., 1.], [15., 2.], [2., 14.], [13., 15.]];
+        let vertex = |([x, y], z): ([f32; 2], f32)| Vertex {
+            p: [x, y, z],
+            u: x / 16.,
+            ..mat.plane(0.5, y / 16., 1.)
+        };
+        (
+            2,
+            corners.into_iter().zip(z).map(vertex).collect::<Vec<_>>(),
+        )
+    };
+    let patches = [quad([0., 2., 0., 2.]), quad([1.; 4])];
+    let mut whole = vec![38; 3 * 16 * 16];
+    mat.draw(&patches, Frame::new(16, 0, &mut whole));
+    assert!(whole.iter().any(|&c| c != 38));
+    for rows in [1, 3, 7] {
+        let mut banded = vec![38; whole.len()];
+        for (i, band) in banded.chunks_mut(3 * 16 * rows).enumerate() {
+            mat.draw(&patches, Frame::new(16, i * rows, band));
+        }
+        assert_eq!(banded, whole);
+    }
 }

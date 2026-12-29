@@ -90,8 +90,8 @@ fn inspect(file: &str, args: &[String]) -> Result<()> {
     if !(1..=4096).contains(&size) {
         return Err("panel size must be 1..=4096".into());
     }
-    let mut session = load(file)?;
-    let run = session.evaluate(&MAPS, size, size)?;
+    let session = load(file)?;
+    let run = session.graph().evaluate_outputs(&MAPS, size, size)?;
     let mat = Material::new(&run)?;
     let start = std::time::Instant::now();
     let pixels = mat.render(view, size, camera)?;
@@ -194,11 +194,18 @@ fn render() -> Result<()> {
     if !(1..=8192).contains(&w) || !(1..=8192).contains(&h) {
         return Err("dimensions must be 1..=8192".into());
     }
-    let mut session = load(file)?;
+    let session = load(file)?;
     if target == "--pbr" {
-        export(&session.evaluate(&MAPS, w, h)?, Path::new(path))?
+        export(
+            &session.graph().evaluate_outputs(&MAPS, w, h)?,
+            Path::new(path),
+        )?
     } else {
-        map(&session.evaluate(&[target], w, h)?, target, Path::new(path))?
+        map(
+            &session.graph().evaluate_outputs(&[target], w, h)?,
+            target,
+            Path::new(path),
+        )?
     }
     println!("{target} {w}x{h} -> {path}");
     Ok(())

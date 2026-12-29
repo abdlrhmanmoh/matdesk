@@ -19,6 +19,14 @@ pub(crate) enum Value {
     Normal(RgbField),
 }
 impl Value {
+    pub(crate) fn buffer_bytes(&self) -> usize {
+        match self {
+            Self::Path(p) => p.buffer_bytes(),
+            Self::Layout(_, stamps) => stamps.capacity() * size_of::<crate::scatter::Stamp>(),
+            Self::Gray(f) => f.buffer_bytes(),
+            Self::Color(f) | Self::Normal(f) => f.pixels.capacity() * size_of::<[f32; 3]>(),
+        }
+    }
     /// Whether a cached value can serve this resolution. Paths serve every one.
     pub fn fits(&self, dims: [u32; 2]) -> bool {
         match self {
@@ -112,6 +120,24 @@ impl RgbField {
         Ok(Self {
             dims: [w, h],
             pixels,
+        })
+    }
+}
+impl RgbField {
+    /// `generate` for expensive pure kernels, spread over worker threads.
+    pub(crate) fn parallel(
+        w: u32,
+        h: u32,
+        at: impl Fn(usize) -> [f32; 3] + Sync,
+    ) -> Result<Self, Error> {
+        let n = (w as usize)
+            .checked_mul(h as usize)
+            .filter(|n| *n > 0)
+            .ok_or(Error::InvalidExtent)?;
+        let finite = |p: &[f32; 3]| p.iter().all(|x| x.is_finite());
+        Ok(Self {
+            dims: [w, h],
+            pixels: crate::parallel::pixels(n, finite, at)?,
         })
     }
 }
@@ -270,7 +296,7 @@ impl Node {
             }
             Self::Normal { input, scale } => {
                 let f = run.get(input).unwrap();
-                return Ok(Value::Normal(RgbField::generate(w, h, |i| {
+                return Ok(Value::Normal(RgbField::parallel(w, h, |i| {
                     let [l, r, u, d] = neighbors(f, i, 1, 1);
                     let x = (l - r) * w as f64 * 0.5 * *scale as f64;
                     let y = (d - u) * h as f64 * 0.5 * *scale as f64;
@@ -299,7 +325,7 @@ pub(crate) fn relief(f: &Field, scale: f32, ao: bool) -> Result<Field, Error> {
     let [w, h] = f.dimensions();
     let s = scale as f64;
     let steps = [128, 64, 32, 16].map(|div| ((w / div).max(1) as usize, (h / div).max(1) as usize));
-    Field::generate(w, h, |i| {
+    Field::parallel(w, h, |i| {
         let c = f.pixels()[i] as f64;
         if !ao {
             let [l, r, u, d] = neighbors(f, i, 1, 1);

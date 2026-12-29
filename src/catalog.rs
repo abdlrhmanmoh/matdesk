@@ -1,5 +1,7 @@
 //! Reusable metadata and compact discovery for extension operations.
-//! The DSL parses every entry here through one generic parser path.
+//! Each operation is one `Op`: the parser and discovery read nothing else about it.
+use crate::{BinaryOp, Node, UnaryOp};
+use std::sync::LazyLock;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ArgKind {
@@ -12,6 +14,11 @@ pub enum ArgKind {
 pub struct ArgInfo {
     pub name: &'static str,
     pub kind: ArgKind,
+    /// Displayed type, e.g. `gray|color`, or the names a choice accepts.
+    pub accepts: &'static str,
+    /// Names standing for 0, 1, 2... in an integer argument.
+    pub choices: &'static [&'static str],
+    /// DSL text, or the name of an earlier argument to copy.
     pub default: Option<&'static str>,
 }
 
@@ -59,39 +66,97 @@ impl NodeInfo {
     }
 }
 
-const fn field(name: &'static str) -> ArgInfo {
+pub(crate) type Parsed<T> = Result<T, String>;
+
+pub(crate) struct Op {
+    pub info: NodeInfo,
+    /// Argument text of a standalone call.
+    pub example: &'static str,
+    pub build: fn(&Args) -> Parsed<Node>,
+}
+
+#[derive(Debug, Clone)]
+pub(crate) enum Value {
+    Field(String),
+    Number(f32),
+    Integer(u64),
+}
+
+/// Values in signature order. Only omitted optional fields are `None`.
+#[derive(Debug, Default)]
+pub(crate) struct Args {
+    pub values: Vec<Option<Value>>,
+    pub repeat: Vec<Args>,
+}
+
+impl Args {
+    pub fn optional_field(&self, i: usize) -> Option<String> {
+        match self.values.get(i) {
+            Some(Some(Value::Field(value))) => Some(value.clone()),
+            _ => None,
+        }
+    }
+    pub fn field(&self, i: usize) -> Parsed<String> {
+        self.optional_field(i)
+            .ok_or_else(|| format!("expected field argument {}", i + 1))
+    }
+    pub fn number(&self, i: usize) -> Parsed<f32> {
+        match self.values.get(i) {
+            Some(Some(Value::Number(value))) => Ok(*value),
+            _ => Err(format!("expected numeric argument {}", i + 1)),
+        }
+    }
+    pub fn integer(&self, i: usize) -> Parsed<u64> {
+        match self.values.get(i) {
+            Some(Some(Value::Integer(value))) => Ok(*value),
+            _ => Err(format!("expected integer argument {}", i + 1)),
+        }
+    }
+    pub fn u32(&self, i: usize) -> Parsed<u32> {
+        u32::try_from(self.integer(i)?).map_err(|_| format!("argument {} out of range", i + 1))
+    }
+    pub fn u8(&self, i: usize) -> Parsed<u8> {
+        u8::try_from(self.integer(i)?).map_err(|_| format!("argument {} out of range", i + 1))
+    }
+    pub fn pair(&self, i: usize) -> Parsed<[u32; 2]> {
+        Ok([self.u32(i)?, self.u32(i + 1)?])
+    }
+}
+
+const fn arg(name: &'static str, kind: ArgKind, accepts: &'static str) -> ArgInfo {
     ArgInfo {
         name,
-        kind: ArgKind::Field,
+        kind,
+        accepts,
+        choices: &[],
         default: None,
     }
 }
+const fn typed(name: &'static str, accepts: &'static str) -> ArgInfo {
+    arg(name, ArgKind::Field, accepts)
+}
+const fn field(name: &'static str) -> ArgInfo {
+    typed(name, "gray")
+}
+const fn image(name: &'static str) -> ArgInfo {
+    typed(name, "gray|color")
+}
 const fn number(name: &'static str) -> ArgInfo {
-    ArgInfo {
-        name,
-        kind: ArgKind::Number,
-        default: None,
-    }
+    arg(name, ArgKind::Number, "number")
 }
 const fn number_default(name: &'static str, default: &'static str) -> ArgInfo {
     ArgInfo {
-        name,
-        kind: ArgKind::Number,
         default: Some(default),
+        ..number(name)
     }
 }
 const fn integer(name: &'static str) -> ArgInfo {
-    ArgInfo {
-        name,
-        kind: ArgKind::Integer,
-        default: None,
-    }
+    arg(name, ArgKind::Integer, "integer")
 }
 const fn integer_default(name: &'static str, default: &'static str) -> ArgInfo {
     ArgInfo {
-        name,
-        kind: ArgKind::Integer,
         default: Some(default),
+        ..integer(name)
     }
 }
 
@@ -101,32 +166,60 @@ const fn info(
     summary: &'static str,
     output: &'static str,
     args: &'static [ArgInfo],
-) -> NodeInfo {
-    NodeInfo {
-        name,
-        category,
-        summary,
-        output,
-        args,
-        repeat: &[],
-        min_repeat: 0,
+    example: &'static str,
+    build: fn(&Args) -> Parsed<Node>,
+) -> Op {
+    Op {
+        info: NodeInfo {
+            name,
+            category,
+            summary,
+            output,
+            args,
+            repeat: &[],
+            min_repeat: 0,
+        },
+        example,
+        build,
     }
 }
 
 const BINARY: &[ArgInfo] = &[field("a"), field("b")];
 const ONE_FIELD: &[ArgInfo] = &[field("input")];
 const EDGES: &[ArgInfo] = &[field("input"), number("low"), number("high")];
-const STOPS: &[ArgInfo] = &[number("position"), field("color")];
-/// Trailing filter code shared by every transform: 0 bilinear, 1 nearest, 2 bicubic.
-const RESAMPLE: ArgInfo = integer_default("resample", "0");
+const STOPS: &[ArgInfo] = &[number("position"), typed("color", "color")];
+/// Trailing filter shared by every transform.
+const RESAMPLE: ArgInfo = ArgInfo {
+    accepts: "integer|name",
+    choices: &["bilinear", "nearest", "bicubic"],
+    ..integer_default("resample", "0")
+};
+const BLEND_MODE: ArgInfo = ArgInfo {
+    accepts: "integer|name",
+    choices: &[
+        "normal",
+        "multiply",
+        "screen",
+        "overlay",
+        "darken",
+        "lighten",
+        "add",
+        "subtract",
+        "difference",
+        "exclusion",
+        "soft_light",
+        "hard_light",
+    ],
+    ..integer("mode")
+};
 const CENTER: &[ArgInfo] = &[
-    field("input"),
+    image("input"),
     number_default("cx", ".5"),
     number_default("cy", ".5"),
     RESAMPLE,
 ];
 
-static SPECS: &[NodeInfo] = &[
+pub(crate) static OPS: &[Op] = &[
     // Phase 1I: math and adjustments
     info(
         "divide",
@@ -134,6 +227,14 @@ static SPECS: &[NodeInfo] = &[
         "a / b; exact zero denominator returns 0",
         "gray",
         BINARY,
+        "gradient(),.5",
+        |a| {
+            Ok(Node::Binary {
+                op: BinaryOp::Divide,
+                a: a.field(0)?,
+                b: a.field(1)?,
+            })
+        },
     ),
     info(
         "power",
@@ -141,6 +242,14 @@ static SPECS: &[NodeInfo] = &[
         "a raised to finite power b",
         "gray",
         BINARY,
+        "gradient(),.5",
+        |a| {
+            Ok(Node::Binary {
+                op: BinaryOp::Power,
+                a: a.field(0)?,
+                b: a.field(1)?,
+            })
+        },
     ),
     info(
         "min",
@@ -148,6 +257,14 @@ static SPECS: &[NodeInfo] = &[
         "component minimum of a and b",
         "gray",
         BINARY,
+        "gradient(),.5",
+        |a| {
+            Ok(Node::Binary {
+                op: BinaryOp::Min,
+                a: a.field(0)?,
+                b: a.field(1)?,
+            })
+        },
     ),
     info(
         "max",
@@ -155,14 +272,42 @@ static SPECS: &[NodeInfo] = &[
         "component maximum of a and b",
         "gray",
         BINARY,
+        "gradient(),.5",
+        |a| {
+            Ok(Node::Binary {
+                op: BinaryOp::Max,
+                a: a.field(0)?,
+                b: a.field(1)?,
+            })
+        },
     ),
-    info("abs", "math", "absolute value", "gray", ONE_FIELD),
+    info(
+        "abs",
+        "math",
+        "absolute value",
+        "gray",
+        ONE_FIELD,
+        "gradient()",
+        |a| {
+            Ok(Node::Unary {
+                op: UnaryOp::Abs,
+                input: a.field(0)?,
+            })
+        },
+    ),
     info(
         "sqrt",
         "math",
         "square root; negatives become 0",
         "gray",
         ONE_FIELD,
+        "gradient()",
+        |a| {
+            Ok(Node::Unary {
+                op: UnaryOp::Sqrt,
+                input: a.field(0)?,
+            })
+        },
     ),
     info(
         "modulo",
@@ -170,6 +315,14 @@ static SPECS: &[NodeInfo] = &[
         "Euclidean-style floor modulo; zero denominator returns 0",
         "gray",
         BINARY,
+        "gradient(),.5",
+        |a| {
+            Ok(Node::Binary {
+                op: BinaryOp::Modulo,
+                a: a.field(0)?,
+                b: a.field(1)?,
+            })
+        },
     ),
     info(
         "fract",
@@ -177,15 +330,55 @@ static SPECS: &[NodeInfo] = &[
         "fractional part in [0,1)",
         "gray",
         ONE_FIELD,
+        "gradient()",
+        |a| {
+            Ok(Node::Unary {
+                op: UnaryOp::Fract,
+                input: a.field(0)?,
+            })
+        },
     ),
-    info("floor", "math", "round down", "gray", ONE_FIELD),
-    info("ceil", "math", "round up", "gray", ONE_FIELD),
+    info(
+        "floor",
+        "math",
+        "round down",
+        "gray",
+        ONE_FIELD,
+        "gradient()",
+        |a| {
+            Ok(Node::Unary {
+                op: UnaryOp::Floor,
+                input: a.field(0)?,
+            })
+        },
+    ),
+    info(
+        "ceil",
+        "math",
+        "round up",
+        "gray",
+        ONE_FIELD,
+        "gradient()",
+        |a| {
+            Ok(Node::Unary {
+                op: UnaryOp::Ceil,
+                input: a.field(0)?,
+            })
+        },
+    ),
     info(
         "round",
         "math",
         "nearest integer, midpoint away from zero",
         "gray",
         ONE_FIELD,
+        "gradient()",
+        |a| {
+            Ok(Node::Unary {
+                op: UnaryOp::Round,
+                input: a.field(0)?,
+            })
+        },
     ),
     info(
         "smoothstep",
@@ -193,6 +386,14 @@ static SPECS: &[NodeInfo] = &[
         "smooth Hermite ramp from low to high; equal edges are a step",
         "gray",
         EDGES,
+        "gradient(),.2,.8",
+        |a| {
+            Ok(Node::Smoothstep {
+                input: a.field(0)?,
+                low: a.number(1)?,
+                high: a.number(2)?,
+            })
+        },
     ),
     info(
         "remap",
@@ -206,6 +407,16 @@ static SPECS: &[NodeInfo] = &[
             number("to_min"),
             number("to_max"),
         ],
+        "gradient(),0,1,.2,.8",
+        |a| {
+            Ok(Node::Remap {
+                input: a.field(0)?,
+                from_min: a.number(1)?,
+                from_max: a.number(2)?,
+                to_min: a.number(3)?,
+                to_max: a.number(4)?,
+            })
+        },
     ),
     info(
         "quantize",
@@ -213,6 +424,13 @@ static SPECS: &[NodeInfo] = &[
         "clamp to [0,1] and snap to steps evenly spaced levels",
         "gray",
         &[field("input"), integer("steps")],
+        "gradient(),5",
+        |a| {
+            Ok(Node::Quantize {
+                input: a.field(0)?,
+                steps: a.u32(1)?,
+            })
+        },
     ),
     info(
         "auto_levels",
@@ -220,6 +438,8 @@ static SPECS: &[NodeInfo] = &[
         "stretch current field minimum and maximum to [0,1]; constant returns 0",
         "gray",
         ONE_FIELD,
+        "gradient()",
+        |a| Ok(Node::AutoLevels { input: a.field(0)? }),
     ),
     info(
         "histogram_range",
@@ -227,6 +447,14 @@ static SPECS: &[NodeInfo] = &[
         "clamp and stretch [low, high] to [0,1]",
         "gray",
         EDGES,
+        "gradient(),.2,.8",
+        |a| {
+            Ok(Node::HistogramRange {
+                input: a.field(0)?,
+                low: a.number(1)?,
+                high: a.number(2)?,
+            })
+        },
     ),
     info(
         "histogram_select",
@@ -234,6 +462,14 @@ static SPECS: &[NodeInfo] = &[
         "triangular band centered at position with full width; width 0 tests equality",
         "gray",
         &[field("input"), number("position"), number("width")],
+        "gradient(),.5,.3",
+        |a| {
+            Ok(Node::HistogramSelect {
+                input: a.field(0)?,
+                position: a.number(1)?,
+                width: a.number(2)?,
+            })
+        },
     ),
     info(
         "curve",
@@ -247,22 +483,44 @@ static SPECS: &[NodeInfo] = &[
             number("x2"),
             number("y2"),
         ],
+        "gradient(),.3,.1,.7,.9",
+        |a| {
+            Ok(Node::Curve {
+                input: a.field(0)?,
+                points: [a.number(1)?, a.number(2)?, a.number(3)?, a.number(4)?],
+            })
+        },
     ),
-    NodeInfo {
-        name: "gradient_stops",
-        category: "adjust",
-        summary: "linear multistop RGB map; 2..=64 strictly increasing positions in 0..=1 and color fields",
-        output: "color",
-        args: ONE_FIELD,
-        repeat: STOPS,
-        min_repeat: 2,
+    Op {
+        info: NodeInfo {
+            name: "gradient_stops",
+            category: "adjust",
+            summary: "linear multistop RGB map; 2..=64 strictly increasing positions in 0..=1 and color fields",
+            output: "color",
+            args: ONE_FIELD,
+            repeat: STOPS,
+            min_repeat: 2,
+        },
+        example: "gradient(),0,rgb(0,0,0),1,rgb(1,.5,0)",
+        build: |a| {
+            Ok(Node::GradientStops {
+                input: a.field(0)?,
+                stops: a
+                    .repeat
+                    .iter()
+                    .map(|p| Ok((p.number(0)?, p.field(1)?)))
+                    .collect::<Parsed<_>>()?,
+            })
+        },
     },
     info(
         "grayscale",
         "adjust",
         "linear Rec.709 luminance of a color field",
         "gray",
-        ONE_FIELD,
+        &[typed("input", "color")],
+        "rgb(.3,.5,.7)",
+        |a| Ok(Node::Grayscale { input: a.field(0)? }),
     ),
     // Phase 1J: 2D transformations
     info(
@@ -271,7 +529,7 @@ static SPECS: &[NodeInfo] = &[
         "scale, rotate clockwise in degrees and translate in UV around tile center; resample 0=bilinear, 1=nearest, 2=bicubic",
         "gray|color",
         &[
-            field("input"),
+            image("input"),
             number("tx"),
             number("ty"),
             number("degrees"),
@@ -279,13 +537,34 @@ static SPECS: &[NodeInfo] = &[
             number("sy"),
             RESAMPLE,
         ],
+        "gradient(),.1,0,30,1,1",
+        |a| {
+            Ok(Node::Transform2D {
+                input: a.field(0)?,
+                tx: a.number(1)?,
+                ty: a.number(2)?,
+                degrees: a.number(3)?,
+                sx: a.number(4)?,
+                sy: a.number(5)?,
+                resample: a.u8(6)?,
+            })
+        },
     ),
     info(
         "translate",
         "transform",
         "translate features by (tx, ty) tile widths, wrapping edges; resample 0=bilinear, 1=nearest, 2=bicubic",
         "gray|color",
-        &[field("input"), number("tx"), number("ty"), RESAMPLE],
+        &[image("input"), number("tx"), number("ty"), RESAMPLE],
+        "gradient(),.2,0",
+        |a| {
+            Ok(Node::Translate {
+                input: a.field(0)?,
+                x: a.number(1)?,
+                y: a.number(2)?,
+                resample: a.u8(3)?,
+            })
+        },
     ),
     info(
         "rotate",
@@ -293,12 +572,21 @@ static SPECS: &[NodeInfo] = &[
         "clockwise rotate in degrees around optional UV center, wrapping edges; resample 0=bilinear, 1=nearest, 2=bicubic",
         "gray|color",
         &[
-            field("input"),
+            image("input"),
             number("degrees"),
             number_default("cx", ".5"),
             number_default("cy", ".5"),
             RESAMPLE,
         ],
+        "gradient(),45,resample=nearest",
+        |a| {
+            Ok(Node::Rotate {
+                input: a.field(0)?,
+                degrees: a.number(1)?,
+                center: [a.number(2)?, a.number(3)?],
+                resample: a.u8(4)?,
+            })
+        },
     ),
     info(
         "scale",
@@ -306,27 +594,52 @@ static SPECS: &[NodeInfo] = &[
         "scale around optional UV center; factors must be nonzero; negative mirrors; resample 0=bilinear, 1=nearest, 2=bicubic",
         "gray|color",
         &[
-            field("input"),
+            image("input"),
             number("sx"),
             number("sy"),
             number_default("cx", ".5"),
             number_default("cy", ".5"),
             RESAMPLE,
         ],
+        "gradient(),.5,1",
+        |a| {
+            Ok(Node::Scale {
+                input: a.field(0)?,
+                factor: [a.number(1)?, a.number(2)?],
+                center: [a.number(3)?, a.number(4)?],
+                resample: a.u8(5)?,
+            })
+        },
     ),
     info(
         "mirror",
         "transform",
         "mirror axis 0=x flip, 1=y flip, 2=both; resample 0=bilinear, 1=nearest, 2=bicubic",
         "gray|color",
-        &[field("input"), integer_default("axis", "0"), RESAMPLE],
+        &[image("input"), integer_default("axis", "0"), RESAMPLE],
+        "gradient()",
+        |a| {
+            Ok(Node::Mirror {
+                input: a.field(0)?,
+                axis: a.u8(1)?,
+                resample: a.u8(2)?,
+            })
+        },
     ),
     info(
         "symmetry",
         "transform",
         "seamless mirror-fold repeat x by y times; integers 1..=64; resample 0=bilinear, 1=nearest, 2=bicubic",
         "gray|color",
-        &[field("input"), integer("x"), integer("y"), RESAMPLE],
+        &[image("input"), integer("x"), integer("y"), RESAMPLE],
+        "gradient(),3,2",
+        |a| {
+            Ok(Node::Symmetry {
+                input: a.field(0)?,
+                repeats: [a.u32(1)?, a.u32(2)?],
+                resample: a.u8(3)?,
+            })
+        },
     ),
     info(
         "skew",
@@ -334,11 +647,20 @@ static SPECS: &[NodeInfo] = &[
         "skew amount on axis 0=horizontal or 1=vertical; resample 0=bilinear, 1=nearest, 2=bicubic",
         "gray|color",
         &[
-            field("input"),
+            image("input"),
             number("amount"),
             integer_default("axis", "0"),
             RESAMPLE,
         ],
+        "gradient(),.3",
+        |a| {
+            Ok(Node::Skew {
+                input: a.field(0)?,
+                amount: a.number(1)?,
+                axis: a.u8(2)?,
+                resample: a.u8(3)?,
+            })
+        },
     ),
     info(
         "polar",
@@ -346,6 +668,14 @@ static SPECS: &[NodeInfo] = &[
         "sample input in polar coordinates (angle, radius); inverse of cartesian; resample 0=bilinear, 1=nearest, 2=bicubic",
         "gray|color",
         CENTER,
+        "gradient()",
+        |a| {
+            Ok(Node::Polar {
+                input: a.field(0)?,
+                center: [a.number(1)?, a.number(2)?],
+                resample: a.u8(3)?,
+            })
+        },
     ),
     info(
         "cartesian",
@@ -353,6 +683,14 @@ static SPECS: &[NodeInfo] = &[
         "sample input disk at (center + radius*(cos,sin)); inverse of polar; resample 0=bilinear, 1=nearest, 2=bicubic",
         "gray|color",
         CENTER,
+        "gradient()",
+        |a| {
+            Ok(Node::Cartesian {
+                input: a.field(0)?,
+                center: [a.number(1)?, a.number(2)?],
+                resample: a.u8(3)?,
+            })
+        },
     ),
     info(
         "tile",
@@ -360,13 +698,22 @@ static SPECS: &[NodeInfo] = &[
         "repeat input x by y times with optional UV offsets; resample 0=bilinear, 1=nearest, 2=bicubic",
         "gray|color",
         &[
-            field("input"),
+            image("input"),
             integer("x"),
             integer("y"),
             number_default("offset_x", "0"),
             number_default("offset_y", "0"),
             RESAMPLE,
         ],
+        "gradient(),3,2",
+        |a| {
+            Ok(Node::Tile {
+                input: a.field(0)?,
+                repeats: [a.u32(1)?, a.u32(2)?],
+                offset: [a.number(3)?, a.number(4)?],
+                resample: a.u8(5)?,
+            })
+        },
     ),
     info(
         "crop",
@@ -374,30 +721,60 @@ static SPECS: &[NodeInfo] = &[
         "sample UV sub-rectangle (x,y,width,height) stretched to full tile; resample 0=bilinear, 1=nearest, 2=bicubic",
         "gray|color",
         &[
-            field("input"),
+            image("input"),
             number("x"),
             number("y"),
             number("width"),
             number("height"),
             RESAMPLE,
         ],
+        "gradient(),.1,.2,.5,.5",
+        |a| {
+            Ok(Node::Crop {
+                input: a.field(0)?,
+                origin: [a.number(1)?, a.number(2)?],
+                size: [a.number(3)?, a.number(4)?],
+                resample: a.u8(5)?,
+            })
+        },
     ),
     // Phase 1K: paths
-    NodeInfo {
-        name: "path",
-        category: "path",
-        summary: "2..=64 unwrapped UV points in -1..=2; closed 0=open, 1=loop; smooth 0=polyline, 1=centripetal Catmull-Rom",
-        output: "path",
-        args: &[integer("closed"), integer("smooth")],
-        repeat: &[number("x"), number("y")],
-        min_repeat: 2,
+    Op {
+        info: NodeInfo {
+            name: "path",
+            category: "path",
+            summary: "2..=64 unwrapped UV points in -1..=2; closed 0=open, 1=loop; smooth 0=polyline, 1=centripetal Catmull-Rom",
+            output: "path",
+            args: &[integer("closed"), integer("smooth")],
+            repeat: &[number("x"), number("y")],
+            min_repeat: 2,
+        },
+        example: "0,0,.1,.2,.9,.8",
+        build: |a| {
+            Ok(Node::Path {
+                closed: a.u8(0)?,
+                smooth: a.u8(1)?,
+                points: a
+                    .repeat
+                    .iter()
+                    .map(|p| Ok([p.number(0)?, p.number(1)?]))
+                    .collect::<Parsed<_>>()?,
+            })
+        },
     },
     info(
         "stroke",
         "path",
         "periodic signed distance to a round-capped path of full UV width; negative inside",
         "gray",
-        &[field("path"), number("width")],
+        &[typed("path", "path"), number("width")],
+        "path(0,0,.1,.2,.9,.8),.05",
+        |a| {
+            Ok(Node::Stroke {
+                path: a.field(0)?,
+                width: a.number(1)?,
+            })
+        },
     ),
     info(
         "curve_layout",
@@ -405,13 +782,24 @@ static SPECS: &[NodeInfo] = &[
         "splatter layout of count stamps (min/max UV sides) evenly spaced by arc length; align 1=follow tangent, 0=axis-aligned",
         "layout",
         &[
-            field("path"),
+            typed("path", "path"),
             integer("seed"),
             integer("count"),
             number("min"),
             number("max"),
             integer_default("align", "1"),
         ],
+        "path(0,0,.1,.2,.9,.8),7,10,.05,.1",
+        |a| {
+            Ok(Node::CurveLayout {
+                path: a.field(0)?,
+                seed: a.integer(1)?,
+                count: a.u32(2)?,
+                min: a.number(3)?,
+                max: a.number(4)?,
+                align: a.u8(5)?,
+            })
+        },
     ),
     // Additional color pack
     info(
@@ -419,18 +807,32 @@ static SPECS: &[NodeInfo] = &[
         "color",
         "masked component blend: 0 normal, 1 multiply, 2 screen, 3 overlay, 4 darken, 5 lighten, 6 add, 7 subtract, 8 difference, 9 exclusion, 10 soft_light, 11 hard_light",
         "gray|color",
-        &[field("a"), field("b"), field("mask"), integer("mode")],
+        &[image("a"), image("b"), field("mask"), BLEND_MODE],
+        "gradient(),mode=overlay,b=.5,mask=1",
+        |a| {
+            Ok(Node::BlendMode {
+                a: a.field(0)?,
+                b: a.field(1)?,
+                mask: a.field(2)?,
+                mode: a.u8(3)?,
+            })
+        },
     ),
 ];
 
 pub fn catalog() -> &'static [NodeInfo] {
-    SPECS
+    static INFO: LazyLock<Vec<NodeInfo>> = LazyLock::new(|| OPS.iter().map(|op| op.info).collect());
+    &INFO
 }
 
 pub fn describe_node(name: &str) -> Option<&'static NodeInfo> {
-    SPECS.iter().find(|info| info.name == name)
+    catalog().iter().find(|info| info.name == name)
 }
 
-pub(crate) fn spec(name: &str) -> Option<&'static NodeInfo> {
-    describe_node(name)
+/// Any operation callable by name, native or cataloged.
+pub(crate) fn op(name: &str) -> Option<&'static Op> {
+    crate::builtin::OPS
+        .iter()
+        .chain(OPS)
+        .find(|op| op.info.name == name)
 }

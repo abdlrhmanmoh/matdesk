@@ -1,5 +1,5 @@
-use crate::catalog::{ArgInfo, ArgKind, NodeInfo};
-use crate::{BinaryOp, Error, Node, Noise, UnaryOp};
+use crate::catalog::{ArgInfo, ArgKind, Args, Parsed, Value};
+use crate::{Error, Node};
 
 use crate::composite::{Definition, Params};
 use std::collections::{HashMap, HashSet};
@@ -43,7 +43,6 @@ pub(crate) fn parse(
     })
 }
 
-type Parsed<T> = Result<T, String>;
 struct Parser<'a> {
     rest: &'a str,
     owner: String,
@@ -342,89 +341,71 @@ impl<'a> Parser<'a> {
     // Bind source slices first. Lowering in signature order keeps anonymous node
     // names (and warm caches) independent of the order of named arguments.
     fn call(&mut self, name: &str, pipe: Option<String>, depth: u8) -> Parsed<String> {
-        use crate::builtin::Builtin;
-        let builtin = Builtin::parse(name);
-        let catalog = crate::catalog::spec(name);
-        let (fixed, repeat, minimum) = if let Some(spec) = catalog {
-            (spec.args, spec.repeat, spec.min_repeat as usize)
-        } else if let Some(op) = &builtin {
-            let native = op.args();
-            let split = if matches!(op, Builtin::splatter) {
-                2
-            } else {
-                native.len()
-            };
-            (
-                &native[..split],
-                &native[split..],
-                usize::from(split != native.len()),
-            )
-        } else {
-            return Err(format!("invalid operation {name}"));
-        };
+        let op = crate::catalog::op(name).ok_or_else(|| format!("invalid operation {name}"))?;
+        let (fixed, repeat) = (op.info.args, op.info.repeat);
         if pipe.is_some() && !fixed.first().is_some_and(|a| a.kind == ArgKind::Field) {
             return Err(format!("{name} takes no piped input"));
         }
         let first = usize::from(pipe.is_some());
         let (slots, groups) = self.bind(name, fixed, repeat, first)?;
         let tail = self.rest;
+        let minimum = usize::from(op.info.min_repeat);
         if groups < minimum {
             return Err(format!("{name} needs at least {minimum} repeated groups"));
         }
-        let mut args = Vec::new();
-        let mut repeated = Vec::new();
-        if let Some(key) = pipe {
-            args.push(ParsedArg::Field(key));
-        }
+        let mut args = Args::default();
+        args.values.extend(pipe.map(|key| Some(Value::Field(key))));
         for (i, slot) in slots.into_iter().enumerate().skip(first) {
-            let arg = if i < fixed.len() {
-                &fixed[i]
+            let (arg, required) = if let Some(arg) = fixed.get(i) {
+                (arg, false)
             } else {
                 let j = (i - fixed.len()) % repeat.len();
                 if j == 0 {
-                    repeated.push(Vec::new());
+                    args.repeat.push(Args::default());
                 }
-                &repeat[j]
-            };
-            // Fill skipped bevel controls in signature order; an absent map
-            // stays implicit rather than allocating a constant field.
-            let slot = if name == "bevel" && arg.kind != ArgKind::Field {
-                slot.or(arg.default)
-            } else {
-                slot
+                (&repeat[j], groups > 1)
             };
             let value = if let Some(source) = slot {
                 self.rest = source;
-                let value = match arg.kind {
-                    ArgKind::Field => ParsedArg::Field(self.expr(0, depth)?),
-                    ArgKind::Number => ParsedArg::Number(self.number()?),
-                    ArgKind::Integer => ParsedArg::Integer(self.choice(name, arg.name)?),
-                };
+                let value = self.value(name, arg, depth)?;
                 if !self.rest.trim().is_empty() {
                     return Err(format!("unexpected token in {name}.{}", arg.name));
                 }
-                self.rest = tail;
-                value
-            } else if arg.default.is_none() || (i >= fixed.len() && groups > 1) {
-                return Err(format!("missing argument {name}.{}", arg.name));
-            } else if builtin.is_some() {
-                // Native trailing defaults include derived y=x and absent masks.
-                continue;
+                Some(value)
             } else {
-                default_value(arg)?
+                let default = arg
+                    .default
+                    .filter(|_| !required)
+                    .ok_or_else(|| format!("missing argument {name}.{}", arg.name))?;
+                if arg.kind == ArgKind::Field {
+                    // Stay implicit instead of allocating a constant field.
+                    None
+                } else if let Some(j) = fixed[..i.min(fixed.len())]
+                    .iter()
+                    .position(|a| a.name == default)
+                {
+                    args.values[j].clone()
+                } else {
+                    self.rest = default;
+                    Some(self.value(name, arg, depth)?)
+                }
             };
-            if let Some(group) = repeated.last_mut() {
-                group.push(value);
+            self.rest = tail;
+            if let Some(group) = args.repeat.last_mut() {
+                group.values.push(value);
             } else {
-                args.push(value);
+                args.values.push(value);
             }
         }
-        let node = match (catalog, builtin) {
-            (Some(spec), _) => build_catalog_node(spec, &args, &repeated)?,
-            (_, Some(op)) => build_builtin(op, &args, &repeated)?,
-            _ => unreachable!(),
-        };
+        let node = (op.build)(&args)?;
         Ok(self.emit(node))
+    }
+    fn value(&mut self, name: &str, arg: &ArgInfo, depth: u8) -> Parsed<Value> {
+        Ok(match arg.kind {
+            ArgKind::Field => Value::Field(self.expr(0, depth)?),
+            ArgKind::Number => Value::Number(self.number()?),
+            ArgKind::Integer => Value::Integer(self.choice(name, arg)?),
+        })
     }
     fn bind(
         &mut self,
@@ -497,472 +478,21 @@ impl<'a> Parser<'a> {
 
         Ok((slots, groups))
     }
-    fn choice(&mut self, name: &str, arg: &str) -> Parsed<u64> {
-        let options: &[&str] = match (name, arg) {
-            ("bevel", "side") => &["inward", "outward"],
-            ("bevel", "profile") => &["linear", "round", "smooth", "concave", "convex"],
-            ("slope_blur", "mode") => &["blur", "min", "max"],
-            ("blend_mode", "mode") => &[
-                "normal",
-                "multiply",
-                "screen",
-                "overlay",
-                "darken",
-                "lighten",
-                "add",
-                "subtract",
-                "difference",
-                "exclusion",
-                "soft_light",
-                "hard_light",
-            ],
-            (_, "resample") => &["bilinear", "nearest", "bicubic"],
-            _ => return self.integer(),
-        };
-        if !matches!(name, "slope_blur" | "bevel")
-            && self
-                .rest
-                .starts_with(|c: char| c.is_ascii_digit() || c == '$')
+    fn choice(&mut self, name: &str, arg: &ArgInfo) -> Parsed<u64> {
+        let numeric = arg.accepts.starts_with("integer");
+        if arg.choices.is_empty()
+            || numeric
+                && self
+                    .rest
+                    .starts_with(|c: char| c.is_ascii_digit() || c == '$')
         {
             return self.integer();
         }
         let key = self.name()?;
-        options
+        arg.choices
             .iter()
             .position(|&v| v == key)
             .map(|i| i as u64)
-            .ok_or_else(|| format!("unknown {name}.{arg} {key}"))
+            .ok_or_else(|| format!("unknown {name}.{} {key}", arg.name))
     }
-}
-
-#[derive(Debug)]
-enum ParsedArg {
-    Field(String),
-    Number(f32),
-    Integer(u64),
-}
-
-fn default_value(arg: &ArgInfo) -> Parsed<ParsedArg> {
-    let text = arg.default.ok_or("missing default value")?;
-    match arg.kind {
-        ArgKind::Number => text
-            .parse::<f32>()
-            .map(ParsedArg::Number)
-            .map_err(|_| "invalid numeric default".into()),
-        ArgKind::Integer => text
-            .parse::<u64>()
-            .map(ParsedArg::Integer)
-            .map_err(|_| "invalid integer default".into()),
-        ArgKind::Field => Err("field arguments cannot have defaults".into()),
-    }
-}
-
-fn field_arg(args: &[ParsedArg], i: usize) -> Parsed<String> {
-    match args.get(i) {
-        Some(ParsedArg::Field(value)) => Ok(value.clone()),
-        _ => Err(format!("expected field argument {}", i + 1)),
-    }
-}
-fn number_arg(args: &[ParsedArg], i: usize) -> Parsed<f32> {
-    match args.get(i) {
-        Some(ParsedArg::Number(value)) => Ok(*value),
-        _ => Err(format!("expected numeric argument {}", i + 1)),
-    }
-}
-fn integer_arg(args: &[ParsedArg], i: usize) -> Parsed<u64> {
-    match args.get(i) {
-        Some(ParsedArg::Integer(value)) => Ok(*value),
-        _ => Err(format!("expected integer argument {}", i + 1)),
-    }
-}
-fn u32_arg(args: &[ParsedArg], i: usize) -> Parsed<u32> {
-    u32::try_from(integer_arg(args, i)?).map_err(|_| format!("argument {} out of range", i + 1))
-}
-fn u8_arg(args: &[ParsedArg], i: usize) -> Parsed<u8> {
-    u8::try_from(integer_arg(args, i)?).map_err(|_| format!("argument {} out of range", i + 1))
-}
-
-fn build_builtin(
-    op: crate::builtin::Builtin,
-    args: &[ParsedArg],
-    repeat: &[Vec<ParsedArg>],
-) -> Parsed<Node> {
-    use crate::builtin::Builtin as B;
-    let field = |i| field_arg(args, i);
-    let number = |i| number_arg(args, i);
-    let seed = || integer_arg(args, 0);
-    let periods = || -> Parsed<_> {
-        let x = u32_arg(args, 1)?;
-        Ok([
-            x,
-            if args.len() == 2 {
-                x
-            } else {
-                u32_arg(args, 2)?
-            },
-        ])
-    };
-    Ok(match op {
-        B::gradient => Node::Gradient,
-        B::noise => Node::Noise(Noise::new(seed()?, periods()?).map_err(|e| e.to_string())?),
-        B::fbm => Node::Fbm {
-            seed: seed()?,
-            periods: periods()?,
-            octaves: u8_arg(args, 3)?,
-        },
-        B::cells => Node::Cells {
-            seed: seed()?,
-            periods: periods()?,
-            jitter: number(3)?,
-        },
-        B::circle => Node::Circle {
-            center: [number(0)?, number(1)?],
-            radius: number(2)?,
-        },
-        B::rounded_box => Node::RoundedBox {
-            center: [number(0)?, number(1)?],
-            size: [number(2)?, number(3)?],
-            radius: number(4)?,
-        },
-        B::add => Node::Add(field(0)?, field(1)?),
-        B::multiply => Node::Multiply(field(0)?, field(1)?),
-        B::subtract => Node::Subtract(field(0)?, field(1)?),
-        B::invert => Node::Invert(field(0)?),
-        B::clamp => Node::Clamp {
-            input: field(0)?,
-            min: number(1)?,
-            max: number(2)?,
-        },
-        B::levels => Node::Levels {
-            input: field(0)?,
-            black: number(1)?,
-            white: number(2)?,
-            gamma: number(3)?,
-        },
-        B::histogram_scan => Node::HistogramScan {
-            input: field(0)?,
-            position: number(1)?,
-            width: number(2)?,
-        },
-        B::edge_detect => Node::EdgeDetect { input: field(0)? },
-        B::blur => Node::Blur {
-            input: field(0)?,
-            sigma: number(1)?,
-        },
-        B::slope_blur => {
-            let input = field(0)?;
-            let guide = field(1)?;
-            let radius = number(2)?;
-            let samples = u8_arg(args, 3)?;
-            match args.get(4) {
-                None | Some(ParsedArg::Integer(0)) => Node::SlopeBlur {
-                    input,
-                    guide,
-                    radius,
-                    samples,
-                },
-                _ => Node::SlopeExtrema {
-                    input,
-                    guide,
-                    radius,
-                    samples,
-                    mode: if integer_arg(args, 4)? == 1 {
-                        crate::Extremum::Min
-                    } else {
-                        crate::Extremum::Max
-                    },
-                },
-            }
-        }
-        B::slope_warp => Node::SlopeWarp {
-            input: field(0)?,
-            guide: field(1)?,
-            amount: number(2)?,
-        },
-        B::nearest_source => Node::NearestSource {
-            mask: field(0)?,
-            source: field(1)?,
-        },
-        B::distance => Node::Distance {
-            input: field(0)?,
-            cap: number(1)?,
-        },
-        B::bevel => {
-            use crate::{BevelProfile::*, BevelSide::*};
-            let input = field(0)?;
-            let radius = number(1)?;
-            let side = [Inward, Outward][integer_arg(args, 2)? as usize];
-            let profile = [Linear, Round, Smooth, Concave, Convex][integer_arg(args, 3)? as usize];
-            let smoothing = number(4)?;
-            let width_map = args.get(5).map(|_| field(5)).transpose()?;
-            if side == Inward && profile == Smooth && smoothing == 0. && width_map.is_none() {
-                Node::Bevel { input, radius }
-            } else {
-                Node::AdvancedBevel {
-                    input,
-                    radius,
-                    side,
-                    profile,
-                    smoothing,
-                    width_map,
-                }
-            }
-        }
-        B::flood_fill => Node::FloodFill { input: field(0)? },
-        B::region_random => Node::RegionRandom {
-            input: field(0)?,
-            seed: integer_arg(args, 1)?,
-        },
-        B::warp => Node::Warp {
-            input: field(0)?,
-            x: field(1)?,
-            y: field(2)?,
-            amount: number(3)?,
-        },
-        B::directional_warp => Node::DirectionalWarp {
-            input: field(0)?,
-            map: field(1)?,
-            amount: number(2)?,
-            degrees: number(3)?,
-        },
-        B::rgb => Node::Rgb([number(0)?, number(1)?, number(2)?]),
-        B::gradient_map => Node::GradientMap {
-            input: field(0)?,
-            low: field(1)?,
-            high: field(2)?,
-        },
-        B::blend => Node::Blend {
-            a: field(0)?,
-            b: field(1)?,
-            mask: field(2)?,
-        },
-        B::normal => Node::Normal {
-            input: field(0)?,
-            scale: number(1)?,
-        },
-        B::ao => Node::Ao {
-            input: field(0)?,
-            scale: number(1)?,
-        },
-        B::curvature => Node::Curvature {
-            input: field(0)?,
-            scale: number(1)?,
-        },
-        B::scatter_layout => Node::ScatterLayout {
-            seed: seed()?,
-            count: u32_arg(args, 1)?,
-            min: number(2)?,
-            max: number(3)?,
-            degrees: number(4)?,
-            density: args.get(5).map(|_| field(5)).transpose()?,
-        },
-        B::splatter => Node::Splatter {
-            layout: field(0)?,
-            background: field(1)?,
-            patterns: repeat
-                .iter()
-                .map(|pair| {
-                    Ok((
-                        field_arg(pair, 0)?,
-                        pair.get(1).map(|_| field_arg(pair, 1)).transpose()?,
-                    ))
-                })
-                .collect::<Parsed<_>>()?,
-        },
-    })
-}
-
-fn build_catalog_node(
-    spec: &NodeInfo,
-    args: &[ParsedArg],
-    repeat: &[Vec<ParsedArg>],
-) -> Parsed<Node> {
-    let field = |i| field_arg(args, i);
-    let number = |i| number_arg(args, i);
-    let node = match spec.name {
-        "divide" => Node::Binary {
-            op: BinaryOp::Divide,
-            a: field(0)?,
-            b: field(1)?,
-        },
-        "power" => Node::Binary {
-            op: BinaryOp::Power,
-            a: field(0)?,
-            b: field(1)?,
-        },
-        "min" => Node::Binary {
-            op: BinaryOp::Min,
-            a: field(0)?,
-            b: field(1)?,
-        },
-        "max" => Node::Binary {
-            op: BinaryOp::Max,
-            a: field(0)?,
-            b: field(1)?,
-        },
-        "modulo" => Node::Binary {
-            op: BinaryOp::Modulo,
-            a: field(0)?,
-            b: field(1)?,
-        },
-        "abs" => Node::Unary {
-            op: UnaryOp::Abs,
-            input: field(0)?,
-        },
-        "sqrt" => Node::Unary {
-            op: UnaryOp::Sqrt,
-            input: field(0)?,
-        },
-        "fract" => Node::Unary {
-            op: UnaryOp::Fract,
-            input: field(0)?,
-        },
-        "floor" => Node::Unary {
-            op: UnaryOp::Floor,
-            input: field(0)?,
-        },
-        "ceil" => Node::Unary {
-            op: UnaryOp::Ceil,
-            input: field(0)?,
-        },
-        "round" => Node::Unary {
-            op: UnaryOp::Round,
-            input: field(0)?,
-        },
-        "smoothstep" => Node::Smoothstep {
-            input: field(0)?,
-            low: number(1)?,
-            high: number(2)?,
-        },
-        "remap" => Node::Remap {
-            input: field(0)?,
-            from_min: number(1)?,
-            from_max: number(2)?,
-            to_min: number(3)?,
-            to_max: number(4)?,
-        },
-        "quantize" => Node::Quantize {
-            input: field(0)?,
-            steps: u32_arg(args, 1)?,
-        },
-        "auto_levels" => Node::AutoLevels { input: field(0)? },
-        "histogram_range" => Node::HistogramRange {
-            input: field(0)?,
-            low: number(1)?,
-            high: number(2)?,
-        },
-        "histogram_select" => Node::HistogramSelect {
-            input: field(0)?,
-            position: number(1)?,
-            width: number(2)?,
-        },
-        "curve" => Node::Curve {
-            input: field(0)?,
-            points: [number(1)?, number(2)?, number(3)?, number(4)?],
-        },
-        "gradient_stops" => {
-            let mut stops = Vec::with_capacity(repeat.len());
-            for pair in repeat {
-                stops.push((number_arg(pair, 0)?, field_arg(pair, 1)?));
-            }
-            Node::GradientStops {
-                input: field(0)?,
-                stops,
-            }
-        }
-        "path" => Node::Path {
-            closed: u8_arg(args, 0)?,
-            smooth: u8_arg(args, 1)?,
-            points: repeat
-                .iter()
-                .map(|pair| Ok([number_arg(pair, 0)?, number_arg(pair, 1)?]))
-                .collect::<Parsed<_>>()?,
-        },
-        "stroke" => Node::Stroke {
-            path: field(0)?,
-            width: number(1)?,
-        },
-        "curve_layout" => Node::CurveLayout {
-            path: field(0)?,
-            seed: integer_arg(args, 1)?,
-            count: u32_arg(args, 2)?,
-            min: number(3)?,
-            max: number(4)?,
-            align: u8_arg(args, 5)?,
-        },
-        "grayscale" => Node::Grayscale { input: field(0)? },
-        "transform2d" => Node::Transform2D {
-            input: field(0)?,
-            tx: number(1)?,
-            ty: number(2)?,
-            degrees: number(3)?,
-            sx: number(4)?,
-            sy: number(5)?,
-            resample: u8_arg(args, 6)?,
-        },
-        "translate" => Node::Translate {
-            input: field(0)?,
-            x: number(1)?,
-            y: number(2)?,
-            resample: u8_arg(args, 3)?,
-        },
-        "rotate" => Node::Rotate {
-            input: field(0)?,
-            degrees: number(1)?,
-            center: [number(2)?, number(3)?],
-            resample: u8_arg(args, 4)?,
-        },
-        "scale" => Node::Scale {
-            input: field(0)?,
-            factor: [number(1)?, number(2)?],
-            center: [number(3)?, number(4)?],
-            resample: u8_arg(args, 5)?,
-        },
-        "mirror" => Node::Mirror {
-            input: field(0)?,
-            axis: u8_arg(args, 1)?,
-            resample: u8_arg(args, 2)?,
-        },
-        "symmetry" => Node::Symmetry {
-            input: field(0)?,
-            repeats: [u32_arg(args, 1)?, u32_arg(args, 2)?],
-            resample: u8_arg(args, 3)?,
-        },
-        "skew" => Node::Skew {
-            input: field(0)?,
-            amount: number(1)?,
-            axis: u8_arg(args, 2)?,
-            resample: u8_arg(args, 3)?,
-        },
-        "polar" => Node::Polar {
-            input: field(0)?,
-            center: [number(1)?, number(2)?],
-            resample: u8_arg(args, 3)?,
-        },
-        "cartesian" => Node::Cartesian {
-            input: field(0)?,
-            center: [number(1)?, number(2)?],
-            resample: u8_arg(args, 3)?,
-        },
-        "tile" => Node::Tile {
-            input: field(0)?,
-            repeats: [u32_arg(args, 1)?, u32_arg(args, 2)?],
-            offset: [number(3)?, number(4)?],
-            resample: u8_arg(args, 5)?,
-        },
-        "crop" => Node::Crop {
-            input: field(0)?,
-            origin: [number(1)?, number(2)?],
-            size: [number(3)?, number(4)?],
-            resample: u8_arg(args, 5)?,
-        },
-        "blend_mode" => Node::BlendMode {
-            a: field(0)?,
-            b: field(1)?,
-            mask: field(2)?,
-            mode: u8_arg(args, 3)?,
-        },
-        _ => return Err(format!("unimplemented catalog operation {}", spec.name)),
-    };
-    Ok(node)
 }

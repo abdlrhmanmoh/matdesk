@@ -98,6 +98,69 @@ fn compact_and_wrapped() {
 }
 
 #[test]
+fn cache_budget_lru_and_extent_changes() {
+    let mut s = Session::default();
+    s.apply("a=1;b=2;c=3;col=rgb(1,0,0)").unwrap();
+    let gray = 5 * 3 * 4;
+    s.set_cache_budget(2 * gray);
+    for (target, hits) in [
+        ("a", 0),
+        ("b", 0),
+        ("a", 1),
+        ("c", 0),
+        ("col", 0),
+        ("a", 1),
+        ("b", 0),
+    ] {
+        assert_eq!(s.evaluate(&[target], 5, 3).unwrap().hits(), hits);
+        assert!(s.cache_bytes() <= 2 * gray);
+    }
+    s.set_cache_budget(gray);
+    assert_eq!(s.cache_bytes(), gray);
+    assert_eq!(s.evaluate(&["b"], 5, 3).unwrap().hits(), 1);
+    s.set_cache_budget(3 * gray);
+    s.evaluate(&["c"], 3, 5).unwrap();
+    assert_eq!(s.cache_bytes(), gray);
+    assert_eq!(s.evaluate(&["b"], 5, 3).unwrap().hits(), 0);
+    s.evaluate(&["col"], 5, 3).unwrap();
+    assert_eq!(s.cache_bytes(), 3 * gray);
+    s.clear_cache();
+    assert_eq!(s.cache_bytes(), 0);
+}
+
+#[test]
+fn outputs_only_preserves_shared_edges_aliases_and_targets() {
+    let mut s = Session::default();
+    s.apply("a=gradient();b=a+a;c=invert(a);d=b*c;alias=d")
+        .unwrap();
+    let targets = ["alias", "b", "alias"];
+    let expected = s
+        .graph()
+        .evaluate(&targets, 13, 7)
+        .unwrap()
+        .get("d")
+        .unwrap()
+        .pixels()
+        .to_vec();
+    for budget in [0, 13 * 7 * 4, 10000] {
+        s.set_cache_budget(budget);
+        s.clear_cache();
+        for _ in 0..2 {
+            let run = s.evaluate_outputs(&targets, 13, 7).unwrap();
+            assert_eq!(run.get("alias").unwrap().pixels(), expected);
+            assert!(run.get("b").is_some());
+            for name in ["a", "c", "d"] {
+                assert!(run.get(name).is_none());
+            }
+            assert!(s.cache_bytes() <= budget);
+        }
+    }
+    let run = s.evaluate(&targets, 13, 7).unwrap();
+    assert_eq!(run.hits(), 5);
+    assert!(run.get("a").is_some());
+}
+
+#[test]
 fn failed_run_does_not_replace_cached_fields() {
     let mut s = Session::default();
     s.apply("a=3e38; bad=a+a").unwrap();

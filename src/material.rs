@@ -79,7 +79,31 @@ impl Node {
             Polar { center, .. } | Cartesian { center, .. } => vec![center[0], center[1]],
             Tile { offset, .. } => vec![offset[0], offset[1]],
             Crop { origin, size, .. } => vec![origin[0], origin[1], size[0], size[1]],
-            _ => vec![],
+            Splatter { .. }
+            | GradientMap { .. }
+            | Noise(_)
+            | Gradient
+            | NearestSource { .. }
+            | EdgeDetect { .. }
+            | FloodFill { .. }
+            | RegionRandom { .. }
+            | Fbm { .. }
+            | Blend { .. }
+            | Copy(_)
+            | Input(_)
+            | Socket(..)
+            | Invert(_)
+            | Subtract(..)
+            | Add(..)
+            | Multiply(..)
+            | Unary { .. }
+            | Binary { .. }
+            | Quantize { .. }
+            | AutoLevels { .. }
+            | Grayscale { .. }
+            | Mirror { .. }
+            | Symmetry { .. }
+            | BlendMode { .. } => vec![],
         }
     }
     pub(crate) fn validate_material(&self) -> Result<(), Error> {
@@ -248,7 +272,7 @@ impl Node {
                 let delta = |u: f64, c: f32| {
                     ((u - (c as f64).rem_euclid(1.) + 0.5).rem_euclid(1.) - 0.5).abs()
                 };
-                Field::generate(w, h, |i| {
+                Field::parallel(w, h, |i| {
                     let (u, v) = center_uv(i);
                     let (x, y) = (delta(u, center[0]), delta(v, center[1]));
                     if let RoundedBox { size, .. } = self {
@@ -271,7 +295,7 @@ impl Node {
                     })
                     .collect::<Result<Vec<_>, _>>()?;
                 let norm = 2. - 2f32.powi(1 - i32::from(*octaves));
-                Field::generate(w, h, |i| {
+                Field::parallel(w, h, |i| {
                     let (u, v) = center_uv(i);
                     layers
                         .iter()
@@ -290,7 +314,7 @@ impl Node {
                 let lo = *black as f64;
                 let span = *white as f64 - lo;
                 let exponent = 1. / *gamma as f64;
-                Field::generate(w, h, |i| {
+                Field::parallel(w, h, |i| {
                     ((a[i] as f64 - lo) / span).clamp(0., 1.).powf(exponent) as f32
                 })
             }
@@ -317,7 +341,7 @@ impl Node {
                 };
                 let (x, y) = (get(x).pixels(), get(y).pixels());
                 let k = *amount as f64;
-                Field::generate(w, h, |i| {
+                Field::parallel(w, h, |i| {
                     let (u, v) = center_uv(i);
                     src.sample(u + k * sx * x[i] as f64, v + k * sy * y[i] as f64)
                         .expect("finite offsets")
@@ -327,6 +351,8 @@ impl Node {
         }
     }
 }
+
+mod blur;
 
 fn pass(src: &Field, sigma: f32, horizontal: bool) -> Result<Field, Error> {
     let [w, h] = src.dimensions();
@@ -340,7 +366,10 @@ fn pass(src: &Field, sigma: f32, horizontal: bool) -> Result<Field, Error> {
         .map(|j| (-0.5 * (j as f64 / s).powi(2)).exp())
         .collect();
     let sum: f64 = weights.iter().sum();
-    Field::generate(w, h, |i| {
+    if radius > 64 {
+        return blur::convolve(src, horizontal, &weights, sum);
+    }
+    Field::parallel(w, h, |i| {
         let pos = i / stride % n as usize;
         let base = i - pos * stride;
         let mut idx = (pos as i64 - radius).rem_euclid(n as i64) as usize;

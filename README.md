@@ -4,7 +4,7 @@
 
 A headless procedural material authoring engine in Rust. Artists and agents wire typed nodes in code, inspect intermediate results and bake reproducible PBR maps. No editor or display server required.
 
-**Status:** CPU-only, single-threaded Rust library and CLI. No GUI, MCP server or disk cache yet. [Current features and roadmap](docs/roadmap.md) · [Artist generators](library/README.md) · [Typed graphs](docs/subgraphs.md) · [Splatter](docs/splatter.md) · [3D inspection](docs/inspect.md) · [PBR export](docs/pbr.md)
+**Status:** CPU-only Rust library and CLI. Expensive kernels and inspection use up to eight threads. No GUI, MCP server or disk cache yet. [Current features and roadmap](docs/roadmap.md) · [Artist generators](library/README.md) · [Typed graphs](docs/subgraphs.md) · [Splatter](docs/splatter.md) · [3D inspection](docs/inspect.md) · [PBR export](docs/pbr.md)
 
 ## Quick material
 

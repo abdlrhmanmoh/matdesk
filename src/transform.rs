@@ -233,7 +233,7 @@ pub(crate) fn evaluate(node: &Node, w: u32, h: u32, run: &Run) -> Result<Option<
     };
     let uv = |i: usize| ((i % w as usize) as f64 + 0.5, (i / w as usize) as f64 + 0.5);
     if let Some(field) = run.get(input) {
-        let out = Field::generate(w, h, |i| {
+        let out = Field::parallel(w, h, |i| {
             let (x, y) = uv(i);
             let (u, v) = map.apply(x / w as f64, y / h as f64);
             field
@@ -243,7 +243,7 @@ pub(crate) fn evaluate(node: &Node, w: u32, h: u32, run: &Run) -> Result<Option<
         Ok(Some(Value::Gray(out)))
     } else {
         let field = run.color(input).unwrap();
-        let out = RgbField::generate(w, h, |i| {
+        let out = RgbField::parallel(w, h, |i| {
             let (x, y) = uv(i);
             let (u, v) = map.apply(x / w as f64, y / h as f64);
             field

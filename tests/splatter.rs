@@ -1,5 +1,21 @@
 use strata::Session;
 
+#[test]
+fn variant_limits_and_optional_single_mask() {
+    let mut s = Session::default();
+    s.apply("l=scatter_layout(1,2,.1,.2,0)").unwrap();
+    for n in 0..=17 {
+        let pairs = ",1,1".repeat(n);
+        assert_eq!(
+            s.apply(&format!("x=splatter(l,0{pairs})")).is_ok(),
+            (1..=16).contains(&n),
+            "{n} variants"
+        );
+    }
+    s.apply("x=splatter(l,0,1)").unwrap();
+    assert!(s.apply("x=splatter(l,0,1,1,1)").is_err());
+}
+
 fn scatter(seed: u64, density: &str) -> Vec<f32> {
     let mut s = Session::default();
     s.apply(&format!(

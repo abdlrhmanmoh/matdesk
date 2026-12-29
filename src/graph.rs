@@ -450,13 +450,13 @@ impl Node {
 
 #[derive(Default, Debug)]
 pub struct Graph {
-    pub(crate) nodes: Vec<(String, Node)>,
+    pub(crate) nodes: Vec<(String, Arc<Node>)>,
     indices: HashMap<String, usize>,
     kinds: Vec<Kind>,
     labeled: HashSet<usize>,
 }
 
-/// One run retains each requested result and its ancestors in evaluation order.
+/// `evaluate` retains targets and ancestors; `evaluate_outputs` retains targets only.
 #[derive(Debug)]
 pub struct Run<'a> {
     pub(crate) fields: HashMap<&'a str, Arc<Value>>,
@@ -494,13 +494,20 @@ impl<'a> Run<'a> {
 impl Graph {
     /// Inputs must already exist, so cycles cannot be introduced.
     pub fn insert(&mut self, name: &str, node: Node) -> Result<(), Error> {
+        self.insert_shared(name, Arc::new(node))
+    }
+    pub(crate) fn node(&self, name: &str) -> Option<&Arc<Node>> {
+        self.indices.get(name).map(|&i| &self.nodes[i].1)
+    }
+    pub(crate) fn insert_shared(&mut self, name: &str, shared: Arc<Node>) -> Result<(), Error> {
+        let node = shared.as_ref();
         if name.trim().is_empty() {
             return Err(Error::EmptyName);
         }
         if self.indices.contains_key(name) {
             return Err(Error::Duplicate(name.into()));
         }
-        match &node {
+        match node {
             Node::Constant(x) if !x.is_finite() => return Err(Error::NonFinite),
             Node::Clamp { min, max, .. } if !min.is_finite() || !max.is_finite() || min > max => {
                 return Err(Error::InvalidClamp);
@@ -513,7 +520,7 @@ impl Graph {
         }
         let kind = node.kind(|k| self.kinds[self.indices[k]])?;
         let labeled = |k: &str| self.labeled.contains(&self.indices[k]);
-        match &node {
+        match node {
             Node::RegionRandom { input, .. } if !labeled(input) => {
                 return Err(Error::InvalidParameter(
                     "region_random requires flood_fill or alias",
@@ -535,7 +542,7 @@ impl Graph {
         }
         self.indices.insert(name.into(), self.nodes.len());
         self.kinds.push(kind);
-        self.nodes.push((name.into(), node));
+        self.nodes.push((name.into(), shared));
         Ok(())
     }
     pub(crate) fn kind(&self, name: &str) -> Kind {
@@ -552,14 +559,24 @@ impl Graph {
         })
     }
     pub fn evaluate(&self, targets: &[&str], width: u32, height: u32) -> Result<Run<'_>, Error> {
-        self.run(targets, width, height, None)
+        self.run(targets, width, height, None, false)
+    }
+    /// Retain only targets, releasing intermediates after their last consumer.
+    pub fn evaluate_outputs(
+        &self,
+        targets: &[&str],
+        width: u32,
+        height: u32,
+    ) -> Result<Run<'_>, Error> {
+        self.run(targets, width, height, None, true)
     }
     pub(crate) fn run(
         &self,
         targets: &[&str],
         width: u32,
         height: u32,
-        cache: Option<&mut HashMap<String, Arc<Value>>>,
+        cache: Option<&mut crate::session::Cache>,
+        outputs_only: bool,
     ) -> Result<Run<'_>, Error> {
         if targets.is_empty() {
             return Err(Error::NoTargets);
@@ -572,10 +589,21 @@ impl Graph {
         if width == 0 || height == 0 {
             return Err(Error::InvalidExtent);
         }
+        let mut uses = HashMap::new();
+        if outputs_only {
+            for &i in &stack {
+                uses.insert(self.nodes[i].0.as_str(), 1usize);
+            }
+        }
         let mut needed = HashSet::new();
         while let Some(i) = stack.pop() {
             if needed.insert(i) {
-                stack.extend(self.nodes[i].1.inputs().map(|name| self.indices[name]));
+                for input in self.nodes[i].1.inputs() {
+                    if outputs_only {
+                        *uses.entry(input).or_default() += 1;
+                    }
+                    stack.push(self.indices[input]);
+                }
             }
         }
         let mut plan: Vec<_> = needed.into_iter().collect();
@@ -585,131 +613,144 @@ impl Graph {
             order: Vec::new(),
             hits: 0,
         };
+        // Stage metadata only: failed runs must preserve both values and LRU order.
+        let mut staged = cache.as_deref().cloned();
+        if let Some(next) = &mut staged {
+            next.resize([width, height]);
+        }
         for i in plan {
             let (name, node) = &self.nodes[i];
-            if let Some(field) = cache
+            let value = if let Some(hit) = cache
                 .as_ref()
-                .and_then(|fields| fields.get(name))
-                .filter(|f| f.fits([width, height]))
+                .and_then(|c| c.get(name))
+                .filter(|v| v.fits([width, height]))
             {
-                run.fields.insert(name, Arc::clone(field));
                 run.hits += 1;
-                continue;
-            }
-            let gray = |k: &str| run.get(k).unwrap();
-            let input = |key: &String| gray(key).pixels();
-            if let Node::NearestSource { mask, source } = node {
-                let value = crate::stone::nearest_source(gray(mask), &run.fields[source.as_str()])?;
-                run.fields.insert(name, Arc::new(value));
+                Arc::clone(hit)
+            } else {
                 run.order.push(name);
-                continue;
-            }
-            if let Some(value) = crate::path::evaluate(node, width, height, &run)? {
-                run.fields.insert(name, Arc::new(value));
-                run.order.push(name);
-                continue;
-            }
-            if matches!(
-                node,
-                Node::ScatterLayout { .. } | Node::CurveLayout { .. } | Node::Splatter { .. }
-            ) {
-                let value = node.scatter(width, height, &run)?;
-                run.fields.insert(name, Arc::new(value));
-                run.order.push(name);
-                continue;
-            }
-            if let Some(value) = crate::adjust::evaluate(node, width, height, &run)? {
-                run.fields.insert(name, Arc::new(value));
-                run.order.push(name);
-                continue;
-            }
-            if let Some(value) = crate::transform::evaluate(node, width, height, &run)? {
-                run.fields.insert(name, Arc::new(value));
-                run.order.push(name);
-                continue;
-            }
-            if self.kinds[i] != Kind::Gray
-                && !matches!(node, Node::Input(_) | Node::Copy(_) | Node::Socket(..))
-            {
-                let value = node.rgb_value(width, height, &run)?;
-                run.fields.insert(name, Arc::new(value));
-                run.order.push(name);
-                continue;
-            }
-            let field = match node {
-                Node::ScatterLayout { .. }
-                | Node::Splatter { .. }
-                | Node::Rgb(_)
-                | Node::GradientMap { .. }
-                | Node::Normal { .. } => unreachable!(),
-                Node::Ao { input, scale } | Node::Curvature { input, scale } => {
-                    crate::pbr::relief(gray(input), *scale, matches!(node, Node::Ao { .. }))?
-                }
-                Node::Cells { .. }
-                | Node::Distance { .. }
-                | Node::Bevel { .. }
-                | Node::AdvancedBevel { .. }
-                | Node::EdgeDetect { .. }
-                | Node::SlopeWarp { .. }
-                | Node::SlopeExtrema { .. }
-                | Node::SlopeBlur { .. }
-                | Node::HistogramScan { .. }
-                | Node::FloodFill { .. }
-                | Node::RegionRandom { .. } => node.stone(width, height, gray)?,
-                Node::Circle { .. }
-                | Node::RoundedBox { .. }
-                | Node::Fbm { .. }
-                | Node::Levels { .. }
-                | Node::Blend { .. }
-                | Node::Blur { .. }
-                | Node::Warp { .. }
-                | Node::DirectionalWarp { .. } => node.material(width, height, gray)?,
-                Node::Gradient => Field::generate(width, height, |i| {
-                    ((i % width as usize) as f32 + 0.5) / width as f32
-                })?,
-                Node::Input(_) => return Err(Error::Composite(format!("missing input {name}"))),
-                Node::Socket(key, _) | Node::Copy(key) => {
-                    run.fields
-                        .insert(name, Arc::clone(&run.fields[key.as_str()]));
-                    run.order.push(name);
-                    continue;
-                }
-                Node::Invert(key) => {
-                    let a = input(key);
-                    Field::generate(width, height, |i| 1. - a[i])?
-                }
-                Node::Noise(noise) => noise.render(width, height)?,
-                Node::Constant(x) => Field::generate(width, height, |_| *x)?,
-                Node::Subtract(a, b) | Node::Add(a, b) | Node::Multiply(a, b) => {
-                    let (a, b) = (input(a), input(b));
-                    Field::generate(width, height, |i| {
-                        if matches!(node, Node::Subtract(..)) {
-                            a[i] - b[i]
-                        } else if matches!(node, Node::Add(..)) {
-                            a[i] + b[i]
-                        } else {
-                            a[i] * b[i]
-                        }
-                    })?
-                }
-                Node::Clamp {
-                    input: key,
-                    min,
-                    max,
-                } => {
-                    let values = input(key);
-                    Field::generate(width, height, |i| values[i].clamp(*min, *max))?
-                }
-                _ => unreachable!("extension node handled before scalar dispatch"),
+                self.compute(i, width, height, &run)?
             };
-            run.fields.insert(name, Arc::new(Value::Gray(field)));
-            run.order.push(name);
-        }
-        if let Some(cache) = cache {
-            for &name in &run.order {
-                cache.insert(name.to_owned(), Arc::clone(&run.fields[name]));
+            if let Some(next) = &mut staged {
+                next.record(name, &value);
             }
+            run.fields.insert(name, value);
+            if outputs_only {
+                for input in node.inputs() {
+                    let count = uses.get_mut(input).unwrap();
+                    *count -= 1;
+                    if *count == 0 {
+                        run.fields.remove(input);
+                    }
+                }
+            }
+        }
+        if let (Some(cache), Some(next)) = (cache, staged) {
+            *cache = next;
         }
         Ok(run)
+    }
+
+    fn compute(
+        &self,
+        i: usize,
+        width: u32,
+        height: u32,
+        run: &Run<'_>,
+    ) -> Result<Arc<Value>, Error> {
+        let (name, node) = &self.nodes[i];
+        let node = node.as_ref();
+        let gray = |k: &str| run.get(k).unwrap();
+        let input = |key: &String| gray(key).pixels();
+        if let Node::NearestSource { mask, source } = node {
+            let value = crate::stone::nearest_source(gray(mask), &run.fields[source.as_str()])?;
+            return Ok(Arc::new(value));
+        }
+        if let Some(value) = crate::path::evaluate(node, width, height, run)? {
+            return Ok(Arc::new(value));
+        }
+        if matches!(
+            node,
+            Node::ScatterLayout { .. } | Node::CurveLayout { .. } | Node::Splatter { .. }
+        ) {
+            let value = node.scatter(width, height, run)?;
+            return Ok(Arc::new(value));
+        }
+        if let Some(value) = crate::adjust::evaluate(node, width, height, run)? {
+            return Ok(Arc::new(value));
+        }
+        if let Some(value) = crate::transform::evaluate(node, width, height, run)? {
+            return Ok(Arc::new(value));
+        }
+        if self.kinds[i] != Kind::Gray
+            && !matches!(node, Node::Input(_) | Node::Copy(_) | Node::Socket(..))
+        {
+            let value = node.rgb_value(width, height, run)?;
+            return Ok(Arc::new(value));
+        }
+        let field = match node {
+            Node::ScatterLayout { .. }
+            | Node::Splatter { .. }
+            | Node::Rgb(_)
+            | Node::GradientMap { .. }
+            | Node::Normal { .. } => unreachable!(),
+            Node::Ao { input, scale } | Node::Curvature { input, scale } => {
+                crate::pbr::relief(gray(input), *scale, matches!(node, Node::Ao { .. }))?
+            }
+            Node::Cells { .. }
+            | Node::Distance { .. }
+            | Node::Bevel { .. }
+            | Node::AdvancedBevel { .. }
+            | Node::EdgeDetect { .. }
+            | Node::SlopeWarp { .. }
+            | Node::SlopeExtrema { .. }
+            | Node::SlopeBlur { .. }
+            | Node::HistogramScan { .. }
+            | Node::FloodFill { .. }
+            | Node::RegionRandom { .. } => node.stone(width, height, gray)?,
+            Node::Circle { .. }
+            | Node::RoundedBox { .. }
+            | Node::Fbm { .. }
+            | Node::Levels { .. }
+            | Node::Blend { .. }
+            | Node::Blur { .. }
+            | Node::Warp { .. }
+            | Node::DirectionalWarp { .. } => node.material(width, height, gray)?,
+            Node::Gradient => Field::generate(width, height, |i| {
+                ((i % width as usize) as f32 + 0.5) / width as f32
+            })?,
+            Node::Input(_) => return Err(Error::Composite(format!("missing input {name}"))),
+            Node::Socket(key, _) | Node::Copy(key) => {
+                return Ok(Arc::clone(&run.fields[key.as_str()]));
+            }
+            Node::Invert(key) => {
+                let a = input(key);
+                Field::generate(width, height, |i| 1. - a[i])?
+            }
+            Node::Noise(noise) => noise.render(width, height)?,
+            Node::Constant(x) => Field::generate(width, height, |_| *x)?,
+            Node::Subtract(a, b) | Node::Add(a, b) | Node::Multiply(a, b) => {
+                let (a, b) = (input(a), input(b));
+                Field::generate(width, height, |i| {
+                    if matches!(node, Node::Subtract(..)) {
+                        a[i] - b[i]
+                    } else if matches!(node, Node::Add(..)) {
+                        a[i] + b[i]
+                    } else {
+                        a[i] * b[i]
+                    }
+                })?
+            }
+            Node::Clamp {
+                input: key,
+                min,
+                max,
+            } => {
+                let values = input(key);
+                Field::generate(width, height, |i| values[i].clamp(*min, *max))?
+            }
+            _ => unreachable!("extension node handled before scalar dispatch"),
+        };
+        Ok(Arc::new(Value::Gray(field)))
     }
 }

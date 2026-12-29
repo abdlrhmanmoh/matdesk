@@ -77,6 +77,9 @@ fn search_and_inspect() {
     ] {
         assert!(bevel.contains(part), "{bevel}");
     }
+    let splatter = inspect("splatter").unwrap();
+    assert_eq!((splatter.repeat.len(), splatter.min_repeat), (2, 1));
+    assert!(splatter.signature(false).contains("pattern, mask=1, ..."));
     let desc = cli(&["--inspect", "@dirt"]);
     for part in [
         "@Dirt(",

@@ -11,13 +11,81 @@ pub enum Edit {
     Remove(String),
 }
 
-/// A named graph and the most recent successful field per node.
+/// Entry weights count owned buffers, conservatively charging aliases separately.
+#[derive(Clone, Debug)]
+pub(crate) struct Cache {
+    entries: HashMap<String, (Arc<Value>, u64)>,
+    age: BTreeMap<u64, String>,
+    clock: u64,
+    bytes: usize,
+    budget: usize,
+}
+
+impl Default for Cache {
+    fn default() -> Self {
+        Self {
+            entries: HashMap::new(),
+            age: BTreeMap::new(),
+            clock: 0,
+            bytes: 0,
+            budget: 512 * 1024 * 1024,
+        }
+    }
+}
+
+impl Cache {
+    pub(crate) fn get(&self, name: &str) -> Option<&Arc<Value>> {
+        self.entries.get(name).map(|e| &e.0)
+    }
+
+    fn retain(&mut self, mut keep: impl FnMut(&str, &Value) -> bool) {
+        self.entries.retain(|name, (value, age)| {
+            if keep(name, value) {
+                return true;
+            }
+            self.bytes -= value.buffer_bytes();
+            self.age.remove(age);
+            false
+        });
+    }
+
+    pub(crate) fn resize(&mut self, dims: [u32; 2]) {
+        self.retain(|_, value| value.fits(dims));
+    }
+
+    fn trim(&mut self) {
+        while self.bytes > self.budget {
+            let (_, name) = self.age.pop_first().unwrap();
+            self.bytes -= self.entries.remove(&name).unwrap().0.buffer_bytes();
+        }
+    }
+
+    pub(crate) fn record(&mut self, name: &str, value: &Arc<Value>) {
+        let weight = value.buffer_bytes();
+        if weight > self.budget || self.budget == 0 {
+            return;
+        }
+        self.clock += 1;
+        if let Some((_, stamp)) = self.entries.get_mut(name) {
+            self.age.remove(stamp);
+            *stamp = self.clock;
+        } else {
+            self.entries
+                .insert(name.into(), (Arc::clone(value), self.clock));
+            self.bytes += weight;
+        }
+        self.age.insert(self.clock, name.into());
+        self.trim();
+    }
+}
+
+/// A named graph and a byte-bounded cache of successful results.
 #[derive(Default, Debug)]
 pub struct Session {
     definition: Arc<Definition>,
     instances: HashSet<String>,
     graph: Graph,
-    cache: HashMap<String, Arc<Value>>,
+    cache: Cache,
 }
 
 impl Session {
@@ -25,7 +93,16 @@ impl Session {
         &self.graph
     }
     pub fn clear_cache(&mut self) {
-        self.cache.clear()
+        self.cache.retain(|_, _| false)
+    }
+    /// Limit cached buffer bytes (default 512 MiB); zero disables caching.
+    pub fn set_cache_budget(&mut self, bytes: usize) {
+        self.cache.budget = bytes;
+        self.cache.trim();
+    }
+    /// Buffer capacity charged to cached entries, including aliases.
+    pub fn cache_bytes(&self) -> usize {
+        self.cache.bytes
     }
     pub fn evaluate(
         &mut self,
@@ -34,7 +111,17 @@ impl Session {
         height: u32,
     ) -> Result<Run<'_>, Error> {
         self.graph
-            .run(targets, width, height, Some(&mut self.cache))
+            .run(targets, width, height, Some(&mut self.cache), false)
+    }
+    /// Like evaluate, but release non-target fields after their last use unless cached.
+    pub fn evaluate_outputs(
+        &mut self,
+        targets: &[&str],
+        width: u32,
+        height: u32,
+    ) -> Result<Run<'_>, Error> {
+        self.graph
+            .run(targets, width, height, Some(&mut self.cache), true)
     }
     /// Apply a binding patch, or replace the entire document with a named graph.
     pub fn apply(&mut self, source: &str) -> Result<(), Error> {
@@ -83,7 +170,7 @@ impl Session {
         self.commit(batch, false)
     }
     fn commit(&mut self, batch: lang::Batch, replace: bool) -> Result<(), Error> {
-        let old: BTreeMap<_, _> = self.graph.nodes.iter().cloned().collect();
+        let old = &self.graph;
         let mut instances = if replace {
             HashSet::new()
         } else {
@@ -101,7 +188,7 @@ impl Session {
             {
                 return Err(Error::InvalidParameter("edit the instance, not a port"));
             }
-            if !replace && matches!(old.get(name), Some(Node::Input(_))) {
+            if !replace && matches!(old.node(name).map(Arc::as_ref), Some(Node::Input(_))) {
                 return Err(Error::Duplicate(name.clone()));
             }
             if nodes
@@ -112,7 +199,7 @@ impl Session {
             } else {
                 instances.remove(name);
             }
-            if nodes.is_empty() && !old.contains_key(name) && !self.instances.contains(name) {
+            if nodes.is_empty() && old.node(name).is_none() && !self.instances.contains(name) {
                 return Err(Error::Unknown(name.clone()));
             }
         }
@@ -120,7 +207,7 @@ impl Session {
         let mut next = if replace {
             BTreeMap::new()
         } else {
-            old.clone()
+            old.nodes.iter().cloned().collect()
         };
         next.retain(|key, _| {
             let root = key.split('#').next().unwrap();
@@ -140,7 +227,7 @@ impl Session {
         }
         for (_, nodes) in batch {
             for (key, node) in nodes {
-                if next.insert(key.clone(), node).is_some() {
+                if next.insert(key.clone(), Arc::new(node)).is_some() {
                     return Err(Error::Duplicate(key));
                 }
             }
@@ -156,14 +243,16 @@ impl Session {
         // Topological order propagates dirtiness even through uncached nodes.
         let mut dirty = HashSet::new();
         for (name, node) in &graph.nodes {
-            if !old.get(name).is_some_and(|before| same(before, node))
+            if !old
+                .node(name)
+                .is_some_and(|before| Arc::ptr_eq(before, node) || same(before, node))
                 || node.inputs().any(|k| dirty.contains(k))
             {
                 dirty.insert(name.as_str());
             }
         }
         self.cache
-            .retain(|name, _| next.contains_key(name) && !dirty.contains(name.as_str()));
+            .retain(|name, _| next.contains_key(name) && !dirty.contains(name));
         self.instances = instances;
         self.graph = graph;
         Ok(())
@@ -179,7 +268,7 @@ fn same(a: &Node, b: &Node) -> bool {
             .eq(b.parameters().into_iter().map(f32::to_bits))
 }
 
-fn build(nodes: &BTreeMap<String, Node>) -> Result<Graph, Error> {
+fn build(nodes: &BTreeMap<String, Arc<Node>>) -> Result<Graph, Error> {
     let mut graph = Graph::default();
     let mut active = HashSet::new();
     let mut done = HashSet::new();
@@ -202,7 +291,7 @@ fn build(nodes: &BTreeMap<String, Node>) -> Result<Graph, Error> {
                 }
             })?;
             if exit {
-                graph.insert(name, node.clone())?;
+                graph.insert_shared(name, Arc::clone(node))?;
                 done.insert(name);
                 active.remove(name);
             } else {

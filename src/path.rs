@@ -22,6 +22,9 @@ pub(crate) struct PathData {
 }
 
 impl PathData {
+    pub(crate) fn buffer_bytes(&self) -> usize {
+        self.vertices.capacity() * size_of::<Point>() + self.lengths.capacity() * size_of::<f64>()
+    }
     /// Expects validated points, at least two of them distinct.
     fn new(closed: bool, smooth: bool, points: &[[f32; 2]]) -> Self {
         let mut knots: Vec<Point> = points.iter().map(|p| p.map(f64::from)).collect();
