@@ -32,7 +32,7 @@ Baseline: Matdesk `c74d4ec` (1L), 88 tests and 68 discoverable entries: 30 origi
 
 ## Border progress since baseline
 
-1M.3 added [nearest-source propagation](../README.md#nearest-source) separately from scalar distance. 1M.4 added [two bevel sides, five profiles, smoothing and local width](cobblestone.md#bevel-controls). The mask is still binary; compose custom shapes with `curve`. 1M.5 added [axial edge width and tolerance](cobblestone.md#edge-controls).
+1M.3 added [nearest-source propagation](cookbook.md#nearest-source) separately from scalar distance. 1M.4 added [two bevel sides, five profiles, smoothing and local width](cobblestone.md#bevel-controls). The mask is still binary; compose custom shapes with `curve`. 1M.5 added [axial edge width and tolerance](cobblestone.md#edge-controls).
 
 ## Tone progress since baseline
 
