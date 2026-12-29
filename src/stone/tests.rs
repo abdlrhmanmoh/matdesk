@@ -42,6 +42,30 @@ fn periodic_edt_matches_all_seed_pairs() {
 }
 
 #[test]
+fn bevel_wraps_both_axes_and_preserves_uniform_masks() {
+    use crate::{BevelProfile::Linear, BevelSide::*};
+    for side in [Inward, Outward] {
+        let run = |mask: &Field| bevel(mask, 0.5, side, Linear, 0., None).unwrap();
+        for level in [0.5, 0.5001] {
+            let mask = Field::generate(13, 8, |_| level).unwrap();
+            assert_eq!(run(&mask).pixels(), &[f32::from(level > 0.5); 104]);
+        }
+        let mask = Field::generate(13, 8, |i| f32::from((i == 0) == (side == Outward))).unwrap();
+        let result = run(&mask);
+        for (i, t) in [
+            (0, 0.),
+            (12, 0.25),
+            (91, 0.25),
+            (103, 2_f64.sqrt() / 4.),
+            (6, 1.),
+        ] {
+            let y = if side == Inward { t } else { 1. - t };
+            assert_eq!(result.pixels()[i], y as f32);
+        }
+    }
+}
+
+#[test]
 fn nearest_source_matches_tiled_oracle() {
     for (w, h) in [(1, 7), (8, 1), (4, 3), (7, 9), (17, 13)] {
         let gray = Value::Gray(Field::generate(w, h, |i| (i + 1) as f32).unwrap());

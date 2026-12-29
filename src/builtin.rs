@@ -5,6 +5,8 @@ use crate::discovery::{Entry, Input, Origin};
 macro_rules! builtins {
     (@kind "integer") => { ArgKind::Integer };
     (@kind "blur|min|max") => { ArgKind::Integer };
+    (@kind "inward|outward") => { ArgKind::Integer };
+    (@kind "linear|round|smooth|concave|convex") => { ArgKind::Integer };
     (@kind "number") => { ArgKind::Number };
     (@kind $field:literal) => { ArgKind::Field };
     (@default) => { None };
@@ -70,7 +72,7 @@ builtins! {
     slope_warp(input:"gray",guide:"gray",amount:"number") -> "gray", "warp", "Sample uphill (+) or downhill (-); amount ±0.25 of shorter side", "gradient(),noise(7,4),.05";
     nearest_source(mask:"gray",source:"gray|color") -> "gray|color", "distance", "Copy nearest wrapped foreground (> .5); empty gives zero, ties favor down then right", "mask=noise(7,4),source=gradient()";
     distance(input:"gray",cap:"number") -> "gray", "distance", "Distance to foreground (> .5); cap and result in fractions of shorter side", "gradient(),.2";
-    bevel(input:"gray",radius:"number") -> "gray", "distance", "Inward shoulder; radius in fractions of shorter side", "gradient(),.1";
+    bevel(input:"gray",radius:"number",side:"inward|outward"="inward",profile:"linear|round|smooth|concave|convex"="smooth",smoothing:"number"="0",width_map:"gray"="1") -> "gray", "distance", "Radius > 0 in shorter-side units; smoothing and width map 0..1", "noise(7,4),.06,side=outward,profile=round";
     flood_fill(input:"gray") -> "gray", "region", "Label connected foreground (> .5); gray preview retains labels", "noise(7,4)";
     region_random(input:"gray(labels)",seed:"integer") -> "gray", "region", "Random shade per flood_fill label", "flood_fill(noise(7,4)),12";
     warp(input:"gray",x:"gray",y:"gray",amount:"number") -> "gray", "warp", "Displace by signed fields times UV amount", "gradient(),noise(1,4),0,.2";

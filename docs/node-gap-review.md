@@ -10,6 +10,10 @@ Baseline: Strata `c74d4ec` (1L), 88 tests and 68 discoverable entries: 30 origin
 - **Relief:** normal orientation and scale, curvature conventions and AO sampling quality need explicit comparisons on flat, ramp and ridge fixtures before graphs can be ported reliably.
 - **Placement:** raster component IDs need not survive resolution changes. Flood Fill needs useful region-local outputs. Splatter lacks per-instance control maps, selection weights and accessible IDs. Ordered tile placement is a separate workflow. Path stamps do not provide continuous texture mapping along a spline.
 
+## Border progress since baseline
+
+1M.3 added [nearest-source propagation](../README.md#nearest-source) separately from scalar distance. 1M.4 added [two bevel sides, five profiles, smoothing and local width](cobblestone.md#bevel-controls). The mask is still binary; compose custom shapes with `curve`. Edge width and tolerance are next.
+
 ## How to close gaps
 
 Follow the [roadmap](roadmap.md). Favor short, editable artist graphs with useful defaults, named controls and inspectable intermediate masks. Build reusable primitives only where composition falls short. Keep CPU evaluation deterministic, test periodic rectangular domains and retain old signatures and outputs. Ship compact discovery examples with each change. Use independent implementations; do not vendor the reference or proprietary assets.

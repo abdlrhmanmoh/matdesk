@@ -29,6 +29,21 @@ pub enum Extremum {
     Max,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BevelSide {
+    Inward,
+    Outward,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BevelProfile {
+    Linear,
+    Round,
+    Smooth,
+    Concave,
+    Convex,
+}
+
 /// Scalar, linear color or tangent normal fields. Constants broadcast across the run domain.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Node {
@@ -101,6 +116,14 @@ pub enum Node {
     Bevel {
         input: String,
         radius: f32,
+    },
+    AdvancedBevel {
+        input: String,
+        radius: f32,
+        side: BevelSide,
+        profile: BevelProfile,
+        smoothing: f32,
+        width_map: Option<String>,
     },
     EdgeDetect {
         input: String,
@@ -367,6 +390,9 @@ impl Node {
             | Self::Subtract(a, b)
             | Self::Add(a, b)
             | Self::Multiply(a, b) => [Some(a.as_str()), Some(b.as_str()), None],
+            Self::AdvancedBevel {
+                input, width_map, ..
+            } => [Some(input.as_str()), width_map.as_deref(), None],
             Self::Stroke { path: input, .. }
             | Self::CurveLayout { path: input, .. }
             | Self::Normal { input, .. }
@@ -622,6 +648,7 @@ impl Graph {
                 Node::Cells { .. }
                 | Node::Distance { .. }
                 | Node::Bevel { .. }
+                | Node::AdvancedBevel { .. }
                 | Node::EdgeDetect { .. }
                 | Node::SlopeWarp { .. }
                 | Node::SlopeExtrema { .. }

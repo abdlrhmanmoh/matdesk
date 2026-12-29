@@ -68,6 +68,15 @@ fn search_and_inspect() {
     assert!(cli(&["--inspect", "rotate"]).contains("resample=nearest"));
     assert!(cli(&["--inspect", "blend_mode"]).contains("mode=overlay"));
     assert!(cli(&["--inspect", "stroke"]).contains("path:path"));
+    let bevel = cli(&["--inspect", "bevel"]);
+    for part in [
+        "side:inward|outward=inward",
+        "profile:linear|round|smooth|concave|convex=smooth",
+        "smoothing:number=0",
+        "width_map:gray=1",
+    ] {
+        assert!(bevel.contains(part), "{bevel}");
+    }
     let desc = cli(&["--inspect", "@dirt"]);
     for part in [
         "@Dirt(",

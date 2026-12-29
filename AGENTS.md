@@ -2,7 +2,7 @@
 
 Public repository: write workflow comparisons in Strata’s own terminology. Keep local paths, private reference documents and competitor branding out of files and commit messages. Preserve upstream credits and license notices.
 
-**Handoff:** 1M.3 shipped [nearest_source](README.md#nearest-source) for gray and color fields using the shared periodic EDT. See [oracle tests](src/stone/tests.rs), [cache and type tests](tests/nearest_source.rs) and [roadmap](docs/roadmap.md). Next 1M.4: extend bevel controls, retaining existing binary inward behavior and scalar distance results. Test rectangular seams and empty/full masks. Edges, tone, general enum parameters and MCP remain deferred.
+**Handoff:** 1M.4 shipped [advanced bevel](docs/cobblestone.md#bevel-controls) with two sides, five profiles, endpoint smoothing and gray width maps. Keep the original inward path and shared periodic EDT compatible. See [comparison](examples/bevel.strata), [cache and type tests](tests/bevel.rs) and [oracle tests](src/stone/tests.rs). Custom profiles use downstream curve, not inline handles. Next [1M.5](docs/roadmap.md): edge width and tolerance with unchanged axial default; test rectangular seams and invalid edits. Tone, general enum parameters and MCP remain deferred.
 
 Read [the research index](docs/research/README.md) and [design proposal](docs/research/design.md) before changing the engine. These are pinned research notes, not claims of implemented behavior. Check the current source and tests first.
 

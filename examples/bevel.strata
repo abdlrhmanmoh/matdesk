@@ -1,0 +1,12 @@
+# Compare one tileable mask at the same radius. Render each binding by name.
+mask = noise(47,5,4) | histogram_scan(.54,0)
+widths = noise(19,4,3) | levels(.24,.78,1)
+classic = bevel(mask,.085)
+ramp = mask | bevel(.085,profile=linear)
+rounded = mask | bevel(.085,profile=round)
+bowl = mask | bevel(.085,profile=concave)
+crown = mask | bevel(.085,profile=convex)
+outside = mask | bevel(.085,side=outward,profile=round)
+soft = mask | bevel(.085,profile=round,smoothing=.8)
+varied = mask | bevel(.085,width_map=widths,profile=round)
+custom = ramp | curve(.12,.7,.85,.3)

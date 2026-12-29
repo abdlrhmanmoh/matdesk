@@ -19,6 +19,21 @@ impl Node {
             } => cells(w, h, *seed, *periods, *jitter),
             Distance { input, cap } => distance(get(input), *cap, false),
             Bevel { input, radius } => distance(get(input), *radius, true),
+            AdvancedBevel {
+                input,
+                radius,
+                side,
+                profile,
+                smoothing,
+                width_map,
+            } => bevel(
+                get(input),
+                *radius,
+                *side,
+                *profile,
+                *smoothing,
+                width_map.as_deref().map(get),
+            ),
             FloodFill { input } => fill(get(input)),
             RegionRandom { input, seed } => {
                 let ids = get(input).labels().expect("validated label input");
@@ -277,6 +292,40 @@ fn distance(src: &Field, cap: f32, inside: bool) -> Result<Field, Error> {
         } else {
             v as f32
         }
+    })
+}
+
+fn bevel(
+    mask: &Field,
+    radius: f32,
+    side: crate::BevelSide,
+    profile: crate::BevelProfile,
+    smoothing: f32,
+    width_map: Option<&Field>,
+) -> Result<Field, Error> {
+    use crate::BevelProfile::*;
+    let [w, h] = mask.dimensions();
+    let inward = side == crate::BevelSide::Inward;
+    let d = periodic_edt(mask, inward, None);
+    let scale = w.min(h) as f64;
+    let smooth = |t: f64| t * t * (3. - 2. * t);
+    Field::generate(w, h, |i| {
+        let factor = width_map.map_or(1., |map| map.pixels()[i].clamp(0., 1.));
+        if factor == 0. {
+            return f32::from(mask.pixels()[i] > 0.5);
+        }
+        let width = radius as f64 * factor as f64;
+        let progress = (d[i].sqrt() / scale).min(width) / width;
+        // Orient every profile from low ground to the high plateau.
+        let t = if inward { progress } else { 1. - progress };
+        let y = match profile {
+            Linear => t,
+            Round => (t * (2. - t)).sqrt(),
+            Smooth => smooth(t),
+            Concave => t * t,
+            Convex => t * (2. - t),
+        };
+        (y + smoothing as f64 * (smooth(y) - y)) as f32
     })
 }
 

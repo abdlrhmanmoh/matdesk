@@ -15,6 +15,9 @@ impl Node {
             Normal { scale, .. } | Ao { scale, .. } | Curvature { scale, .. } => vec![*scale],
             Cells { jitter, .. } => vec![*jitter],
             Distance { cap, .. } => vec![*cap],
+            AdvancedBevel {
+                radius, smoothing, ..
+            } => vec![*radius, *smoothing],
             Bevel { radius, .. } | SlopeExtrema { radius, .. } | SlopeBlur { radius, .. } => {
                 vec![*radius]
             }
@@ -171,7 +174,14 @@ impl Node {
             {
                 "cells periods 1..=1024 and jitter 0..=1"
             }
-            Distance { cap, .. } | Bevel { radius: cap, .. } if cap <= 0. => {
+            AdvancedBevel { smoothing, .. } if !(0.0..=1.0).contains(&smoothing) => {
+                "bevel smoothing must be 0..=1"
+            }
+            Distance { cap, .. }
+            | Bevel { radius: cap, .. }
+            | AdvancedBevel { radius: cap, .. }
+                if cap <= 0. =>
+            {
                 "distance cap and bevel radius must be positive"
             }
             HistogramScan { width, .. } if width < 0. => "histogram width must be nonnegative",

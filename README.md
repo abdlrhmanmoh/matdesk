@@ -16,6 +16,17 @@ target/release/strata library/stains.strata --interface
 target/release/strata examples/curve_scatter.strata --view quad 384 target/stitches.png
 ```
 
+## Bevel
+
+`bevel(mask,.085)` keeps the original smooth inward shoulder. Try `mask | bevel(.085,side=outward,profile=round)` to extend the rim into the background, or `mask | bevel(.085,width_map=grain,smoothing=.4)` for a varying shoulder. Radius is a positive fraction of the shorter side. Compare [editable profiles](examples/bevel.strata) and see [width, smoothing and custom curves](docs/cobblestone.md#bevel-controls).
+
+```sh
+cargo build --release
+for n in classic ramp rounded bowl crown outside soft varied custom; do
+  target/release/strata examples/bevel.strata "$n" 384 256 "target/bevel-$n.png"
+done
+```
+
 ## Nearest source
 
 `nearest_source(mask,source)` copies a gray or linear RGB sample from the nearest foreground texel (`mask > .5`). Use the same mask to extend pigment and height together, as in [this editable graph](examples/nearest_source.strata):

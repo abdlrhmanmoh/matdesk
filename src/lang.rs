@@ -386,6 +386,13 @@ impl<'a> Parser<'a> {
                 }
                 &repeat[j]
             };
+            // Fill skipped bevel controls in signature order; an absent map
+            // stays implicit rather than allocating a constant field.
+            let slot = if name == "bevel" && arg.kind != ArgKind::Field {
+                slot.or(arg.default)
+            } else {
+                slot
+            };
             let value = if let Some(source) = slot {
                 self.rest = source;
                 let value = match arg.kind {
@@ -492,6 +499,8 @@ impl<'a> Parser<'a> {
     }
     fn choice(&mut self, name: &str, arg: &str) -> Parsed<u64> {
         let options: &[&str] = match (name, arg) {
+            ("bevel", "side") => &["inward", "outward"],
+            ("bevel", "profile") => &["linear", "round", "smooth", "concave", "convex"],
             ("slope_blur", "mode") => &["blur", "min", "max"],
             ("blend_mode", "mode") => &[
                 "normal",
@@ -510,7 +519,7 @@ impl<'a> Parser<'a> {
             (_, "resample") => &["bilinear", "nearest", "bicubic"],
             _ => return self.integer(),
         };
-        if name != "slope_blur"
+        if !matches!(name, "slope_blur" | "bevel")
             && self
                 .rest
                 .starts_with(|c: char| c.is_ascii_digit() || c == '$')
@@ -678,10 +687,27 @@ fn build_builtin(
             input: field(0)?,
             cap: number(1)?,
         },
-        B::bevel => Node::Bevel {
-            input: field(0)?,
-            radius: number(1)?,
-        },
+        B::bevel => {
+            use crate::{BevelProfile::*, BevelSide::*};
+            let input = field(0)?;
+            let radius = number(1)?;
+            let side = [Inward, Outward][integer_arg(args, 2)? as usize];
+            let profile = [Linear, Round, Smooth, Concave, Convex][integer_arg(args, 3)? as usize];
+            let smoothing = number(4)?;
+            let width_map = args.get(5).map(|_| field(5)).transpose()?;
+            if side == Inward && profile == Smooth && smoothing == 0. && width_map.is_none() {
+                Node::Bevel { input, radius }
+            } else {
+                Node::AdvancedBevel {
+                    input,
+                    radius,
+                    side,
+                    profile,
+                    smoothing,
+                    width_map,
+                }
+            }
+        }
         B::flood_fill => Node::FloodFill { input: field(0)? },
         B::region_random => Node::RegionRandom {
             input: field(0)?,
