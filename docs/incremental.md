@@ -38,7 +38,7 @@ Edits share unchanged node definitions and rebuild graph metadata, not pixels. C
 
 The session cache defaults to 512 MiB. `set_cache_budget(bytes)` trims least recently used entries immediately; zero disables storage. Successful runs refresh recency in evaluation order. `cache_bytes()` counts buffer capacities (including labels and geometry), charging aliases separately. This is not a process memory limit: live runs, temporary buffers, metadata and the old cache during a pending run are separate.
 
-`Graph::evaluate` and `Session::evaluate` keep ancestors inspectable. Use `evaluate_outputs` on either to release non-target references after their last consumer; session cache references still apply. The CLI uses the uncached outputs-only path. Allow four bytes per gray pixel, twelve for RGB or normals, plus four for flood labels.
+`Graph::evaluate` and `Session::evaluate` keep ancestors inspectable. Use `evaluate_outputs` on either to release non-target references after their last consumer; session cache references still apply. The CLI uses the uncached outputs-only path. Allow four bytes per gray pixel, twelve for RGB or normals, plus four for flood labels. Constants and values derived only from constants store one texel at any size.
 
 ## Release microbenchmark
 

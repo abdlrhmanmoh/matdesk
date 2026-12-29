@@ -1,5 +1,9 @@
 //! Ordered UV stamps. Only destination addresses wrap; each source is a finite patch.
-use crate::{Error, Field, Node, Run, field::random, pbr::Value};
+use crate::{
+    Error, Field, Node, Run,
+    field::{Pixels, random},
+    pbr::Value,
+};
 
 #[derive(Debug)]
 pub(crate) struct Stamp {
@@ -86,27 +90,23 @@ impl Node {
                 let Value::Layout(_, stamps) = run.fields[layout.as_str()].as_ref() else {
                     unreachable!()
                 };
-                let samples = |name: &str| match run.fields[name].as_ref() {
-                    Value::Gray(f) => f.pixels(),
-                    Value::Color(f) => f.pixels().as_flattened(),
-                    _ => unreachable!(),
-                };
-                let sources: Vec<_> = patterns
-                    .iter()
-                    .map(|(p, m)| (samples(p), m.as_deref().map(samples)))
-                    .collect();
+                let gray = |name: &str| run.get(name).unwrap().pixels();
                 if let Some(field) = run.get(background) {
+                    let sources: Vec<_> = patterns
+                        .iter()
+                        .map(|(p, m)| (gray(p), m.as_deref().map(gray)))
+                        .collect();
                     let mut output = field.pixels().to_vec();
-                    raster::<1>([w, h], stamps, &sources, &mut output);
+                    raster([w, h], stamps, &sources, &mut output, |x| [x], |[x]| x);
                     Ok(Value::Gray(Field::new(w, h, output)?))
                 } else {
+                    let color = |name: &str| run.color(name).unwrap().pixels();
+                    let sources: Vec<_> = patterns
+                        .iter()
+                        .map(|(p, m)| (color(p), m.as_deref().map(gray)))
+                        .collect();
                     let mut output = run.color(background).unwrap().clone();
-                    raster::<3>(
-                        [w, h],
-                        stamps,
-                        &sources,
-                        output.pixels_mut().as_flattened_mut(),
-                    );
+                    raster([w, h], stamps, &sources, output.pixels_mut(), |c| c, |c| c);
                     Ok(Value::Color(output))
                 }
             }
@@ -125,12 +125,14 @@ fn mix(a: f64, b: f64, t: f64) -> f64 {
     a * (1. - t) + b * t
 }
 
-type Source<'a> = (&'a [f32], Option<&'a [f32]>);
-fn raster<const N: usize>(
+type Source<'a, T> = (Pixels<'a, T>, Option<Pixels<'a, f32>>);
+fn raster<T: Copy, const N: usize>(
     [w, h]: [u32; 2],
     stamps: &[Stamp],
-    sources: &[Source],
-    output: &mut [f32],
+    sources: &[Source<T>],
+    output: &mut [T],
+    split: impl Fn(T) -> [f32; N],
+    join: impl Fn([f32; N]) -> T,
 ) {
     let stride = w as usize;
     for stamp in stamps {
@@ -159,18 +161,26 @@ fn raster<const N: usize>(
                 }
                 let (l, r, tx) = axis(u, w);
                 let (t, b, ty) = axis(v, h);
-                let sample = |data: &[f32], channels: usize, j: usize| {
-                    let at = |x: usize, y: usize| data[(y * stride + x) * channels + j] as f64;
-                    mix(mix(at(l, t), at(r, t), tx), mix(at(l, b), at(r, b), tx), ty)
+                let taps = [
+                    t * stride + l,
+                    t * stride + r,
+                    b * stride + l,
+                    b * stride + r,
+                ];
+                let blend = |[lt, rt, lb, rb]: [f32; 4]| {
+                    let [lt, rt, lb, rb] = [lt, rt, lb, rb].map(f64::from);
+                    mix(mix(lt, rt, tx), mix(lb, rb, tx), ty)
                 };
-                let alpha = mask.map_or(1., |m| sample(m, 1, 0).clamp(0., 1.));
+                let alpha = mask.map_or(1., |m| blend(taps.map(|i| m[i])).clamp(0., 1.));
                 if alpha == 0. {
                     continue;
                 }
-                let i = (row + x.rem_euclid(w as i64) as usize) * N;
-                for j in 0..N {
-                    output[i + j] = mix(output[i + j] as f64, sample(pattern, N, j), alpha) as f32;
-                }
+                let out = &mut output[row + x.rem_euclid(w as i64) as usize];
+                let below = split(*out);
+                let above = taps.map(|i| split(pattern[i]));
+                *out = join(std::array::from_fn(|j| {
+                    mix(below[j] as f64, blend(above.map(|p| p[j])), alpha) as f32
+                }));
             }
         }
     }
@@ -193,7 +203,15 @@ mod tests {
     fn wrapped_corner_matches_unwrapped_source_on_rectangular_domain() {
         let source: Vec<_> = (0..128).map(|i| i as f32).collect();
         let mut out = [-1.; 128];
-        raster::<1>([16, 8], &[corner(0.)], &[(&source, None)], &mut out);
+        let source = Pixels::new(&source, 128);
+        raster(
+            [16, 8],
+            &[corner(0.)],
+            &[(source, None)],
+            &mut out,
+            |x| [x],
+            |[x]| x,
+        );
         for y in 0..8 {
             for x in 0..16 {
                 let dx = (x + 8) % 16;
@@ -209,12 +227,14 @@ mod tests {
     }
     #[test]
     fn later_variants_composite_over_earlier_ones_once() {
-        let sources: [Source; 2] = [
-            (&[1.; 16], Some(&[0.5; 16])),
-            (&[0.; 16], Some(&[0.25; 16])),
+        let uniform = |x| Pixels::new(x, 16);
+        let sources: [Source<f32>; 2] = [
+            (uniform(&[1.]), Some(uniform(&[0.5]))),
+            (uniform(&[0.; 16]), Some(uniform(&[0.25; 16]))),
         ];
         let mut out = [0.; 16];
-        raster::<1>([4, 4], &[corner(0.), corner(0.9)], &sources, &mut out);
+        let stamps = [corner(0.), corner(0.9)];
+        raster([4, 4], &stamps, &sources, &mut out, |x| [x], |[x]| x);
         for i in [0, 3, 12, 15] {
             assert_eq!(out[i], 0.375);
         }

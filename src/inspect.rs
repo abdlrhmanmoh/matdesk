@@ -1,5 +1,5 @@
 //! Orthographic CPU inspection of an evaluated PBR run.
-use crate::{Error, Run, linear_to_srgb};
+use crate::{Error, Pixels, Run, linear_to_srgb};
 use std::f32::consts::{PI, TAU};
 
 pub const MAPS: [&str; 6] = [
@@ -78,13 +78,13 @@ impl Taps {
             weights: [(1. - s) * (1. - t), s * (1. - t), (1. - s) * t, s * t],
         }
     }
-    fn scalar(&self, f: &[f32]) -> f32 {
+    fn scalar(&self, f: Pixels<f32>) -> f32 {
         (0..4)
             .map(|i| self.weights[i] * f[self.indices[i]])
             .sum::<f32>()
             .clamp(0., 1.)
     }
-    fn rgb(&self, f: &[V]) -> V {
+    fn rgb(&self, f: Pixels<V>) -> V {
         (0..4).fold([0.; 3], |a, i| {
             add(a, mul(f[self.indices[i]], self.weights[i]))
         })
@@ -94,12 +94,12 @@ impl Taps {
 /// Borrows all six floating-point maps; camera changes never invoke the graph.
 pub struct Material<'a> {
     dims: [u32; 2],
-    base: &'a [V],
-    normal: &'a [V],
-    ao: &'a [f32],
-    rough: &'a [f32],
-    metal: &'a [f32],
-    height: &'a [f32],
+    base: Pixels<'a, V>,
+    normal: Pixels<'a, V>,
+    ao: Pixels<'a, f32>,
+    rough: Pixels<'a, f32>,
+    metal: Pixels<'a, f32>,
+    height: Pixels<'a, f32>,
 }
 impl<'a> Material<'a> {
     pub fn new(run: &'a Run) -> Result<Self, Error> {

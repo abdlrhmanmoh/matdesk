@@ -45,17 +45,16 @@ impl Node {
                 width,
             } => {
                 let a = get(input).pixels();
-                Field::generate(w, h, |i| {
+                Field::pointwise(w, h, [a], |[a]| {
                     if *width == 0. {
-                        f32::from(a[i] > *position)
+                        f32::from(a > *position)
                     } else {
-                        ((a[i] as f64 - *position as f64) / *width as f64 + 0.5).clamp(0., 1.)
-                            as f32
+                        ((a as f64 - *position as f64) / *width as f64 + 0.5).clamp(0., 1.) as f32
                     }
                 })
             }
             EdgeDetect { input } => {
-                let a = get(input).pixels();
+                let a = &get(input).pixels().to_slice();
                 Field::parallel(w, h, |i| {
                     neighbors(i, w as usize, a.len())
                         .into_iter()
@@ -161,7 +160,7 @@ fn shade(seed: u64, id: u32) -> f32 {
 
 fn fill(src: &Field) -> Result<Field, Error> {
     let [w, h] = src.dimensions();
-    let a = src.pixels();
+    let a = src.pixels().to_slice();
     if a.len() > u32::MAX as usize {
         return Err(Error::InvalidExtent);
     }
@@ -195,7 +194,8 @@ fn periodic_edt(src: &Field, inside: bool, mut sites: Option<&mut [usize]>) -> V
     let [width, height] = src.dimensions();
     let (w, h) = (width as usize, height as usize);
     let mut d = vec![f64::INFINITY; src.pixels().len()];
-    for (row, out) in src.pixels().chunks_exact(w).zip(d.chunks_exact_mut(w)) {
+    let pixels = src.pixels().to_slice();
+    for (row, out) in pixels.chunks_exact(w).zip(d.chunks_exact_mut(w)) {
         let seed = |v: &f32| (*v > 0.5) != inside;
         let Some(last) = row.iter().rposition(seed) else {
             continue;

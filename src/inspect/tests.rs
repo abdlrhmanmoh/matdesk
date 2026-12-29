@@ -10,7 +10,7 @@ fn repeat_and_displace() {
     let mut session = Session::default();
     let run = run(&mut session);
     let mat = Material::new(&run).unwrap();
-    let sample = |u, v| Taps::new([2, 3], u, v).scalar(&[0., 0., 0., 0., 0., 1.]);
+    let sample = |u, v| Taps::new([2, 3], u, v).scalar(Pixels::new(&[0., 0., 0., 0., 0., 1.], 6));
     assert_eq!(sample(0., 0.), 0.25);
     assert_eq!(sample(-0.25, 1.75), sample(0.75, -0.25));
     let left = mat.plane(0.25, 0.5, 1.);

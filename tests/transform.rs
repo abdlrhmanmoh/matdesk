@@ -364,7 +364,7 @@ fn every_transform_honors_each_mode() {
             // A flip lands on texel centers, where all filters agree up to rounding.
             let differs = !call.starts_with("mirror");
             if src == "n" {
-                let source = run.get("n").unwrap().pixels();
+                let source = run.get("n").unwrap().pixels().to_vec();
                 let near = run.get("near").unwrap().pixels();
                 assert!(near.iter().all(|p| source.contains(p)), "{call}");
                 if differs {
@@ -372,7 +372,7 @@ fn every_transform_honors_each_mode() {
                     assert_ne!(run.get("cube"), run.get("lin"), "{call}");
                 }
             } else {
-                let source = run.color("c").unwrap().pixels();
+                let source = run.color("c").unwrap().pixels().to_vec();
                 let near = run.color("near").unwrap().pixels();
                 assert!(near.iter().all(|p| source.contains(p)), "{call}");
                 if differs {

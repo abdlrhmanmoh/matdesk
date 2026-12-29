@@ -90,7 +90,8 @@ pub(super) fn convolve(
     }
     plan.transform(&mut kernel, false);
     let scale = 1.0 / (sum * size as f64);
-    let mut out = vec![0.; src.pixels().len()];
+    let pixels = &src.pixels().to_slice();
+    let mut out = vec![0.; pixels.len()];
     crate::parallel::rows(&mut out, n, 16384, |first, chunk| {
         let mut data = vec![Complex::default(); size];
         for (line, dst) in chunk.chunks_exact_mut(n).enumerate() {
@@ -102,7 +103,7 @@ pub(super) fn convolve(
             let mut lo = f32::INFINITY;
             let mut hi = f32::NEG_INFINITY;
             for (j, z) in data[..n].iter_mut().enumerate() {
-                let x = src.pixels()[base + j * stride];
+                let x = pixels[base + j * stride];
                 lo = lo.min(x);
                 hi = hi.max(x);
                 *z = Complex(x as f64, 0.);
@@ -168,7 +169,7 @@ mod tests {
                 let src = Field::generate(w, h, |i| ((i * 197) % 103) as f32 / 51. - 1.).unwrap();
                 let expected = fir(&src, sigma, horizontal);
                 let actual = pass(&src, sigma, horizontal).unwrap();
-                for (a, b) in actual.pixels().iter().zip(expected.pixels()) {
+                for (a, b) in actual.pixels().iter().zip(expected.pixels().iter()) {
                     if n == 85 {
                         assert_eq!(a.to_bits(), b.to_bits());
                     } else {
@@ -187,12 +188,12 @@ mod tests {
         let actual = blur();
         let repeated = blur();
         let expected = fir(&fir(&src, 0.15, true), 0.15, false);
-        assert!(*actual.pixels().last().unwrap() > 0.);
+        assert!(*actual.pixels().iter().next_back().unwrap() > 0.);
         for ((a, b), c) in actual
             .pixels()
             .iter()
-            .zip(expected.pixels())
-            .zip(repeated.pixels())
+            .zip(expected.pixels().iter())
+            .zip(repeated.pixels().iter())
         {
             assert!((a - b).abs() < 1e-10, "{a} != {b}");
             assert_eq!(a.to_bits(), c.to_bits());

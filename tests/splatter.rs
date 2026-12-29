@@ -57,7 +57,7 @@ fn mixed_native_and_graph_sources_share_coordinates_masks_and_choices() {
     let run = s.evaluate(&["a", "b"], 123, 81).unwrap();
     let gray = run.get("a").unwrap().pixels();
     assert!(gray.iter().any(|x| *x > 0.5));
-    for (&x, &rgb) in gray.iter().zip(run.color("b").unwrap().pixels()) {
+    for (&x, &rgb) in gray.iter().zip(run.color("b").unwrap().pixels().iter()) {
         assert_eq!([x, 0., 0.], rgb);
     }
 }

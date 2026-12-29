@@ -320,9 +320,9 @@ impl Node {
             }
             Blend { a, b, mask } => {
                 let (a, b, m) = (get(a).pixels(), get(b).pixels(), get(mask).pixels());
-                Field::generate(w, h, |i| {
-                    let t = m[i].clamp(0., 1.) as f64;
-                    (a[i] as f64 * (1. - t) + b[i] as f64 * t) as f32
+                Field::pointwise(w, h, [a, b, m], |[a, b, m]| {
+                    let t = m.clamp(0., 1.) as f64;
+                    (a as f64 * (1. - t) + b as f64 * t) as f32
                 })
             }
             Blur { input, sigma } => {
@@ -361,6 +361,7 @@ fn pass(src: &Field, sigma: f32, horizontal: bool) -> Result<Field, Error> {
     if s == 0. || n == 1 {
         return Field::new(w, h, src.pixels().to_vec());
     }
+    let pixels = &src.pixels().to_slice();
     let radius = (3. * s).ceil() as i64;
     let weights: Vec<_> = (-radius..=radius)
         .map(|j| (-0.5 * (j as f64 / s).powi(2)).exp())
@@ -375,7 +376,7 @@ fn pass(src: &Field, sigma: f32, horizontal: bool) -> Result<Field, Error> {
         let mut idx = (pos as i64 - radius).rem_euclid(n as i64) as usize;
         let mut value = 0.;
         for weight in &weights {
-            value += weight * src.pixels()[base + idx * stride] as f64;
+            value += weight * pixels[base + idx * stride] as f64;
             idx += 1;
             if idx == n as usize {
                 idx = 0;

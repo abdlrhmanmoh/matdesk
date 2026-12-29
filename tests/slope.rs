@@ -10,7 +10,7 @@ fn ramp_wrap_and_legacy_forms() {
     let run = s
         .evaluate(&["up", "down", "lo", "hi", "old", "mean", "xy"], 8, 4)
         .unwrap();
-    let row = |name| &run.get(name).unwrap().pixels()[..8];
+    let row = |name| run.get(name).unwrap().pixels().to_vec()[..8].to_vec();
     // One pixel of travel. Wrapped central differences reverse both end slopes.
     for i in 0..8 {
         let j = if i == 0 || i == 7 { (i + 7) % 8 } else { i + 1 };

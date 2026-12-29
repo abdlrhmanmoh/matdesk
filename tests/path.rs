@@ -196,7 +196,7 @@ fn open_curves_include_both_ends_and_loops_do_not_repeat_the_start() {
     }
     let one = run.get("one").unwrap();
     assert_eq!(at(one, 0.5, 0.5), 1.);
-    assert_eq!(count(one.pixels()), 16);
+    assert_eq!(count(&one.pixels().to_vec()), 16);
     let ring = run.get("loop").unwrap();
     for (u, v) in [
         (0.25, 0.25),
@@ -211,7 +211,7 @@ fn open_curves_include_both_ends_and_loops_do_not_repeat_the_start() {
         assert_eq!(at(ring, u, v), 1., "{u},{v}");
     }
     // Eight distinct 4x4 texel stamps.
-    assert_eq!(count(ring.pixels()), 128);
+    assert_eq!(count(&ring.pixels().to_vec()), 128);
 }
 
 #[test]

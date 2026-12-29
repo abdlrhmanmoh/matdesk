@@ -1,7 +1,8 @@
 use crate::{
     Error, Field, Node, Run,
-    field::{Filter, bicubic, nearest},
+    field::{Filter, Pixels, bicubic, nearest, pointwise},
 };
+use std::sync::Arc;
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Kind {
     Path,
@@ -24,8 +25,26 @@ impl Value {
             Self::Path(p) => p.buffer_bytes(),
             Self::Layout(_, stamps) => stamps.capacity() * size_of::<crate::scatter::Stamp>(),
             Self::Gray(f) => f.buffer_bytes(),
-            Self::Color(f) | Self::Normal(f) => f.pixels.capacity() * size_of::<[f32; 3]>(),
+            Self::Color(f) | Self::Normal(f) => f.data.capacity() * size_of::<[f32; 3]>(),
         }
+    }
+    /// The value of a uniform field on a one-texel domain.
+    pub(crate) fn texel(&self) -> Option<Self> {
+        Some(match self {
+            Self::Gray(f) => Self::Gray(Field::constant(1, 1, f.pixels().uniform()?).ok()?),
+            Self::Color(f) => Self::Color(RgbField::constant(1, 1, f.pixels().uniform()?).ok()?),
+            Self::Normal(f) => Self::Normal(RgbField::constant(1, 1, f.pixels().uniform()?).ok()?),
+            Self::Path(_) | Self::Layout(..) => return None,
+        })
+    }
+    /// Spread a one-texel value over a domain.
+    pub(crate) fn spread(self, w: u32, h: u32) -> Result<Self, Error> {
+        Ok(match self {
+            Self::Gray(f) => Self::Gray(Field::constant(w, h, f.pixels()[0])?),
+            Self::Color(f) => Self::Color(RgbField::constant(w, h, f.pixels()[0])?),
+            Self::Normal(f) => Self::Normal(RgbField::constant(w, h, f.pixels()[0])?),
+            Self::Path(_) | Self::Layout(..) => unreachable!("not a field"),
+        })
     }
     /// Whether a cached value can serve this resolution. Paths serve every one.
     pub fn fits(&self, dims: [u32; 2]) -> bool {
@@ -59,20 +78,41 @@ impl Value {
     }
 }
 /// Row-major finite triples: linear RGB or signed XYZ, distinguished by Run accessor.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone)]
 pub struct RgbField {
     dims: [u32; 2],
-    pixels: Vec<[f32; 3]>,
+    /// One value stands for a uniform field.
+    data: Vec<[f32; 3]>,
+}
+impl PartialEq for RgbField {
+    fn eq(&self, other: &Self) -> bool {
+        self.dims == other.dims && self.pixels() == other.pixels()
+    }
 }
 impl RgbField {
+    /// The same value at every texel, without storing a plane.
+    pub(crate) fn constant(w: u32, h: u32, value: [f32; 3]) -> Result<Self, Error> {
+        for x in value {
+            Field::constant(w, h, x)?;
+        }
+        Ok(Self {
+            dims: [w, h],
+            data: vec![value],
+        })
+    }
     pub fn dimensions(&self) -> [u32; 2] {
         self.dims
     }
-    pub fn pixels(&self) -> &[[f32; 3]] {
-        &self.pixels
+    pub fn pixels(&self) -> Pixels<'_, [f32; 3]> {
+        let [w, h] = self.dims;
+        Pixels::new(&self.data, w as usize * h as usize)
     }
+    /// Every texel, expanding a uniform field first.
     pub(crate) fn pixels_mut(&mut self) -> &mut [[f32; 3]] {
-        &mut self.pixels
+        if let Some(value) = self.pixels().uniform() {
+            self.data.resize(self.pixels().len(), value);
+        }
+        &mut self.data
     }
     /// Periodic bilinear lookup, matching `Field::sample` texel centers.
     pub fn sample(&self, u: f64, v: f64) -> Result<[f32; 3], Error> {
@@ -88,7 +128,8 @@ impl RgbField {
         let [w, h] = self.dims;
         let (x0, x1, tx) = axis(u, w);
         let (y0, y1, ty) = axis(v, h);
-        let at = |x: u32, y: u32| self.pixels[y as usize * w as usize + x as usize];
+        let pixels = self.pixels();
+        let at = |x: u32, y: u32| pixels[y as usize * w as usize + x as usize];
         Ok(std::array::from_fn(|j| {
             let row = |y| f64::from(at(x0, y)[j]) * (1. - tx) + f64::from(at(x1, y)[j]) * tx;
             (row(y0) * (1. - ty) + row(y1) * ty) as f32
@@ -97,15 +138,15 @@ impl RgbField {
     pub(crate) fn sample_with(&self, u: f64, v: f64, filter: Filter) -> Result<[f32; 3], Error> {
         match filter {
             Filter::Bilinear => self.sample(u, v),
-            Filter::Nearest => Ok(self.pixels[nearest(self.dims, u, v)?]),
-            Filter::Bicubic => bicubic(self.dims, u, v, |i| self.pixels[i]),
+            Filter::Nearest => Ok(self.pixels()[nearest(self.dims, u, v)?]),
+            Filter::Bicubic => {
+                let pixels = self.pixels();
+                bicubic(self.dims, u, v, |i| pixels[i])
+            }
         }
     }
     pub(crate) fn generate(w: u32, h: u32, at: impl Fn(usize) -> [f32; 3]) -> Result<Self, Error> {
-        let n = (w as usize)
-            .checked_mul(h as usize)
-            .filter(|n| *n > 0)
-            .ok_or(Error::InvalidExtent)?;
+        let n = Self::texels(w, h)?;
         let mut pixels = Vec::new();
         pixels
             .try_reserve_exact(n)
@@ -119,29 +160,69 @@ impl RgbField {
         }
         Ok(Self {
             dims: [w, h],
-            pixels,
+            data: pixels,
         })
     }
 }
 impl RgbField {
+    /// `generate` for arithmetic on the same texel of each input.
+    pub(crate) fn pointwise<const M: usize, const N: usize>(
+        w: u32,
+        h: u32,
+        colors: [Pixels<[f32; 3]>; M],
+        grays: [Pixels<f32>; N],
+        at: impl Fn([[f32; 3]; M], [f32; N]) -> [f32; 3],
+    ) -> Result<Self, Error> {
+        let n = Self::texels(w, h)?;
+        let finite = |p: &[f32; 3]| p.iter().all(|x| x.is_finite());
+        Ok(Self {
+            dims: [w, h],
+            data: pointwise(n, colors, grays, finite, at)?,
+        })
+    }
+    fn texels(w: u32, h: u32) -> Result<usize, Error> {
+        (w as usize)
+            .checked_mul(h as usize)
+            .filter(|n| *n > 0)
+            .ok_or(Error::InvalidExtent)
+    }
     /// `generate` for expensive pure kernels, spread over worker threads.
     pub(crate) fn parallel(
         w: u32,
         h: u32,
         at: impl Fn(usize) -> [f32; 3] + Sync,
     ) -> Result<Self, Error> {
-        let n = (w as usize)
-            .checked_mul(h as usize)
-            .filter(|n| *n > 0)
-            .ok_or(Error::InvalidExtent)?;
+        let n = Self::texels(w, h)?;
         let finite = |p: &[f32; 3]| p.iter().all(|x| x.is_finite());
         Ok(Self {
             dims: [w, h],
-            pixels: crate::parallel::pixels(n, finite, at)?,
+            data: crate::parallel::pixels(n, finite, at)?,
         })
     }
 }
 impl Node {
+    /// Uniform inputs give a uniform result, equal bit for bit to evaluating a single
+    /// texel. Position-dependent operations must opt out here. Paths and layouts are
+    /// never uniform, so strokes and splatter need no entry.
+    fn spreads(&self, run: &Run) -> bool {
+        match self {
+            Self::ScatterLayout { .. } | Self::FloodFill { .. } | Self::RegionRandom { .. } => {
+                false
+            }
+            // Summing or transforming zeros can change their sign.
+            Self::Blur { input, .. } => run.get(input).unwrap().pixels().uniform() != Some(0.),
+            Self::Constant(_) | Self::Rgb(_) => true,
+            _ => self.inputs().next().is_some(),
+        }
+    }
+    /// One-texel inputs, if this node can be evaluated once for the whole domain.
+    pub(crate) fn texels<'a>(&'a self, run: &Run) -> Option<Run<'a>> {
+        if !self.spreads(run) {
+            return None;
+        }
+        let texel = |key: &'a str| Some((key, Arc::new(run.fields[key].texel()?)));
+        Some(Run::of(self.inputs().map(texel).collect::<Option<_>>()?))
+    }
     pub(crate) fn kind(&self, k: impl Fn(&str) -> Kind) -> Result<Kind, Error> {
         use Kind::*;
         match self {
@@ -289,15 +370,16 @@ impl Node {
                 let a = run.color(a).unwrap().pixels();
                 let b = run.color(b).unwrap().pixels();
                 let m = run.get(mask).unwrap().pixels();
-                RgbField::generate(w, h, |i| {
-                    let t = m[i].clamp(0., 1.) as f64;
-                    std::array::from_fn(|j| (a[i][j] as f64 * (1. - t) + b[i][j] as f64 * t) as f32)
+                RgbField::pointwise(w, h, [a, b], [m], |[a, b], [m]| {
+                    let t = m.clamp(0., 1.) as f64;
+                    std::array::from_fn(|j| (a[j] as f64 * (1. - t) + b[j] as f64 * t) as f32)
                 })?
             }
             Self::Normal { input, scale } => {
                 let f = run.get(input).unwrap();
+                let p = &f.pixels().to_slice();
                 return Ok(Value::Normal(RgbField::parallel(w, h, |i| {
-                    let [l, r, u, d] = neighbors(f, i, 1, 1);
+                    let [l, r, u, d] = neighbors(p, f.dimensions(), i, 1, 1);
                     let x = (l - r) * w as f64 * 0.5 * *scale as f64;
                     let y = (d - u) * h as f64 * 0.5 * *scale as f64;
                     let len = (x * x + y * y + 1.).sqrt();
@@ -309,10 +391,9 @@ impl Node {
         Ok(Value::Color(field))
     }
 }
-fn neighbors(f: &Field, i: usize, dx: usize, dy: usize) -> [f64; 4] {
-    let [w, h] = f.dimensions().map(|x| x as usize);
+fn neighbors(p: &[f32], dims: [u32; 2], i: usize, dx: usize, dy: usize) -> [f64; 4] {
+    let [w, h] = dims.map(|x| x as usize);
     let (x, y) = (i % w, i / w);
-    let p = f.pixels();
     [
         i - x + (x + w - dx) % w,
         i - x + (x + dx) % w,
@@ -323,12 +404,13 @@ fn neighbors(f: &Field, i: usize, dx: usize, dy: usize) -> [f64; 4] {
 }
 pub(crate) fn relief(f: &Field, scale: f32, ao: bool) -> Result<Field, Error> {
     let [w, h] = f.dimensions();
+    let p = &f.pixels().to_slice();
     let s = scale as f64;
     let steps = [128, 64, 32, 16].map(|div| ((w / div).max(1) as usize, (h / div).max(1) as usize));
     Field::parallel(w, h, |i| {
-        let c = f.pixels()[i] as f64;
+        let c = p[i] as f64;
         if !ao {
-            let [l, r, u, d] = neighbors(f, i, 1, 1);
+            let [l, r, u, d] = neighbors(p, [w, h], i, 1, 1);
             return (0.5
                 + s * ((2. * c - l - r) * (w as f64).powi(2)
                     + (2. * c - u - d) * (h as f64).powi(2)))
@@ -336,7 +418,7 @@ pub(crate) fn relief(f: &Field, scale: f32, ao: bool) -> Result<Field, Error> {
         }
         let mut slopes = [0_f64; 4];
         for (dx, dy) in steps {
-            for (j, z) in neighbors(f, i, dx, dy).into_iter().enumerate() {
+            for (j, z) in neighbors(p, [w, h], i, dx, dy).into_iter().enumerate() {
                 let rate = if j < 2 {
                     w as f64 / dx as f64
                 } else {

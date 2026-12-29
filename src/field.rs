@@ -1,5 +1,5 @@
 use crate::{Error, wrap_texel};
-use std::num::NonZeroU32;
+use std::{borrow::Cow, num::NonZeroU32};
 
 type Size = [NonZeroU32; 2];
 
@@ -16,17 +16,141 @@ fn layout(width: u32, height: u32) -> Result<(Size, usize), Error> {
     Ok((dims, len))
 }
 
+/// Read-only row-major texels. A uniform plane keeps a single value, so there is no
+/// general `&[T]`: index, iterate, or copy with `to_vec`. Indexing past the end panics
+/// unless the plane is uniform; use `get` for a checked read.
+#[derive(Clone, Copy)]
+pub struct Pixels<'a, T> {
+    data: &'a [T],
+    /// Zero for uniform planes, so every index reads the one stored value.
+    mask: usize,
+    len: usize,
+}
+
+impl<'a, T: Copy> Pixels<'a, T> {
+    /// `data` holds either every texel or one value for all of them.
+    pub(crate) fn new(data: &'a [T], len: usize) -> Self {
+        debug_assert!(data.len() == len || data.len() == 1);
+        Self {
+            data,
+            mask: if data.len() == 1 { 0 } else { usize::MAX },
+            len,
+        }
+    }
+    pub fn len(&self) -> usize {
+        self.len
+    }
+    pub fn is_empty(&self) -> bool {
+        self.len == 0
+    }
+    /// The value shared by every texel, if the plane is stored that way.
+    pub fn uniform(&self) -> Option<T> {
+        (self.mask == 0).then(|| self.data[0])
+    }
+    pub fn get(&self, i: usize) -> Option<&'a T> {
+        (i < self.len).then(|| &self.data[i & self.mask])
+    }
+    pub fn iter(&self) -> impl ExactSizeIterator<Item = &'a T> + DoubleEndedIterator + use<'a, T> {
+        let Self { data, mask, len } = *self;
+        (0..len).map(move |i| &data[i & mask])
+    }
+    pub fn to_vec(&self) -> Vec<T> {
+        self.to_slice().into_owned()
+    }
+    fn repeat(self, n: usize) -> Vec<T> {
+        self.uniform().map_or(vec![], |value| vec![value; n])
+    }
+    fn block<'b>(self, start: usize, n: usize, repeat: &'b [T]) -> &'b [T]
+    where
+        'a: 'b,
+    {
+        if self.mask == 0 {
+            &repeat[..n]
+        } else {
+            &self.data[start..start + n]
+        }
+    }
+    /// Contiguous rows, allocating only for uniform planes.
+    pub(crate) fn to_slice(self) -> Cow<'a, [T]> {
+        match self.uniform() {
+            Some(value) => Cow::Owned(vec![value; self.len]),
+            None => Cow::Borrowed(self.data),
+        }
+    }
+}
+
+impl<T> std::ops::Index<usize> for Pixels<'_, T> {
+    type Output = T;
+    #[inline]
+    fn index(&self, i: usize) -> &T {
+        debug_assert!(i < self.len);
+        &self.data[i & self.mask]
+    }
+}
+
+impl<T: Copy + std::fmt::Debug> std::fmt::Debug for Pixels<'_, T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_list().entries(self.iter()).finish()
+    }
+}
+
+impl<T: Copy + PartialEq> PartialEq for Pixels<'_, T> {
+    fn eq(&self, other: &Self) -> bool {
+        self.len == other.len && self.iter().eq(other.iter())
+    }
+}
+impl<T: Copy + PartialEq, S: AsRef<[T]>> PartialEq<S> for Pixels<'_, T> {
+    fn eq(&self, other: &S) -> bool {
+        self.len == other.as_ref().len() && self.iter().eq(other.as_ref())
+    }
+}
+
+/// Fill one plane from the same texel of every input. Inputs are read as plain blocks,
+/// repeating uniform values, so mixing the two costs nothing per texel.
+pub(crate) fn pointwise<A: Copy, B: Copy, T, const M: usize, const N: usize>(
+    len: usize,
+    a: [Pixels<A>; M],
+    b: [Pixels<B>; N],
+    finite: impl Fn(&T) -> bool,
+    at: impl Fn([A; M], [B; N]) -> T,
+) -> Result<Vec<T>, Error> {
+    const BLOCK: usize = 1024;
+    let mut out = Vec::new();
+    out.try_reserve_exact(len)
+        .map_err(|_| Error::InvalidExtent)?;
+    let repeat_a = a.map(|p| p.repeat(BLOCK.min(len)));
+    let repeat_b = b.map(|p| p.repeat(BLOCK.min(len)));
+    for start in (0..len).step_by(BLOCK) {
+        let n = BLOCK.min(len - start);
+        let a: [&[A]; M] = std::array::from_fn(|k| a[k].block(start, n, &repeat_a[k]));
+        let b: [&[B]; N] = std::array::from_fn(|k| b[k].block(start, n, &repeat_b[k]));
+        out.extend((0..n).map(|i| at(a.map(|x| x[i]), b.map(|x| x[i]))));
+        if !out[start..].iter().all(&finite) {
+            return Err(Error::NonFinite);
+        }
+    }
+    Ok(out)
+}
+
 /// Finite row-major grayscale values; not restricted to [0, 1].
-#[derive(Debug, PartialEq)]
+#[derive(Debug)]
 pub struct Field {
     dims: Size,
-    pixels: Vec<f32>,
+    /// One value stands for a uniform field.
+    data: Vec<f32>,
     pub(crate) labels: Option<Vec<u32>>,
 }
 
+impl PartialEq for Field {
+    fn eq(&self, other: &Self) -> bool {
+        self.dims == other.dims && self.pixels() == other.pixels() && self.labels == other.labels
+    }
+}
+
 impl Field {
+    /// Heap bytes actually held.
     pub(crate) fn buffer_bytes(&self) -> usize {
-        self.pixels.capacity() * size_of::<f32>()
+        self.data.capacity() * size_of::<f32>()
             + self
                 .labels
                 .as_ref()
@@ -42,7 +166,18 @@ impl Field {
         }
         Ok(Self {
             dims,
-            pixels,
+            data: pixels,
+            labels: None,
+        })
+    }
+    /// The same value at every texel, without storing a plane.
+    pub fn constant(width: u32, height: u32, value: f32) -> Result<Self, Error> {
+        if !value.is_finite() {
+            return Err(Error::NonFinite);
+        }
+        Ok(Self {
+            dims: layout(width, height)?.0,
+            data: vec![value],
             labels: None,
         })
     }
@@ -53,8 +188,9 @@ impl Field {
     pub fn dimensions(&self) -> [u32; 2] {
         self.dims.map(NonZeroU32::get)
     }
-    pub fn pixels(&self) -> &[f32] {
-        &self.pixels
+    pub fn pixels(&self) -> Pixels<'_, f32> {
+        let [w, h] = self.dimensions();
+        Pixels::new(&self.data, w as usize * h as usize)
     }
 
     pub(crate) fn generate(
@@ -76,7 +212,23 @@ impl Field {
         }
         Ok(Self {
             dims,
-            pixels,
+            data: pixels,
+            labels: None,
+        })
+    }
+
+    /// `generate` for arithmetic on the same texel of each input.
+    pub(crate) fn pointwise<const N: usize>(
+        width: u32,
+        height: u32,
+        inputs: [Pixels<f32>; N],
+        at: impl Fn([f32; N]) -> f32,
+    ) -> Result<Self, Error> {
+        let (dims, len) = layout(width, height)?;
+        let none: [Pixels<f32>; 0] = [];
+        Ok(Self {
+            dims,
+            data: pointwise(len, inputs, none, |x: &f32| x.is_finite(), |x, []| at(x))?,
             labels: None,
         })
     }
@@ -90,24 +242,26 @@ impl Field {
         let (dims, len) = layout(width, height)?;
         Ok(Self {
             dims,
-            pixels: crate::parallel::pixels(len, |x| x.is_finite(), pixel)?,
+            data: crate::parallel::pixels(len, |x| x.is_finite(), pixel)?,
             labels: None,
         })
     }
 
     /// Periodic bilinear lookup. Texel (x,y) is centered at ((x+.5)/width,(y+.5)/height).
     pub fn sample(&self, u: f64, v: f64) -> Result<f32, Error> {
+        let pixels = self.pixels();
         interpolate(self.dims, u, v, Grid::Texels, |x, y| {
-            self.pixels[y as usize * self.dims[0].get() as usize + x as usize]
+            pixels[y as usize * self.dims[0].get() as usize + x as usize]
         })
     }
 
     pub(crate) fn sample_with(&self, u: f64, v: f64, filter: Filter) -> Result<f32, Error> {
         match filter {
             Filter::Bilinear => self.sample(u, v),
-            Filter::Nearest => Ok(self.pixels[nearest(self.dimensions(), u, v)?]),
+            Filter::Nearest => Ok(self.pixels()[nearest(self.dimensions(), u, v)?]),
             Filter::Bicubic => {
-                bicubic(self.dimensions(), u, v, |i| [self.pixels[i]]).map(|[value]| value)
+                let pixels = self.pixels();
+                bicubic(self.dimensions(), u, v, |i| [pixels[i]]).map(|[value]| value)
             }
         }
     }

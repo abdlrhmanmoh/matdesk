@@ -86,13 +86,13 @@ fn validation_and_cache() {
     assert_eq!(run.hits(), 3);
     let pixels = run.get("out").unwrap().pixels().to_vec();
     assert_eq!(
-        pixels,
         s.graph()
             .evaluate(&["out"], 17, 11)
             .unwrap()
             .get("out")
             .unwrap()
-            .pixels()
+            .pixels(),
+        pixels
     );
     assert!(
         Graph::default()

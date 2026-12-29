@@ -44,7 +44,8 @@ pub enum BevelProfile {
     Convex,
 }
 
-/// Scalar, linear color or tangent normal fields. Constants broadcast across the run domain.
+/// Scalar, linear color or tangent normal fields. Constants broadcast across the run domain;
+/// they and whatever follows from them alone are stored as one value.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Node {
     /// Unwrapped UV points; `closed` and `smooth` are 0 or 1.
@@ -522,6 +523,13 @@ pub struct Run<'a> {
     order: Vec<&'a str>,
 }
 impl<'a> Run<'a> {
+    pub(crate) fn of(fields: HashMap<&'a str, Arc<Value>>) -> Self {
+        Self {
+            fields,
+            order: Vec::new(),
+            hits: 0,
+        }
+    }
     pub fn get(&self, name: &str) -> Option<&Field> {
         self.fields.get(name)?.gray()
     }
@@ -668,11 +676,7 @@ impl Graph {
         }
         let mut plan: Vec<_> = needed.into_iter().collect();
         plan.sort_unstable();
-        let mut run = Run {
-            fields: HashMap::new(),
-            order: Vec::new(),
-            hits: 0,
-        };
+        let mut run = Run::of(HashMap::new());
         // Stage metadata only: failed runs must preserve both values and LRU order.
         let mut staged = cache.as_deref().cloned();
         if let Some(next) = &mut staged {
@@ -720,34 +724,42 @@ impl Graph {
         run: &Run<'_>,
     ) -> Result<Arc<Value>, Error> {
         let Stage { name, node, .. } = &self.nodes[i];
-        let node = node.as_ref();
+        Ok(Arc::new(match node.as_ref() {
+            Node::Input(_) => return Err(Error::Composite(format!("missing input {name}"))),
+            Node::Socket(key, _) | Node::Copy(key) => {
+                return Ok(Arc::clone(&run.fields[key.as_str()]));
+            }
+            node => match node.texels(run) {
+                Some(texels) => self.kernel(i, 1, 1, &texels)?.spread(width, height)?,
+                None => self.kernel(i, width, height, run)?,
+            },
+        }))
+    }
+
+    fn kernel(&self, i: usize, width: u32, height: u32, run: &Run<'_>) -> Result<Value, Error> {
+        let node = self.nodes[i].node.as_ref();
         let gray = |k: &str| run.get(k).unwrap();
         let input = |key: &String| gray(key).pixels();
         if let Node::NearestSource { mask, source } = node {
-            let value = crate::stone::nearest_source(gray(mask), &run.fields[source.as_str()])?;
-            return Ok(Arc::new(value));
+            return crate::stone::nearest_source(gray(mask), &run.fields[source.as_str()]);
         }
         if let Some(value) = crate::path::evaluate(node, width, height, run)? {
-            return Ok(Arc::new(value));
+            return Ok(value);
         }
         if matches!(
             node,
             Node::ScatterLayout { .. } | Node::CurveLayout { .. } | Node::Splatter { .. }
         ) {
-            let value = node.scatter(width, height, run)?;
-            return Ok(Arc::new(value));
+            return node.scatter(width, height, run);
         }
         if let Some(value) = crate::adjust::evaluate(node, width, height, run)? {
-            return Ok(Arc::new(value));
+            return Ok(value);
         }
         if let Some(value) = crate::transform::evaluate(node, width, height, run)? {
-            return Ok(Arc::new(value));
+            return Ok(value);
         }
-        if self.kinds[i] != Kind::Gray
-            && !matches!(node, Node::Input(_) | Node::Copy(_) | Node::Socket(..))
-        {
-            let value = node.rgb_value(width, height, run)?;
-            return Ok(Arc::new(value));
+        if self.kinds[i] != Kind::Gray {
+            return node.rgb_value(width, height, run);
         }
         let field = match node {
             Node::ScatterLayout { .. }
@@ -780,27 +792,20 @@ impl Graph {
             Node::Gradient => Field::generate(width, height, |i| {
                 ((i % width as usize) as f32 + 0.5) / width as f32
             })?,
-            Node::Input(_) => return Err(Error::Composite(format!("missing input {name}"))),
-            Node::Socket(key, _) | Node::Copy(key) => {
-                return Ok(Arc::clone(&run.fields[key.as_str()]));
-            }
             Node::Invert(key) => {
                 let a = input(key);
-                Field::generate(width, height, |i| 1. - a[i])?
+                Field::pointwise(width, height, [a], |[a]| 1. - a)?
             }
             Node::Noise(noise) => noise.render(width, height)?,
             Node::Constant(x) => Field::generate(width, height, |_| *x)?,
             Node::Subtract(a, b) | Node::Add(a, b) | Node::Multiply(a, b) => {
                 let (a, b) = (input(a), input(b));
-                Field::generate(width, height, |i| {
-                    if matches!(node, Node::Subtract(..)) {
-                        a[i] - b[i]
-                    } else if matches!(node, Node::Add(..)) {
-                        a[i] + b[i]
-                    } else {
-                        a[i] * b[i]
-                    }
-                })?
+                let inputs = [a, b];
+                match node {
+                    Node::Subtract(..) => Field::pointwise(width, height, inputs, |[a, b]| a - b)?,
+                    Node::Add(..) => Field::pointwise(width, height, inputs, |[a, b]| a + b)?,
+                    _ => Field::pointwise(width, height, inputs, |[a, b]| a * b)?,
+                }
             }
             Node::Clamp {
                 input: key,
@@ -808,10 +813,13 @@ impl Graph {
                 max,
             } => {
                 let values = input(key);
-                Field::generate(width, height, |i| values[i].clamp(*min, *max))?
+                Field::pointwise(width, height, [values], |[a]| a.clamp(*min, *max))?
             }
             _ => unreachable!("extension node handled before scalar dispatch"),
         };
-        Ok(Arc::new(Value::Gray(field)))
+        Ok(Value::Gray(field))
     }
 }
+
+#[cfg(test)]
+mod tests;

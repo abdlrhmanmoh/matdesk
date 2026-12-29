@@ -9,23 +9,23 @@ pub(crate) fn evaluate(node: &Node, w: u32, h: u32, run: &Run) -> Result<Option<
     let value = match node {
         Node::Unary { op, input } => {
             let a = gray(input);
-            let out = Field::generate(w, h, |i| match op {
-                UnaryOp::Abs => a[i].abs(),
-                UnaryOp::Sqrt => a[i].max(0.).sqrt(),
+            let out = Field::pointwise(w, h, [a], |[a]| match op {
+                UnaryOp::Abs => a.abs(),
+                UnaryOp::Sqrt => a.max(0.).sqrt(),
                 UnaryOp::Fract => {
-                    let x = a[i] as f64;
+                    let x = a as f64;
                     (x - x.floor()) as f32
                 }
-                UnaryOp::Floor => a[i].floor(),
-                UnaryOp::Ceil => a[i].ceil(),
-                UnaryOp::Round => a[i].round(),
+                UnaryOp::Floor => a.floor(),
+                UnaryOp::Ceil => a.ceil(),
+                UnaryOp::Round => a.round(),
             })?;
             Value::Gray(out)
         }
         Node::Binary { op, a, b } => {
             let (a, b) = (gray(a), gray(b));
-            let out = Field::generate(w, h, |i| {
-                let (x, y) = (f64::from(a[i]), f64::from(b[i]));
+            let out = Field::pointwise(w, h, [a, b], |[a, b]| {
+                let (x, y) = (f64::from(a), f64::from(b));
                 let v = match op {
                     BinaryOp::Divide => {
                         if y == 0. {
@@ -52,8 +52,8 @@ pub(crate) fn evaluate(node: &Node, w: u32, h: u32, run: &Run) -> Result<Option<
         Node::Smoothstep { input, low, high } => {
             let a = gray(input);
             let (lo, hi) = (f64::from(*low), f64::from(*high));
-            let out = Field::generate(w, h, |i| {
-                let x = f64::from(a[i]);
+            let out = Field::pointwise(w, h, [a], |[a]| {
+                let x = f64::from(a);
                 if lo == hi {
                     return (if x < lo { 0. } else { 1. }) as f32;
                 }
@@ -72,8 +72,8 @@ pub(crate) fn evaluate(node: &Node, w: u32, h: u32, run: &Run) -> Result<Option<
             let a = gray(input);
             let (f0, f1) = (f64::from(*from_min), f64::from(*from_max));
             let (t0, t1) = (f64::from(*to_min), f64::from(*to_max));
-            let out = Field::generate(w, h, |i| {
-                let t = ((f64::from(a[i]) - f0) / (f1 - f0)).clamp(0., 1.);
+            let out = Field::pointwise(w, h, [a], |[a]| {
+                let t = ((f64::from(a) - f0) / (f1 - f0)).clamp(0., 1.);
                 (t0 + t * (t1 - t0)) as f32
             })?;
             Value::Gray(out)
@@ -81,29 +81,30 @@ pub(crate) fn evaluate(node: &Node, w: u32, h: u32, run: &Run) -> Result<Option<
         Node::Quantize { input, steps } => {
             let a = gray(input);
             let n = f64::from(*steps) - 1.;
-            let out = Field::generate(w, h, |i| {
-                let x = f64::from(a[i]).clamp(0., 1.);
+            let out = Field::pointwise(w, h, [a], |[a]| {
+                let x = f64::from(a).clamp(0., 1.);
                 ((x * n).round() / n) as f32
             })?;
             Value::Gray(out)
         }
         Node::AutoLevels { input } => {
             let a = gray(input);
-            let lo = a.iter().copied().fold(f32::INFINITY, f32::min);
-            let hi = a.iter().copied().fold(f32::NEG_INFINITY, f32::max);
+            let texels = a.to_slice();
+            let lo = texels.iter().copied().fold(f32::INFINITY, f32::min);
+            let hi = texels.iter().copied().fold(f32::NEG_INFINITY, f32::max);
             let out = if hi <= lo {
-                Field::generate(w, h, |_| 0.)?
+                Field::constant(w, h, 0.)?
             } else {
                 let (lo, span) = (f64::from(lo), f64::from(hi) - f64::from(lo));
-                Field::generate(w, h, |i| ((f64::from(a[i]) - lo) / span) as f32)?
+                Field::pointwise(w, h, [a], |[a]| ((f64::from(a) - lo) / span) as f32)?
             };
             Value::Gray(out)
         }
         Node::HistogramRange { input, low, high } => {
             let a = gray(input);
             let (lo, hi) = (f64::from(*low), f64::from(*high));
-            let out = Field::generate(w, h, |i| {
-                ((f64::from(a[i]) - lo) / (hi - lo)).clamp(0., 1.) as f32
+            let out = Field::pointwise(w, h, [a], |[a]| {
+                ((f64::from(a) - lo) / (hi - lo)).clamp(0., 1.) as f32
             })?;
             Value::Gray(out)
         }
@@ -114,8 +115,8 @@ pub(crate) fn evaluate(node: &Node, w: u32, h: u32, run: &Run) -> Result<Option<
         } => {
             let a = gray(input);
             let (p, width) = (f64::from(*position), f64::from(*width));
-            let out = Field::generate(w, h, |i| {
-                let x = f64::from(a[i]);
+            let out = Field::pointwise(w, h, [a], |[a]| {
+                let x = f64::from(a);
                 if width == 0. {
                     (if x == p { 1. } else { 0. }) as f32
                 } else {
@@ -127,8 +128,8 @@ pub(crate) fn evaluate(node: &Node, w: u32, h: u32, run: &Run) -> Result<Option<
         Node::Curve { input, points } => {
             let a = gray(input);
             let [x1, y1, x2, y2] = points.map(f64::from);
-            let out = Field::generate(w, h, |i| {
-                let u = f64::from(a[i]).clamp(0., 1.);
+            let out = Field::pointwise(w, h, [a], |[a]| {
+                let u = f64::from(a).clamp(0., 1.);
                 if u == 0. {
                     return 0.;
                 }
@@ -191,13 +192,13 @@ pub(crate) fn evaluate(node: &Node, w: u32, h: u32, run: &Run) -> Result<Option<
             if let Some(source) = run.get(a) {
                 let a = source.pixels();
                 let b = gray(b);
-                let out = Field::generate(w, h, |i| blend_mix(mode, a[i], b[i], m[i]))?;
+                let out = Field::pointwise(w, h, [a, b, m], |[a, b, m]| blend_mix(mode, a, b, m))?;
                 Value::Gray(out)
             } else {
                 let a = run.color(a).unwrap().pixels();
                 let b = run.color(b).unwrap().pixels();
-                let out = RgbField::generate(w, h, |i| {
-                    std::array::from_fn(|j| blend_mix(mode, a[i][j], b[i][j], m[i]))
+                let out = RgbField::pointwise(w, h, [a, b], [m], |[a, b], [m]| {
+                    std::array::from_fn(|j| blend_mix(mode, a[j], b[j], m))
                 })?;
                 Value::Color(out)
             }

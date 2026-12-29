@@ -22,7 +22,7 @@ mod stone;
 mod transform;
 pub use catalog::{ArgInfo, ArgKind, NodeInfo, catalog, describe_node};
 pub use error::{Error, NodeError};
-pub use field::{Field, Noise};
+pub use field::{Field, Noise, Pixels};
 pub use graph::{BevelProfile, BevelSide, BinaryOp, Extremum, Graph, Node, Run, UnaryOp};
 pub use session::{Edit, Session};
 

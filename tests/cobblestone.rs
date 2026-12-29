@@ -8,7 +8,7 @@ fn identity_survives_alias_and_cache_but_not_arithmetic() {
     let labels = run.get("alias").unwrap().labels().unwrap();
     assert_eq!(&labels[..8], &[1, 1, 0, 0, 0, 0, 1, 1]);
     assert_eq!(
-        &run.get("edge").unwrap().pixels()[..8],
+        &run.get("edge").unwrap().pixels().to_vec()[..8],
         &[0., 1., 1., 0., 0., 1., 1., 0.]
     );
     let before = run.get("r").unwrap().pixels().to_vec();
@@ -62,12 +62,12 @@ fn slope_and_scan() {
     let mut s = Session::default();
     s.apply("a=gradient(); b=a | slope_blur(1,.2,4); c=slope_blur(a,a,0,3); d=a | slope_blur(a*8,.25,1); e=histogram_scan(a,.5,.5); f=a | edge_detect()").unwrap();
     let run = s.evaluate(&["b", "c", "d", "e", "f"], 4, 4).unwrap();
-    let row = |name| &run.get(name).unwrap().pixels()[..4];
+    let row = |name| run.get(name).unwrap().pixels().to_vec()[..4].to_vec();
     assert_eq!(row("a"), row("b"));
     assert_eq!(row("a"), row("c"));
-    assert_eq!(row("d"), &[0.5, 0.5, 0.75, 0.75]);
-    assert_eq!(row("e"), &[0., 0.25, 0.75, 1.]);
-    assert_eq!(row("f"), &[0.75, 0.25, 0.25, 0.75]);
+    assert_eq!(row("d"), [0.5, 0.5, 0.75, 0.75]);
+    assert_eq!(row("e"), [0., 0.25, 0.75, 1.]);
+    assert_eq!(row("f"), [0.75, 0.25, 0.25, 0.75]);
 }
 
 #[test]

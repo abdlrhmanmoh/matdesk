@@ -11,7 +11,7 @@ fn close(a: f32, b: f32) {
 }
 fn row(run: &strata::Run<'_>, name: &str) -> Vec<f32> {
     let p = run.get(name).unwrap().pixels();
-    p[..4].to_vec()
+    p.to_vec()[..4].to_vec()
 }
 fn assert_row(run: &strata::Run<'_>, name: &str, expected: [f32; 4]) {
     for (got, want) in row(run, name).into_iter().zip(expected) {
@@ -74,8 +74,8 @@ fn math_nodes_and_safe_zero() {
     assert_eq!(run.get("r25").unwrap().pixels()[0], 3.);
     // Constant inputs broadcast across every row.
     assert_eq!(
-        run.get("p").unwrap().pixels()[4..8],
-        run.get("p").unwrap().pixels()[..4]
+        run.get("p").unwrap().pixels().to_vec()[4..8],
+        run.get("p").unwrap().pixels().to_vec()[..4]
     );
 
     let mut bad = session("g=gradient(); bad=power(g-1,.5)");
@@ -154,7 +154,7 @@ fn gradient_stops_and_grayscale() {
     let run = s.evaluate(&["stops", "clamped", "gray"], 4, 3).unwrap();
     let stops = run.color("stops").unwrap().pixels();
     let clamped = run.color("clamped").unwrap().pixels();
-    for (got, want) in stops[..4].iter().zip([
+    for (got, want) in stops.iter().take(4).zip([
         [0.25, 0., 0.],
         [0.75, 0., 0.],
         [0.75, 0.25, 0.],
@@ -165,8 +165,9 @@ fn gradient_stops_and_grayscale() {
         }
     }
     for (got, want) in
-        clamped[..4]
+        clamped
             .iter()
+            .take(4)
             .zip([[1., 0., 0.], [0.5, 0., 0.5], [0., 0., 1.], [0., 0., 1.]])
     {
         for j in 0..3 {

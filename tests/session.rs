@@ -88,11 +88,11 @@ fn compact_and_wrapped() {
     .unwrap();
     let r = s.evaluate(&["alias", "out", "ref", "n"], 4, 3).unwrap();
     let g = r.get("alias").unwrap();
-    assert_eq!(g.pixels()[..4], [0.125, 0.375, 0.625, 0.875]);
+    assert_eq!(g.pixels().to_vec()[..4], [0.125, 0.375, 0.625, 0.875]);
     assert_eq!(g.sample(0., 0.), Ok(0.5));
     assert_eq!(g.sample(-0.25, 1.), g.sample(0.75, 0.));
     assert_eq!(r.get("out"), r.get("ref"));
-    for (x, y) in g.pixels().iter().zip(r.get("out").unwrap().pixels()) {
+    for (x, y) in g.pixels().iter().zip(r.get("out").unwrap().pixels().iter()) {
         assert_eq!(*y, 1. - (1. - x * 2. + 0.1).clamp(-0.5, 1.));
     }
     s.apply("out=g").unwrap();
@@ -103,30 +103,39 @@ fn compact_and_wrapped() {
 #[test]
 fn cache_budget_lru_and_extent_changes() {
     let mut s = Session::default();
-    s.apply("a=1;b=2;c=3;col=rgb(1,0,0)").unwrap();
-    let gray = 5 * 3 * 4;
-    s.set_cache_budget(2 * gray);
+    s.apply("a=noise(1,4);b=noise(2,4);c=noise(3,4);lo=rgb(1,0,0);hi=rgb(0,1,0);col=gradient_map(a,lo,hi)")
+        .unwrap();
+    let mut weigh = |target| {
+        s.clear_cache();
+        s.evaluate(&[target], 50, 30).unwrap();
+        s.cache_bytes()
+    };
+    let (gray, uniform) = (weigh("a"), weigh("lo"));
+    assert_eq!(weigh("col"), 4 * gray + 2 * uniform);
+    assert!((50 * 30 * 4..50 * 30 * 4 + 1000).contains(&gray) && uniform < 1000);
+    s.clear_cache();
+    // Room for two planes and the two colors.
+    let budget = 2 * gray + 2 * uniform;
+    s.set_cache_budget(budget);
     for (target, hits) in [
         ("a", 0),
         ("b", 0),
         ("a", 1),
         ("c", 0),
-        ("col", 0),
+        ("col", 1),
         ("a", 1),
         ("b", 0),
     ] {
-        assert_eq!(s.evaluate(&[target], 5, 3).unwrap().hits(), hits);
-        assert!(s.cache_bytes() <= 2 * gray);
+        assert_eq!(s.evaluate(&[target], 50, 30).unwrap().hits(), hits);
+        assert!(s.cache_bytes() <= budget);
     }
     s.set_cache_budget(gray);
     assert_eq!(s.cache_bytes(), gray);
-    assert_eq!(s.evaluate(&["b"], 5, 3).unwrap().hits(), 1);
+    assert_eq!(s.evaluate(&["b"], 50, 30).unwrap().hits(), 1);
     s.set_cache_budget(3 * gray);
-    s.evaluate(&["c"], 3, 5).unwrap();
+    s.evaluate(&["c"], 30, 50).unwrap();
     assert_eq!(s.cache_bytes(), gray);
-    assert_eq!(s.evaluate(&["b"], 5, 3).unwrap().hits(), 0);
-    s.evaluate(&["col"], 5, 3).unwrap();
-    assert_eq!(s.cache_bytes(), 3 * gray);
+    assert_eq!(s.evaluate(&["b"], 50, 30).unwrap().hits(), 0);
     s.clear_cache();
     assert_eq!(s.cache_bytes(), 0);
 }

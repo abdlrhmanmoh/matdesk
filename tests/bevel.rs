@@ -53,7 +53,7 @@ c=m | bevel(.5,smoothing=.5,profile={name})"
         for key in ["a", "b", "c"] {
             let v = run.get(key).unwrap().pixels();
             assert!(v.iter().all(|x| (0.0..=1.).contains(x)));
-            assert!(v[4..12].windows(2).all(|p| p[0] <= p[1]));
+            assert!(v.to_vec()[4..12].windows(2).all(|p| p[0] <= p[1]));
             assert_eq!((v[4], v[11]), (0., 1.));
         }
         assert_eq!(run.get("a").unwrap().pixels()[8], y);
