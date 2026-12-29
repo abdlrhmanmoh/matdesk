@@ -62,6 +62,56 @@ impl Loader {
         Ok(def)
     }
 }
+// Keep physical newlines in logical statements for argument diagnostics.
+fn statements(source: &str) -> Vec<(usize, String)> {
+    let mut result = Vec::new();
+    let mut current = String::new();
+    let mut start = 1;
+    let mut depth = 0usize;
+    for (i, line) in source.lines().enumerate() {
+        let mut quoted = false;
+        for c in line.chars() {
+            if c == '"' {
+                quoted = !quoted;
+            }
+            if !quoted {
+                if c == '#' {
+                    break;
+                }
+                if c == ';' {
+                    if !current.is_empty() {
+                        result.push((start, std::mem::take(&mut current)));
+                    }
+                    depth = 0;
+                    continue;
+                }
+                if current.ends_with('\n') && depth == 0 && !c.is_whitespace() && c != '|' {
+                    result.push((start, std::mem::take(&mut current)));
+                }
+                match c {
+                    '(' => depth += 1,
+                    ')' => depth = depth.saturating_sub(1),
+                    _ => {}
+                }
+            }
+            if c.is_whitespace() && (current.is_empty() || current.ends_with('\n')) {
+                continue;
+            }
+            if current.is_empty() {
+                start = i + 1;
+            }
+            current.push(c);
+        }
+        if !current.is_empty() {
+            current.push('\n');
+        }
+    }
+    if !current.is_empty() {
+        result.push((start, current));
+    }
+    result
+}
+
 impl Definition {
     pub fn load(path: &Path) -> Result<Arc<Self>, Error> {
         Loader::default().file(path)
@@ -122,63 +172,55 @@ impl Definition {
     }
     fn parse(source: &str, mut loader: Option<(&mut Loader, &Path)>) -> Result<Self, Error> {
         let mut def = Self::default();
-        for (i, line) in source.lines().enumerate() {
-            for s in line
-                .split('#')
-                .next()
-                .unwrap()
-                .split(';')
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
+        for (line, statement) in statements(source) {
+            let s = statement.trim();
+            if let Some(header) = s
+                .strip_prefix("graph ")
+                .filter(|s| !s.trim_start().starts_with('='))
             {
-                if let Some(header) = s
-                    .strip_prefix("graph ")
-                    .filter(|s| !s.trim_start().starts_with('='))
-                {
-                    if !def.name.is_empty() {
-                        return Err(err("multiple graph headers"));
-                    }
-                    def.header(header)?;
-                } else if let Some(import) = s
-                    .strip_prefix("import ")
-                    .filter(|s| !s.trim_start().starts_with('='))
-                {
-                    let (loader, dir) = loader
-                        .as_mut()
-                        .ok_or_else(|| err("imports require Session::load"))?;
-                    let path = Path::new(
-                        import
-                            .trim()
-                            .strip_prefix('"')
-                            .and_then(|s| s.strip_suffix('"'))
-                            .ok_or_else(|| err("expected import \"file.strata\""))?,
-                    );
-                    if path.is_absolute() || path.extension().is_none_or(|x| x != "strata") {
-                        return Err(err("expected relative .strata import"));
-                    }
-                    let child = loader.file(&dir.join(path))?;
-                    if child.name.is_empty() {
-                        return Err(err(format!("missing graph header in {}", path.display())));
-                    }
-                    let name = child.name.clone();
-                    if def.imports.insert(name.clone(), child).is_some() {
-                        return Err(Error::Duplicate(name));
-                    }
-                } else {
-                    let s = if let Some(out) = s
-                        .strip_prefix("out ")
-                        .filter(|s| !s.trim_start().starts_with('='))
-                    {
-                        let (key, _) = out
-                            .split_once('=')
-                            .ok_or_else(|| err("expected out name = expression"))?;
-                        def.outputs.push(ident(key.trim())?.into());
-                        out
-                    } else {
-                        s
-                    };
-                    def.body.push((i + 1, s.into()));
+                if !def.name.is_empty() {
+                    return Err(err("multiple graph headers"));
                 }
+                def.header(header)?;
+            } else if let Some(import) = s
+                .strip_prefix("import ")
+                .filter(|s| !s.trim_start().starts_with('='))
+            {
+                let (loader, dir) = loader
+                    .as_mut()
+                    .ok_or_else(|| err("imports require Session::load"))?;
+                let path = Path::new(
+                    import
+                        .trim()
+                        .strip_prefix('"')
+                        .and_then(|s| s.strip_suffix('"'))
+                        .ok_or_else(|| err("expected import \"file.strata\""))?,
+                );
+                if path.is_absolute() || path.extension().is_none_or(|x| x != "strata") {
+                    return Err(err("expected relative .strata import"));
+                }
+                let child = loader.file(&dir.join(path))?;
+                if child.name.is_empty() {
+                    return Err(err(format!("missing graph header in {}", path.display())));
+                }
+                let name = child.name.clone();
+                if def.imports.insert(name.clone(), child).is_some() {
+                    return Err(Error::Duplicate(name));
+                }
+            } else {
+                let s = if let Some(out) = s
+                    .strip_prefix("out ")
+                    .filter(|s| !s.trim_start().starts_with('='))
+                {
+                    let (key, _) = out
+                        .split_once('=')
+                        .ok_or_else(|| err("expected out name = expression"))?;
+                    def.outputs.push(ident(key.trim())?.into());
+                    out
+                } else {
+                    s
+                };
+                def.body.push((line, s.into()));
             }
         }
         if !def.name.is_empty() && def.outputs.is_empty() {

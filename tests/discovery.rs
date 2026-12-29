@@ -65,6 +65,8 @@ fn search_and_inspect() {
     assert!(cli(&["--nodes", "missing"]).is_empty());
     assert!(inspect("dir").is_none() && inspect("@noise").is_none());
     assert!(cli(&["--inspect", "noise"]).contains("y:integer=x"));
+    assert!(cli(&["--inspect", "rotate"]).contains("resample=nearest"));
+    assert!(cli(&["--inspect", "blend_mode"]).contains("mode=overlay"));
     assert!(cli(&["--inspect", "stroke"]).contains("path:path"));
     let desc = cli(&["--inspect", "@dirt"]);
     for part in [

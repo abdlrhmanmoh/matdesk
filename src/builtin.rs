@@ -1,14 +1,28 @@
-//! The parser dispatches only names registered here. Examples use positional literals.
+//! The parser dispatches only names registered here. Generate binding and discovery metadata together.
+use crate::catalog::{ArgInfo, ArgKind};
 use crate::discovery::{Entry, Input, Origin};
 
 macro_rules! builtins {
+    (@kind "integer") => { ArgKind::Integer };
+    (@kind "blur|min|max") => { ArgKind::Integer };
+    (@kind "number") => { ArgKind::Number };
+    (@kind $field:literal) => { ArgKind::Field };
     (@default) => { None };
     (@default $value:literal) => { Some($value) };
-    ($($name:ident ($($arg:ident : $kind:literal $(= $default:literal)?),*) -> $out:literal,
+    ($($name:ident ($($arg:ident : $kind:tt $(= $default:literal)?),*) -> $out:literal,
         $category:literal, $summary:literal, $example:literal; )*) => {
         #[allow(non_camel_case_types)]
         pub(crate) enum Builtin { $($name),* }
         impl Builtin {
+            pub(crate) fn args(&self) -> &'static [ArgInfo] {
+                match self {
+                    $(Self::$name => &[$(ArgInfo {
+                        name: stringify!($arg),
+                        kind: builtins!(@kind $kind),
+                        default: builtins!(@default $($default)?),
+                    }),*],)*
+                }
+            }
             pub(crate) fn parse(name:&str) -> Option<Self> {
                 match name {
                     $(stringify!($name) => Some(Self::$name),)*
@@ -52,7 +66,7 @@ builtins! {
     histogram_scan(input:"gray",position:"number",width:"number") -> "gray", "adjust", "Centered ramp; zero width thresholds", "gradient(),.5,.1";
     edge_detect(input:"gray") -> "gray", "filter", "Maximum axial neighbor difference", "noise(7,4)";
     blur(input:"gray",sigma:"number") -> "gray", "filter", "Wrapped Gaussian; sigma in UV per axis", "noise(1,8),.02";
-    slope_blur(input:"gray",guide:"gray",radius:"number",samples:"integer",mode:"blur|min|max"="blur") -> "gray", "filter", "Center + 1–32 uphill taps; radius 0..0.25 of shorter side", "gradient(),noise(7,4),.02,4,mode=min";
+    slope_blur(input:"gray",guide:"gray",radius:"number",samples:"integer",mode:"blur|min|max"="blur") -> "gray", "filter", "Center + 1–32 uphill taps; radius 0..0.25 of shorter side", "gradient(),noise(7,4),mode=min,samples=4,radius=.02";
     slope_warp(input:"gray",guide:"gray",amount:"number") -> "gray", "warp", "Sample uphill (+) or downhill (-); amount ±0.25 of shorter side", "gradient(),noise(7,4),.05";
     distance(input:"gray",cap:"number") -> "gray", "distance", "Distance to foreground (> .5); cap and result in fractions of shorter side", "gradient(),.2";
     bevel(input:"gray",radius:"number") -> "gray", "distance", "Inward shoulder; radius in fractions of shorter side", "gradient(),.1";

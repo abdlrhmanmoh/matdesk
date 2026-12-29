@@ -536,8 +536,7 @@ fn resample_labels_pipes_and_catalog() {
     for (x, y) in [("a", "b"), ("d", "e"), ("f", "h")] {
         assert_eq!(run.get(x), run.get(y));
     }
-    // Labels do not reorder arguments, so earlier optionals cannot be skipped.
-    assert!(s.apply("z=rotate(n,90,resample=1)").is_err());
+    s.apply("z=rotate(n,90,resample=1)").unwrap();
 
     let transforms: Vec<_> = strata::catalog()
         .iter()

@@ -74,6 +74,7 @@ fn extension(spec: &'static NodeInfo) -> Entry {
         name: arg.name,
         default: arg.default,
         kind: match arg.kind {
+            ArgKind::Integer if matches!(arg.name, "mode" | "resample") => "integer|name",
             ArgKind::Integer => "integer",
             ArgKind::Number => "number",
             ArgKind::Field => match (spec.name, arg.name) {
@@ -96,7 +97,7 @@ fn extension(spec: &'static NodeInfo) -> Entry {
         "grayscale" => "rgb(.3,.5,.7)",
         "transform2d" => "gradient(),.1,0,30,1,1",
         "translate" => "gradient(),.2,0",
-        "rotate" => "gradient(),45",
+        "rotate" => "gradient(),45,resample=nearest",
         "scale" => "gradient(),.5,1",
         "symmetry" | "tile" => "gradient(),3,2",
         "skew" => "gradient(),.3",
@@ -104,7 +105,7 @@ fn extension(spec: &'static NodeInfo) -> Entry {
         "path" => "0,0,.1,.2,.9,.8",
         "stroke" => "path(0,0,.1,.2,.9,.8),.05",
         "curve_layout" => "path(0,0,.1,.2,.9,.8),7,10,.05,.1",
-        "blend_mode" => "gradient(),.5,1,1",
+        "blend_mode" => "gradient(),mode=overlay,b=.5,mask=1",
         _ => "gradient()",
     };
     Entry {
