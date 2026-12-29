@@ -4,6 +4,8 @@ mod field;
 mod graph;
 mod lang;
 mod material;
+mod pbr;
+pub use pbr::{RgbField, linear_to_srgb, shade, srgb_to_linear};
 mod session;
 mod stone;
 pub use field::{Field, Noise};

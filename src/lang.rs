@@ -242,8 +242,14 @@ impl<'a> Parser<'a> {
                     Node::FloodFill { input }
                 }
             }
-            "distance" | "bevel" | "histogram_scan" | "slope_blur" | "region_random" | "levels"
-            | "blur" | "blend" | "warp" | "directional_warp" => {
+            "rgb" if pipe.is_none() => Node::Rgb([
+                self.scalar("r")?,
+                self.next_scalar("g")?,
+                self.next_scalar("b")?,
+            ]),
+            "normal" | "ao" | "curvature" | "gradient_map" | "distance" | "bevel"
+            | "histogram_scan" | "slope_blur" | "region_random" | "levels" | "blur" | "blend"
+            | "warp" | "directional_warp" => {
                 let piped = pipe.is_some();
                 let input = if let Some(key) = pipe {
                     key
@@ -255,6 +261,26 @@ impl<'a> Parser<'a> {
                     self.expect(",")?;
                 }
                 match name {
+                    "normal" => Node::Normal {
+                        input,
+                        scale: self.scalar("scale")?,
+                    },
+                    "ao" => Node::Ao {
+                        input,
+                        scale: self.scalar("scale")?,
+                    },
+                    "curvature" => Node::Curvature {
+                        input,
+                        scale: self.scalar("scale")?,
+                    },
+                    "gradient_map" => {
+                        self.label("low")?;
+                        Node::GradientMap {
+                            input,
+                            low: self.expr(0, depth)?,
+                            high: self.next_field("high", depth)?,
+                        }
+                    }
                     "distance" => Node::Distance {
                         input,
                         cap: self.scalar("cap")?,

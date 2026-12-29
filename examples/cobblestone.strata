@@ -16,3 +16,14 @@ face = .53 + lift*.245 + slate*.22 - crown*.13 - chips*.09 - lip*.13
 grout = .055 + grain*.21
 rough = blend(grout,face,shoulder) + (grain-.5)*.16
 height = rough | slope_blur(grain,.0035,4) | blur(.00085)
+
+# Linear tints and worn high spots
+wear = height | curvature(.000035)
+tone = lift*.38 + slate*.33 + grain*.47 + wear*.23 - .22
+basalt = tone | gradient_map(rgb(.065,.063,.061),rgb(.42,.37,.31))
+mortar = grain | gradient_map(rgb(.035,.027,.022),rgb(.18,.145,.11))
+base_color = blend(mortar,basalt,shoulder)
+normal = height | normal(.022)
+ao = height | ao(.029)
+roughness = blend(.93,.82-grain*.21-wear*.09,shoulder)
+metallic = 0

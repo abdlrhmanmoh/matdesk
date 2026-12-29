@@ -2,13 +2,14 @@
 
 A headless procedural material authoring engine in Rust. Artists and agents will wire typed nodes in code, inspect intermediate results and bake reproducible PBR maps. No editor or display server required.
 
-**Status:** Phase 1D: seamless grayscale and region graphs, incremental sessions and PNG rendering. Pure Rust, single-threaded and grayscale only. No GUI, server or disk cache.
+**Status:** Phase 1E: [editable PBR maps and CPU preview](docs/pbr.md), incremental sessions and PNG rendering. Pure Rust, single-threaded. No GUI, server or disk cache.
 
 ## Try it
 
 With stable Rust, render the [editable ceramic tile](examples/ceramic.strata) or inspect an intermediate field:
 
 ```sh
+cargo run --release -- examples/cobblestone.strata --pbr 768 768 target/pbr
 cargo run --release -- examples/cobblestone.strata height 768 768 target/cobblestone.png
 cargo run --release -- examples/ceramic.strata tile 768 768 target/ceramic.png
 target/release/strata - chips 512 320 target/chips.png < examples/ceramic.strata
@@ -27,7 +28,7 @@ cargo run --release --example bench
 
 The [example](examples/preview.rs) writes or replaces `preview.pgm` in the working directory: a seamless 320×200 grayscale tile. It combines two seeded noise fields with a scalar weight, multiply, add and clamp.
 
-Use `Graph::insert` in dependency order, then `Graph::evaluate` with target names, width and height. Inspect computed fields with `Run::get` and execution order with `Run::evaluated`. Only requested nodes and their ancestors run, once each per call.
+Use `Graph::insert` in dependency order, then `Graph::evaluate` with target names, width and height. Inspect computed fields with `Run::get` (scalar), `Run::color` or `Run::normal` and execution order with `Run::evaluated`. Only requested nodes and their ancestors run, once each per call.
 
 For repeated edits, use `Session::apply("n=noise(47,8); out=n*.7 | clamp(0,1)")` on a mutable session and call `session.evaluate(&["out"], 320, 200)`. Later patches replace only the named bindings.
 
@@ -38,4 +39,4 @@ For repeated edits, use `Session::apply("n=noise(47,8); out=n*.7 | clamp(0,1)")`
 - [Proposed graph, agent protocol and cobblestone benchmark](docs/research/design.md)
 - [Contributor and agent instructions](AGENTS.md)
 
-The [cobblestone height example](examples/cobblestone.strata) is a grayscale study, not the proposed full PBR benchmark.
+The [cobblestone material](examples/cobblestone.strata) demonstrates map generation, not the full proposed benchmark.

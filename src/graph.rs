@@ -2,10 +2,30 @@ use crate::{Error, Field, Noise};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-/// All nodes produce grayscale fields. Constants broadcast across the run domain.
+use crate::pbr::{Kind, RgbField, Value};
+
+/// Scalar, linear color or tangent normal fields. Constants broadcast across the run domain.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Node {
     Constant(f32),
+    Rgb([f32; 3]),
+    GradientMap {
+        input: String,
+        low: String,
+        high: String,
+    },
+    Normal {
+        input: String,
+        scale: f32,
+    },
+    Ao {
+        input: String,
+        scale: f32,
+    },
+    Curvature {
+        input: String,
+        scale: f32,
+    },
     Noise(Noise),
     Gradient,
     Cells {
@@ -99,13 +119,19 @@ impl Node {
     pub(crate) fn inputs(&self) -> impl Iterator<Item = &str> {
         match self {
             Self::Gradient
+            | Self::Rgb(_)
             | Self::Cells { .. }
             | Self::Constant(_)
             | Self::Noise(_)
             | Self::Circle { .. }
             | Self::RoundedBox { .. }
             | Self::Fbm { .. } => [None, None, None],
-            Self::Blend { a, b, mask }
+            Self::GradientMap {
+                low: a,
+                high: b,
+                input: mask,
+            }
+            | Self::Blend { a, b, mask }
             | Self::Warp {
                 input: a,
                 x: b,
@@ -121,7 +147,10 @@ impl Node {
             | Self::Subtract(a, b)
             | Self::Add(a, b)
             | Self::Multiply(a, b) => [Some(a.as_str()), Some(b.as_str()), None],
-            Self::Levels { input, .. }
+            Self::Normal { input, .. }
+            | Self::Ao { input, .. }
+            | Self::Curvature { input, .. }
+            | Self::Levels { input, .. }
             | Self::Distance { input, .. }
             | Self::Bevel { input, .. }
             | Self::EdgeDetect { input }
@@ -142,19 +171,26 @@ impl Node {
 pub struct Graph {
     pub(crate) nodes: Vec<(String, Node)>,
     indices: HashMap<String, usize>,
+    kinds: Vec<Kind>,
     labeled: HashSet<usize>,
 }
 
 /// One run retains each requested result and its ancestors in evaluation order.
 #[derive(Debug)]
 pub struct Run<'a> {
-    fields: HashMap<&'a str, Arc<Field>>,
+    fields: HashMap<&'a str, Arc<Value>>,
     hits: usize,
     order: Vec<&'a str>,
 }
 impl<'a> Run<'a> {
     pub fn get(&self, name: &str) -> Option<&Field> {
-        self.fields.get(name).map(Arc::as_ref)
+        self.fields.get(name)?.gray()
+    }
+    pub fn color(&self, name: &str) -> Option<&RgbField> {
+        self.fields.get(name)?.color()
+    }
+    pub fn normal(&self, name: &str) -> Option<&RgbField> {
+        self.fields.get(name)?.normal()
     }
     pub fn hits(&self) -> usize {
         self.hits
@@ -187,6 +223,7 @@ impl Graph {
         for input in node.inputs() {
             self.index(input)?;
         }
+        let kind = node.kind(|k| self.kinds[self.indices[k]])?;
         let labeled = |k: &str| self.labeled.contains(&self.indices[k]);
         match &node {
             Node::RegionRandom { input, .. } if !labeled(input) => {
@@ -203,6 +240,7 @@ impl Graph {
             _ => {}
         }
         self.indices.insert(name.into(), self.nodes.len());
+        self.kinds.push(kind);
         self.nodes.push((name.into(), node));
         Ok(())
     }
@@ -220,7 +258,7 @@ impl Graph {
         targets: &[&str],
         width: u32,
         height: u32,
-        cache: Option<&mut HashMap<String, Arc<Field>>>,
+        cache: Option<&mut HashMap<String, Arc<Value>>>,
     ) -> Result<Run<'_>, Error> {
         if targets.is_empty() {
             return Err(Error::NoTargets);
@@ -253,8 +291,19 @@ impl Graph {
                 run.hits += 1;
                 continue;
             }
-            let input = |key: &String| run.fields[key.as_str()].pixels();
+            let gray = |k: &str| run.get(k).unwrap();
+            let input = |key: &String| gray(key).pixels();
+            if self.kinds[i] != Kind::Gray && !matches!(node, Node::Copy(_)) {
+                let value = node.rgb_value(width, height, &run)?;
+                run.fields.insert(name, Arc::new(value));
+                run.order.push(name);
+                continue;
+            }
             let field = match node {
+                Node::Rgb(_) | Node::GradientMap { .. } | Node::Normal { .. } => unreachable!(),
+                Node::Ao { input, scale } | Node::Curvature { input, scale } => {
+                    crate::pbr::relief(gray(input), *scale, matches!(node, Node::Ao { .. }))?
+                }
                 Node::Cells { .. }
                 | Node::Distance { .. }
                 | Node::Bevel { .. }
@@ -262,7 +311,7 @@ impl Graph {
                 | Node::SlopeBlur { .. }
                 | Node::HistogramScan { .. }
                 | Node::FloodFill { .. }
-                | Node::RegionRandom { .. } => node.stone(width, height, |k| &run.fields[k])?,
+                | Node::RegionRandom { .. } => node.stone(width, height, gray)?,
                 Node::Circle { .. }
                 | Node::RoundedBox { .. }
                 | Node::Fbm { .. }
@@ -270,9 +319,7 @@ impl Graph {
                 | Node::Blend { .. }
                 | Node::Blur { .. }
                 | Node::Warp { .. }
-                | Node::DirectionalWarp { .. } => {
-                    node.material(width, height, |k| &run.fields[k])?
-                }
+                | Node::DirectionalWarp { .. } => node.material(width, height, gray)?,
                 Node::Gradient => Field::generate(width, height, |i| {
                     ((i % width as usize) as f32 + 0.5) / width as f32
                 })?,
@@ -309,7 +356,7 @@ impl Graph {
                     Field::generate(width, height, |i| values[i].clamp(*min, *max))?
                 }
             };
-            run.fields.insert(name, Arc::new(field));
+            run.fields.insert(name, Arc::new(Value::Gray(field)));
             run.order.push(name);
         }
         if let Some(cache) = cache {

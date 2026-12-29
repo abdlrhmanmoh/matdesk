@@ -1,4 +1,4 @@
-use crate::{Error, Field, Graph, Node, Run, lang};
+use crate::{Error, Graph, Node, Run, lang, pbr::Value};
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
     sync::Arc,
@@ -14,7 +14,7 @@ pub enum Edit {
 #[derive(Default, Debug)]
 pub struct Session {
     graph: Graph,
-    cache: HashMap<String, Arc<Field>>,
+    cache: HashMap<String, Arc<Value>>,
 }
 
 impl Session {

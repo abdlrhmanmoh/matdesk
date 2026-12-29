@@ -5,6 +5,10 @@ impl Node {
     pub(crate) fn parameters(&self) -> [f32; 5] {
         use Node::*;
         match *self {
+            Rgb([r, g, b]) => [r, g, b, 0., 0.],
+            Normal { scale, .. } | Ao { scale, .. } | Curvature { scale, .. } => {
+                [scale, 0., 0., 0., 0.]
+            }
             Cells { jitter, .. } => [jitter, 0., 0., 0., 0.],
             Distance { cap, .. } => [cap, 0., 0., 0., 0.],
             Bevel { radius, .. } | SlopeBlur { radius, .. } => [radius, 0., 0., 0., 0.],
@@ -42,6 +46,9 @@ impl Node {
             return Err(Error::NonFinite);
         }
         let issue = match *self {
+            Normal { scale, .. } | Ao { scale, .. } | Curvature { scale, .. } if scale < 0. => {
+                "scale must be nonnegative"
+            }
             Cells {
                 periods, jitter, ..
             } if periods.iter().any(|n| !(1..=1024).contains(n))
