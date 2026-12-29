@@ -1,0 +1,215 @@
+//! Phase 1J: periodic 2D coordinate transformations for gray and color fields.
+use crate::{
+    Error, Field, Node, Run,
+    pbr::{RgbField, Value},
+};
+
+enum Map {
+    Transform2D {
+        tx: f64,
+        ty: f64,
+        degrees: f64,
+        sx: f64,
+        sy: f64,
+    },
+    Translate(f64, f64),
+    Rotate {
+        degrees: f64,
+        center: [f64; 2],
+    },
+    Scale {
+        factor: [f64; 2],
+        center: [f64; 2],
+    },
+    Mirror(u8),
+    Symmetry([f64; 2]),
+    Skew {
+        amount: f64,
+        axis: u8,
+    },
+    Polar([f64; 2]),
+    Cartesian([f64; 2]),
+    Tile {
+        repeats: [f64; 2],
+        offset: [f64; 2],
+    },
+    Crop {
+        origin: [f64; 2],
+        size: [f64; 2],
+    },
+}
+
+impl Map {
+    fn apply(&self, u: f64, v: f64) -> (f64, f64) {
+        match *self {
+            Self::Transform2D {
+                tx,
+                ty,
+                degrees,
+                sx,
+                sy,
+            } => {
+                let (sin, cos) = degrees.to_radians().sin_cos();
+                let (dx, dy) = (u - 0.5 - tx, v - 0.5 - ty);
+                (
+                    0.5 + (cos * dx + sin * dy) / sx,
+                    0.5 + (-sin * dx + cos * dy) / sy,
+                )
+            }
+            Self::Translate(x, y) => (u - x, v - y),
+            Self::Rotate { degrees, center } => {
+                let (sin, cos) = degrees.to_radians().sin_cos();
+                let (dx, dy) = (u - center[0], v - center[1]);
+                (
+                    center[0] + cos * dx + sin * dy,
+                    center[1] - sin * dx + cos * dy,
+                )
+            }
+            Self::Scale { factor, center } => (
+                center[0] + (u - center[0]) / factor[0],
+                center[1] + (v - center[1]) / factor[1],
+            ),
+            Self::Mirror(axis) => (
+                if axis == 0 || axis == 2 { 1. - u } else { u },
+                if axis == 1 || axis == 2 { 1. - v } else { v },
+            ),
+            Self::Symmetry(repeats) => (fold(u * repeats[0]), fold(v * repeats[1])),
+            Self::Skew { amount, axis } => {
+                if axis == 0 {
+                    (u - amount * (v - 0.5), v)
+                } else {
+                    (u, v - amount * (u - 0.5))
+                }
+            }
+            Self::Polar(center) => {
+                let (dx, dy) = (u - center[0], v - center[1]);
+                (dy.atan2(dx) / std::f64::consts::TAU, 2. * dx.hypot(dy))
+            }
+            Self::Cartesian(center) => {
+                let angle = u * std::f64::consts::TAU;
+                let radius = v * 0.5;
+                (
+                    center[0] + radius * angle.cos(),
+                    center[1] + radius * angle.sin(),
+                )
+            }
+            Self::Tile { repeats, offset } => {
+                (u * repeats[0] + offset[0], v * repeats[1] + offset[1])
+            }
+            Self::Crop { origin, size } => (origin[0] + u * size[0], origin[1] + v * size[1]),
+        }
+    }
+}
+
+fn fold(t: f64) -> f64 {
+    let m = t.rem_euclid(2.);
+    if m <= 1. { m } else { 2. - m }
+}
+
+fn map_for(node: &Node) -> Option<(&str, Map)> {
+    match node {
+        Node::Transform2D {
+            input,
+            tx,
+            ty,
+            degrees,
+            sx,
+            sy,
+        } => Some((
+            input,
+            Map::Transform2D {
+                tx: f64::from(*tx),
+                ty: f64::from(*ty),
+                degrees: f64::from(*degrees),
+                sx: f64::from(*sx),
+                sy: f64::from(*sy),
+            },
+        )),
+        Node::Translate { input, x, y } => {
+            Some((input, Map::Translate(f64::from(*x), f64::from(*y))))
+        }
+        Node::Rotate {
+            input,
+            degrees,
+            center,
+        } => Some((
+            input,
+            Map::Rotate {
+                degrees: f64::from(*degrees),
+                center: center.map(f64::from),
+            },
+        )),
+        Node::Scale {
+            input,
+            factor,
+            center,
+        } => Some((
+            input,
+            Map::Scale {
+                factor: factor.map(f64::from),
+                center: center.map(f64::from),
+            },
+        )),
+        Node::Mirror { input, axis } => Some((input, Map::Mirror(*axis))),
+        Node::Symmetry { input, repeats } => Some((input, Map::Symmetry(repeats.map(f64::from)))),
+        Node::Skew {
+            input,
+            amount,
+            axis,
+        } => Some((
+            input,
+            Map::Skew {
+                amount: f64::from(*amount),
+                axis: *axis,
+            },
+        )),
+        Node::Polar { input, center } => Some((input, Map::Polar(center.map(f64::from)))),
+        Node::Cartesian { input, center } => Some((input, Map::Cartesian(center.map(f64::from)))),
+        Node::Tile {
+            input,
+            repeats,
+            offset,
+        } => Some((
+            input,
+            Map::Tile {
+                repeats: repeats.map(f64::from),
+                offset: offset.map(f64::from),
+            },
+        )),
+        Node::Crop {
+            input,
+            origin,
+            size,
+        } => Some((
+            input,
+            Map::Crop {
+                origin: origin.map(f64::from),
+                size: size.map(f64::from),
+            },
+        )),
+        _ => None,
+    }
+}
+
+pub(crate) fn evaluate(node: &Node, w: u32, h: u32, run: &Run) -> Result<Option<Value>, Error> {
+    let Some((input, map)) = map_for(node) else {
+        return Ok(None);
+    };
+    let uv = |i: usize| ((i % w as usize) as f64 + 0.5, (i / w as usize) as f64 + 0.5);
+    if let Some(field) = run.get(input) {
+        let out = Field::generate(w, h, |i| {
+            let (x, y) = uv(i);
+            let (u, v) = map.apply(x / w as f64, y / h as f64);
+            field.sample(u, v).expect("finite transformed coordinates")
+        })?;
+        Ok(Some(Value::Gray(out)))
+    } else {
+        let field = run.color(input).unwrap();
+        let out = RgbField::generate(w, h, |i| {
+            let (x, y) = uv(i);
+            let (u, v) = map.apply(x / w as f64, y / h as f64);
+            field.sample(u, v).expect("finite transformed coordinates")
+        })?;
+        Ok(Some(Value::Color(out)))
+    }
+}

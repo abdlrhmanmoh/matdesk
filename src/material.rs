@@ -2,45 +2,76 @@ use crate::{Error, Field, Node};
 
 impl Node {
     // Include signed zero in the session identity, even for uniform parameters.
-    pub(crate) fn parameters(&self) -> [f32; 5] {
+    pub(crate) fn parameters(&self) -> Vec<f32> {
         use Node::*;
-        match *self {
+        match self {
             ScatterLayout {
                 min, max, degrees, ..
-            } => [min, max, degrees, 0., 0.],
-            Rgb([r, g, b]) => [r, g, b, 0., 0.],
-            Normal { scale, .. } | Ao { scale, .. } | Curvature { scale, .. } => {
-                [scale, 0., 0., 0., 0.]
-            }
-            Cells { jitter, .. } => [jitter, 0., 0., 0., 0.],
-            Distance { cap, .. } => [cap, 0., 0., 0., 0.],
-            Bevel { radius, .. } | SlopeBlur { radius, .. } => [radius, 0., 0., 0., 0.],
+            } => vec![*min, *max, *degrees],
+            Rgb([r, g, b]) => vec![*r, *g, *b],
+            Normal { scale, .. } | Ao { scale, .. } | Curvature { scale, .. } => vec![*scale],
+            Cells { jitter, .. } => vec![*jitter],
+            Distance { cap, .. } => vec![*cap],
+            Bevel { radius, .. } | SlopeBlur { radius, .. } => vec![*radius],
             HistogramScan {
                 position, width, ..
-            } => [position, width, 0., 0., 0.],
-            Constant(x) => [x, 0., 0., 0., 0.],
-            Clamp { min, max, .. } => [min, max, 0., 0., 0.],
+            } => vec![*position, *width],
+            Constant(x) => vec![*x],
+            Clamp { min, max, .. } => vec![*min, *max],
             Circle {
                 center: [x, y],
                 radius: r,
-            } => [x, y, r, 0., 0.],
+            } => vec![*x, *y, *r],
             RoundedBox {
                 center: [x, y],
                 size: [w, h],
                 radius: r,
-            } => [x, y, w, h, r],
+            } => vec![*x, *y, *w, *h, *r],
             Levels {
                 black,
                 white,
                 gamma,
                 ..
-            } => [black, white, gamma, 0., 0.],
-            Blur { sigma, .. } => [sigma, 0., 0., 0., 0.],
-            Warp { amount, .. } => [amount, 0., 0., 0., 0.],
+            } => vec![*black, *white, *gamma],
+            Blur { sigma, .. } => vec![*sigma],
+            Warp { amount, .. } => vec![*amount],
             DirectionalWarp {
                 amount, degrees, ..
-            } => [amount, degrees, 0., 0., 0.],
-            _ => [0.; 5],
+            } => vec![*amount, *degrees],
+            Smoothstep { low, high, .. } => vec![*low, *high],
+            Remap {
+                from_min,
+                from_max,
+                to_min,
+                to_max,
+                ..
+            } => vec![*from_min, *from_max, *to_min, *to_max],
+            HistogramRange { low, high, .. } => vec![*low, *high],
+            HistogramSelect {
+                position, width, ..
+            } => vec![*position, *width],
+            Curve { points, .. } => points.to_vec(),
+            GradientStops { stops, .. } => stops.iter().map(|(p, _)| *p).collect(),
+            Transform2D {
+                tx,
+                ty,
+                degrees,
+                sx,
+                sy,
+                ..
+            } => vec![*tx, *ty, *degrees, *sx, *sy],
+            Translate { x, y, .. } => vec![*x, *y],
+            Rotate {
+                degrees, center, ..
+            } => vec![*degrees, center[0], center[1]],
+            Scale { factor, center, .. } => {
+                vec![factor[0], factor[1], center[0], center[1]]
+            }
+            Skew { amount, .. } => vec![*amount],
+            Polar { center, .. } | Cartesian { center, .. } => vec![center[0], center[1]],
+            Tile { offset, .. } => vec![offset[0], offset[1]],
+            Crop { origin, size, .. } => vec![origin[0], origin[1], size[0], size[1]],
+            _ => vec![],
         }
     }
     pub(crate) fn validate_material(&self) -> Result<(), Error> {
@@ -49,6 +80,39 @@ impl Node {
             return Err(Error::NonFinite);
         }
         let issue = match *self {
+            Smoothstep { low, high, .. } if low > high => "smoothstep low <= high",
+            Remap {
+                from_min, from_max, ..
+            } if from_min == from_max => "remap input endpoints must differ",
+            Quantize { steps, .. } if !(2..=1024).contains(&steps) => "quantize steps 2..=1024",
+            HistogramRange { low, high, .. } if low >= high => "histogram_range low < high",
+            HistogramSelect { width, .. } if width < 0. => {
+                "histogram_select width must be nonnegative"
+            }
+            Curve { points, .. }
+                if !(0.0..=1.0).contains(&points[0])
+                    || !(0.0..=1.0).contains(&points[2])
+                    || points[0] > points[2] =>
+            {
+                "curve handle x values must satisfy 0 <= x1 <= x2 <= 1"
+            }
+            Transform2D { sx, sy, .. } if sx == 0. || sy == 0. => {
+                "transform2d scale factors must be nonzero"
+            }
+            Scale { factor, .. } if factor[0] == 0. || factor[1] == 0. => {
+                "scale factors must be nonzero"
+            }
+            Mirror { axis, .. } if axis > 2 => "mirror axis 0..=2",
+            Symmetry { repeats, .. } | Tile { repeats, .. }
+                if repeats.iter().any(|n| !(1..=64).contains(n)) =>
+            {
+                "symmetry and tile repeats must be 1..=64"
+            }
+            Skew { axis, .. } if axis > 1 => "skew axis 0 or 1",
+            Crop { size, .. } if size[0] <= 0. || size[1] <= 0. => {
+                "crop width and height must be positive"
+            }
+            BlendMode { mode, .. } if mode > 11 => "blend_mode mode 0..=11",
             ScatterLayout {
                 count,
                 min,
@@ -106,6 +170,13 @@ impl Node {
                 ..
             } if black >= white || gamma <= 0. => "levels black < white, gamma > 0",
             Blur { sigma, .. } if !(0.0..=0.25).contains(&sigma) => "blur sigma in 0..=0.25",
+            GradientStops { ref stops, .. }
+                if !(2..=64).contains(&stops.len())
+                    || stops.iter().any(|(p, _)| !(0.0..=1.0).contains(p))
+                    || stops.windows(2).any(|w| w[0].0 >= w[1].0) =>
+            {
+                "gradient_stops needs 2..=64 strictly increasing positions in 0..=1"
+            }
             _ => return Ok(()),
         };
         Err(Error::InvalidParameter(issue))

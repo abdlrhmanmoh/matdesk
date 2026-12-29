@@ -4,6 +4,25 @@ use std::sync::Arc;
 
 use crate::pbr::{Kind, RgbField, Value};
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UnaryOp {
+    Abs,
+    Sqrt,
+    Fract,
+    Floor,
+    Ceil,
+    Round,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BinaryOp {
+    Divide,
+    Power,
+    Min,
+    Max,
+    Modulo,
+}
+
 /// Scalar, linear color or tangent normal fields. Constants broadcast across the run domain.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Node {
@@ -130,11 +149,124 @@ pub enum Node {
         min: f32,
         max: f32,
     },
+    Unary {
+        op: UnaryOp,
+        input: String,
+    },
+    Binary {
+        op: BinaryOp,
+        a: String,
+        b: String,
+    },
+    Smoothstep {
+        input: String,
+        low: f32,
+        high: f32,
+    },
+    Remap {
+        input: String,
+        from_min: f32,
+        from_max: f32,
+        to_min: f32,
+        to_max: f32,
+    },
+    Quantize {
+        input: String,
+        steps: u32,
+    },
+    AutoLevels {
+        input: String,
+    },
+    HistogramRange {
+        input: String,
+        low: f32,
+        high: f32,
+    },
+    HistogramSelect {
+        input: String,
+        position: f32,
+        width: f32,
+    },
+    Curve {
+        input: String,
+        points: [f32; 4],
+    },
+    GradientStops {
+        input: String,
+        stops: Vec<(f32, String)>,
+    },
+    Grayscale {
+        input: String,
+    },
+    Transform2D {
+        input: String,
+        tx: f32,
+        ty: f32,
+        degrees: f32,
+        sx: f32,
+        sy: f32,
+    },
+    Translate {
+        input: String,
+        x: f32,
+        y: f32,
+    },
+    Rotate {
+        input: String,
+        degrees: f32,
+        center: [f32; 2],
+    },
+    Scale {
+        input: String,
+        factor: [f32; 2],
+        center: [f32; 2],
+    },
+    Mirror {
+        input: String,
+        axis: u8,
+    },
+    Symmetry {
+        input: String,
+        repeats: [u32; 2],
+    },
+    Skew {
+        input: String,
+        amount: f32,
+        axis: u8,
+    },
+    Polar {
+        input: String,
+        center: [f32; 2],
+    },
+    Cartesian {
+        input: String,
+        center: [f32; 2],
+    },
+    Tile {
+        input: String,
+        repeats: [u32; 2],
+        offset: [f32; 2],
+    },
+    Crop {
+        input: String,
+        origin: [f32; 2],
+        size: [f32; 2],
+    },
+    BlendMode {
+        a: String,
+        b: String,
+        mask: String,
+        mode: u8,
+    },
 }
 
 impl Node {
     pub(crate) fn inputs(&self) -> impl Iterator<Item = &str> {
         let mut variants = &[][..];
+        let stops: &[(f32, String)] = match self {
+            Self::GradientStops { stops, .. } => stops,
+            _ => &[],
+        };
         let fixed = match self {
             Self::ScatterLayout { density, .. } => [density.as_deref(), None, None],
             Self::Splatter {
@@ -189,15 +321,42 @@ impl Node {
             | Self::Socket(input, _)
             | Self::Copy(input)
             | Self::Invert(input)
-            | Self::Clamp { input, .. } => [Some(input.as_str()), None, None],
+            | Self::Clamp { input, .. }
+            | Self::Unary { input, .. }
+            | Self::Smoothstep { input, .. }
+            | Self::Remap { input, .. }
+            | Self::Quantize { input, .. }
+            | Self::AutoLevels { input }
+            | Self::HistogramRange { input, .. }
+            | Self::HistogramSelect { input, .. }
+            | Self::Curve { input, .. }
+            | Self::GradientStops { input, .. }
+            | Self::Grayscale { input }
+            | Self::Transform2D { input, .. }
+            | Self::Translate { input, .. }
+            | Self::Rotate { input, .. }
+            | Self::Scale { input, .. }
+            | Self::Mirror { input, .. }
+            | Self::Symmetry { input, .. }
+            | Self::Skew { input, .. }
+            | Self::Polar { input, .. }
+            | Self::Cartesian { input, .. }
+            | Self::Tile { input, .. }
+            | Self::Crop { input, .. } => [Some(input.as_str()), None, None],
+            Self::Binary { a, b, .. } => [Some(a.as_str()), Some(b.as_str()), None],
+            Self::BlendMode { a, b, mask, .. } => {
+                [Some(a.as_str()), Some(b.as_str()), Some(mask.as_str())]
+            }
         }
         .into_iter()
         .flatten();
-        fixed.chain(
-            variants
-                .iter()
-                .flat_map(|(p, m)| [Some(p.as_str()), m.as_deref()].into_iter().flatten()),
-        )
+        fixed
+            .chain(
+                variants
+                    .iter()
+                    .flat_map(|(p, m)| [Some(p.as_str()), m.as_deref()].into_iter().flatten()),
+            )
+            .chain(stops.iter().map(|(_, color)| color.as_str()))
     }
 }
 
@@ -346,6 +505,16 @@ impl Graph {
                 run.order.push(name);
                 continue;
             }
+            if let Some(value) = crate::adjust::evaluate(node, width, height, &run)? {
+                run.fields.insert(name, Arc::new(value));
+                run.order.push(name);
+                continue;
+            }
+            if let Some(value) = crate::transform::evaluate(node, width, height, &run)? {
+                run.fields.insert(name, Arc::new(value));
+                run.order.push(name);
+                continue;
+            }
             if self.kinds[i] != Kind::Gray
                 && !matches!(node, Node::Input(_) | Node::Copy(_) | Node::Socket(..))
             {
@@ -415,6 +584,7 @@ impl Graph {
                     let values = input(key);
                     Field::generate(width, height, |i| values[i].clamp(*min, *max))?
                 }
+                _ => unreachable!("extension node handled before scalar dispatch"),
             };
             run.fields.insert(name, Arc::new(Value::Gray(field)));
             run.order.push(name);

@@ -1,0 +1,73 @@
+# Phase 1I: math, adjustments and color blending
+
+Phase 1I adds per-pixel math and tone adjustments, multistop color mapping, linear grayscale conversion and component blend modes. All kernels are pure Rust CPU code in `src/adjust.rs`; they preserve the engine's finite-field and typed-socket contracts.
+
+## Catalog and discovery
+
+The new operations are declared once in `src/catalog.rs`. The DSL parses their argument grammar from that metadata, and compact discovery uses the same table:
+
+```sh
+cargo run -- --nodes adjust
+cargo run -- --nodes blend
+```
+
+Each output line is the signature, summary and category. Rust callers can use `catalog()`, `describe_node(name)` and `NodeInfo::signature()` for the same data. Arguments are positional with optional labels in signature order. A pipe supplies the first field argument; the next argument follows without a leading comma, as with existing nodes:
+
+```text
+g=gradient()
+tone=g |> curve(.25,.1,.75,.9) |> quantize(16)
+red=g |> gradient_stops(0,rgb(0,0,0),1,rgb(1,0,0))
+mix=blend_mode(a=red,b=rgb(0,0,1),mask=g,mode=1)
+```
+
+Repeated stop pairs are written `position, color, position, color, ...`.
+
+## Math nodes (Gray only)
+
+Fields are row-major finite f32 grayscale. Arithmetic runs in f64 and casts back to f32; any non-finite output fails evaluation with `Error::NonFinite` rather than poisoning the cache. Binary inputs and scalar literals are broadcast.
+
+- `divide(a,b)` returns `a/b`; an exact zero denominator (including `-0`) returns `0`.
+- `power(a,b)` raises `a` to finite `b` (`a.powf(b)`). Invalid domains such as negative base with fractional exponent, or `0` to a negative power, fail the run with `Error::NonFinite`.
+- `min(a,b)` and `max(a,b)` select componentwise.
+- `abs(input)` takes the absolute value. `sqrt(input)` returns `0` for negatives.
+- `modulo(a,b)` uses floor modulo `a - b*floor(a/b)` so the result follows the divisor's sign; an exact zero divisor returns `0`.
+- `fract(input)` is `input - floor(input)`, in `[0,1)`. `floor`, `ceil` and `round` round down, up, and to nearest; `round` sends midpoints away from zero.
+- `smoothstep(input,low,high)` clamps `(input-low)/(high-low)` to `[0,1]` and applies `t*t*(3-2*t)`. Validation requires `low <= high`; equal edges produce a hard step (`0` below, `1` at or above).
+- `remap(input,from_min,from_max,to_min,to_max)` clamps the normalized source coordinate to `[0,1]`, then interpolates the output range. Input and output ranges may be reversed; equal source endpoints are rejected.
+
+## Adjustments
+
+- `quantize(input,steps)` clamps to `[0,1]` and snaps to `steps` evenly spaced levels via `round(x*(steps-1))/(steps-1)`. `steps` must be `2..=1024`.
+- `auto_levels(input)` stretches the field's global minimum and maximum to `[0,1]`. A constant field has no range and returns `0` everywhere.
+- `histogram_range(input,low,high)` clamps `(input-low)/(high-low)` to `[0,1]`; validation requires `low < high`.
+- `histogram_select(input,position,width)` returns a triangular band centered at `position` with full base width `width`: `max(0, 1 - 2*|input-position|/width)`. Width must be nonnegative; width `0` tests exact equality (`1` if `input == position`, else `0`).
+- `curve(input,x1,y1,x2,y2)` evaluates a cubic Bezier tone curve with fixed endpoints `(0,0)` and `(1,1)` and handles `(x1,y1)`, `(x2,y2)`. Input is clamped to `[0,1]`. Handle x values must satisfy `0 <= x1 <= x2 <= 1`; y values are finite but may overshoot outside `[0,1]`. Inversion of x uses 32 bisection steps (coordinate resolution about `2^-33`), and exact input endpoints return exact `0` and `1`.
+- `gradient_stops(input, position, color, ...)` maps a scalar field to linear RGB through 2 to 64 stops. Positions must be strictly increasing in `[0,1]`; each color is a `Color` field, which may vary spatially. Interpolation is linear between adjacent stops and clamps to the first or last stop outside the range. Output kind is `Color`.
+- `grayscale(input)` converts a `Color` field to `Gray` using Rec.709 linear luminance `0.2126*R + 0.7152*G + 0.0722*B`. There is no implicit conversion from `Normal` or automatic gamma handling.
+
+## Blend modes
+
+`blend_mode(a,b,mask,mode)` accepts either two `Gray` fields or two `Color` fields with a `Gray` mask. It preserves the input kind and rejects mixed kinds or a non-gray mask. The mask is clamped to `[0,1]`; output is `a` when the mask is `0`, the blended value when `1`, and linear interpolation between them otherwise.
+
+|`mode`|Operation|Formula on `a` and `b`|
+|---:|---|---|
+|0|normal|`b`|
+|1|multiply|`a*b`|
+|2|screen|`1-(1-a)*(1-b)`|
+|3|overlay|`2*a*b` if `a<=.5`, else `1-2*(1-a)*(1-b)`|
+|4|darken|`min(a,b)`|
+|5|lighten|`max(a,b)`|
+|6|add|`a+b`|
+|7|subtract|`a-b`|
+|8|difference|`abs(a-b)`|
+|9|exclusion|`a+b-2*a*b`|
+|10|soft_light|`a+(2*b-1)*a*(1-a)`|
+|11|hard_light|`2*a*b` if `b<=.5`, else `1-2*(1-a)*(1-b)`|
+
+Modes `6`–`8` and the mask mix are not clamped to `[0,1]`; values are linear scene components and may go out of gamut. No mode includes gamma conversion. `mode` must be an integer `0..=11`.
+
+## Typing, validation and caching
+
+Math and adjustment inputs are `Gray` only. `GradientStops` is `Gray -> Color`; `Grayscale` is `Color -> Gray`; `BlendMode` preserves `Gray` or `Color`. New `Node` variants validate finite scalar parameters during `Graph::insert` and `Session::apply`; invalid patches leave existing cached fields untouched. Session identity compares all scalar parameters bit-for-bit, including signed zero and arbitrary-length stop positions, while the untyped `Graph` API remains compatible.
+
+Limitations: these are pointwise operations with no antialiasing, automatic level caching, per-channel curves or alpha channel. `auto_levels` and histogram nodes operate on finite floating values, not normalized histograms. See [the transforms pack](transform.md) for periodic spatial operations and [the PBR guide](pbr.md) for map conventions.

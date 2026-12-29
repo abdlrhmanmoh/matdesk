@@ -59,7 +59,27 @@ impl RgbField {
     pub(crate) fn pixels_mut(&mut self) -> &mut [[f32; 3]] {
         &mut self.pixels
     }
-    fn generate(w: u32, h: u32, at: impl Fn(usize) -> [f32; 3]) -> Result<Self, Error> {
+    /// Periodic bilinear lookup, matching `Field::sample` texel centers.
+    pub fn sample(&self, u: f64, v: f64) -> Result<[f32; 3], Error> {
+        if !u.is_finite() || !v.is_finite() {
+            return Err(Error::NonFinite);
+        }
+        let axis = |uv: f64, n: u32| {
+            let p = uv.rem_euclid(1.0) * f64::from(n) - 0.5;
+            let i = p.floor() as i64;
+            let wrap = |k: i64| k.rem_euclid(i64::from(n)) as u32;
+            (wrap(i), wrap(i + 1), p - p.floor())
+        };
+        let [w, h] = self.dims;
+        let (x0, x1, tx) = axis(u, w);
+        let (y0, y1, ty) = axis(v, h);
+        let at = |x: u32, y: u32| self.pixels[y as usize * w as usize + x as usize];
+        Ok(std::array::from_fn(|j| {
+            let row = |y| f64::from(at(x0, y)[j]) * (1. - tx) + f64::from(at(x1, y)[j]) * tx;
+            (row(y0) * (1. - ty) + row(y1) * ty) as f32
+        }))
+    }
+    pub(crate) fn generate(w: u32, h: u32, at: impl Fn(usize) -> [f32; 3]) -> Result<Self, Error> {
         let n = (w as usize)
             .checked_mul(h as usize)
             .filter(|n| *n > 0)
@@ -122,6 +142,80 @@ impl Node {
             Self::Normal { input, .. } if k(input) == Gray => Ok(Normal),
             Self::GradientMap { .. } | Self::Normal { .. } => Err(Error::InvalidParameter(
                 "expected scalar input and RGB gradient endpoints",
+            )),
+            Self::Grayscale { input } if k(input) == Color => Ok(Gray),
+            Self::Grayscale { .. } => {
+                Err(Error::InvalidParameter("grayscale expects a color input"))
+            }
+            Self::GradientStops { input, stops }
+                if k(input) == Gray
+                    && stops.len() >= 2
+                    && stops.iter().all(|(_, color)| k(color) == Color) =>
+            {
+                Ok(Color)
+            }
+            Self::GradientStops { .. } => Err(Error::InvalidParameter(
+                "gradient_stops expects gray input and color stop fields",
+            )),
+            Self::Unary { .. }
+            | Self::Binary { .. }
+            | Self::Smoothstep { .. }
+            | Self::Remap { .. }
+            | Self::Quantize { .. }
+            | Self::AutoLevels { .. }
+            | Self::HistogramRange { .. }
+            | Self::HistogramSelect { .. }
+            | Self::Curve { .. }
+                if self.inputs().all(|x| k(x) == Gray) =>
+            {
+                Ok(Gray)
+            }
+            Self::Unary { .. }
+            | Self::Binary { .. }
+            | Self::Smoothstep { .. }
+            | Self::Remap { .. }
+            | Self::Quantize { .. }
+            | Self::AutoLevels { .. }
+            | Self::HistogramRange { .. }
+            | Self::HistogramSelect { .. }
+            | Self::Curve { .. } => Err(Error::InvalidParameter(
+                "math and adjustment inputs must be gray",
+            )),
+            Self::Transform2D { input, .. }
+            | Self::Translate { input, .. }
+            | Self::Rotate { input, .. }
+            | Self::Scale { input, .. }
+            | Self::Mirror { input, .. }
+            | Self::Symmetry { input, .. }
+            | Self::Skew { input, .. }
+            | Self::Polar { input, .. }
+            | Self::Cartesian { input, .. }
+            | Self::Tile { input, .. }
+            | Self::Crop { input, .. }
+                if matches!(k(input), Gray | Color) =>
+            {
+                Ok(k(input))
+            }
+            Self::Transform2D { .. }
+            | Self::Translate { .. }
+            | Self::Rotate { .. }
+            | Self::Scale { .. }
+            | Self::Mirror { .. }
+            | Self::Symmetry { .. }
+            | Self::Skew { .. }
+            | Self::Polar { .. }
+            | Self::Cartesian { .. }
+            | Self::Tile { .. }
+            | Self::Crop { .. } => Err(Error::InvalidParameter(
+                "transformation expects a gray or color input",
+            )),
+            Self::BlendMode { a, b, mask, .. }
+                if k(a) == k(b) && matches!(k(a), Gray | Color) && k(mask) == Gray =>
+            {
+                Ok(k(a))
+            }
+            Self::BlendMode { .. } => Err(Error::InvalidParameter(
+                "blend_mode expects matching gray or color inputs and a gray mask",
             )),
             _ if self.inputs().all(|x| k(x) == Gray) => Ok(Gray),
             _ => Err(Error::InvalidParameter(

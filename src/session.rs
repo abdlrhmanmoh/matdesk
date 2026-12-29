@@ -172,7 +172,11 @@ impl Session {
 
 // f32 equality alone would incorrectly reuse pixels after a signed-zero edit.
 fn same(a: &Node, b: &Node) -> bool {
-    a == b && a.parameters().map(f32::to_bits) == b.parameters().map(f32::to_bits)
+    a == b
+        && a.parameters()
+            .into_iter()
+            .map(f32::to_bits)
+            .eq(b.parameters().into_iter().map(f32::to_bits))
 }
 
 fn build(nodes: &BTreeMap<String, Node>) -> Result<Graph, Error> {

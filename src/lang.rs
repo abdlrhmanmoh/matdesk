@@ -1,4 +1,5 @@
-use crate::{Error, Node, Noise};
+use crate::catalog::{ArgInfo, ArgKind, NodeInfo};
+use crate::{BinaryOp, Error, Node, Noise, UnaryOp};
 
 use crate::composite::{Definition, Params};
 use std::collections::{HashMap, HashSet};
@@ -317,7 +318,71 @@ impl<'a> Parser<'a> {
         self.label(label)?;
         self.expr(0, depth)
     }
+    fn catalog_call(&mut self, spec: &NodeInfo, pipe: Option<String>, depth: u8) -> Parsed<Node> {
+        let mut args = Vec::new();
+        let mut index = 0usize;
+        for arg in spec.args {
+            if index == 0
+                && let Some(key) = pipe.as_ref()
+            {
+                args.push(ParsedArg::Field(key.clone()));
+                index += 1;
+                continue;
+            }
+            if index > 0 && arg.default.is_some() && self.rest.trim_start().starts_with(')') {
+                args.push(default_value(arg)?);
+                index += 1;
+                continue;
+            }
+            if index > 0 && !(index == 1 && pipe.is_some()) {
+                self.expect(",")?;
+            }
+            self.label(arg.name)?;
+            args.push(self.parsed_arg(arg.kind, depth)?);
+            index += 1;
+        }
+        let mut repeat = Vec::new();
+        if !spec.repeat.is_empty() {
+            loop {
+                let mut group = Vec::new();
+                for arg in spec.repeat {
+                    if !(index == 1 && pipe.is_some()) {
+                        self.expect(",")?;
+                    }
+                    self.label(arg.name)?;
+                    group.push(self.parsed_arg(arg.kind, depth)?);
+                    index += 1;
+                }
+                repeat.push(group);
+                if repeat.len() > 64 {
+                    return Err("too many repeated arguments".into());
+                }
+                if self.rest.trim_start().starts_with(')') {
+                    break;
+                }
+            }
+            if repeat.len() < spec.min_repeat as usize {
+                return Err(format!(
+                    "{} needs at least {} repeated groups",
+                    spec.name, spec.min_repeat
+                ));
+            }
+        }
+        build_catalog_node(spec, &args, &repeat)
+    }
+    fn parsed_arg(&mut self, kind: ArgKind, depth: u8) -> Parsed<ParsedArg> {
+        Ok(match kind {
+            ArgKind::Field => ParsedArg::Field(self.expr(0, depth)?),
+            ArgKind::Number => ParsedArg::Number(self.number()?),
+            ArgKind::Integer => ParsedArg::Integer(self.integer()?),
+        })
+    }
     fn call(&mut self, name: &str, pipe: Option<String>, depth: u8) -> Parsed<String> {
+        if let Some(spec) = crate::catalog::spec(name) {
+            let node = self.catalog_call(spec, pipe, depth)?;
+            self.expect(")")?;
+            return Ok(self.emit(node));
+        }
         let node = match name {
             "scatter_layout" if pipe.is_none() => {
                 self.label("seed")?;
@@ -590,4 +655,215 @@ impl<'a> Parser<'a> {
         self.expect(")")?;
         Ok(self.emit(node))
     }
+}
+
+#[derive(Debug)]
+enum ParsedArg {
+    Field(String),
+    Number(f32),
+    Integer(u64),
+}
+
+fn default_value(arg: &ArgInfo) -> Parsed<ParsedArg> {
+    let text = arg.default.ok_or("missing default value")?;
+    match arg.kind {
+        ArgKind::Number => text
+            .parse::<f32>()
+            .map(ParsedArg::Number)
+            .map_err(|_| "invalid numeric default".into()),
+        ArgKind::Integer => text
+            .parse::<u64>()
+            .map(ParsedArg::Integer)
+            .map_err(|_| "invalid integer default".into()),
+        ArgKind::Field => Err("field arguments cannot have defaults".into()),
+    }
+}
+
+fn field_arg(args: &[ParsedArg], i: usize) -> Parsed<String> {
+    match args.get(i) {
+        Some(ParsedArg::Field(value)) => Ok(value.clone()),
+        _ => Err(format!("expected field argument {}", i + 1)),
+    }
+}
+fn number_arg(args: &[ParsedArg], i: usize) -> Parsed<f32> {
+    match args.get(i) {
+        Some(ParsedArg::Number(value)) => Ok(*value),
+        _ => Err(format!("expected numeric argument {}", i + 1)),
+    }
+}
+fn integer_arg(args: &[ParsedArg], i: usize) -> Parsed<u64> {
+    match args.get(i) {
+        Some(ParsedArg::Integer(value)) => Ok(*value),
+        _ => Err(format!("expected integer argument {}", i + 1)),
+    }
+}
+fn u32_arg(args: &[ParsedArg], i: usize) -> Parsed<u32> {
+    u32::try_from(integer_arg(args, i)?).map_err(|_| format!("argument {} out of range", i + 1))
+}
+fn u8_arg(args: &[ParsedArg], i: usize) -> Parsed<u8> {
+    u8::try_from(integer_arg(args, i)?).map_err(|_| format!("argument {} out of range", i + 1))
+}
+
+fn build_catalog_node(
+    spec: &NodeInfo,
+    args: &[ParsedArg],
+    repeat: &[Vec<ParsedArg>],
+) -> Parsed<Node> {
+    let field = |i| field_arg(args, i);
+    let number = |i| number_arg(args, i);
+    let node = match spec.name {
+        "divide" => Node::Binary {
+            op: BinaryOp::Divide,
+            a: field(0)?,
+            b: field(1)?,
+        },
+        "power" => Node::Binary {
+            op: BinaryOp::Power,
+            a: field(0)?,
+            b: field(1)?,
+        },
+        "min" => Node::Binary {
+            op: BinaryOp::Min,
+            a: field(0)?,
+            b: field(1)?,
+        },
+        "max" => Node::Binary {
+            op: BinaryOp::Max,
+            a: field(0)?,
+            b: field(1)?,
+        },
+        "modulo" => Node::Binary {
+            op: BinaryOp::Modulo,
+            a: field(0)?,
+            b: field(1)?,
+        },
+        "abs" => Node::Unary {
+            op: UnaryOp::Abs,
+            input: field(0)?,
+        },
+        "sqrt" => Node::Unary {
+            op: UnaryOp::Sqrt,
+            input: field(0)?,
+        },
+        "fract" => Node::Unary {
+            op: UnaryOp::Fract,
+            input: field(0)?,
+        },
+        "floor" => Node::Unary {
+            op: UnaryOp::Floor,
+            input: field(0)?,
+        },
+        "ceil" => Node::Unary {
+            op: UnaryOp::Ceil,
+            input: field(0)?,
+        },
+        "round" => Node::Unary {
+            op: UnaryOp::Round,
+            input: field(0)?,
+        },
+        "smoothstep" => Node::Smoothstep {
+            input: field(0)?,
+            low: number(1)?,
+            high: number(2)?,
+        },
+        "remap" => Node::Remap {
+            input: field(0)?,
+            from_min: number(1)?,
+            from_max: number(2)?,
+            to_min: number(3)?,
+            to_max: number(4)?,
+        },
+        "quantize" => Node::Quantize {
+            input: field(0)?,
+            steps: u32_arg(args, 1)?,
+        },
+        "auto_levels" => Node::AutoLevels { input: field(0)? },
+        "histogram_range" => Node::HistogramRange {
+            input: field(0)?,
+            low: number(1)?,
+            high: number(2)?,
+        },
+        "histogram_select" => Node::HistogramSelect {
+            input: field(0)?,
+            position: number(1)?,
+            width: number(2)?,
+        },
+        "curve" => Node::Curve {
+            input: field(0)?,
+            points: [number(1)?, number(2)?, number(3)?, number(4)?],
+        },
+        "gradient_stops" => {
+            let mut stops = Vec::with_capacity(repeat.len());
+            for pair in repeat {
+                stops.push((number_arg(pair, 0)?, field_arg(pair, 1)?));
+            }
+            Node::GradientStops {
+                input: field(0)?,
+                stops,
+            }
+        }
+        "grayscale" => Node::Grayscale { input: field(0)? },
+        "transform2d" => Node::Transform2D {
+            input: field(0)?,
+            tx: number(1)?,
+            ty: number(2)?,
+            degrees: number(3)?,
+            sx: number(4)?,
+            sy: number(5)?,
+        },
+        "translate" => Node::Translate {
+            input: field(0)?,
+            x: number(1)?,
+            y: number(2)?,
+        },
+        "rotate" => Node::Rotate {
+            input: field(0)?,
+            degrees: number(1)?,
+            center: [number(2)?, number(3)?],
+        },
+        "scale" => Node::Scale {
+            input: field(0)?,
+            factor: [number(1)?, number(2)?],
+            center: [number(3)?, number(4)?],
+        },
+        "mirror" => Node::Mirror {
+            input: field(0)?,
+            axis: u8_arg(args, 1)?,
+        },
+        "symmetry" => Node::Symmetry {
+            input: field(0)?,
+            repeats: [u32_arg(args, 1)?, u32_arg(args, 2)?],
+        },
+        "skew" => Node::Skew {
+            input: field(0)?,
+            amount: number(1)?,
+            axis: u8_arg(args, 2)?,
+        },
+        "polar" => Node::Polar {
+            input: field(0)?,
+            center: [number(1)?, number(2)?],
+        },
+        "cartesian" => Node::Cartesian {
+            input: field(0)?,
+            center: [number(1)?, number(2)?],
+        },
+        "tile" => Node::Tile {
+            input: field(0)?,
+            repeats: [u32_arg(args, 1)?, u32_arg(args, 2)?],
+            offset: [number(3)?, number(4)?],
+        },
+        "crop" => Node::Crop {
+            input: field(0)?,
+            origin: [number(1)?, number(2)?],
+            size: [number(3)?, number(4)?],
+        },
+        "blend_mode" => Node::BlendMode {
+            a: field(0)?,
+            b: field(1)?,
+            mask: field(2)?,
+            mode: u8_arg(args, 3)?,
+        },
+        _ => return Err(format!("unimplemented catalog operation {}", spec.name)),
+    };
+    Ok(node)
 }

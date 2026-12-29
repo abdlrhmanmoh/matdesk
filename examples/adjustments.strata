@@ -1,0 +1,18 @@
+# Phase 1I study: auto levels, curves, quantization and multistop color blending.
+folds = fbm(19,7,5,5)
+relief = folds | auto_levels() | curve(.22,.08,.78,.92)
+soft = relief | smoothstep(.18,.82) | remap(0,1,.1,.9)
+lattice = cells(47,8,6,.7) | auto_levels()
+height = (relief*.7 + soft*.2 + lattice*.1) | quantize(32)
+ridge = histogram_select(relief,.58,.16)
+grain = fbm(71,31,23,3) | histogram_range(.35,.62)
+base = height | gradient_stops(0,rgb(.04,.035,.03),.4,rgb(.22,.18,.12),.78,rgb(.6,.47,.28),1,rgb(.88,.78,.55))
+stain = ridge | gradient_stops(0,rgb(.03,.02,.01),1,rgb(.42,.22,.06))
+tint = blend_mode(base,stain,grayscale(base),1)
+mask = (ridge*.65 + grain*.35) | smoothstep(.2,.8)
+base_color = blend_mode(base,tint,mask,0)
+luma = grayscale(base_color)
+roughness = luma | remap(0,1,.38,.92)
+metallic = 0
+normal = height | normal(.02)
+ao = height | ao(.03)

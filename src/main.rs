@@ -152,6 +152,24 @@ fn export(run: &Run, dir: &Path) -> Result<()> {
 }
 fn render() -> Result<()> {
     let args: Vec<_> = env::args().skip(1).collect();
+    if args.first().map(String::as_str) == Some("--nodes") {
+        let filter = args.get(1).map(String::as_str);
+        for info in strata::catalog() {
+            if let Some(filter) = filter
+                && !info.name.contains(filter)
+                && !info.category.contains(filter)
+            {
+                continue;
+            }
+            println!(
+                "{}  # {} [{}]",
+                info.signature(),
+                info.summary,
+                info.category
+            );
+        }
+        return Ok(());
+    }
     if let [file, flag] = args.as_slice()
         && flag == "--interface"
     {
@@ -164,7 +182,7 @@ fn render() -> Result<()> {
         return inspect(file, rest);
     }
     let [file, target, width, height, path] = args.as_slice() else {
-        return Err("usage: strata FILE|- --interface | strata FILE|- NODE WIDTH HEIGHT OUTPUT.png | strata FILE|- --pbr WIDTH HEIGHT DIR | strata FILE|- --view VIEW SIZE OUTPUT.png [YAW PITCH ZOOM]".into());
+        return Err("usage: strata --nodes [FILTER] | strata FILE|- --interface | strata FILE|- NODE WIDTH HEIGHT OUTPUT.png | strata FILE|- --pbr WIDTH HEIGHT DIR | strata FILE|- --view VIEW SIZE OUTPUT.png [YAW PITCH ZOOM]".into());
     };
     let (w, h) = (width.parse::<u32>()?, height.parse::<u32>()?);
     if !(1..=8192).contains(&w) || !(1..=8192).contains(&h) {

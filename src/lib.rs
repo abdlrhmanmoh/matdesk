@@ -1,5 +1,7 @@
 //! Headless procedural material primitives.
 
+mod adjust;
+pub mod catalog;
 mod composite;
 mod field;
 mod graph;
@@ -11,8 +13,10 @@ pub use pbr::{Kind, RgbField, linear_to_srgb, shade, srgb_to_linear};
 mod scatter;
 mod session;
 mod stone;
+mod transform;
+pub use catalog::{ArgInfo, ArgKind, NodeInfo, catalog, describe_node};
 pub use field::{Field, Noise};
-pub use graph::{Graph, Node, Run};
+pub use graph::{BinaryOp, Graph, Node, Run, UnaryOp};
 pub use session::{Edit, Session};
 
 #[derive(Debug, PartialEq, Eq)]
