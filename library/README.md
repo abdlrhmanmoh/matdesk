@@ -23,7 +23,7 @@ All outputs are Gray in [0,1]. White means more coverage or higher relief. Use i
 
 ## Adding a bundled generator
 
-Write a self-contained `.strata` file here with a short first-line `# ` summary including units, a unique PascalCase header, numeric defaults and one explicit output. No imports, graph calls or required sockets in bundled sources. Register its lowercase `generator/category` and `include_str!` in `src/bundled.rs` and rebuild. Discovery reads defaults and output types from the graph; `seed`, `scale` and `repeats` denote unsigned integers here, other controls are numbers. Update `src/discovery.rs` if introducing other integer controls. Types are hints; consuming operations validate literals. Update the table, counts and source parity tests in `tests/discovery.rs`. Keep names unique ignoring ASCII case across the full index.
+Write a self-contained `.strata` file here with a short first-line `# ` summary including units, a [`strata N` version header](../docs/subgraphs.md#file-version), a unique PascalCase header, numeric defaults and one explicit output. No imports, graph calls or required sockets in bundled sources. Register its lowercase `generator/category` and `include_str!` in `src/bundled.rs` and rebuild. Discovery reads defaults and output types from the graph; `seed`, `scale` and `repeats` denote unsigned integers here, other controls are numbers. Update `src/discovery.rs` if introducing other integer controls. Types are hints; consuming operations validate literals. Update the table, counts and source parity tests in `tests/discovery.rs`. Keep names unique ignoring ASCII case across the full index.
 
 From the repository root:
 

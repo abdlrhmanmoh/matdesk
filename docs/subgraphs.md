@@ -25,6 +25,25 @@ out base_color = blend(a.color,b.color,b.height)
 - Direct imports take precedence over [embedded generators](../library/README.md) of the same name, only in the importing definition. No transitive visibility. Self-calls still fail, even for a graph named like a bundled one. Paths are relative to the importing file's canonical directory, not the process directory. Imports require a relative `.strata` path and a named graph with at least one output. Inside double quotes `#`, parentheses and semicolons are literal path characters. No quote escapes or multiline paths. Headers and calls follow the [multiline rules](incremental.md). Use trusted files: relative paths can include `..` and follow symlinks. stdin and in-memory source do not resolve files.
 - Imports are read once per canonical file per load. Import cycles, duplicate names, self-instantiation, missing bindings/ports and dependency cycles are errors. Limit: 32 files along an import path, 65,536 expanded statements per compilation/patch. File headers/imports are checked on load; operation bodies are checked when expanded (run a library file standalone to validate its defaults). No runtime library scans or filesystem watching.
 
+## File version
+
+A file may start with `strata 1`, the version of the language it was written for:
+
+```text
+strata 1
+graph Grain(seed=17)
+out height = noise($seed,6)
+```
+
+The version pins defaults and algorithms, so a later release can change either without silently altering saved graphs. Version 1 is the only one so far. A missing header means version 1 forever, not "latest"; an unsupported version is an error with its line. The header must be the first statement (comments may precede it).
+
+- **Imports** each follow their own header. A file never passes its version to the graphs it imports, nor inherits theirs.
+- **Bundled graphs** declare their own version too, so a caller's version does not change them. They can still be edited between releases; import a copy to pin one.
+- **Inline sources and stdin** follow the same rule as files.
+- **Patches** use the version of the open document. They may repeat it but not declare another. The first patch into an empty session may choose the version.
+
+Nodes built with the Rust API are already lowered and have no version.
+
 ## Required fields
 
 [EdgeDamage](../examples/leaves/edge_damage.strata) is an ordinary graph, not a native operation:

@@ -1,3 +1,5 @@
+use crate::VERSION;
+
 /// `Node` and `File` add context; use [`Error::root`] to match the underlying cause.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Error {
@@ -16,6 +18,11 @@ pub enum Error {
     Syntax {
         line: usize,
         message: String,
+    },
+    /// The text needs a language version this build does not read.
+    UnsupportedVersion {
+        line: usize,
+        version: u32,
     },
     Node(Box<NodeError>),
     File {
@@ -72,6 +79,10 @@ impl std::fmt::Display for Error {
             Self::Composite(message) => f.write_str(message),
             Self::InvalidParameter(message) => f.write_str(message),
             Self::Syntax { line, message } => write!(f, "line {line}: {message}"),
+            Self::UnsupportedVersion { line, version } => write!(
+                f,
+                "line {line}: unsupported file version {version}; this build reads up to {VERSION}"
+            ),
             Self::Node(e) => e.fmt(f),
             Self::File { path, cause } => write!(f, "{}: {cause}", path.display()),
             _ => write!(f, "{self:?}"),

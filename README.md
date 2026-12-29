@@ -86,7 +86,7 @@ result = blend_mode(
     | clamp(max=1, min=0)
 ```
 
-Use positional arguments, then name controls in any order. Skip optional controls by naming later ones. Pipes fill the first native input; [graph calls](docs/subgraphs.md) use named arguments and leave exactly one field open for a pipe. Calls can span lines; begin a continuation with `|` or `|>`. See [binding and continuation rules](docs/incremental.md), [blend modes](docs/adjust.md) and [sampling filters](docs/transform.md). Numeric mode and filter codes still work.
+Use positional arguments, then name controls in any order. Skip optional controls by naming later ones. Pipes fill the first native input; [graph calls](docs/subgraphs.md) use named arguments and leave exactly one field open for a pipe. Calls can span lines; begin a continuation with `|` or `|>`. See [binding and continuation rules](docs/incremental.md), [blend modes](docs/adjust.md) and [sampling filters](docs/transform.md). Numeric mode and filter codes still work. Start saved files with `strata 1` to [pin the language version](docs/subgraphs.md#file-version).
 
 ## Discover and use nodes
 

@@ -129,7 +129,14 @@ impl Session {
         if input.named() {
             return self.replace(Arc::new(input));
         }
-        self.commit(self.definition.patch(input)?, false)
+        let mut base = Arc::clone(&self.definition);
+        if input.version.is_some() && self.graph.nodes.is_empty() {
+            // Nothing exists yet, so the first patch may choose the version.
+            Arc::make_mut(&mut base).version = input.version;
+        }
+        self.commit(base.patch(input)?, false)?;
+        self.definition = base;
+        Ok(())
     }
     /// Replace the document and its imports atomically, retaining clean cached fields.
     pub fn load(&mut self, path: impl AsRef<std::path::Path>) -> Result<(), Error> {

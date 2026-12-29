@@ -13,6 +13,24 @@ pub(crate) type Params = BTreeMap<String, String>;
 fn err(message: impl Into<String>) -> Error {
     Error::Composite(message.into())
 }
+fn version_header(position: usize, line: usize, text: &str) -> Result<u32, Error> {
+    let error = |message: &str| Error::Syntax {
+        line,
+        message: message.into(),
+    };
+    if position > 0 {
+        return Err(error("the version header must be the first statement"));
+    }
+    let digits = !text.is_empty() && text.bytes().all(|c| c.is_ascii_digit());
+    if !digits {
+        return Err(error("expected a version number, e.g. strata 1"));
+    }
+    let version = text.parse().unwrap_or(u32::MAX);
+    if !(1..=crate::VERSION).contains(&version) {
+        return Err(Error::UnsupportedVersion { line, version });
+    }
+    Ok(version)
+}
 fn declared(line: usize, graph: Option<Arc<str>>, name: &str, cause: Error) -> Error {
     let call = None;
     Error::Node(Box::new(Origin { line, call, graph }.error(name, cause)))
@@ -26,8 +44,11 @@ fn ident(s: &str) -> Result<&str, Error> {
     }
     Ok(s)
 }
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub(crate) struct Definition {
+    /// As declared by this text alone; `None` reads as version 1 or, in a patch,
+    /// as the version of the document.
+    pub version: Option<u32>,
     pub name: String,
     pub inputs: Vec<(String, Kind)>,
     pub defaults: Params,
@@ -134,10 +155,21 @@ impl Definition {
     pub fn outputs(&self) -> &[String] {
         &self.outputs
     }
+    pub fn version(&self) -> u32 {
+        self.version.unwrap_or(1)
+    }
     pub fn patch(&self, mut patch: Self) -> Result<Batch, Error> {
         if !patch.outputs.is_empty() {
             return Err(err("declare outputs in a complete graph, not a patch"));
         }
+        if patch.version.is_some_and(|v| v != self.version()) {
+            return Err(err(format!(
+                "patch declares version {}, the document is version {}",
+                patch.version(),
+                self.version()
+            )));
+        }
+        patch.version = self.version;
         patch.imports = self.imports.clone();
         patch.name = self.name.clone();
         patch.expand("", &self.defaults, &mut 65536)
@@ -181,7 +213,14 @@ impl Definition {
     }
     fn parse(source: &str, mut loader: Option<(&mut Loader, &Path)>) -> Result<Self, Error> {
         let mut def = Self::default();
-        for (line, statement) in statements(source) {
+        for (i, (line, statement)) in statements(source).into_iter().enumerate() {
+            if let Some(version) = statement
+                .strip_prefix("strata ")
+                .filter(|s| !s.trim_start().starts_with('='))
+            {
+                def.version = Some(version_header(i, line, version.trim())?);
+                continue;
+            }
             def.statement(line, &statement, &mut loader)
                 .map_err(|e| match e {
                     Error::Composite(message) => Error::Syntax { line, message },
@@ -316,5 +355,32 @@ impl Definition {
                 .collect::<Vec<_>>()
                 .join(", ")
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn patches_keep_the_document_version() {
+        let version = |version| Definition {
+            version,
+            ..Definition::default()
+        };
+        // Pretend that a later version exists.
+        let document = version(Some(2));
+        assert!(document.patch(version(None)).is_ok());
+        assert!(document.patch(version(Some(2))).is_ok());
+        assert!(document.patch(version(Some(1))).is_err());
+        assert!(version(None).patch(version(Some(1))).is_ok());
+        assert!(version(None).patch(version(Some(2))).is_err());
+    }
+
+    #[test]
+    fn bundled_graphs_declare_a_version() {
+        for generator in crate::bundled::GENERATORS.iter() {
+            assert!(generator.definition.version.is_some());
+        }
     }
 }
