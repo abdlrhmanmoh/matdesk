@@ -89,3 +89,9 @@ For repeated edits, use `Session::apply("n=noise(47,8); out=n*.7 | clamp(0,1)")`
 - [Contributor and agent instructions](AGENTS.md)
 
 The [cobblestone material](examples/cobblestone.strata) demonstrates map generation, not the full proposed benchmark.
+
+## License
+
+Unless otherwise noted, Strata's original code, documentation and procedural graphs are available under either the [MIT License](LICENSE-MIT) or the [Apache License, Version 2.0](LICENSE-APACHE), at your choice.
+
+Third-party material retains its own licensing terms. See [credits and notices](THIRD_PARTY.md).
