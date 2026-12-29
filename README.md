@@ -43,6 +43,8 @@ See [cells, distance and regions](docs/cobblestone.md), [math and adjustments](d
 ```sh
 strata --nodes noise
 strata --nodes @          # bundled graphs only
+strata --nodes weathering # Dirt and Stains
+strata --nodes textile    # Fabric
 strata --inspect Dirt     # @Dirt also works
 printf 'cloth=@Fabric(); soil=@Dirt(); result=cloth+soil*.1\n' | strata - result 256 160 worn.png
 ```

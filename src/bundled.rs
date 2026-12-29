@@ -4,17 +4,28 @@ use std::sync::LazyLock;
 
 pub(crate) struct Generator {
     pub definition: Definition,
+    pub category: &'static str,
     pub source: &'static str,
 }
 
 pub(crate) static GENERATORS: LazyLock<Vec<Generator>> = LazyLock::new(|| {
     [
-        include_str!("../library/dirt.strata"),
-        include_str!("../library/stains.strata"),
-        include_str!("../library/fabric.strata"),
+        (
+            "generator/weathering",
+            include_str!("../library/dirt.strata"),
+        ),
+        (
+            "generator/weathering",
+            include_str!("../library/stains.strata"),
+        ),
+        (
+            "generator/textile",
+            include_str!("../library/fabric.strata"),
+        ),
     ]
     .into_iter()
-    .map(|source| Generator {
+    .map(|(category, source)| Generator {
+        category,
         definition: Definition::inline(source).expect("invalid bundled graph"),
         source,
     })

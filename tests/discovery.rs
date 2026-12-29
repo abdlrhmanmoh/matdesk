@@ -58,6 +58,10 @@ fn search_and_inspect() {
     assert_eq!(cli(&["--nodes", "@"]).lines().count(), 3);
     assert_eq!(cli(&["--nodes", "@"]), cli(&["--nodes", "generator"]));
     assert_eq!(cli(&["--nodes", "dirT"]).lines().count(), 1);
+    let weathering = cli(&["--nodes", "Weathering"]);
+    assert!(weathering.contains("@Dirt(") && weathering.contains("@Stains("));
+    assert!(!weathering.contains("@Fabric("));
+    assert!(cli(&["--nodes", "textile"]).contains("@Fabric("));
     assert!(cli(&["--nodes", "missing"]).is_empty());
     assert!(inspect("dir").is_none() && inspect("@noise").is_none());
     assert!(cli(&["--inspect", "noise"]).contains("y:integer=x"));

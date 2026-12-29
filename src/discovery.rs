@@ -137,7 +137,7 @@ static INDEX: LazyLock<Vec<Entry>> = LazyLock::new(|| {
             .join(", ");
         entries.push(Entry {
             name: &def.name,
-            category: "generator",
+            category: generator.category,
             origin: Origin::Graph,
             summary: generator
                 .source
