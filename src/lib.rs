@@ -8,6 +8,7 @@ mod lang;
 mod material;
 mod pbr;
 pub use pbr::{Kind, RgbField, linear_to_srgb, shade, srgb_to_linear};
+mod scatter;
 mod session;
 mod stone;
 pub use field::{Field, Noise};

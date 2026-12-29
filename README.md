@@ -2,13 +2,14 @@
 
 A headless procedural material authoring engine in Rust. Artists and agents will wire typed nodes in code, inspect intermediate results and bake reproducible PBR maps. No editor or display server required.
 
-**Status:** Phase 1G.2: [reusable graphs with typed field sockets](docs/subgraphs.md), [CPU 3D inspection](docs/inspect.md), [editable PBR maps and flat preview](docs/pbr.md), incremental sessions and PNG rendering. Pure Rust, single-threaded. No GUI, server or disk cache.
+**Status:** Phase 1H: [seeded Splatter](docs/splatter.md), [reusable graphs with typed field sockets](docs/subgraphs.md), [CPU 3D inspection](docs/inspect.md), [editable PBR maps and flat preview](docs/pbr.md), incremental sessions and PNG rendering. Pure Rust, single-threaded. No GUI, server or disk cache.
 
 ## Try it
 
 With stable Rust, render the [editable ceramic tile](examples/ceramic.strata) or inspect an intermediate field:
 
 ```sh
+cargo run --release -- examples/forest_floor.strata --view quad 384 target/forest-quad.png
 cargo run --release -- examples/leaves/leaf.strata --interface
 cargo run --release -- examples/leaves/pair.strata autumn.base_color 512 512 target/autumn.png
 cargo run --release -- examples/cobblestone.strata --view quad 384 target/quad.png

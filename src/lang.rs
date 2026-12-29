@@ -319,6 +319,58 @@ impl<'a> Parser<'a> {
     }
     fn call(&mut self, name: &str, pipe: Option<String>, depth: u8) -> Parsed<String> {
         let node = match name {
+            "scatter_layout" if pipe.is_none() => {
+                self.label("seed")?;
+                let seed = self.integer()?;
+                self.expect(",")?;
+                self.label("count")?;
+                Node::ScatterLayout {
+                    seed,
+                    count: self.integer()?,
+                    min: self.next_scalar("min")?,
+                    max: self.next_scalar("max")?,
+                    degrees: self.next_scalar("degrees")?,
+                    density: if self.eat(",") {
+                        self.label("density")?;
+                        Some(self.expr(0, depth)?)
+                    } else {
+                        None
+                    },
+                }
+            }
+            "splatter" => {
+                let layout = if let Some(key) = pipe {
+                    key
+                } else {
+                    self.label("layout")?;
+                    let key = self.expr(0, depth)?;
+                    self.expect(",")?;
+                    key
+                };
+                self.label("background")?;
+                let background = self.expr(0, depth)?;
+                let mut patterns = Vec::new();
+                loop {
+                    let pattern = self.next_field("pattern", depth)?;
+                    let mask = if self.eat(",") {
+                        self.label("mask")?;
+                        Some(self.expr(0, depth)?)
+                    } else if patterns.is_empty() {
+                        None
+                    } else {
+                        return Err("expected mask for each variant".into());
+                    };
+                    patterns.push((pattern, mask));
+                    if !self.rest.trim_start().starts_with(',') {
+                        break;
+                    }
+                }
+                Node::Splatter {
+                    layout,
+                    background,
+                    patterns,
+                }
+            }
             "circle" | "rounded_box" if pipe.is_none() => {
                 let center = [self.scalar("x")?, self.next_scalar("y")?];
                 if name == "circle" {

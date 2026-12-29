@@ -5,6 +5,9 @@ impl Node {
     pub(crate) fn parameters(&self) -> [f32; 5] {
         use Node::*;
         match *self {
+            ScatterLayout {
+                min, max, degrees, ..
+            } => [min, max, degrees, 0., 0.],
             Rgb([r, g, b]) => [r, g, b, 0., 0.],
             Normal { scale, .. } | Ao { scale, .. } | Curvature { scale, .. } => {
                 [scale, 0., 0., 0., 0.]
@@ -46,6 +49,21 @@ impl Node {
             return Err(Error::NonFinite);
         }
         let issue = match *self {
+            ScatterLayout {
+                count,
+                min,
+                max,
+                degrees,
+                ..
+            } if count > 65536
+                || min <= 0.
+                || min > max
+                || max > 1.
+                || !(0.0..=360.).contains(&degrees)
+                || count as f64 * (max as f64).powi(2) > 64. =>
+            {
+                "scatter_layout: count <= 65536, 0 < min <= max <= 1, degrees 0..360, count * max² <= 64"
+            }
             Normal { scale, .. } | Ao { scale, .. } | Curvature { scale, .. } if scale < 0. => {
                 "scale must be nonnegative"
             }

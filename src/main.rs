@@ -49,7 +49,9 @@ fn map(run: &Run, name: &str, path: &Path) -> Result<()> {
                 .collect(),
         )
     } else {
-        let f = run.normal(name).ok_or("missing map")?;
+        let f = run
+            .normal(name)
+            .ok_or("expected a field, not a scatter layout")?;
         png(
             path,
             f.dimensions(),

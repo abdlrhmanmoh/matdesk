@@ -1,0 +1,20 @@
+graph ForestFloor(seed=193, count=94, green=.57)
+import "leaves/leaf.strata"
+# Three independent leaf/vein graphs. The same variant order is used on every pass.
+fresh = @Leaf(seed=35,green=$green,bend=1.1)
+dry = @Leaf(seed=46,green=.14,bend=2.8)
+rust = @Leaf(seed=72,green=.06,bend=2.1)
+clumps = fbm(57,10,10,5)
+grit = fbm(21,89,89,3)
+soil = clumps*.58 + grit*.42
+loam = soil | levels(.24,.79,1) | gradient_map(rgb(.012,.006,.003),rgb(.14,.072,.032))
+density = noise(97,3,3)*.66+.47
+fall = scatter_layout($seed,$count,.12,.30,360,density)
+out mask = fall | splatter(0,1,fresh.mask,1,dry.mask,1,rust.mask)
+out base_color = fall | splatter(loam,fresh.base_color,fresh.mask,dry.base_color,dry.mask,rust.base_color,rust.mask)
+out roughness = fall | splatter(.98-grit*.19,fresh.roughness,fresh.mask,dry.roughness,dry.mask,rust.roughness,rust.mask)
+relief = fall | splatter(soil*.32,.21+fresh.height*.61,fresh.mask,.21+dry.height*.61,dry.mask,.21+rust.height*.61,rust.mask)
+out height = relief | blur(.0013)
+out normal = height | normal(.012)
+out ao = height | ao(.026)
+out metallic = 0

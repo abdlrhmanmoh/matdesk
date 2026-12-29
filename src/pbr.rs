@@ -1,12 +1,14 @@
 use crate::{Error, Field, Node, Run};
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Kind {
+    Layout,
     Gray,
     Color,
     Normal,
 }
 #[derive(Debug)]
 pub(crate) enum Value {
+    Layout([u32; 2], Vec<crate::scatter::Stamp>),
     Gray(Field),
     Color(RgbField),
     Normal(RgbField),
@@ -14,6 +16,7 @@ pub(crate) enum Value {
 impl Value {
     pub fn dimensions(&self) -> [u32; 2] {
         match self {
+            Self::Layout(d, _) => *d,
             Self::Gray(f) => f.dimensions(),
             Self::Color(f) | Self::Normal(f) => f.dimensions(),
         }
@@ -41,7 +44,7 @@ impl Value {
     }
 }
 /// Row-major finite triples: linear RGB or signed XYZ, distinguished by Run accessor.
-#[derive(Debug, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct RgbField {
     dims: [u32; 2],
     pixels: Vec<[f32; 3]>,
@@ -52,6 +55,9 @@ impl RgbField {
     }
     pub fn pixels(&self) -> &[[f32; 3]] {
         &self.pixels
+    }
+    pub(crate) fn pixels_mut(&mut self) -> &mut [[f32; 3]] {
+        &mut self.pixels
     }
     fn generate(w: u32, h: u32, at: impl Fn(usize) -> [f32; 3]) -> Result<Self, Error> {
         let n = (w as usize)
@@ -79,6 +85,27 @@ impl Node {
     pub(crate) fn kind(&self, k: impl Fn(&str) -> Kind) -> Result<Kind, Error> {
         use Kind::*;
         match self {
+            Self::ScatterLayout { density, .. }
+                if density.as_ref().is_none_or(|d| k(d) == Gray) =>
+            {
+                Ok(Layout)
+            }
+            Self::Splatter {
+                layout,
+                background,
+                patterns,
+            } if k(layout) == Layout
+                && matches!(k(background), Gray | Color)
+                && (1..=16).contains(&patterns.len())
+                && patterns.iter().all(|(p, m)| {
+                    k(p) == k(background) && m.as_ref().is_none_or(|m| k(m) == Gray)
+                }) =>
+            {
+                Ok(k(background))
+            }
+            Self::ScatterLayout { .. } | Self::Splatter { .. } => Err(Error::InvalidParameter(
+                "expected layout, matching Gray or Color background and 1..16 patterns; masks and density must be Gray",
+            )),
             Self::Copy(a) => Ok(k(a)),
             Self::Input(kind) | Self::Socket(_, kind) => Ok(*kind),
             Self::Rgb(_) => Ok(Color),

@@ -7,6 +7,19 @@ use crate::pbr::{Kind, RgbField, Value};
 /// Scalar, linear color or tangent normal fields. Constants broadcast across the run domain.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Node {
+    ScatterLayout {
+        seed: u64,
+        count: u32,
+        min: f32,
+        max: f32,
+        degrees: f32,
+        density: Option<String>,
+    },
+    Splatter {
+        layout: String,
+        background: String,
+        patterns: Vec<(String, Option<String>)>,
+    },
     Constant(f32),
     Rgb([f32; 3]),
     GradientMap {
@@ -121,7 +134,17 @@ pub enum Node {
 
 impl Node {
     pub(crate) fn inputs(&self) -> impl Iterator<Item = &str> {
-        match self {
+        let mut variants = &[][..];
+        let fixed = match self {
+            Self::ScatterLayout { density, .. } => [density.as_deref(), None, None],
+            Self::Splatter {
+                layout,
+                background,
+                patterns,
+            } => {
+                variants = patterns.as_slice();
+                [Some(layout.as_str()), Some(background.as_str()), None]
+            }
             Self::Gradient
             | Self::Input(_)
             | Self::Rgb(_)
@@ -169,7 +192,12 @@ impl Node {
             | Self::Clamp { input, .. } => [Some(input.as_str()), None, None],
         }
         .into_iter()
-        .flatten()
+        .flatten();
+        fixed.chain(
+            variants
+                .iter()
+                .flat_map(|(p, m)| [Some(p.as_str()), m.as_deref()].into_iter().flatten()),
+        )
     }
 }
 
@@ -184,7 +212,7 @@ pub struct Graph {
 /// One run retains each requested result and its ancestors in evaluation order.
 #[derive(Debug)]
 pub struct Run<'a> {
-    fields: HashMap<&'a str, Arc<Value>>,
+    pub(crate) fields: HashMap<&'a str, Arc<Value>>,
     hits: usize,
     order: Vec<&'a str>,
 }
@@ -312,6 +340,12 @@ impl Graph {
             }
             let gray = |k: &str| run.get(k).unwrap();
             let input = |key: &String| gray(key).pixels();
+            if matches!(node, Node::ScatterLayout { .. } | Node::Splatter { .. }) {
+                let value = node.scatter(width, height, &run)?;
+                run.fields.insert(name, Arc::new(value));
+                run.order.push(name);
+                continue;
+            }
             if self.kinds[i] != Kind::Gray
                 && !matches!(node, Node::Input(_) | Node::Copy(_) | Node::Socket(..))
             {
@@ -321,7 +355,11 @@ impl Graph {
                 continue;
             }
             let field = match node {
-                Node::Rgb(_) | Node::GradientMap { .. } | Node::Normal { .. } => unreachable!(),
+                Node::ScatterLayout { .. }
+                | Node::Splatter { .. }
+                | Node::Rgb(_)
+                | Node::GradientMap { .. }
+                | Node::Normal { .. } => unreachable!(),
                 Node::Ao { input, scale } | Node::Curvature { input, scale } => {
                     crate::pbr::relief(gray(input), *scale, matches!(node, Node::Ao { .. }))?
                 }

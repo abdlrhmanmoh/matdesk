@@ -87,6 +87,6 @@ assert_eq!(run.evaluated_count(), 0);
 
 Expansion lowers each instance to isolated names (e.g. debug stage `spring#v#veins`) and typed port aliases sharing field allocations. The DSL cannot capture caller bindings or refer to private instance stages. Evaluation visits only requested ancestors. No cross-instance deduplication: two instances have independent cache entries even with equal seeds. On recompile, identical named nodes retain their last successful field; changed operations, parameters (including signed zero) or input names invalidate that node and its downstream closure. Removed names are dropped. Changing green need not invalidate height; changing a forwarded seed invalidates consumers, not an unrelated sibling. Renaming an instance or renumbering anonymous expression stages can cost reuse. One resolution per cached node, no persistent cache or whole-file digest. See [incremental sessions](incremental.md).
 
-## Phase 1H direction (not implemented)
+## Phase 1H — Splatter
 
-Splatter should accept arbitrary patterns as aligned port sets such as `{mask, height, base_color, roughness}`. Generate one seeded list of pattern choices, transforms and stable overlap order; reuse that exact layout and mask coverage for every channel. Wrap stamps crossing either edge, including corners, without drawing a new random transform. Keep layout independent of tint edits. This is a future Splatter operation, not a Tile Sampler or a built-in leaf kernel.
+[Splatter](splatter.md) reuses a seeded layout across ordinary field expressions, including nested graph outputs. See the [forest floor](../examples/forest_floor.strata) for an aligned multi-variant material.
