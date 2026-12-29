@@ -17,7 +17,18 @@ Then submit just `gain=.8`. Evaluate any names with `session.evaluate(&["mask","
 - Native calls bind positional arguments in signature order, including any pipe in slot one. Labels can appear in any order and skip defaults. After the first out-of-order label, name all remaining arguments: `noise(seed=1,4)` works but `noise(x=4,1)` is ambiguous. Unknown, duplicate (including piped), missing and ambiguous bindings fail the whole edit. Repeated pairs (points, stops, stamp variants) retain group order; finish each pair before repeating a label. Fields lower in signature order, so reordering labels alone preserves cached nodes.
 - `noise(seed,x,y)` uses a u64 seed and positive u32 lattice periods; omit y to reuse x. `gradient()` is the horizontal texel-center coordinate, a ramp with an intentional reset at the tile boundary. Catalog-driven operations in [math/adjustments](adjust.md), [2D transforms](transform.md) and [paths](path.md) use the same parser; `strata --nodes [FILTER]` prints signatures and categories; `strata --inspect NAME` adds types, summary and example.
 - `add(a,b)`, `subtract(a,b)`, `multiply(a,b)`, `invert(input)` (one minus input), `clamp(input,min,max)`. Bounds and noise parameters must be literals. Only clamp clips values. Lowest precedence `|` or `|>` supplies the first argument: `g | subtract(b=.2) | invert()` means `invert(subtract(g,.2))`.
-- Expression nesting is bounded (64 recursive levels). Syntax errors include line and nearby text; graph errors identify missing names or cycle members. This is a small independent grammar, not a Sculta importer.
+- Expression nesting is bounded (64 recursive levels). See [errors](#errors) for diagnostics. This is a small independent grammar, not a Sculta importer.
+
+## Errors
+
+```text
+line 2, b (blur): blur sigma in 0..=0.25
+@Veins line 9, spring#v#veins (levels): NonFinite
+```
+
+Syntax, type, parameter and evaluation errors name the binding, the operation inside it and the line that wrote it. Anonymous stages such as `b#0` report as their binding `b`. Inside an instance the path joins instance and binding names with `#` (an inline call adds its graph name, e.g. `b#Leaf@0#mask`), and the line counts in the named graph's own file. Without a graph name it counts in the text that last set the binding, which may be an earlier patch or the loaded file. Nodes set through the Rust API have no line.
+
+From Rust match `error.root()` for the cause, or `Error::Node(e)` for `e.node`, `e.call`, `e.graph` and `e.line`; `load` wraps both in `Error::File`. `Graph::insert` returns the bare cause for the node being inserted. Locations are not part of node identity: moving or reformatting lines keeps cached results.
 
 ## Editing and reuse
 

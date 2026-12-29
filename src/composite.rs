@@ -1,4 +1,5 @@
 //! File-local graph definitions lowered to ordinary session nodes, not runtime kernels.
+use crate::graph::{Origin, Stage};
 use crate::{Error, Kind, Node, lang, lang::Batch};
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
@@ -11,6 +12,10 @@ use std::{
 pub(crate) type Params = BTreeMap<String, String>;
 fn err(message: impl Into<String>) -> Error {
     Error::Composite(message.into())
+}
+fn declared(line: usize, graph: Option<Arc<str>>, name: &str, cause: Error) -> Error {
+    let call = None;
+    Error::Node(Box::new(Origin { line, call, graph }.error(name, cause)))
 }
 fn ident(s: &str) -> Result<&str, Error> {
     if s.is_empty()
@@ -54,8 +59,12 @@ impl Loader {
         }
         self.active.push(key.clone());
         let source = fs::read_to_string(&key).map_err(io)?;
-        let def = Definition::parse(&source, Some((self, key.parent().unwrap())))
-            .map_err(|e| err(format!("{}: {e}", key.display())))?;
+        let def = Definition::parse(&source, Some((self, key.parent().unwrap()))).map_err(|e| {
+            Error::File {
+                path: key.clone(),
+                cause: Box::new(e),
+            }
+        })?;
         self.active.pop();
         let def = Arc::new(def);
         self.loaded.insert(key, def.clone());
@@ -173,55 +182,14 @@ impl Definition {
     fn parse(source: &str, mut loader: Option<(&mut Loader, &Path)>) -> Result<Self, Error> {
         let mut def = Self::default();
         for (line, statement) in statements(source) {
-            let s = statement.trim();
-            if let Some(header) = s
-                .strip_prefix("graph ")
-                .filter(|s| !s.trim_start().starts_with('='))
-            {
-                if !def.name.is_empty() {
-                    return Err(err("multiple graph headers"));
-                }
-                def.header(header)?;
-            } else if let Some(import) = s
-                .strip_prefix("import ")
-                .filter(|s| !s.trim_start().starts_with('='))
-            {
-                let (loader, dir) = loader
-                    .as_mut()
-                    .ok_or_else(|| err("imports require Session::load"))?;
-                let path = Path::new(
-                    import
-                        .trim()
-                        .strip_prefix('"')
-                        .and_then(|s| s.strip_suffix('"'))
-                        .ok_or_else(|| err("expected import \"file.strata\""))?,
-                );
-                if path.is_absolute() || path.extension().is_none_or(|x| x != "strata") {
-                    return Err(err("expected relative .strata import"));
-                }
-                let child = loader.file(&dir.join(path))?;
-                if child.name.is_empty() {
-                    return Err(err(format!("missing graph header in {}", path.display())));
-                }
-                let name = child.name.clone();
-                if def.imports.insert(name.clone(), child).is_some() {
-                    return Err(Error::Duplicate(name));
-                }
-            } else {
-                let s = if let Some(out) = s
-                    .strip_prefix("out ")
-                    .filter(|s| !s.trim_start().starts_with('='))
-                {
-                    let (key, _) = out
-                        .split_once('=')
-                        .ok_or_else(|| err("expected out name = expression"))?;
-                    def.outputs.push(ident(key.trim())?.into());
-                    out
-                } else {
-                    s
-                };
-                def.body.push((line, s.into()));
-            }
+            def.statement(line, &statement, &mut loader)
+                .map_err(|e| match e {
+                    Error::Composite(message) => Error::Syntax { line, message },
+                    Error::Duplicate(name) => {
+                        declared(line, None, &name.clone(), Error::Duplicate(name))
+                    }
+                    e => e,
+                })?;
         }
         if !def.name.is_empty() && def.outputs.is_empty() {
             return Err(err(format!("{} has no outputs", def.name)));
@@ -231,15 +199,75 @@ impl Definition {
         }
         Ok(def)
     }
+    fn statement(
+        &mut self,
+        line: usize,
+        statement: &str,
+        loader: &mut Option<(&mut Loader, &Path)>,
+    ) -> Result<(), Error> {
+        let def = self;
+        let s = statement.trim();
+        if let Some(header) = s
+            .strip_prefix("graph ")
+            .filter(|s| !s.trim_start().starts_with('='))
+        {
+            if !def.name.is_empty() {
+                return Err(err("multiple graph headers"));
+            }
+            def.header(header)?;
+        } else if let Some(import) = s
+            .strip_prefix("import ")
+            .filter(|s| !s.trim_start().starts_with('='))
+        {
+            let (loader, dir) = loader
+                .as_mut()
+                .ok_or_else(|| err("imports require Session::load"))?;
+            let path = Path::new(
+                import
+                    .trim()
+                    .strip_prefix('"')
+                    .and_then(|s| s.strip_suffix('"'))
+                    .ok_or_else(|| err("expected import \"file.strata\""))?,
+            );
+            if path.is_absolute() || path.extension().is_none_or(|x| x != "strata") {
+                return Err(err("expected relative .strata import"));
+            }
+            let child = loader.file(&dir.join(path))?;
+            if child.name.is_empty() {
+                return Err(err(format!("missing graph header in {}", path.display())));
+            }
+            let name = child.name.clone();
+            if def.imports.insert(name.clone(), child).is_some() {
+                return Err(Error::Duplicate(name));
+            }
+        } else {
+            let s = if let Some(out) = s
+                .strip_prefix("out ")
+                .filter(|s| !s.trim_start().starts_with('='))
+            {
+                let (key, _) = out
+                    .split_once('=')
+                    .ok_or_else(|| err("expected out name = expression"))?;
+                def.outputs.push(ident(key.trim())?.into());
+                out
+            } else {
+                s
+            };
+            def.body.push((line, s.into()));
+        }
+        Ok(())
+    }
     pub fn compile(&self) -> Result<Batch, Error> {
         let mut batch = self.expand("", &self.defaults, &mut 65536)?;
         for (key, kind) in &self.inputs {
-            batch.push((key.clone(), vec![(key.clone(), Node::Input(*kind))]));
+            batch.push((key.clone(), vec![Stage::new(key, Node::Input(*kind))]));
         }
         Ok(batch)
     }
     pub fn expand(&self, scope: &str, params: &Params, budget: &mut usize) -> Result<Batch, Error> {
         let mut batch = Batch::new();
+        // Lines in the root document need no graph name.
+        let graph: Option<Arc<str>> = (!scope.is_empty()).then(|| self.name.as_str().into());
         let mut seen: HashSet<_> = self
             .inputs
             .iter()
@@ -249,20 +277,19 @@ impl Definition {
             *budget = budget
                 .checked_sub(1)
                 .ok_or_else(|| err("expanded statement limit"))?;
-            let binding = lang::parse(s, *line, scope, params, self, budget)?;
-            if !binding.1.iter().any(|(key, _)| key == &binding.0)
+            let binding = lang::parse(s, *line, scope, params, self, graph.as_ref(), budget)?;
+            if !binding.1.iter().any(|s| s.name == binding.0)
                 && self
                     .outputs
                     .iter()
                     .any(|port| port == &binding.0[scope.len()..])
             {
-                return Err(err(format!(
-                    "ambiguous instance {}: export a .port",
-                    binding.0
-                )));
+                let cause = err("ambiguous instance: export a .port");
+                return Err(declared(*line, graph, &binding.0, cause));
             }
             if !seen.insert(binding.0.clone()) {
-                return Err(Error::Duplicate(binding.0));
+                let cause = Error::Duplicate(binding.0.clone());
+                return Err(declared(*line, graph, &binding.0, cause));
             }
             batch.push(binding);
         }

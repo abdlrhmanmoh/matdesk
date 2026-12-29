@@ -2,9 +2,11 @@ use crate::catalog::{ArgInfo, ArgKind, Args, Parsed, Value};
 use crate::{Error, Node};
 
 use crate::composite::{Definition, Params};
+use crate::graph::{Origin, Stage};
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
-pub(crate) type Binding = (String, Vec<(String, Node)>);
+pub(crate) type Binding = (String, Vec<Stage>);
 pub(crate) type Batch = Vec<Binding>;
 
 pub(crate) fn parse(
@@ -13,9 +15,14 @@ pub(crate) fn parse(
     scope: &str,
     params: &Params,
     definition: &Definition,
+    graph: Option<&Arc<str>>,
     budget: &mut usize,
 ) -> Result<Binding, Error> {
     let mut p = Parser {
+        statement,
+        line,
+        graph,
+        failure: None,
         rest: statement,
         owner: String::new(),
         scope,
@@ -24,35 +31,59 @@ pub(crate) fn parse(
         budget,
         nodes: vec![],
     };
-    p.assignment().map_err(|message| Error::Syntax {
-        // Even during reordered lowering, rest is a subslice of this statement.
-        line: line
-            + statement[..p.rest.as_ptr() as usize - statement.as_ptr() as usize]
-                .matches('\n')
-                .count(),
-        message: format!(
-            "{message} near `{}`",
-            p.rest
-                .lines()
-                .next()
-                .unwrap_or_default()
-                .chars()
-                .take(20)
-                .collect::<String>()
-        ),
+    p.assignment().map_err(|message| {
+        p.failure.take().unwrap_or_else(|| Error::Syntax {
+            // Even during reordered lowering, rest is a subslice of this statement.
+            line: p.line(p.rest),
+            message: format!(
+                "{}{}{message} near `{}`",
+                p.owner,
+                if p.owner.is_empty() { "" } else { ": " },
+                p.rest
+                    .lines()
+                    .next()
+                    .unwrap_or_default()
+                    .chars()
+                    .take(20)
+                    .collect::<String>()
+            ),
+        })
     })
 }
 
 struct Parser<'a> {
+    statement: &'a str,
+    line: usize,
+    /// Name of the enclosing graph, except in the root document.
+    graph: Option<&'a Arc<str>>,
+    /// Typed error from inside an instance, reported instead of the message.
+    failure: Option<Error>,
     rest: &'a str,
     owner: String,
     scope: &'a str,
     params: &'a Params,
     definition: &'a Definition,
     budget: &'a mut usize,
-    nodes: Vec<(String, Node)>,
+    nodes: Vec<Stage>,
 }
 impl<'a> Parser<'a> {
+    /// Line of a subslice of the statement.
+    fn line(&self, at: &str) -> usize {
+        let end = at.as_ptr() as usize - self.statement.as_ptr() as usize;
+        self.line + self.statement[..end].matches('\n').count()
+    }
+    fn push(&mut self, name: String, node: Node, at: &str, call: Option<&'static str>) {
+        let origin = Origin {
+            line: self.line(at),
+            call,
+            graph: self.graph.cloned(),
+        };
+        self.nodes.push(Stage {
+            name,
+            node: Arc::new(node),
+            origin: Some(origin),
+        });
+    }
     fn eat(&mut self, s: &str) -> bool {
         self.rest = self.rest.trim_start();
         if let Some(tail) = self.rest.strip_prefix(s) {
@@ -126,9 +157,9 @@ impl<'a> Parser<'a> {
         self.rest = &start[end..];
         Ok(n)
     }
-    fn emit(&mut self, node: Node) -> String {
+    fn emit(&mut self, node: Node, at: &str, call: Option<&'static str>) -> String {
         let key = format!("{}#{}", self.owner, self.nodes.len());
-        self.nodes.push((key.clone(), node));
+        self.push(key.clone(), node, at, call);
         key
     }
     fn assignment(&mut self) -> Parsed<Binding> {
@@ -143,10 +174,10 @@ impl<'a> Parser<'a> {
         if root == self.owner && !self.nodes.is_empty() {
             return Ok((root, std::mem::take(&mut self.nodes)));
         }
-        if let Some((name, _)) = self.nodes.last_mut().filter(|(key, _)| key == &root) {
-            *name = self.owner.clone()
+        if let Some(stage) = self.nodes.last_mut().filter(|s| s.name == root) {
+            stage.name = self.owner.clone()
         } else {
-            self.nodes.push((self.owner.clone(), Node::Copy(root)))
+            self.push(self.owner.clone(), Node::Copy(root), self.statement, None)
         }
         Ok((self.owner.clone(), std::mem::take(&mut self.nodes)))
     }
@@ -155,6 +186,7 @@ impl<'a> Parser<'a> {
             return Err("nesting limit".into());
         }
         self.rest = self.rest.trim_start();
+        let at = self.rest;
         let mut lhs = if self.eat("@") {
             self.instance(None, depth)?
         } else if self.eat("(") {
@@ -166,7 +198,7 @@ impl<'a> Parser<'a> {
             .starts_with(|c: char| c.is_ascii_digit() || matches!(c, '.' | '-' | '+' | '$'))
         {
             let n = self.number()?;
-            self.emit(Node::Constant(n))
+            self.emit(Node::Constant(n), at, None)
         } else {
             let name = self.name()?;
             if self.eat("(") {
@@ -181,6 +213,8 @@ impl<'a> Parser<'a> {
             }
         };
         loop {
+            self.rest = self.rest.trim_start();
+            let at = self.rest;
             let op = if min <= 3 && self.eat("*") {
                 '*'
             } else if min <= 2 && self.eat("+") {
@@ -201,11 +235,12 @@ impl<'a> Parser<'a> {
                 break;
             };
             let rhs = self.expr(if op == '*' { 4 } else { 3 }, depth + 1)?;
-            lhs = self.emit(match op {
-                '*' => Node::Multiply(lhs, rhs),
-                '+' => Node::Add(lhs, rhs),
-                _ => Node::Subtract(lhs, rhs),
-            });
+            let (node, call) = match op {
+                '*' => (Node::Multiply(lhs, rhs), "*"),
+                '+' => (Node::Add(lhs, rhs), "+"),
+                _ => (Node::Subtract(lhs, rhs), "-"),
+            };
+            lhs = self.emit(node, at, Some(call));
         }
         Ok(lhs)
     }
@@ -306,33 +341,49 @@ impl<'a> Parser<'a> {
         let owner = if direct {
             self.owner.clone()
         } else {
-            format!("{}#@{}", self.owner, self.nodes.len())
+            format!("{}#{name}@{}", self.owner, self.nodes.len())
         };
         let inner = format!("{owner}#");
         for (key, kind) in &child.inputs {
             let source = fields
                 .remove(key.as_str())
                 .ok_or_else(|| format!("missing input {name}.{key}"))?;
-            self.nodes
-                .push((format!("{inner}{key}"), Node::Socket(source, *kind)));
+            self.push(
+                format!("{inner}{key}"),
+                Node::Socket(source, *kind),
+                name,
+                None,
+            );
         }
         let batch = child
             .expand(&inner, &params, self.budget)
-            .map_err(|e| format!("{owner} @{name}: {e}"))?;
+            .map_err(|cause| {
+                let origin = Origin {
+                    line: self.line(name),
+                    call: None,
+                    graph: self.graph.cloned(),
+                };
+                let mut e = origin.error(&owner, cause);
+                e.call = Some(format!("@{name}"));
+                self.failure = Some(Error::Node(Box::new(e)));
+                String::new()
+            })?;
         self.nodes
             .extend(batch.into_iter().flat_map(|(_, nodes)| nodes));
         for port in child.outputs() {
-            self.nodes.push((
+            self.push(
                 format!("{owner}.{port}"),
                 Node::Copy(format!("{inner}{port}")),
-            ));
+                name,
+                None,
+            );
         }
         if !direct && self.eat(".") {
             return Ok(format!("{owner}.{}", self.name()?));
         }
         if let [port] = child.outputs() {
-            self.nodes
-                .push((owner.clone(), Node::Copy(format!("{owner}.{port}"))));
+            let node = Node::Copy(format!("{owner}.{port}"));
+            self.push(owner.clone(), node, name, None);
         } else if !direct {
             return Err(format!("ambiguous {name}: specify .port"));
         }
@@ -340,7 +391,7 @@ impl<'a> Parser<'a> {
     }
     // Bind source slices first. Lowering in signature order keeps anonymous node
     // names (and warm caches) independent of the order of named arguments.
-    fn call(&mut self, name: &str, pipe: Option<String>, depth: u8) -> Parsed<String> {
+    fn call(&mut self, name: &'a str, pipe: Option<String>, depth: u8) -> Parsed<String> {
         let op = crate::catalog::op(name).ok_or_else(|| format!("invalid operation {name}"))?;
         let (fixed, repeat) = (op.info.args, op.info.repeat);
         if pipe.is_some() && !fixed.first().is_some_and(|a| a.kind == ArgKind::Field) {
@@ -398,7 +449,7 @@ impl<'a> Parser<'a> {
             }
         }
         let node = (op.build)(&args)?;
-        Ok(self.emit(node))
+        Ok(self.emit(node, name, Some(op.info.name)))
     }
     fn value(&mut self, name: &str, arg: &ArgInfo, depth: u8) -> Parsed<Value> {
         Ok(match arg.kind {

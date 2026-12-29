@@ -1,4 +1,4 @@
-use crate::{Error, Field, Noise};
+use crate::{Error, Field, NodeError, Noise};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
@@ -448,9 +448,67 @@ impl Node {
     }
 }
 
+/// Where text defined a node. Never part of its identity: moving a line keeps caches.
+#[derive(Debug, Clone)]
+pub(crate) struct Origin {
+    pub line: usize,
+    pub call: Option<&'static str>,
+    /// Enclosing graph, except for the root document.
+    pub graph: Option<Arc<str>>,
+}
+
+impl Origin {
+    pub fn error(&self, name: &str, cause: Error) -> NodeError {
+        NodeError {
+            node: binding(name).into(),
+            call: self.call.map(Into::into),
+            graph: self.graph.as_deref().map(Into::into),
+            line: Some(self.line),
+            cause,
+        }
+    }
+}
+
+/// Drop the anonymous stage number of an expression: `b#0` belongs to `b`.
+fn binding(name: &str) -> &str {
+    match name.rsplit_once('#') {
+        Some((owner, stage)) if stage.bytes().all(|c| c.is_ascii_digit()) => owner,
+        _ => name,
+    }
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct Stage {
+    pub name: String,
+    pub node: Arc<Node>,
+    pub origin: Option<Origin>,
+}
+
+impl Stage {
+    pub fn new(name: &str, node: Node) -> Self {
+        Self {
+            name: name.into(),
+            node: Arc::new(node),
+            origin: None,
+        }
+    }
+    pub fn error(&self, cause: Error) -> Error {
+        Error::Node(Box::new(match &self.origin {
+            Some(origin) => origin.error(&self.name, cause),
+            None => NodeError {
+                node: self.name.clone(),
+                call: None,
+                graph: None,
+                line: None,
+                cause,
+            },
+        }))
+    }
+}
+
 #[derive(Default, Debug)]
 pub struct Graph {
-    pub(crate) nodes: Vec<(String, Arc<Node>)>,
+    pub(crate) nodes: Vec<Stage>,
     indices: HashMap<String, usize>,
     kinds: Vec<Kind>,
     labeled: HashSet<usize>,
@@ -492,15 +550,16 @@ impl<'a> Run<'a> {
 }
 
 impl Graph {
-    /// Inputs must already exist, so cycles cannot be introduced.
+    /// Inputs must already exist, so cycles cannot be introduced. Errors name no node:
+    /// they concern the one being inserted.
     pub fn insert(&mut self, name: &str, node: Node) -> Result<(), Error> {
-        self.insert_shared(name, Arc::new(node))
+        self.insert_stage(Stage::new(name, node))
     }
     pub(crate) fn node(&self, name: &str) -> Option<&Arc<Node>> {
-        self.indices.get(name).map(|&i| &self.nodes[i].1)
+        self.indices.get(name).map(|&i| &self.nodes[i].node)
     }
-    pub(crate) fn insert_shared(&mut self, name: &str, shared: Arc<Node>) -> Result<(), Error> {
-        let node = shared.as_ref();
+    pub(crate) fn insert_stage(&mut self, stage: Stage) -> Result<(), Error> {
+        let (name, node) = (stage.name.as_str(), stage.node.as_ref());
         if name.trim().is_empty() {
             return Err(Error::EmptyName);
         }
@@ -531,8 +590,9 @@ impl Graph {
             }
             Node::Socket(k, expected) if self.kind(k) != *expected => {
                 return Err(Error::Composite(format!(
-                    "{name}: expected {expected:?}, got {:?} from {k}",
-                    self.kind(k)
+                    "expected {expected:?}, got {:?} from {}",
+                    self.kind(k),
+                    binding(k)
                 )));
             }
             Node::Socket(k, _) | Node::Copy(k) if labeled(k) => {
@@ -542,7 +602,7 @@ impl Graph {
         }
         self.indices.insert(name.into(), self.nodes.len());
         self.kinds.push(kind);
-        self.nodes.push((name.into(), shared));
+        self.nodes.push(stage);
         Ok(())
     }
     pub(crate) fn kind(&self, name: &str) -> Kind {
@@ -592,13 +652,13 @@ impl Graph {
         let mut uses = HashMap::new();
         if outputs_only {
             for &i in &stack {
-                uses.insert(self.nodes[i].0.as_str(), 1usize);
+                uses.insert(self.nodes[i].name.as_str(), 1usize);
             }
         }
         let mut needed = HashSet::new();
         while let Some(i) = stack.pop() {
             if needed.insert(i) {
-                for input in self.nodes[i].1.inputs() {
+                for input in self.nodes[i].node.inputs() {
                     if outputs_only {
                         *uses.entry(input).or_default() += 1;
                     }
@@ -619,7 +679,7 @@ impl Graph {
             next.resize([width, height]);
         }
         for i in plan {
-            let (name, node) = &self.nodes[i];
+            let Stage { name, node, .. } = &self.nodes[i];
             let value = if let Some(hit) = cache
                 .as_ref()
                 .and_then(|c| c.get(name))
@@ -629,7 +689,8 @@ impl Graph {
                 Arc::clone(hit)
             } else {
                 run.order.push(name);
-                self.compute(i, width, height, &run)?
+                self.compute(i, width, height, &run)
+                    .map_err(|e| self.nodes[i].error(e))?
             };
             if let Some(next) = &mut staged {
                 next.record(name, &value);
@@ -658,7 +719,7 @@ impl Graph {
         height: u32,
         run: &Run<'_>,
     ) -> Result<Arc<Value>, Error> {
-        let (name, node) = &self.nodes[i];
+        let Stage { name, node, .. } = &self.nodes[i];
         let node = node.as_ref();
         let gray = |k: &str| run.get(k).unwrap();
         let input = |key: &String| gray(key).pixels();

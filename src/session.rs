@@ -1,5 +1,5 @@
 use crate::composite::Definition;
-use crate::{Error, Graph, Node, Run, lang, pbr::Value};
+use crate::{Error, Graph, Node, Run, graph::Stage, lang, pbr::Value};
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
     sync::Arc,
@@ -135,8 +135,10 @@ impl Session {
     pub fn load(&mut self, path: impl AsRef<std::path::Path>) -> Result<(), Error> {
         let path = path.as_ref();
         let definition = Definition::load(path)?;
-        self.replace(definition)
-            .map_err(|e| Error::Composite(format!("{}: {e}", path.display())))
+        self.replace(definition).map_err(|e| Error::File {
+            path: path.into(),
+            cause: Box::new(e),
+        })
     }
     fn replace(&mut self, definition: Arc<Definition>) -> Result<(), Error> {
         self.commit(definition.compile()?, true)?;
@@ -152,10 +154,11 @@ impl Session {
         for edit in edits {
             let (name, nodes) = match edit {
                 Edit::Set(name, node) => {
-                    if let Some(key) = node.inputs().find(|key| key.contains('#')) {
-                        return Err(Error::Unknown(key.into()));
+                    let stage = Stage::new(&name, node);
+                    if let Some(key) = stage.node.inputs().find(|key| key.contains('#')) {
+                        return Err(stage.error(Error::Unknown(key.into())));
                     }
-                    (name.clone(), vec![(name, node)])
+                    (name, vec![stage])
                 }
                 Edit::Remove(name) => (name, vec![]),
             };
@@ -193,7 +196,7 @@ impl Session {
             }
             if nodes
                 .iter()
-                .any(|(key, _)| key.split_once('.').is_some_and(|(root, _)| root == name))
+                .any(|s| s.name.split_once('.').is_some_and(|(root, _)| root == name))
             {
                 instances.insert(name.clone());
             } else {
@@ -207,7 +210,10 @@ impl Session {
         let mut next = if replace {
             BTreeMap::new()
         } else {
-            old.nodes.iter().cloned().collect()
+            old.nodes
+                .iter()
+                .map(|s| (s.name.clone(), s.clone()))
+                .collect()
         };
         next.retain(|key, _| {
             let root = key.split('#').next().unwrap();
@@ -226,8 +232,9 @@ impl Session {
             }
         }
         for (_, nodes) in batch {
-            for (key, node) in nodes {
-                if next.insert(key.clone(), Arc::new(node)).is_some() {
+            for stage in nodes {
+                let key = stage.name.clone();
+                if next.insert(key.clone(), stage).is_some() {
                     return Err(Error::Duplicate(key));
                 }
             }
@@ -242,7 +249,7 @@ impl Session {
         let graph = build(&next)?;
         // Topological order propagates dirtiness even through uncached nodes.
         let mut dirty = HashSet::new();
-        for (name, node) in &graph.nodes {
+        for Stage { name, node, .. } in &graph.nodes {
             if !old
                 .node(name)
                 .is_some_and(|before| Arc::ptr_eq(before, node) || same(before, node))
@@ -268,38 +275,42 @@ fn same(a: &Node, b: &Node) -> bool {
             .eq(b.parameters().into_iter().map(f32::to_bits))
 }
 
-fn build(nodes: &BTreeMap<String, Arc<Node>>) -> Result<Graph, Error> {
+fn build(nodes: &BTreeMap<String, Stage>) -> Result<Graph, Error> {
     let mut graph = Graph::default();
     let mut active = HashSet::new();
     let mut done = HashSet::new();
     for root in nodes.keys() {
-        let mut stack = vec![(root.as_str(), false)];
-        while let Some((name, exit)) = stack.pop() {
+        let mut stack = vec![(root.as_str(), &nodes[root], false)];
+        while let Some((name, user, exit)) = stack.pop() {
             if done.contains(name) {
                 continue;
             }
-            let node = nodes.get(name).ok_or_else(|| {
+            let stage = nodes.get(name).ok_or_else(|| {
                 let prefix = format!("{name}.");
-                if nodes
-                    .range(prefix.clone()..)
-                    .next()
-                    .is_some_and(|(k, _)| k.starts_with(&prefix))
-                {
-                    Error::Composite(format!("ambiguous instance {name}: specify .port"))
-                } else {
-                    Error::Unknown(name.into())
-                }
+                user.error(
+                    if nodes
+                        .range(prefix.clone()..)
+                        .next()
+                        .is_some_and(|(k, _)| k.starts_with(&prefix))
+                    {
+                        Error::Composite(format!("ambiguous instance {name}: specify .port"))
+                    } else {
+                        Error::Unknown(name.into())
+                    },
+                )
             })?;
             if exit {
-                graph.insert_shared(name, Arc::clone(node))?;
+                graph
+                    .insert_stage(stage.clone())
+                    .map_err(|e| stage.error(e))?;
                 done.insert(name);
                 active.remove(name);
             } else {
                 if !active.insert(name) {
-                    return Err(Error::Cycle(name.into()));
+                    return Err(stage.error(Error::Cycle(name.into())));
                 }
-                stack.push((name, true));
-                stack.extend(node.inputs().map(|key| (key, false)));
+                stack.push((name, stage, true));
+                stack.extend(stage.node.inputs().map(|key| (key, stage, false)));
             }
         }
     }

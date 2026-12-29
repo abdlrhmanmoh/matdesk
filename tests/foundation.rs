@@ -93,7 +93,7 @@ fn shared_branches_once_and_no_unrelated_work() {
         assert_eq!(run.get("c").unwrap().pixels()[i], (x + 0.5).min(1.));
     }
     assert_eq!(
-        g.evaluate(&["overflow"], 1, 1).unwrap_err(),
-        Error::NonFinite
+        g.evaluate(&["overflow"], 1, 1).unwrap_err().root(),
+        &Error::NonFinite
     );
 }

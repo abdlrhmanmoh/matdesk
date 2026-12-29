@@ -161,6 +161,9 @@ fn relative_imports_reload_and_cycles() {
         assert!(error.contains(msg), "{error}");
         assert_eq!(s.evaluate(&targets, 17, 13).unwrap().evaluated_count(), 0);
     }
-    assert!(matches!(s.apply("bad=a.private"), Err(Error::Unknown(_))));
+    assert!(matches!(
+        s.apply("bad=a.private").unwrap_err().root(),
+        Error::Unknown(_)
+    ));
     fs::remove_dir_all(dir).unwrap();
 }

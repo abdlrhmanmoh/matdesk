@@ -6,6 +6,7 @@ mod bundled;
 pub mod catalog;
 mod composite;
 pub mod discovery;
+mod error;
 mod field;
 mod graph;
 pub mod inspect;
@@ -20,38 +21,10 @@ mod session;
 mod stone;
 mod transform;
 pub use catalog::{ArgInfo, ArgKind, NodeInfo, catalog, describe_node};
+pub use error::{Error, NodeError};
 pub use field::{Field, Noise};
 pub use graph::{BevelProfile, BevelSide, BinaryOp, Extremum, Graph, Node, Run, UnaryOp};
 pub use session::{Edit, Session};
-
-#[derive(Debug, PartialEq, Eq)]
-pub enum Error {
-    InvalidExtent,
-    WrongLength,
-    NonFinite,
-    InvalidPeriod,
-    InvalidClamp,
-    InvalidParameter(&'static str),
-    Composite(String),
-    EmptyName,
-    Duplicate(String),
-    Unknown(String),
-    NoTargets,
-    Cycle(String),
-    Syntax { line: usize, message: String },
-}
-
-impl std::fmt::Display for Error {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::Composite(message) => f.write_str(message),
-            Self::Syntax { line, message } => write!(f, "line {line}: {message}"),
-            _ => write!(f, "{self:?}"),
-        }
-    }
-}
-
-impl std::error::Error for Error {}
 
 /// Maps an integer texel coordinate into a repeating image axis.
 pub fn wrap_texel(index: i64, extent: std::num::NonZeroU32) -> u32 {

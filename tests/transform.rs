@@ -496,8 +496,8 @@ fn resample_validation_and_cache_invalidation() {
         let targets = ["out", "other"];
         s.evaluate(&targets, 7, 4).unwrap();
         assert_eq!(
-            s.apply(&format!("x={call},3)")),
-            Err(Error::InvalidParameter("resample must be 0..=2"))
+            s.apply(&format!("x={call},3)")).unwrap_err().root(),
+            &Error::InvalidParameter("resample must be 0..=2")
         );
         for bad in ["256", "-1", ".5", "n", "1,0", "mode=1"] {
             assert!(

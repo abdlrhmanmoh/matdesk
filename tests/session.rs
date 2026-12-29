@@ -23,7 +23,10 @@ fn atomic_patches_and_deletes() {
         assert_eq!(run.hits(), 3);
         assert_eq!(run.get("a").unwrap().pixels(), &[0.25; 15]);
     }
-    assert!(matches!(s.apply("a=b;b=a"), Err(Error::Cycle(_))));
+    assert!(matches!(
+        s.apply("a=b;b=a").unwrap_err().root(),
+        Error::Cycle(_)
+    ));
     assert!(s.edit([Remove("a".into())]).is_err());
     assert!(
         s.edit([
@@ -165,7 +168,10 @@ fn failed_run_does_not_replace_cached_fields() {
     let mut s = Session::default();
     s.apply("a=3e38; bad=a+a").unwrap();
     s.evaluate(&["a"], 2, 3).unwrap();
-    assert_eq!(s.evaluate(&["bad"], 3, 2).unwrap_err(), Error::NonFinite);
+    assert_eq!(
+        s.evaluate(&["bad"], 3, 2).unwrap_err().root(),
+        &Error::NonFinite
+    );
     assert_eq!(s.evaluate(&["a"], 2, 3).unwrap().hits(), 1);
     s.apply("a=0").unwrap();
     s.evaluate(&["a"], 2, 3).unwrap();

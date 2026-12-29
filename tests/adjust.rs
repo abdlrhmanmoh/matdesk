@@ -79,12 +79,16 @@ fn math_nodes_and_safe_zero() {
     );
 
     let mut bad = session("g=gradient(); bad=power(g-1,.5)");
-    assert_eq!(bad.evaluate(&["bad"], 4, 2).unwrap_err(), Error::NonFinite);
+    assert_eq!(
+        bad.evaluate(&["bad"], 4, 2).unwrap_err().root(),
+        &Error::NonFinite
+    );
     assert_eq!(
         session("bad=power(0,-1)")
             .evaluate(&["bad"], 1, 1)
-            .unwrap_err(),
-        Error::NonFinite
+            .unwrap_err()
+            .root(),
+        &Error::NonFinite
     );
 }
 
