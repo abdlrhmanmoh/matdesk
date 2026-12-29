@@ -40,7 +40,7 @@ out damaged = mask - rim * noise * $amount | clamp(0,1)
 ```text
 leaf = @Leaf()
 grain = noise(17,48,52)
-disc = circle(.5,.5,.31)
+disc = circle(.5,.5,.31) | levels(-.003,.003,1) | invert()
 out shape = @EdgeDamage(mask=disc, noise=grain)
 out chipped = leaf.mask | @EdgeDamage(noise=grain,amount=.7) | blur(.002)
 ```

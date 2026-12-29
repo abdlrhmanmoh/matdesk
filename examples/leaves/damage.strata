@@ -3,6 +3,6 @@ import "leaf.strata"
 import "edge_damage.strata"
 leaf = @Leaf()
 grain = noise($seed, 48, 52)
-disc = circle(.5,.5,.31)
+disc = circle(.5,.5,.31) | levels(-.003,.003,1) | invert()
 out shape = @EdgeDamage(mask=disc, noise=grain)
 out chipped = leaf.mask | @EdgeDamage(noise=grain,amount=.7) | blur(.002)
