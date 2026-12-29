@@ -1,0 +1,332 @@
+//! Orthographic CPU inspection of an evaluated PBR run.
+use crate::{Error, Run, linear_to_srgb};
+use std::f32::consts::{PI, TAU};
+
+pub const MAPS: [&str; 6] = [
+    "base_color",
+    "normal",
+    "ao",
+    "roughness",
+    "metallic",
+    "height",
+];
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum View {
+    Sphere,
+    Cube,
+    Plane,
+    Tiled,
+    Quad,
+}
+#[derive(Clone, Copy)]
+pub struct Camera {
+    pub yaw: f32,
+    pub pitch: f32,
+    pub zoom: f32,
+}
+impl View {
+    pub fn camera(self) -> Camera {
+        let (yaw, pitch, zoom) = match self {
+            Self::Cube => (32., 24., 0.67),
+            Self::Plane => (0., -61., 1.),
+            _ => (0., 0., 1.),
+        };
+        Camera { yaw, pitch, zoom }
+    }
+}
+
+#[cfg(test)]
+mod tests;
+
+type V = [f32; 3];
+fn add(a: V, b: V) -> V {
+    std::array::from_fn(|i| a[i] + b[i])
+}
+fn mul(a: V, s: f32) -> V {
+    a.map(|x| x * s)
+}
+fn dot(a: V, b: V) -> f32 {
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+fn cross([x, y, z]: V, [a, b, c]: V) -> V {
+    [y * c - z * b, z * a - x * c, x * b - y * a]
+}
+fn unit(a: V) -> V {
+    mul(a, 1. / dot(a, a).max(1e-20).sqrt())
+}
+const X: V = [1., 0., 0.];
+const Y: V = [0., 1., 0.];
+const Z: V = [0., 0., 1.];
+
+// Four wrapped taps, shared by all channels. UV zero is the tile boundary.
+struct Taps {
+    indices: [usize; 4],
+    weights: [f32; 4],
+}
+impl Taps {
+    fn new([w, h]: [u32; 2], u: f32, v: f32) -> Self {
+        fn axis(t: f32, n: u32) -> (usize, usize, f32) {
+            let p = t * n as f32 - 0.5;
+            let i = (p.floor() as i64).rem_euclid(n as i64) as usize;
+            (i, (i + 1) % n as usize, p - p.floor())
+        }
+        let (x, a, s) = axis(u, w);
+        let (y, b, t) = axis(v, h);
+        let w = w as usize;
+        Self {
+            indices: [y * w + x, y * w + a, b * w + x, b * w + a],
+            weights: [(1. - s) * (1. - t), s * (1. - t), (1. - s) * t, s * t],
+        }
+    }
+    fn scalar(&self, f: &[f32]) -> f32 {
+        (0..4)
+            .map(|i| self.weights[i] * f[self.indices[i]])
+            .sum::<f32>()
+            .clamp(0., 1.)
+    }
+    fn rgb(&self, f: &[V]) -> V {
+        (0..4).fold([0.; 3], |a, i| {
+            add(a, mul(f[self.indices[i]], self.weights[i]))
+        })
+    }
+}
+
+/// Borrows all six floating-point maps; camera changes never invoke the graph.
+pub struct Material<'a> {
+    dims: [u32; 2],
+    base: &'a [V],
+    normal: &'a [V],
+    ao: &'a [f32],
+    rough: &'a [f32],
+    metal: &'a [f32],
+    height: &'a [f32],
+}
+impl<'a> Material<'a> {
+    pub fn new(run: &'a Run) -> Result<Self, Error> {
+        let base = run
+            .color("base_color")
+            .ok_or(Error::InvalidParameter("expected RGB base_color"))?;
+        let scalar = |name| {
+            run.get(name)
+                .map(|f| f.pixels())
+                .ok_or(Error::InvalidParameter(name))
+        };
+        Ok(Self {
+            dims: base.dimensions(),
+            base: base.pixels(),
+            normal: run
+                .normal("normal")
+                .ok_or(Error::InvalidParameter("expected tangent normal"))?
+                .pixels(),
+            ao: scalar("ao")?,
+            rough: scalar("roughness")?,
+            metal: scalar("metallic")?,
+            height: scalar("height")?,
+        })
+    }
+    /// Row-major sRGB8. Quad uses four size-square panels with preset cameras.
+    pub fn render(&self, view: View, size: u32, camera: Camera) -> Result<Vec<u8>, Error> {
+        if !(1..=4096).contains(&size) {
+            return Err(Error::InvalidExtent);
+        }
+        if view == View::Quad {
+            let mut out = vec![0; 12 * size as usize * size as usize];
+            let stride = 3 * size as usize;
+            for (k, v) in [View::Sphere, View::Cube, View::Plane, View::Tiled]
+                .into_iter()
+                .enumerate()
+            {
+                let panel = self.render(v, size, v.camera())?;
+                for (y, row) in panel.chunks_exact(stride).enumerate() {
+                    let start = ((k / 2 * size as usize + y) * 2 + k % 2) * stride;
+                    out[start..start + stride].copy_from_slice(row)
+                }
+            }
+            return Ok(out);
+        }
+        let Camera { yaw, pitch, zoom } = camera;
+        if !yaw.is_finite() || !pitch.is_finite() || !(0.01..=20.).contains(&zoom) {
+            return Err(Error::InvalidParameter("camera"));
+        }
+        let (sy, cy) = yaw.to_radians().sin_cos();
+        let (sx, cx) = pitch.to_radians().sin_cos();
+        let rotate = |[x, y, z]: V| {
+            let d = cy * z - sy * x;
+            [cy * x + sy * z, cx * y - sx * d, sx * y + cx * d]
+        };
+        let mut frame = Frame::new(size as usize);
+        let mut grid = |steps: usize, surface: &dyn Fn(f32, f32) -> Vertex| {
+            let mut prev = Vec::new();
+            for j in 0..=steps {
+                let row: Vec<_> = (0..=steps)
+                    .map(|i| {
+                        let mut v = surface(i as f32 / steps as f32, j as f32 / steps as f32);
+                        let [x, y, z] = rotate(v.p);
+                        let half = size as f32 * 0.5;
+                        let scale = half * zoom * 0.94;
+                        v.p = [half + x * scale, half - y * scale, z];
+                        v.n = rotate(v.n);
+                        v.t = rotate(v.t);
+                        v
+                    })
+                    .collect();
+                if j > 0 {
+                    for i in 0..steps {
+                        frame.triangle([prev[i], row[i], prev[i + 1]], self);
+                        frame.triangle([prev[i + 1], row[i], row[i + 1]], self)
+                    }
+                }
+                prev = row;
+            }
+        };
+        match view {
+            View::Sphere => grid(96, &|u, v| {
+                let (s, c) = ((u - 0.5) * TAU).sin_cos();
+                let (y, r) = ((0.5 - v) * PI).sin_cos();
+                let n = [s * r, y, c * r];
+                Vertex {
+                    p: n,
+                    n,
+                    t: [c, 0., -s],
+                    u: 2. * u,
+                    v,
+                }
+            }),
+            View::Cube => {
+                for (n, t) in [
+                    (Z, X),
+                    (X, mul(Z, -1.)),
+                    (mul(Z, -1.), mul(X, -1.)),
+                    (mul(X, -1.), Z),
+                    (Y, X),
+                    (mul(Y, -1.), X),
+                ] {
+                    grid(40, &|u, v| {
+                        let p = add(n, add(mul(t, 2. * u - 1.), mul(cross(n, t), 1. - 2. * v)));
+                        let core = p.map(|x| x.clamp(-0.8, 0.8));
+                        let n = unit(add(p, mul(core, -1.)));
+                        Vertex {
+                            p: add(core, mul(n, 0.2)),
+                            n,
+                            t,
+                            u,
+                            v,
+                        }
+                    })
+                }
+            }
+            View::Plane | View::Tiled => {
+                let repeats = if view == View::Plane { 1. } else { 3. };
+                grid(size.clamp(32, 384) as usize, &|u, v| {
+                    self.plane(u, v, repeats)
+                })
+            }
+            View::Quad => unreachable!(),
+        }
+        Ok(frame.rgb)
+    }
+    fn plane(&self, u: f32, v: f32, repeats: f32) -> Vertex {
+        let h = Taps::new(self.dims, u * repeats, v * repeats).scalar(self.height);
+        // The map already encodes the height slope; use the undisplaced basis.
+        Vertex {
+            p: [2. * u - 1., 1. - 2. * v, (h - 0.5) * 0.044 / repeats],
+            n: Z,
+            t: X,
+            u: u * repeats,
+            v: v * repeats,
+        }
+    }
+    fn shade(&self, v: Vertex) -> [u8; 3] {
+        let taps = Taps::new(self.dims, v.u, v.v);
+        let n = v.mapped(taps.rgb(self.normal));
+        let base = taps.rgb(self.base);
+        let ao = taps.scalar(self.ao);
+        let rough = taps.scalar(self.rough);
+        let metal = taps.scalar(self.metal);
+        // Upper-left softbox, cool rim and a broad sky/ground reflection.
+        let key = dot(n, [-0.6, 0.64, 0.48]).max(0.);
+        let rim = dot(n, [0.85, 0.48, -0.21]).max(0.);
+        let gloss = 1. - rough;
+        let highlight = dot(n, [-0.349, 0.372, 0.86])
+            .max(0.)
+            .powf(5. + 320. * gloss.powi(4));
+        let reflection = 0.22
+            + 0.35 * (1. + 2. * n[1] * n[2])
+            + highlight * (0.55 + 5. * gloss * gloss)
+            + rim.powi(4);
+        std::array::from_fn(|i| {
+            let c = base[i].clamp(0., 1.);
+            let diffuse = c * (1. - metal) * (0.28 + 1.25 * key + [0.35, 0.46, 0.63][i] * rim);
+            let spec = (0.04 * (1. - metal) + c * metal) * reflection;
+            (255. * linear_to_srgb(((diffuse + spec) * ao).clamp(0., 1.))).round() as u8
+        })
+    }
+}
+#[derive(Clone, Copy)]
+struct Vertex {
+    p: V,
+    n: V,
+    t: V,
+    u: f32,
+    v: f32,
+}
+impl Vertex {
+    fn mapped(self, [x, y, z]: V) -> V {
+        let n = unit(self.n);
+        let t = unit(add(self.t, mul(n, -dot(self.t, n))));
+        unit(add(add(mul(t, x), mul(cross(n, t), y)), mul(n, z)))
+    }
+}
+struct Frame {
+    size: usize,
+    rgb: Vec<u8>,
+    depth: Vec<f32>,
+}
+impl Frame {
+    fn new(size: usize) -> Self {
+        Self {
+            size,
+            rgb: vec![38; 3 * size * size],
+            depth: vec![f32::NEG_INFINITY; size * size],
+        }
+    }
+    fn triangle(&mut self, [a, b, c]: [Vertex; 3], mat: &Material) {
+        let edge = |p: V, q: V, r: V| (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
+        let area = edge(a.p, b.p, c.p);
+        if area >= -1e-8 {
+            return;
+        }
+        let bounds = |i: usize| {
+            let (x, y, z) = (a.p[i], b.p[i], c.p[i]);
+            x.min(y).min(z) as usize..(x.max(y).max(z).ceil() as usize).min(self.size)
+        };
+        for y in bounds(1) {
+            for x in bounds(0) {
+                let p = [x as f32 + 0.5, y as f32 + 0.5, 0.];
+                let w = [
+                    edge(b.p, c.p, p) / area,
+                    edge(c.p, a.p, p) / area,
+                    edge(a.p, b.p, p) / area,
+                ];
+                if w.iter().any(|&x| x < -1e-6) {
+                    continue;
+                }
+                let i = y * self.size + x;
+                let z = dot(w, [a.p[2], b.p[2], c.p[2]]);
+                if z <= self.depth[i] {
+                    continue;
+                }
+                self.depth[i] = z;
+                let blend = |a, b, c| add(add(mul(a, w[0]), mul(b, w[1])), mul(c, w[2]));
+                let color = mat.shade(Vertex {
+                    p,
+                    n: blend(a.n, b.n, c.n),
+                    t: blend(a.t, b.t, c.t),
+                    u: dot(w, [a.u, b.u, c.u]),
+                    v: dot(w, [a.v, b.v, c.v]),
+                });
+                self.rgb[3 * i..3 * i + 3].copy_from_slice(&color)
+            }
+        }
+    }
+}

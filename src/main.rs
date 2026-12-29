@@ -62,14 +62,49 @@ fn map(run: &Run, name: &str, path: &Path) -> Result<()> {
         )
     }
 }
-const MAPS: [&str; 6] = [
-    "base_color",
-    "normal",
-    "ao",
-    "roughness",
-    "metallic",
-    "height",
-];
+use strata::inspect::{Camera, MAPS, Material, View};
+fn inspect(file: &str, args: &[String]) -> Result<()> {
+    let [name, size, path, options @ ..] = args else {
+        return Err("expected VIEW SIZE OUTPUT.png [YAW PITCH ZOOM]".into());
+    };
+    let view = match name.as_str() {
+        "sphere" => View::Sphere,
+        "cube" => View::Cube,
+        "plane" => View::Plane,
+        "tiled" => View::Tiled,
+        "quad" => View::Quad,
+        _ => return Err("expected sphere|cube|plane|tiled|quad".into()),
+    };
+    let camera = match options {
+        [] => view.camera(),
+        [yaw, pitch, zoom] if view != View::Quad => Camera {
+            yaw: yaw.parse()?,
+            pitch: pitch.parse()?,
+            zoom: zoom.parse()?,
+        },
+        _ => return Err("expected YAW PITCH ZOOM for single views only".into()),
+    };
+    let size = size.parse::<u32>()?;
+    if !(1..=4096).contains(&size) {
+        return Err("panel size must be 1..=4096".into());
+    }
+    let mut session = load(file)?;
+    let run = session.evaluate(&MAPS, size, size)?;
+    let mat = Material::new(&run)?;
+    let start = std::time::Instant::now();
+    let pixels = mat.render(view, size, camera)?;
+    let elapsed = start.elapsed();
+    let side = if view == View::Quad { 2 * size } else { size };
+    png(
+        Path::new(path),
+        [side, side],
+        ColorType::Rgb,
+        BitDepth::Eight,
+        pixels,
+    )?;
+    println!("{name} {side}x{side} -> {path} (render {elapsed:.2?})");
+    Ok(())
+}
 fn export(run: &Run, dir: &Path) -> Result<()> {
     let base = run.color("base_color").ok_or("expected RGB base_color")?;
     let normal = run.normal("normal").ok_or("expected tangent normal")?;
@@ -115,13 +150,28 @@ fn export(run: &Run, dir: &Path) -> Result<()> {
 }
 fn render() -> Result<()> {
     let args: Vec<_> = env::args().skip(1).collect();
+    if let [file, flag, rest @ ..] = args.as_slice()
+        && flag == "--view"
+    {
+        return inspect(file, rest);
+    }
     let [file, target, width, height, path] = args.as_slice() else {
-        return Err("usage: strata FILE|- NODE WIDTH HEIGHT OUTPUT.png | strata FILE|- --pbr WIDTH HEIGHT DIR".into());
+        return Err("usage: strata FILE|- NODE WIDTH HEIGHT OUTPUT.png | strata FILE|- --pbr WIDTH HEIGHT DIR | strata FILE|- --view VIEW SIZE OUTPUT.png [YAW PITCH ZOOM]".into());
     };
     let (w, h) = (width.parse::<u32>()?, height.parse::<u32>()?);
     if !(1..=8192).contains(&w) || !(1..=8192).contains(&h) {
         return Err("dimensions must be 1..=8192".into());
     }
+    let mut session = load(file)?;
+    if target == "--pbr" {
+        export(&session.evaluate(&MAPS, w, h)?, Path::new(path))?
+    } else {
+        map(&session.evaluate(&[target], w, h)?, target, Path::new(path))?
+    }
+    println!("{target} {w}x{h} -> {path}");
+    Ok(())
+}
+fn load(file: &str) -> Result<Session> {
     let source = if file == "-" {
         let mut s = String::new();
         io::stdin().read_to_string(&mut s)?;
@@ -131,13 +181,7 @@ fn render() -> Result<()> {
     };
     let mut session = Session::default();
     session.apply(&source)?;
-    if target == "--pbr" {
-        export(&session.evaluate(&MAPS, w, h)?, Path::new(path))?
-    } else {
-        map(&session.evaluate(&[target], w, h)?, target, Path::new(path))?
-    }
-    println!("{target} {w}x{h} -> {path}");
-    Ok(())
+    Ok(session)
 }
 fn main() -> ExitCode {
     match render() {

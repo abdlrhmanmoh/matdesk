@@ -2,6 +2,7 @@
 
 mod field;
 mod graph;
+pub mod inspect;
 mod lang;
 mod material;
 mod pbr;

@@ -1,0 +1,35 @@
+# Phase 1F: headless 3D inspection
+
+```sh
+cargo build --release
+target/release/strata examples/cobblestone.strata --view quad 384 target/quad.png
+target/release/strata examples/cobblestone.strata --view plane 512 target/plane.png 0 -75 1
+```
+
+`FILE|- --view sphere|cube|plane|tiled|quad SIZE OUTPUT.png [YAW PITCH ZOOM]` uses the [six PBR bindings](pbr.md). SIZE (1–4096) is both texture and panel side; start small because graph intermediates stay resident. Quad produces a 2×SIZE square, in reading order: sphere, rounded cube, grazing displaced plane, overhead 3×3 repeat. Output is sRGB8; use an existing parent directory. The render timer excludes loading, graph evaluation and PNG encoding.
+
+Single views accept all three camera numbers together. Orthographic camera at +Z, +Y up; rotate the object about Y then X in degrees, then scale the framing (0.01–20, may crop). Positive yaw moves the front right, positive pitch moves it down. Defaults: cube `32 24 .67`, plane `0 -61 1`, otherwise `0 0 1`. Back faces are culled; a plane seen from behind may disappear.
+
+For camera sweeps, keep one evaluated run alive in Rust:
+
+```rust
+use strata::inspect::{MAPS, Material, View};
+let run = session.evaluate(&MAPS, 512, 320)?;
+let mat = Material::new(&run)?;
+for yaw in [10., 30., 50.] {
+    let mut camera = View::Cube.camera();
+    camera.yaw = yaw;
+    let rgb = mat.render(View::Cube, 384, camera)?;
+    // Consume row-major RGB bytes here.
+}
+```
+
+Only geometry and pixels are rebuilt. Quad borrows the same maps across panels; separate CLI invocations start fresh.
+
+## Conventions and limits
+
+- Bilinear periodic sampling with texel centers at half offsets. U right, V down, tangent +Y up (`N × T`). The sphere wraps twice around longitude and once pole to pole, with polar distortion. Each cube face gets one tile; face seams can be visible.
+- Both planes displace actual vertices by `(clamp(height,0,1) − .5) × .022` tile widths along local +Z, matching the example normal scale. Grid divisions per side equal panel size clamped to 32–384. The depth buffer resolves overlaps. Shading uses the original tangent frame to avoid counting the height slope twice; supply a corresponding normal map. Sphere and cube use normal shading only.
+- Linear studio approximation: upper-left key, rim, sky/ground reflection, roughness-dependent highlight, metallic tint and AO. Not a physical BRDF. No cast shadows, antialiasing, mipmaps or arbitrary meshes. Fine detail may alias at grazing angles or in repeats; highlights can clip.
+
+Original single-threaded Rust implementation; no upstream code, shaders or assets copied. See [research credits](research/README.md). No new dependencies.
