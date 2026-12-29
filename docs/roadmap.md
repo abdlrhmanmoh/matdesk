@@ -2,6 +2,8 @@
 
 ## Available now
 
+- **1M.2: [call syntax](incremental.md).** Unordered labels, skipped defaults, readable blend and sampling choices, multiline calls and leading pipes. Reordering named arguments preserves cache reuse. Graph parameters remain numeric; no general enum declarations.
+
 - **1M.1: slope filters.** [Mean/min/max and signed scalar slope warp](../README.md#slope-filters) preserve the mean default and explicit XY warp. [Editable example](../examples/slope.strata).
 - **Unified discovery (69 entries).** [CLI and Rust API](../README.md#discover-and-use-nodes) cover 31 built-in DSL calls, 35 catalog operations and 3 embedded graphs. File-local imports can override these graphs; they are not indexed. No dynamic package discovery.
 
@@ -15,7 +17,7 @@
 
 See the [material authoring gap review](node-gap-review.md) for baseline semantics. Preserve old graphs; measure progress by useful editable materials, not menu size.
 
-- **1M — Existing semantics and DSL.** Next (1M.2): bind named arguments in arbitrary order, rejecting duplicates and unknown names while preserving pipes and positional calls. Add general enum support and multiline calls before Tile Sampler. Extend distance, bevel, edges and tonal controls without silently changing defaults.
+- **1M — Existing semantics and DSL.** Next (1M.3): add a separate wrapped nearest-source propagation operation for gray/color fields with deterministic ties. Test non-square seams and empty masks; preserve scalar `distance`. Then extend bevel, edges and tonal controls without silently changing defaults.
 - **1N — Sources.** Tileable noises, shapes and gradients.
 - **1O — Flood Fill.** Region IDs, local coordinates, gradients, statistics and mapper.
 - **1P — Placement.** Ordered grid/Tile Sampler separate from random Splatter; add per-instance controls.

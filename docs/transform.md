@@ -22,7 +22,7 @@ Only `Gray` and `Color` are accepted. Signed distance is stored as Gray, so it c
 
 ## Resampling
 
-Every transform takes a trailing integer `resample`. It changes only how the source is read, not the coordinate map, and applies identically to Gray and to each Color channel.
+Every transform accepts `resample=bilinear` (0, default), `nearest` (1) or `bicubic` (2). It changes only how the source is read, not the coordinate map, and applies identically to Gray and to each Color channel.
 
 | Code | Filter | Character |
 |---:|---|---|
@@ -40,20 +40,20 @@ For an axis with `n` texels and sample coordinate `u`, let `p = n*fract(u) - .5`
 
 Bicubic output is **not** clamped, because linear fields have no fixed range. Next to a hard 0-to-1 step it reaches `-.0625` and `1.0625` at half-texel offsets along one axis. Append `clamp(0,1)` where the range matters, such as masks, roughness or base color.
 
-Arguments follow signature order even when labeled, so write out earlier optional arguments before choosing a filter:
+Name the filter to skip earlier optional controls:
 
 ```text
 a = rotate(g, 90, .5, .5, 1)
-b = g |> tile(2, 2, 0, 0, resample=1)
+b = g |> tile(2, 2, resample=nearest)
 c = crop(g, .125, .125, .75, .75, 2)
 ```
 
-`rotate(g,90,resample=1)` is an error. Omitting `resample` and writing `0` give the same node, so switching between them keeps cached results; any other change recomputes that node and its descendants. Rust callers constructing transform `Node` variants directly must set the `resample` field.
+`rotate(g,90,resample=1)` is equivalent to `a` above. Omitting `resample` and writing `0` give the same node, so switching between them keeps cached results; any other change recomputes that node and its descendants. Rust callers constructing transform `Node` variants directly must set the `resample` field.
 
 None of the filters widens when shrinking, so `scale` below 1 or a large `tile` count can alias in every mode. Lanczos, mipmaps/antialiasing, physical-aspect-aware sampling and a global default filter are deferred. The fixed filters inside `warp`, `slope_blur` and `splatter` are unaffected.
 
 ## Validation and examples
 
-`mirror` axis is `0..=2`; `symmetry` and `tile` repeats are `1..=64`; `skew` axis is `0` or `1`; `scale` and `transform2d` factors are nonzero; `crop` dimensions are positive; rotation and center values must be finite; `resample` is `0..=2`. Invalid patches are rejected before evaluation and leave session caches intact. The transforms integrate with subgraph sockets and `Session` reuse; a Color input produces a Color output and never implicitly converts to Gray.
+`mirror` axis is `0..=2`; `symmetry` and `tile` repeats are `1..=64`; `skew` axis is `0` or `1`; `scale` and `transform2d` factors are nonzero; `crop` dimensions are positive; rotation and center values must be finite; numeric `resample` is `0..=2`. Invalid patches are rejected before evaluation and leave session caches intact. The transforms integrate with subgraph sockets and `Session` reuse; a Color input produces a Color output and never implicitly converts to Gray.
 
 Try [the transforms example](../examples/transforms.strata) (its `pixelated` and `sharpened` bindings compare nearest and bicubic enlargement) and [the adjustment example](../examples/adjustments.strata) with the CLI or `Session`. Repeatability is for the same build/platform; there is no GPU path, antialiasing, physical aspect correction or arbitrary affine matrix input.

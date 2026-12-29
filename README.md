@@ -27,7 +27,7 @@ target/release/strata examples/slope.strata height 384 256 target/slope.png
 - `slope_blur(input,guide,radius,samples,mode=blur)` averages the center and 1–32 uphill taps. Use `mode=min` to erode bright details or `mode=max` to expand them. Radius is 0–0.25 of the shorter side.
 - `slope_warp(input,guide,amount)` samples just the displaced endpoint. Positive amounts sample uphill, negative downhill (−0.25 to 0.25 of the shorter side). For explicit XY displacement in UV units keep using `warp(input,x,y,amount)`.
 
-Both use wrapped grayscale fields and the guide's central difference at the original pixel. Flat guides leave the input unchanged; a unit change over the requested distance reaches full travel. Labels still follow signature order.
+Both use wrapped grayscale fields and the guide's central difference at the original pixel. Flat guides leave the input unchanged; a unit change over the requested distance reaches full travel.
 
 ## More examples
 
@@ -50,6 +50,19 @@ cargo run -- --nodes transform
 ```
 
 See [cells, distance and regions](docs/cobblestone.md), [math and adjustments](docs/adjust.md), [2D transforms](docs/transform.md), [paths](docs/path.md) and [CLI and grayscale nodes](docs/grayscale.md) for units, signatures and limitations. Use `--interface` on a graph file to inspect its sockets.
+
+## Writing calls
+
+```text
+grain = noise(x=6, seed=47) # y defaults to x
+    |> rotate(30, resample=nearest)
+result = blend_mode(
+    mode=overlay, mask=.6,
+    b=gradient(), a=grain)
+    | clamp(max=1, min=0)
+```
+
+Use positional arguments, then name controls in any order. Skip optional controls by naming later ones. Pipes fill the first native input; [graph calls](docs/subgraphs.md) use named arguments and leave exactly one field open for a pipe. Calls can span lines; begin a continuation with `|` or `|>`. See [binding and continuation rules](docs/incremental.md), [blend modes](docs/adjust.md) and [sampling filters](docs/transform.md). Numeric mode and filter codes still work.
 
 ## Discover and use nodes
 

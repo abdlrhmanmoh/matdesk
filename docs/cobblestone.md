@@ -11,7 +11,7 @@ Try `stone`, `regions`, `shoulder`, `lift` or `rough` instead of `height`. Incre
 
 ## Operations
 
-[Existing syntax](grayscale.md) applies: optional labels in order, finite f32 literals, u64 seeds, and pipes supplying the first input. All axes wrap. **Distance, bevel and slope radius use square texels in units of the shorter image side**: divide a pixel count by `min(width,height)`. This differs from the per-axis UV units of `blur` and `warp`. Foreground is strictly above 0.5.
+[Existing syntax](grayscale.md) applies: optional labels in any order, finite f32 literals, u64 seeds, and pipes supplying the first input. All axes wrap. **Distance, bevel and slope radius use square texels in units of the shorter image side**: divide a pixel count by `min(width,height)`. This differs from the per-axis UV units of `blur` and `warp`. Foreground is strictly above 0.5.
 
 - `cells(seed,x,y,jitter)` returns distance to the nearest Voronoi boundary **in lattice units**, zero at the joint, not F2−F1 or a site ID. Integer counts 1–1024 per tile axis; jitter 0–1 places one point per cell within ±jitter/2 of its center on each axis. Lattice squares stretch with the image; choose counts proportional to the raster for uniform pixel widths. Even translated copies of a single site form boundaries. `cells(47,9,11,.76) | histogram_scan(.026,0)` leaves about .052 lattice units of grout before warp or wear.
 - `histogram_scan(input,position,width)` is a linear 0–1 ramp centered at position over the given nonnegative full width, clamped outside. Zero width means `input > position`. No global histogram or percentile calculation.

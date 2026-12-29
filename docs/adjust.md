@@ -11,13 +11,13 @@ cargo run -- --nodes adjust
 cargo run -- --nodes blend
 ```
 
-Each output line is the signature and category. Use `--inspect NAME` for details. Rust callers can use `catalog()`, `describe_node(name)` and `NodeInfo::signature()` for catalog operations or `strata::discovery` for the full index. Arguments are positional with optional labels in signature order. A pipe supplies the first field argument; the next argument follows without a leading comma, as with existing nodes:
+Each output line is the signature and category. Use `--inspect NAME` for details. Rust callers can use `catalog()`, `describe_node(name)` and `NodeInfo::signature()` for catalog operations or `strata::discovery` for the full index. Use positional arguments or [labels in any order](incremental.md). A pipe supplies the first field argument; the next argument follows without a leading comma, as with existing nodes:
 
 ```text
 g=gradient()
 tone=g |> curve(.25,.1,.75,.9) |> quantize(16)
 red=g |> gradient_stops(0,rgb(0,0,0),1,rgb(1,0,0))
-mix=blend_mode(a=red,b=rgb(0,0,1),mask=g,mode=1)
+mix=blend_mode(a=red,b=rgb(0,0,1),mask=g,mode=multiply)
 ```
 
 Repeated stop pairs are written `position, color, position, color, ...`.
@@ -64,7 +64,7 @@ Fields are row-major finite f32 grayscale. Arithmetic runs in f64 and casts back
 |10|soft_light|`a+(2*b-1)*a*(1-a)`|
 |11|hard_light|`2*a*b` if `b<=.5`, else `1-2*(1-a)*(1-b)`|
 
-Modes `6`–`8` and the mask mix are not clamped to `[0,1]`; values are linear scene components and may go out of gamut. No mode includes gamma conversion. `mode` must be an integer `0..=11`.
+Modes `6`–`8` and the mask mix are not clamped to `[0,1]`; values are linear scene components and may go out of gamut. No mode includes gamma conversion. Use integer `0..=11` or, respectively, `normal`, `multiply`, `screen`, `overlay`, `darken`, `lighten`, `add`, `subtract`, `difference`, `exclusion`, `soft_light`, `hard_light`.
 
 ## Typing, validation and caching
 
