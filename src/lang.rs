@@ -325,6 +325,9 @@ impl<'a> Parser<'a> {
             if index == 0
                 && let Some(key) = pipe.as_ref()
             {
+                if arg.kind != ArgKind::Field {
+                    return Err(format!("{} takes no piped input", spec.name));
+                }
                 args.push(ParsedArg::Field(key.clone()));
                 index += 1;
                 continue;
@@ -802,6 +805,26 @@ fn build_catalog_node(
                 stops,
             }
         }
+        "path" => Node::Path {
+            closed: u8_arg(args, 0)?,
+            smooth: u8_arg(args, 1)?,
+            points: repeat
+                .iter()
+                .map(|pair| Ok([number_arg(pair, 0)?, number_arg(pair, 1)?]))
+                .collect::<Parsed<_>>()?,
+        },
+        "stroke" => Node::Stroke {
+            path: field(0)?,
+            width: number(1)?,
+        },
+        "curve_layout" => Node::CurveLayout {
+            path: field(0)?,
+            seed: integer_arg(args, 1)?,
+            count: u32_arg(args, 2)?,
+            min: number(3)?,
+            max: number(4)?,
+            align: u8_arg(args, 5)?,
+        },
         "grayscale" => Node::Grayscale { input: field(0)? },
         "transform2d" => Node::Transform2D {
             input: field(0)?,

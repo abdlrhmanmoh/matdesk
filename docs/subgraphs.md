@@ -45,7 +45,7 @@ out shape = @EdgeDamage(mask=disc, noise=grain)
 out chipped = leaf.mask | @EdgeDamage(noise=grain,amount=.7) | blur(.002)
 ```
 
-- Declare required fields as `name:gray`, `name:color` or `name:normal`. Reference them by bare name, not `$`. Fields and numeric settings cannot share a key. No automatic color, normal or grayscale conversion. Flood-fill labels remain metadata on Gray aliases, not a fourth socket kind.
+- Declare required inputs as `name:gray`, `name:color`, `name:normal` or `name:path` (a [path value](path.md), not a field; it can also be piped, aliased and exported). Reference them by bare name, not `$`. Fields and numeric settings cannot share a key. No automatic color, normal or grayscale conversion. Flood-fill labels remain metadata on Gray aliases, not a separate socket kind.
 - Bind fields by name to any field expression, including `noise=noise(17,48,52)`, `mask=child.mask` or a forwarded input. The expression resolves in the caller, not the imported graph. Numbers in field expressions make Gray constants.
 - A pipe fills the first unbound field input after named arguments. Since all field inputs are required, leave exactly one open; zero or multiple openings are errors. The type must match. Numeric parameters never consume a pipe.
 - Use `shape` or `shape.damaged` interchangeably. Inside expressions, `@Leaf().mask` selects a port without naming the instance. To retain all ports assign the call directly to a binding.

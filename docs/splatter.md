@@ -19,6 +19,10 @@ base_color = spots | splatter(rgb(.02,.01,.01),rgb(.6,.1,.02),disc)
 - The rasterizer copies the background once and visits only each rotated square's unwrapped bounding box. Destination addresses wrap in both axes, including corners. Large rotated stamps can overlap their own periodic copies; ties within a stamp use increasing unwrapped row then column. UV squares appear rectangular at non-square resolutions. The validation budget `count * max² <= 64` bounds nominal source area before density; rotated boxes can cost up to twice that plus pixel rounding. Not a memory budget. Each pass repeats sampling, not layout generation. No mipmaps or supersampling: fine veins and subpixel stamps can alias or disappear.
 - Layouts use the usual per-resolution session cache. A tint edit independent of density and masks can reuse layout, height, roughness, normals and AO. Layouts can be aliased but are not PNG targets or required field socket types. No special graph-instance syntax, per-stamp graph evaluation, weighted variant table or fixed tile sampler.
 
+## Layouts along a curve
+
+`curve_layout(path,seed,count,min,max,align=1)` produces the same kind of layout from a [path](path.md), evenly spaced by arc length instead of random. Everything above about `splatter` (backgrounds, masks, 2–16 variants, ordering, wrapping, aliasing) applies unchanged. It has no density or random rotation; size and variant use the same random lanes as `scatter_layout`, and the same `count * max² <= 64` budget applies.
+
 ## Forest floor
 
 [ForestFloor](../examples/forest_floor.strata) uses three editable Leaf → Veins graphs over procedural loam. Change `seed`, `count` or `green` in its header, or patch `fresh` independently in a loaded session. `fall` drives four aligned passes. Inspect the flat shaded `target/forest/preview.png`, the raw maps, a CPU quad and a non-square mask:

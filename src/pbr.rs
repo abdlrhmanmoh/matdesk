@@ -4,6 +4,7 @@ use crate::{
 };
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Kind {
+    Path,
     Layout,
     Gray,
     Color,
@@ -11,17 +12,20 @@ pub enum Kind {
 }
 #[derive(Debug)]
 pub(crate) enum Value {
+    Path(crate::path::PathData),
     Layout([u32; 2], Vec<crate::scatter::Stamp>),
     Gray(Field),
     Color(RgbField),
     Normal(RgbField),
 }
 impl Value {
-    pub fn dimensions(&self) -> [u32; 2] {
+    /// Whether a cached value can serve this resolution. Paths serve every one.
+    pub fn fits(&self, dims: [u32; 2]) -> bool {
         match self {
-            Self::Layout(d, _) => *d,
-            Self::Gray(f) => f.dimensions(),
-            Self::Color(f) | Self::Normal(f) => f.dimensions(),
+            Self::Path(_) => true,
+            Self::Layout(d, _) => *d == dims,
+            Self::Gray(f) => f.dimensions() == dims,
+            Self::Color(f) | Self::Normal(f) => f.dimensions() == dims,
         }
     }
     pub fn gray(&self) -> Option<&Field> {
@@ -115,6 +119,12 @@ impl Node {
     pub(crate) fn kind(&self, k: impl Fn(&str) -> Kind) -> Result<Kind, Error> {
         use Kind::*;
         match self {
+            Self::Path { .. } => Ok(Path),
+            Self::Stroke { path, .. } if k(path) == Path => Ok(Gray),
+            Self::CurveLayout { path, .. } if k(path) == Path => Ok(Layout),
+            Self::Stroke { .. } | Self::CurveLayout { .. } => Err(Error::InvalidParameter(
+                "stroke and curve_layout expect a path input",
+            )),
             Self::ScatterLayout { density, .. }
                 if density.as_ref().is_none_or(|d| k(d) == Gray) =>
             {

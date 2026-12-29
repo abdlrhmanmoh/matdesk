@@ -51,7 +51,7 @@ fn map(run: &Run, name: &str, path: &Path) -> Result<()> {
     } else {
         let f = run
             .normal(name)
-            .ok_or("expected a field, not a scatter layout")?;
+            .ok_or("expected a gray, color or normal field; render a path through stroke or a layout through splatter")?;
         png(
             path,
             f.dimensions(),

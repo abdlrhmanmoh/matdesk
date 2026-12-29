@@ -47,6 +47,37 @@ impl Node {
                 }
                 Ok(Value::Layout([w, h], stamps))
             }
+            Self::CurveLayout {
+                path,
+                seed,
+                count,
+                min,
+                max,
+                align,
+            } => {
+                let path = run.path(path);
+                let stamps = (0..*count)
+                    .map(|i| {
+                        // Same size and choice lanes as scatter_layout.
+                        let draw = |lane: u64| random(*seed, u64::from(i) * 8 + lane) as f64;
+                        let fraction = match (path.closed, *count) {
+                            (true, n) => f64::from(i) / f64::from(n),
+                            (false, 1) => 0.5,
+                            (false, n) => f64::from(i) / f64::from(n - 1),
+                        };
+                        let (center, tangent) = path.at(fraction);
+                        let [cos, sin] = if *align == 1 { tangent } else { [1., 0.] };
+                        Stamp {
+                            center,
+                            side: *min as f64 + (*max as f64 - *min as f64) * draw(3),
+                            sin,
+                            cos,
+                            choice: draw(5),
+                        }
+                    })
+                    .collect();
+                Ok(Value::Layout([w, h], stamps))
+            }
             Self::Splatter {
                 layout,
                 background,

@@ -382,6 +382,37 @@ static SPECS: &[NodeInfo] = &[
             RESAMPLE,
         ],
     ),
+    // Phase 1K: paths
+    NodeInfo {
+        name: "path",
+        category: "path",
+        summary: "2..=64 unwrapped UV points in -1..=2; closed 0=open, 1=loop; smooth 0=polyline, 1=centripetal Catmull-Rom",
+        output: "path",
+        args: &[integer("closed"), integer("smooth")],
+        repeat: &[number("x"), number("y")],
+        min_repeat: 2,
+    },
+    info(
+        "stroke",
+        "path",
+        "periodic signed distance to a round-capped path of full UV width; negative inside",
+        "gray",
+        &[field("path"), number("width")],
+    ),
+    info(
+        "curve_layout",
+        "path",
+        "splatter layout of count stamps evenly spaced by arc length; align 1=follow tangent, 0=axis-aligned",
+        "layout",
+        &[
+            field("path"),
+            integer("seed"),
+            integer("count"),
+            number("min"),
+            number("max"),
+            integer_default("align", "1"),
+        ],
+    ),
     // Additional color pack
     info(
         "blend_mode",

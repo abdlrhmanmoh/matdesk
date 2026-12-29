@@ -8,6 +8,7 @@ mod graph;
 pub mod inspect;
 mod lang;
 mod material;
+mod path;
 mod pbr;
 pub use pbr::{Kind, RgbField, linear_to_srgb, shade, srgb_to_linear};
 mod scatter;

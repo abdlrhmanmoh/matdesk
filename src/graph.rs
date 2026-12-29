@@ -26,6 +26,25 @@ pub enum BinaryOp {
 /// Scalar, linear color or tangent normal fields. Constants broadcast across the run domain.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Node {
+    /// Unwrapped UV points; `closed` and `smooth` are 0 or 1.
+    Path {
+        closed: u8,
+        smooth: u8,
+        points: Vec<[f32; 2]>,
+    },
+    Stroke {
+        path: String,
+        width: f32,
+    },
+    /// Stamps evenly spaced by arc length; `align` 1 follows the tangent, 0 does not.
+    CurveLayout {
+        path: String,
+        seed: u64,
+        count: u32,
+        min: f32,
+        max: f32,
+        align: u8,
+    },
     ScatterLayout {
         seed: u64,
         count: u32,
@@ -288,7 +307,8 @@ impl Node {
                 variants = patterns.as_slice();
                 [Some(layout.as_str()), Some(background.as_str()), None]
             }
-            Self::Gradient
+            Self::Path { .. }
+            | Self::Gradient
             | Self::Input(_)
             | Self::Rgb(_)
             | Self::Cells { .. }
@@ -318,7 +338,9 @@ impl Node {
             | Self::Subtract(a, b)
             | Self::Add(a, b)
             | Self::Multiply(a, b) => [Some(a.as_str()), Some(b.as_str()), None],
-            Self::Normal { input, .. }
+            Self::Stroke { path: input, .. }
+            | Self::CurveLayout { path: input, .. }
+            | Self::Normal { input, .. }
             | Self::Ao { input, .. }
             | Self::Curvature { input, .. }
             | Self::Levels { input, .. }
@@ -395,6 +417,13 @@ impl<'a> Run<'a> {
     }
     pub fn normal(&self, name: &str) -> Option<&RgbField> {
         self.fields.get(name)?.normal()
+    }
+    /// For kind-checked path inputs only.
+    pub(crate) fn path(&self, name: &str) -> &crate::path::PathData {
+        match self.fields[name].as_ref() {
+            Value::Path(path) => path,
+            _ => unreachable!("path input checked on insert"),
+        }
     }
     pub fn hits(&self) -> usize {
         self.hits
@@ -484,6 +513,10 @@ impl Graph {
             .iter()
             .map(|name| self.index(name))
             .collect::<Result<Vec<_>, _>>()?;
+        // Paths ignore resolution, so no kernel would otherwise reject an empty domain.
+        if width == 0 || height == 0 {
+            return Err(Error::InvalidExtent);
+        }
         let mut needed = HashSet::new();
         while let Some(i) = stack.pop() {
             if needed.insert(i) {
@@ -502,7 +535,7 @@ impl Graph {
             if let Some(field) = cache
                 .as_ref()
                 .and_then(|fields| fields.get(name))
-                .filter(|f| f.dimensions() == [width, height])
+                .filter(|f| f.fits([width, height]))
             {
                 run.fields.insert(name, Arc::clone(field));
                 run.hits += 1;
@@ -510,7 +543,15 @@ impl Graph {
             }
             let gray = |k: &str| run.get(k).unwrap();
             let input = |key: &String| gray(key).pixels();
-            if matches!(node, Node::ScatterLayout { .. } | Node::Splatter { .. }) {
+            if let Some(value) = crate::path::evaluate(node, width, height, &run)? {
+                run.fields.insert(name, Arc::new(value));
+                run.order.push(name);
+                continue;
+            }
+            if matches!(
+                node,
+                Node::ScatterLayout { .. } | Node::CurveLayout { .. } | Node::Splatter { .. }
+            ) {
                 let value = node.scatter(width, height, &run)?;
                 run.fields.insert(name, Arc::new(value));
                 run.order.push(name);

@@ -1,0 +1,30 @@
+# Phase 1K study: one path drives a stroke and rivets; a strand repeats across the tile seam.
+wire = path(0,1, .1,.7, .3,.25, .62,.55, .9,.2)
+# Ends sit exactly one tile apart with equal end slopes, so copies join smoothly.
+vine = path(0,1, 0,.88, .25,.8, .75,.96, 1,.88)
+swirl = path(1,1, .5,.12, .82,.35, .65,.85, .18,.72, .28,.28)
+
+curve = wire | stroke(.035) | levels(-.004,.004,1) | invert()
+cord = vine | stroke(.02) | levels(-.004,.004,1) | invert()
+
+# Aligned dashes beside round rivets; both share coordinates across passes.
+disc = circle(.5,.5,.45) | levels(-.01,.01,1) | invert()
+dash = rounded_box(.5,.5,.9,.3,.12) | levels(-.01,.01,1) | invert()
+rivets = wire | curve_layout(17,18,.025,.045,1)
+stitches = swirl | curve_layout(23,48,.035,.05)
+stitch_mask = stitches | splatter(0,1,dash)
+rivet_mask = rivets | splatter(0,1,disc)
+
+ground = fbm(61,12,12,4) * .12 + .2
+seam = ground + curve*.25 + cord*.2
+stitched = stitches | splatter(seam,.7,dash)
+height = rivets | splatter(stitched,.9,disc)
+
+cloth = ground | gradient_stops(.15,rgb(.05,.08,.1),.35,rgb(.12,.2,.24))
+leather = blend(cloth,rgb(.3,.14,.05),max(curve,cord))
+threads = blend(leather,rgb(.75,.6,.35),stitch_mask)
+base_color = blend(threads,rgb(.8,.78,.72),rivet_mask)
+normal = height | normal(.02)
+ao = height | ao(.02)
+metallic = rivet_mask
+roughness = .75 - rivet_mask*.45

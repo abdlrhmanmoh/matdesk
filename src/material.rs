@@ -5,6 +5,9 @@ impl Node {
     pub(crate) fn parameters(&self) -> Vec<f32> {
         use Node::*;
         match self {
+            Path { points, .. } => points.as_flattened().to_vec(),
+            Stroke { width, .. } => vec![*width],
+            CurveLayout { min, max, .. } => vec![*min, *max],
             ScatterLayout {
                 min, max, degrees, ..
             } => vec![*min, *max, *degrees],
@@ -114,6 +117,33 @@ impl Node {
                 "crop width and height must be positive"
             }
             BlendMode { mode, .. } if mode > 11 => "blend_mode mode 0..=11",
+            Path { closed, smooth, .. } if closed > 1 || smooth > 1 => {
+                "path closed and smooth must be 0 or 1"
+            }
+            Path { ref points, .. }
+                if !(2..=64).contains(&points.len())
+                    || points
+                        .as_flattened()
+                        .iter()
+                        .any(|x| !(-1.0..=2.0).contains(x)) =>
+            {
+                "path needs 2..=64 points with coordinates in -1..=2"
+            }
+            Path { ref points, .. } if points.iter().all(|p| p == &points[0]) => {
+                "path length must be positive"
+            }
+            Stroke { width, .. } if width <= 0. => "stroke width must be positive",
+            CurveLayout { align, .. } if align > 1 => "curve_layout align must be 0 or 1",
+            CurveLayout {
+                count, min, max, ..
+            } if !(1..=65536).contains(&count)
+                || min <= 0.
+                || min > max
+                || max > 1.
+                || count as f64 * (max as f64).powi(2) > 64. =>
+            {
+                "curve_layout: count 1..=65536, 0 < min <= max <= 1, count * max² <= 64"
+            }
             ScatterLayout {
                 count,
                 min,

@@ -2,7 +2,7 @@
 
 A headless procedural material authoring engine in Rust. Artists and agents will wire typed nodes in code, inspect intermediate results and bake reproducible PBR maps. No editor or display server required.
 
-**Status:** Phase 1J: [math, adjustments and color blend modes](docs/adjust.md), [periodic 2D transforms](docs/transform.md) with selectable bilinear, nearest or bicubic resampling, [seeded Splatter](docs/splatter.md), [reusable graphs with typed field sockets](docs/subgraphs.md), [CPU 3D inspection](docs/inspect.md), [editable PBR maps and flat preview](docs/pbr.md), incremental sessions and PNG rendering. Pure Rust, single-threaded. No GUI, server or disk cache.
+**Status:** Phase 1K: [reusable paths, strokes and scatter-on-curve layouts](docs/path.md), [math, adjustments and color blend modes](docs/adjust.md), [periodic 2D transforms](docs/transform.md) with selectable bilinear, nearest or bicubic resampling, [seeded Splatter](docs/splatter.md), [reusable graphs with typed field sockets](docs/subgraphs.md), [CPU 3D inspection](docs/inspect.md), [editable PBR maps and flat preview](docs/pbr.md), incremental sessions and PNG rendering. Pure Rust, single-threaded. No GUI, server or disk cache.
 
 ## Try it
 
@@ -20,10 +20,11 @@ target/release/strata - chips 512 320 target/chips.png < examples/ceramic.strata
 cargo run --release -- examples/adjustments.strata base_color 512 512 target/adjustments.png
 cargo run --release -- examples/transforms.strata height 512 512 target/transforms.png
 cargo run --release -- examples/transforms.strata pixelated 512 512 target/pixelated.png
+cargo run --release -- examples/curve_scatter.strata height 512 512 target/curve.png
 cargo run -- --nodes transform
 ```
 
-See [cells, distance and regions](docs/cobblestone.md), [math and adjustments](docs/adjust.md), [2D transforms](docs/transform.md) and [CLI and grayscale nodes](docs/grayscale.md) for units, signatures and limitations. `strata --nodes [FILTER]` lists the catalog-driven operations without evaluating a file.
+See [cells, distance and regions](docs/cobblestone.md), [math and adjustments](docs/adjust.md), [2D transforms](docs/transform.md), [paths](docs/path.md) and [CLI and grayscale nodes](docs/grayscale.md) for units, signatures and limitations. `strata --nodes [FILTER]` lists the catalog-driven operations without evaluating a file.
 
 Other examples and checks:
 
