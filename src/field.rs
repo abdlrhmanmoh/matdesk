@@ -106,7 +106,7 @@ fn interpolate(
 }
 
 /// Periodic value noise with integer lattice periods per UV tile.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Noise {
     seed: u64,
     periods: Size,

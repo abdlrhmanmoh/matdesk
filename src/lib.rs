@@ -2,8 +2,11 @@
 
 mod field;
 mod graph;
+mod lang;
+mod session;
 pub use field::{Field, Noise};
 pub use graph::{Graph, Node, Run};
+pub use session::{Edit, Session};
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Error {
@@ -16,11 +19,16 @@ pub enum Error {
     Duplicate(String),
     Unknown(String),
     NoTargets,
+    Cycle(String),
+    Syntax { line: usize, message: String },
 }
 
 impl std::fmt::Display for Error {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{self:?}")
+        match self {
+            Self::Syntax { line, message } => write!(f, "line {line}: {message}"),
+            _ => write!(f, "{self:?}"),
+        }
     }
 }
 

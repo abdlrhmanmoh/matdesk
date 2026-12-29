@@ -1,22 +1,31 @@
 use crate::{Error, Field, Noise};
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 /// All nodes produce grayscale fields. Constants broadcast across the run domain.
-#[derive(Debug)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum Node {
     Constant(f32),
     Noise(Noise),
+    Gradient,
+    Copy(String),
+    Invert(String),
+    Subtract(String, String),
     Add(String, String),
     Multiply(String, String),
     Clamp { input: String, min: f32, max: f32 },
 }
 
 impl Node {
-    fn inputs(&self) -> impl Iterator<Item = &str> {
+    pub(crate) fn inputs(&self) -> impl Iterator<Item = &str> {
         match self {
-            Self::Constant(_) | Self::Noise(_) => [None, None],
-            Self::Add(a, b) | Self::Multiply(a, b) => [Some(a.as_str()), Some(b.as_str())],
-            Self::Clamp { input, .. } => [Some(input.as_str()), None],
+            Self::Gradient | Self::Constant(_) | Self::Noise(_) => [None, None],
+            Self::Subtract(a, b) | Self::Add(a, b) | Self::Multiply(a, b) => {
+                [Some(a.as_str()), Some(b.as_str())]
+            }
+            Self::Copy(input) | Self::Invert(input) | Self::Clamp { input, .. } => {
+                [Some(input.as_str()), None]
+            }
         }
         .into_iter()
         .flatten()
@@ -25,19 +34,26 @@ impl Node {
 
 #[derive(Default, Debug)]
 pub struct Graph {
-    nodes: Vec<(String, Node)>,
+    pub(crate) nodes: Vec<(String, Node)>,
     indices: HashMap<String, usize>,
 }
 
 /// One run retains each requested result and its ancestors in evaluation order.
 #[derive(Debug)]
 pub struct Run<'a> {
-    fields: HashMap<&'a str, Field>,
+    fields: HashMap<&'a str, Arc<Field>>,
+    hits: usize,
     order: Vec<&'a str>,
 }
 impl<'a> Run<'a> {
     pub fn get(&self, name: &str) -> Option<&Field> {
-        self.fields.get(name)
+        self.fields.get(name).map(Arc::as_ref)
+    }
+    pub fn hits(&self) -> usize {
+        self.hits
+    }
+    pub fn evaluated_count(&self) -> usize {
+        self.order.len()
     }
     pub fn evaluated(&self) -> &[&'a str] {
         &self.order
@@ -74,6 +90,15 @@ impl Graph {
             .ok_or_else(|| Error::Unknown(name.into()))
     }
     pub fn evaluate(&self, targets: &[&str], width: u32, height: u32) -> Result<Run<'_>, Error> {
+        self.run(targets, width, height, None)
+    }
+    pub(crate) fn run(
+        &self,
+        targets: &[&str],
+        width: u32,
+        height: u32,
+        cache: Option<&mut HashMap<String, Arc<Field>>>,
+    ) -> Result<Run<'_>, Error> {
         if targets.is_empty() {
             return Err(Error::NoTargets);
         }
@@ -92,17 +117,42 @@ impl Graph {
         let mut run = Run {
             fields: HashMap::new(),
             order: Vec::new(),
+            hits: 0,
         };
         for i in plan {
             let (name, node) = &self.nodes[i];
+            if let Some(field) = cache
+                .as_ref()
+                .and_then(|fields| fields.get(name))
+                .filter(|f| f.dimensions() == [width, height])
+            {
+                run.fields.insert(name, Arc::clone(field));
+                run.hits += 1;
+                continue;
+            }
             let input = |key: &String| run.fields[key.as_str()].pixels();
             let field = match node {
+                Node::Gradient => Field::generate(width, height, |i| {
+                    ((i % width as usize) as f32 + 0.5) / width as f32
+                })?,
+                Node::Copy(key) => {
+                    run.fields
+                        .insert(name, Arc::clone(&run.fields[key.as_str()]));
+                    run.order.push(name);
+                    continue;
+                }
+                Node::Invert(key) => {
+                    let a = input(key);
+                    Field::generate(width, height, |i| 1. - a[i])?
+                }
                 Node::Noise(noise) => noise.render(width, height)?,
                 Node::Constant(x) => Field::generate(width, height, |_| *x)?,
-                Node::Add(a, b) | Node::Multiply(a, b) => {
+                Node::Subtract(a, b) | Node::Add(a, b) | Node::Multiply(a, b) => {
                     let (a, b) = (input(a), input(b));
                     Field::generate(width, height, |i| {
-                        if matches!(node, Node::Add(..)) {
+                        if matches!(node, Node::Subtract(..)) {
+                            a[i] - b[i]
+                        } else if matches!(node, Node::Add(..)) {
                             a[i] + b[i]
                         } else {
                             a[i] * b[i]
@@ -118,8 +168,13 @@ impl Graph {
                     Field::generate(width, height, |i| values[i].clamp(*min, *max))?
                 }
             };
-            run.fields.insert(name, field);
+            run.fields.insert(name, Arc::new(field));
             run.order.push(name);
+        }
+        if let Some(cache) = cache {
+            for &name in &run.order {
+                cache.insert(name.to_owned(), Arc::clone(&run.fields[name]));
+            }
         }
         Ok(run)
     }

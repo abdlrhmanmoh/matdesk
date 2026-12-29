@@ -1,5 +1,7 @@
 # Phase 1: CPU foundation decisions
 
+> This describes the original uncached `Graph` API. For Phase 1B edits and cache lifetime see [incremental sessions](incremental.md).
+
 **Interaction cost is a design priority.** Take inspiration from Sculta's compact workflow rather than assuming Blender-style scene round trips. Aim for low token use and fast selective evaluation: compact defaults, opt-in detail, batch graph edits and request only the outputs needed. Today Rust callers can build multiple nodes before evaluating multiple targets together. No protocol, transactional edit API or measured latency/token comparison is implied.
 
 ## Sampling and repeatability
