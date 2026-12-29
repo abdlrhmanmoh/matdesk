@@ -1,7 +1,7 @@
 #[cfg(test)]
 mod tests;
 
-use crate::{Error, Field, Node, field::random};
+use crate::{Error, Field, Node, RgbField, field::random, pbr::Value};
 
 impl Node {
     pub(crate) fn stone<'a>(
@@ -176,7 +176,7 @@ fn fill(src: &Field) -> Result<Field, Error> {
 
 // Nearest seed in each circular row, followed by the lower envelope of
 // squared-distance parabolas in each column. Only the central period is read.
-fn distance(src: &Field, cap: f32, inside: bool) -> Result<Field, Error> {
+fn periodic_edt(src: &Field, inside: bool, mut sites: Option<&mut [usize]>) -> Vec<f64> {
     let [width, height] = src.dimensions();
     let (w, h) = (width as usize, height as usize);
     let mut d = vec![f64::INFINITY; src.pixels().len()];
@@ -194,32 +194,41 @@ fn distance(src: &Field, cap: f32, inside: bool) -> Result<Field, Error> {
             gap += 1;
         }
         gap = row.iter().position(seed).unwrap() + 1;
+        // Keep the signed horizontal displacement until the column pass.
+        // Equal gaps choose the positive (rightward) displacement.
         for x in out.iter_mut().rev() {
             if *x == 0. {
                 gap = 0;
             }
-            *x = x.min(gap as f64).powi(2);
+            *x = if gap as f64 <= *x { gap as f64 } else { -*x };
             gap += 1;
         }
     }
-    let mut hull: Vec<(f64, f64, f64)> = Vec::new(); // center, cost, start
+    let mut hull: Vec<(f64, f64, f64, usize)> = Vec::new(); // center, cost, start, site
     for x in 0..w {
         hull.clear();
         for j in 0..3 * h {
-            let cost = d[(j % h) * w + x];
-            if !cost.is_finite() {
+            let row = (j % h) * w;
+            let dx = d[row + x];
+            if !dx.is_finite() {
                 continue;
             }
+            let cost = dx.powi(2);
             let y = j as f64 - h as f64;
             let mut start = f64::NEG_INFINITY;
-            while let Some(&(p, c, s)) = hull.last() {
+            while let Some(&(p, c, s, _)) = hull.last() {
                 start = 0.5 * (y + p + (cost - c) / (y - p));
                 if start > s {
                     break;
                 }
                 hull.pop();
             }
-            hull.push((y, cost, start));
+            let site = if sites.is_some() {
+                row + (x as i64 + dx as i64).rem_euclid(w as i64) as usize
+            } else {
+                0
+            };
+            hull.push((y, cost, start, site));
         }
         if hull.is_empty() {
             continue;
@@ -229,11 +238,37 @@ fn distance(src: &Field, cap: f32, inside: bool) -> Result<Field, Error> {
             while k + 1 < hull.len() && hull[k + 1].2 <= y as f64 {
                 k += 1;
             }
-            let (p, c, _) = hull[k];
+            // The inclusive crossing above selects the larger unwrapped
+            // row (downward) on ties, even across the periodic seam.
+            let (p, c, _, site) = hull[k];
+            if let Some(indices) = &mut sites {
+                indices[y * w + x] = site;
+            }
             d[y * w + x] = c + (y as f64 - p).powi(2);
         }
     }
-    let scale = w.min(h) as f64;
+    d
+}
+
+pub(crate) fn nearest_source(mask: &Field, source: &Value) -> Result<Value, Error> {
+    let [w, h] = mask.dimensions();
+    let mut sites = vec![usize::MAX; mask.pixels().len()];
+    periodic_edt(mask, false, Some(&mut sites));
+    Ok(match source {
+        Value::Gray(f) => Value::Gray(Field::generate(w, h, |i| {
+            f.pixels().get(sites[i]).copied().unwrap_or_default()
+        })?),
+        Value::Color(f) => Value::Color(RgbField::generate(w, h, |i| {
+            f.pixels().get(sites[i]).copied().unwrap_or_default()
+        })?),
+        _ => unreachable!("validated nearest_source"),
+    })
+}
+
+fn distance(src: &Field, cap: f32, inside: bool) -> Result<Field, Error> {
+    let [width, height] = src.dimensions();
+    let d = periodic_edt(src, inside, None);
+    let scale = width.min(height) as f64;
     Field::generate(width, height, |i| {
         let v = (d[i].sqrt() / scale).min(cap as f64);
         if inside {

@@ -670,6 +670,10 @@ fn build_builtin(
             guide: field(1)?,
             amount: number(2)?,
         },
+        B::nearest_source => Node::NearestSource {
+            mask: field(0)?,
+            source: field(1)?,
+        },
         B::distance => Node::Distance {
             input: field(0)?,
             cap: number(1)?,

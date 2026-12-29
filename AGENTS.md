@@ -2,7 +2,7 @@
 
 Public repository: write workflow comparisons in Strata’s own terminology. Keep local paths, private reference documents and competitor branding out of files and commit messages. Preserve upstream credits and license notices.
 
-**Handoff:** 1M.2 shipped signature-order lowering for unordered labels, enum aliases and multiline calls/leading pipes. See [syntax](docs/incremental.md), [regressions](tests/dsl.rs) and [roadmap](docs/roadmap.md). Verified fmt, 96 tests, strict Clippy, release CLI examples and byte-identical named/positional renders. Next 1M.3: add a separate wrapped nearest-source propagation operation for gray/color fields with deterministic ties; test non-square seams and empty masks, preserving scalar distance. General enum parameters, other filter upgrades and MCP remain deferred.
+**Handoff:** 1M.3 shipped [nearest_source](README.md#nearest-source) for gray and color fields using the shared periodic EDT. See [oracle tests](src/stone/tests.rs), [cache and type tests](tests/nearest_source.rs) and [roadmap](docs/roadmap.md). Next 1M.4: extend bevel controls, retaining existing binary inward behavior and scalar distance results. Test rectangular seams and empty/full masks. Edges, tone, general enum parameters and MCP remain deferred.
 
 Read [the research index](docs/research/README.md) and [design proposal](docs/research/design.md) before changing the engine. These are pinned research notes, not claims of implemented behavior. Check the current source and tests first.
 

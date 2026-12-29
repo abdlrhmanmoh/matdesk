@@ -1,0 +1,6 @@
+# Extend the same pigment and relief samples out from scattered islands.
+islands = noise(47,9,6) | histogram_scan(.74,.02)
+grain = fbm(13,18,12,4)
+pigment = grain | gradient_map(rgb(.04,.08,.14),rgb(.9,.48,.12))
+base_color = islands | nearest_source(source=pigment)
+height = nearest_source(source=grain,mask=islands)

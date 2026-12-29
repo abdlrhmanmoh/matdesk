@@ -30,13 +30,13 @@ fn parser_inventory_and_runnable_examples() {
             .evaluate(&["result"], 23, 17)
             .unwrap_or_else(|err| panic!("{}: {err}", e.example));
     }
-    assert_eq!(counts, [31, 35, 3]);
+    assert_eq!(counts, [32, 35, 3]);
     for spec in catalog() {
         let entry = inspect(spec.name).unwrap();
         assert_eq!(entry.origin, Origin::Catalog);
         assert_eq!(entry.signature(false), spec.signature());
     }
-    for name in "gradient noise fbm cells circle rounded_box add subtract multiply invert clamp levels histogram_scan edge_detect blur slope_blur slope_warp distance bevel flood_fill region_random warp directional_warp rgb gradient_map blend normal ao curvature scatter_layout splatter".split_whitespace() {
+    for name in "gradient noise fbm cells circle rounded_box add subtract multiply invert clamp levels histogram_scan edge_detect blur slope_blur slope_warp distance nearest_source bevel flood_fill region_random warp directional_warp rgb gradient_map blend normal ao curvature scatter_layout splatter".split_whitespace() {
         assert_eq!(inspect(name).unwrap().origin, Origin::Builtin);
     }
 }

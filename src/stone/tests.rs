@@ -42,6 +42,52 @@ fn periodic_edt_matches_all_seed_pairs() {
 }
 
 #[test]
+fn nearest_source_matches_tiled_oracle() {
+    for (w, h) in [(1, 7), (8, 1), (4, 3), (7, 9), (17, 13)] {
+        let gray = Value::Gray(Field::generate(w, h, |i| (i + 1) as f32).unwrap());
+        let rgb = |v: f32| [v, -v, 2. * v];
+        let color = Value::Color(RgbField::generate(w, h, |i| rgb((i + 1) as f32)).unwrap());
+        let exhaustive = w * h <= 12;
+        for case in 0..if exhaustive { 1 << (w * h) } else { 16 } {
+            let mask = Field::generate(w, h, |i| {
+                let seed = if exhaustive {
+                    case & (1 << i) != 0
+                } else {
+                    random(case, i as u64) > 0.88
+                };
+                if seed { 0.5001 } else { 0.5 }
+            })
+            .unwrap();
+            let Value::Gray(a) = nearest_source(&mask, &gray).unwrap() else {
+                panic!()
+            };
+            let Value::Color(b) = nearest_source(&mask, &color).unwrap() else {
+                panic!()
+            };
+            let (w, h) = (w as i32, h as i32);
+            let mut seeds = Vec::new();
+            for y in -h..2 * h {
+                for x in -w..2 * w {
+                    let j = (y.rem_euclid(h) * w + x.rem_euclid(w)) as usize;
+                    if mask.pixels()[j] > 0.5 {
+                        seeds.push((x, y, j));
+                    }
+                }
+            }
+            for (i, &v) in a.pixels().iter().enumerate() {
+                let (x, y) = (i as i32 % w, i as i32 / w);
+                let expected = seeds
+                    .iter()
+                    .min_by_key(|&&(u, v, _)| ((x - u).pow(2) + (y - v).pow(2), -v, -u))
+                    .map_or(0., |&(_, _, j)| (j + 1) as f32);
+                assert_eq!(v, expected, "{w}x{h} case {case} at {i}");
+                assert_eq!(b.pixels()[i], rgb(expected));
+            }
+        }
+    }
+}
+
+#[test]
 fn corner_wrap_and_diagonal_isolation() {
     let src = Field::generate(5, 4, |i| f32::from([0, 4, 6, 15, 19].contains(&i))).unwrap();
     let out = fill(&src).unwrap();

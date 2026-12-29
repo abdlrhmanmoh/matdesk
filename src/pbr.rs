@@ -146,6 +146,14 @@ impl Node {
             Self::ScatterLayout { .. } | Self::Splatter { .. } => Err(Error::InvalidParameter(
                 "expected layout, matching Gray or Color background and 1..16 patterns; masks and density must be Gray",
             )),
+            Self::NearestSource { mask, source }
+                if k(mask) == Gray && matches!(k(source), Gray | Color) =>
+            {
+                Ok(k(source))
+            }
+            Self::NearestSource { .. } => Err(Error::InvalidParameter(
+                "nearest_source expects a gray mask and gray or color source",
+            )),
             Self::Copy(a) => Ok(k(a)),
             Self::Input(kind) | Self::Socket(_, kind) => Ok(*kind),
             Self::Rgb(_) => Ok(Color),

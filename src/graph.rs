@@ -90,6 +90,10 @@ pub enum Node {
         periods: [u32; 2],
         jitter: f32,
     },
+    NearestSource {
+        mask: String,
+        source: String,
+    },
     Distance {
         input: String,
         cap: f32,
@@ -359,6 +363,7 @@ impl Node {
             | Self::SlopeBlur {
                 input: a, guide: b, ..
             }
+            | Self::NearestSource { mask: a, source: b }
             | Self::Subtract(a, b)
             | Self::Add(a, b)
             | Self::Multiply(a, b) => [Some(a.as_str()), Some(b.as_str()), None],
@@ -567,6 +572,12 @@ impl Graph {
             }
             let gray = |k: &str| run.get(k).unwrap();
             let input = |key: &String| gray(key).pixels();
+            if let Node::NearestSource { mask, source } = node {
+                let value = crate::stone::nearest_source(gray(mask), &run.fields[source.as_str()])?;
+                run.fields.insert(name, Arc::new(value));
+                run.order.push(name);
+                continue;
+            }
             if let Some(value) = crate::path::evaluate(node, width, height, &run)? {
                 run.fields.insert(name, Arc::new(value));
                 run.order.push(name);

@@ -16,6 +16,19 @@ target/release/strata library/stains.strata --interface
 target/release/strata examples/curve_scatter.strata --view quad 384 target/stitches.png
 ```
 
+## Nearest source
+
+`nearest_source(mask,source)` copies a gray or linear RGB sample from the nearest foreground texel (`mask > .5`). Use the same mask to extend pigment and height together, as in [this editable graph](examples/nearest_source.strata):
+
+```sh
+cargo run --release -- examples/nearest_source.strata base_color 384 256 target/nearest-color.png
+target/release/strata examples/nearest_source.strata height 384 256 target/nearest-height.png
+```
+
+Distance is Euclidean in square texels, with X wrapping at the width and Y at the height, including across corners. There is no radius or cutoff. Among equally near periodic copies, choose the largest signed Y offset (down), then the largest signed X offset (right). Foreground samples stay unchanged; a full mask copies all samples and an empty mask gives zero or black. Only values propagate, not region labels.
+
+The CPU transform scans rows then builds a lower envelope per column, taking linear time in the pixel count. Each call computes its own nearest sites; the session caches the output. For a capped scalar distance use `distance(mask,cap)`; for an inward shoulder use `bevel(mask,radius)`. Both lengths remain fractions of the shorter side.
+
 ## Slope filters
 
 Compare `cut`, `grown` and `soft` in [chipped relief](examples/slope.strata):
@@ -66,7 +79,7 @@ Use positional arguments, then name controls in any order. Skip optional control
 
 ## Discover and use nodes
 
-`strata --nodes [FILTER]` searches names and categories (ASCII case-insensitive substring). The 69 entries are **31 built-in DSL calls, 35 catalog calls and 3 editable graphs**, not 69 kernels. Operators such as `*` are syntax for existing calls. `--inspect NAME` gives types, defaults, units in context and a standalone DSL example without rendering. Discovery ignores local overrides; DSL names remain case-sensitive.
+`strata --nodes [FILTER]` searches names and categories (ASCII case-insensitive substring). The 70 entries are **32 built-in DSL calls, 35 catalog calls and 3 editable graphs**, not 70 kernels. Operators such as `*` are syntax for existing calls. `--inspect NAME` gives types, defaults, units in context and a standalone DSL example without rendering. Discovery ignores local overrides; DSL names remain case-sensitive.
 
 ```sh
 strata --nodes noise
