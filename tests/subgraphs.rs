@@ -146,7 +146,8 @@ fn relative_imports_reload_and_cycles() {
     s.load(&root).unwrap();
     let r = s.evaluate(&targets, 17, 13).unwrap();
     assert_eq!(r.get("a.n"), r.get("b.n"));
-    assert_eq!(r.evaluated(), ["a#n", "a.n", "result"]);
+    // b already computed the noise that a now asks for.
+    assert_eq!(r.evaluated(), ["result"]);
     for (body, msg) in [
         ("import \"../root.strata\"", "cycle"),
         ("import \"foo.txt\"", "relative"),

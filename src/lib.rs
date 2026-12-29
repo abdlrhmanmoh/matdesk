@@ -3,6 +3,7 @@
 mod adjust;
 mod builtin;
 mod bundled;
+mod cache;
 pub mod catalog;
 mod composite;
 pub mod discovery;

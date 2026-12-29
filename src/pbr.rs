@@ -14,7 +14,7 @@ pub enum Kind {
 #[derive(Debug)]
 pub(crate) enum Value {
     Path(crate::path::PathData),
-    Layout([u32; 2], Vec<crate::scatter::Stamp>),
+    Layout(Vec<crate::scatter::Stamp>),
     Gray(Field),
     Color(RgbField),
     Normal(RgbField),
@@ -23,7 +23,7 @@ impl Value {
     pub(crate) fn buffer_bytes(&self) -> usize {
         match self {
             Self::Path(p) => p.buffer_bytes(),
-            Self::Layout(_, stamps) => stamps.capacity() * size_of::<crate::scatter::Stamp>(),
+            Self::Layout(stamps) => stamps.capacity() * size_of::<crate::scatter::Stamp>(),
             Self::Gray(f) => f.buffer_bytes(),
             Self::Color(f) | Self::Normal(f) => f.data.capacity() * size_of::<[f32; 3]>(),
         }
@@ -34,7 +34,7 @@ impl Value {
             Self::Gray(f) => Self::Gray(Field::constant(1, 1, f.pixels().uniform()?).ok()?),
             Self::Color(f) => Self::Color(RgbField::constant(1, 1, f.pixels().uniform()?).ok()?),
             Self::Normal(f) => Self::Normal(RgbField::constant(1, 1, f.pixels().uniform()?).ok()?),
-            Self::Path(_) | Self::Layout(..) => return None,
+            Self::Path(_) | Self::Layout(_) => return None,
         })
     }
     /// Spread a one-texel value over a domain.
@@ -43,16 +43,15 @@ impl Value {
             Self::Gray(f) => Self::Gray(Field::constant(w, h, f.pixels()[0])?),
             Self::Color(f) => Self::Color(RgbField::constant(w, h, f.pixels()[0])?),
             Self::Normal(f) => Self::Normal(RgbField::constant(w, h, f.pixels()[0])?),
-            Self::Path(_) | Self::Layout(..) => unreachable!("not a field"),
+            Self::Path(_) | Self::Layout(_) => unreachable!("not a field"),
         })
     }
-    /// Whether a cached value can serve this resolution. Paths serve every one.
-    pub fn fits(&self, dims: [u32; 2]) -> bool {
+    /// Whether this holds no plane, so keeping it costs next to nothing.
+    pub(crate) fn compact(&self) -> bool {
         match self {
-            Self::Path(_) => true,
-            Self::Layout(d, _) => *d == dims,
-            Self::Gray(f) => f.dimensions() == dims,
-            Self::Color(f) | Self::Normal(f) => f.dimensions() == dims,
+            Self::Path(_) | Self::Layout(_) => true,
+            Self::Gray(f) => f.pixels().uniform().is_some(),
+            Self::Color(f) | Self::Normal(f) => f.pixels().uniform().is_some(),
         }
     }
     pub fn gray(&self) -> Option<&Field> {

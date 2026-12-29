@@ -317,7 +317,7 @@ impl Definition {
                 .checked_sub(1)
                 .ok_or_else(|| err("expanded statement limit"))?;
             let binding = lang::parse(s, *line, scope, params, self, graph.as_ref(), budget)?;
-            if !binding.1.iter().any(|s| s.name == binding.0)
+            if !binding.1.iter().any(|s| *s.name == *binding.0)
                 && self
                     .outputs
                     .iter()

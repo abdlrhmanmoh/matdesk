@@ -97,7 +97,10 @@ fn compact_and_wrapped() {
     }
     s.apply("out=g").unwrap();
     assert!(s.evaluate(&["out#0"], 4, 3).is_err());
-    assert_eq!(s.evaluate(&["out"], 4, 3).unwrap().evaluated(), ["out"]);
+    // An alias is the value it names, cached above.
+    let run = s.evaluate(&["out"], 4, 3).unwrap();
+    assert_eq!((run.hits(), run.evaluated_count()), (2, 0));
+    assert_eq!(run.get("out"), run.get("g"));
 }
 
 #[test]
@@ -111,8 +114,9 @@ fn cache_budget_lru_and_extent_changes() {
         s.cache_bytes()
     };
     let (gray, uniform) = (weigh("a"), weigh("lo"));
-    assert_eq!(weigh("col"), 4 * gray + 2 * uniform);
-    assert!((50 * 30 * 4..50 * 30 * 4 + 1000).contains(&gray) && uniform < 1000);
+    let plane = 50 * 30 * 4;
+    assert_eq!(weigh("col"), 2 * gray + 2 * plane + 2 * uniform);
+    assert!((plane..plane + 1000).contains(&gray) && uniform < 1000);
     s.clear_cache();
     // Room for two planes and the two colors.
     let budget = 2 * gray + 2 * uniform;
@@ -129,13 +133,14 @@ fn cache_budget_lru_and_extent_changes() {
         assert_eq!(s.evaluate(&[target], 50, 30).unwrap().hits(), hits);
         assert!(s.cache_bytes() <= budget);
     }
-    s.set_cache_budget(gray);
-    assert_eq!(s.cache_bytes(), gray);
+    s.set_cache_budget(gray + 2 * uniform);
+    assert_eq!(s.cache_bytes(), gray + 2 * uniform);
     assert_eq!(s.evaluate(&["b"], 50, 30).unwrap().hits(), 1);
     s.set_cache_budget(3 * gray);
+    // Another resolution competes for the budget but replaces nothing by itself.
     s.evaluate(&["c"], 30, 50).unwrap();
-    assert_eq!(s.cache_bytes(), gray);
-    assert_eq!(s.evaluate(&["b"], 50, 30).unwrap().hits(), 0);
+    assert_eq!(s.cache_bytes(), 2 * gray + 2 * uniform);
+    assert_eq!(s.evaluate(&["b"], 50, 30).unwrap().hits(), 1);
     s.clear_cache();
     assert_eq!(s.cache_bytes(), 0);
 }

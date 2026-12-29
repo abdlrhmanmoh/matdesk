@@ -1,7 +1,7 @@
 use crate::{Error, Field, Node};
 
 impl Node {
-    // Include signed zero in the session identity, even for uniform parameters.
+    // Every f32 parameter, so that content identity can tell signed zeros apart.
     pub(crate) fn parameters(&self) -> Vec<f32> {
         use Node::*;
         match self {

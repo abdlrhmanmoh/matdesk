@@ -49,7 +49,7 @@ impl Node {
                         choice: draw(5),
                     });
                 }
-                Ok(Value::Layout([w, h], stamps))
+                Ok(Value::Layout(stamps))
             }
             Self::CurveLayout {
                 path,
@@ -80,14 +80,14 @@ impl Node {
                         }
                     })
                     .collect();
-                Ok(Value::Layout([w, h], stamps))
+                Ok(Value::Layout(stamps))
             }
             Self::Splatter {
                 layout,
                 background,
                 patterns,
             } => {
-                let Value::Layout(_, stamps) = run.fields[layout.as_str()].as_ref() else {
+                let Value::Layout(stamps) = run.fields[layout.as_str()].as_ref() else {
                     unreachable!()
                 };
                 let gray = |name: &str| run.get(name).unwrap().pixels();

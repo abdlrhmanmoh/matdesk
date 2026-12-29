@@ -2,6 +2,7 @@ use crate::{Error, Field, NodeError, Noise};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
+use crate::cache::{Cache, Key, TARGET};
 use crate::pbr::{Kind, RgbField, Value};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -336,116 +337,142 @@ pub enum Node {
     },
 }
 
-impl Node {
-    pub(crate) fn inputs(&self) -> impl Iterator<Item = &str> {
-        let mut variants = &[][..];
-        let stops: &[(f32, String)] = match self {
-            Self::GradientStops { stops, .. } => stops,
-            _ => &[],
-        };
-        let fixed = match self {
-            Self::ScatterLayout { density, .. } => [density.as_deref(), None, None],
-            Self::Splatter {
+/// Visit every input name in a fixed order, by shared or mutable reference.
+macro_rules! visit_inputs {
+    ($node:expr, $visit:expr) => {{
+        let mut visit = $visit;
+        match $node {
+            Node::Path { .. }
+            | Node::Constant(_)
+            | Node::Rgb(_)
+            | Node::Noise(_)
+            | Node::Gradient
+            | Node::Cells { .. }
+            | Node::Circle { .. }
+            | Node::RoundedBox { .. }
+            | Node::Fbm { .. }
+            | Node::Input(_) => {}
+            Node::ScatterLayout { density, .. } => {
+                if let Some(density) = density {
+                    visit(density);
+                }
+            }
+            Node::Splatter {
                 layout,
                 background,
                 patterns,
             } => {
-                variants = patterns.as_slice();
-                [Some(layout.as_str()), Some(background.as_str()), None]
+                visit(layout);
+                visit(background);
+                for (pattern, mask) in patterns {
+                    visit(pattern);
+                    if let Some(mask) = mask {
+                        visit(mask);
+                    }
+                }
             }
-            Self::Path { .. }
-            | Self::Gradient
-            | Self::Input(_)
-            | Self::Rgb(_)
-            | Self::Cells { .. }
-            | Self::Constant(_)
-            | Self::Noise(_)
-            | Self::Circle { .. }
-            | Self::RoundedBox { .. }
-            | Self::Fbm { .. } => [None, None, None],
-            Self::GradientMap {
+            Node::GradientStops { input, stops } => {
+                visit(input);
+                for (_, color) in stops {
+                    visit(color);
+                }
+            }
+            Node::AdvancedBevel {
+                input, width_map, ..
+            } => {
+                visit(input);
+                if let Some(width_map) = width_map {
+                    visit(width_map);
+                }
+            }
+            Node::GradientMap {
                 low: a,
                 high: b,
-                input: mask,
+                input: c,
             }
-            | Self::Blend { a, b, mask }
-            | Self::Warp {
+            | Node::Blend { a, b, mask: c }
+            | Node::BlendMode { a, b, mask: c, .. }
+            | Node::Warp {
                 input: a,
                 x: b,
-                y: mask,
+                y: c,
                 ..
-            } => [Some(a.as_str()), Some(b.as_str()), Some(mask.as_str())],
-            Self::DirectionalWarp {
+            } => {
+                visit(a);
+                visit(b);
+                visit(c);
+            }
+            Node::DirectionalWarp {
                 input: a, map: b, ..
             }
-            | Self::SlopeWarp {
+            | Node::SlopeWarp {
                 input: a, guide: b, ..
             }
-            | Self::SlopeExtrema {
+            | Node::SlopeExtrema {
                 input: a, guide: b, ..
             }
-            | Self::SlopeBlur {
+            | Node::SlopeBlur {
                 input: a, guide: b, ..
             }
-            | Self::NearestSource { mask: a, source: b }
-            | Self::Subtract(a, b)
-            | Self::Add(a, b)
-            | Self::Multiply(a, b) => [Some(a.as_str()), Some(b.as_str()), None],
-            Self::AdvancedBevel {
-                input, width_map, ..
-            } => [Some(input.as_str()), width_map.as_deref(), None],
-            Self::Stroke { path: input, .. }
-            | Self::CurveLayout { path: input, .. }
-            | Self::Normal { input, .. }
-            | Self::Ao { input, .. }
-            | Self::Curvature { input, .. }
-            | Self::Levels { input, .. }
-            | Self::Distance { input, .. }
-            | Self::Bevel { input, .. }
-            | Self::EdgeDetect { input }
-            | Self::HistogramScan { input, .. }
-            | Self::FloodFill { input }
-            | Self::RegionRandom { input, .. }
-            | Self::Blur { input, .. }
-            | Self::Socket(input, _)
-            | Self::Copy(input)
-            | Self::Invert(input)
-            | Self::Clamp { input, .. }
-            | Self::Unary { input, .. }
-            | Self::Smoothstep { input, .. }
-            | Self::Remap { input, .. }
-            | Self::Quantize { input, .. }
-            | Self::AutoLevels { input }
-            | Self::HistogramRange { input, .. }
-            | Self::HistogramSelect { input, .. }
-            | Self::Curve { input, .. }
-            | Self::GradientStops { input, .. }
-            | Self::Grayscale { input }
-            | Self::Transform2D { input, .. }
-            | Self::Translate { input, .. }
-            | Self::Rotate { input, .. }
-            | Self::Scale { input, .. }
-            | Self::Mirror { input, .. }
-            | Self::Symmetry { input, .. }
-            | Self::Skew { input, .. }
-            | Self::Polar { input, .. }
-            | Self::Cartesian { input, .. }
-            | Self::Tile { input, .. }
-            | Self::Crop { input, .. } => [Some(input.as_str()), None, None],
-            Self::Binary { a, b, .. } => [Some(a.as_str()), Some(b.as_str()), None],
-            Self::BlendMode { a, b, mask, .. } => {
-                [Some(a.as_str()), Some(b.as_str()), Some(mask.as_str())]
+            | Node::NearestSource { mask: a, source: b }
+            | Node::Subtract(a, b)
+            | Node::Add(a, b)
+            | Node::Multiply(a, b)
+            | Node::Binary { a, b, .. } => {
+                visit(a);
+                visit(b);
             }
+            Node::Stroke { path: input, .. }
+            | Node::CurveLayout { path: input, .. }
+            | Node::Normal { input, .. }
+            | Node::Ao { input, .. }
+            | Node::Curvature { input, .. }
+            | Node::Levels { input, .. }
+            | Node::Distance { input, .. }
+            | Node::Bevel { input, .. }
+            | Node::EdgeDetect { input }
+            | Node::HistogramScan { input, .. }
+            | Node::FloodFill { input }
+            | Node::RegionRandom { input, .. }
+            | Node::Blur { input, .. }
+            | Node::Socket(input, _)
+            | Node::Copy(input)
+            | Node::Invert(input)
+            | Node::Clamp { input, .. }
+            | Node::Unary { input, .. }
+            | Node::Smoothstep { input, .. }
+            | Node::Remap { input, .. }
+            | Node::Quantize { input, .. }
+            | Node::AutoLevels { input }
+            | Node::HistogramRange { input, .. }
+            | Node::HistogramSelect { input, .. }
+            | Node::Curve { input, .. }
+            | Node::Grayscale { input }
+            | Node::Transform2D { input, .. }
+            | Node::Translate { input, .. }
+            | Node::Rotate { input, .. }
+            | Node::Scale { input, .. }
+            | Node::Mirror { input, .. }
+            | Node::Symmetry { input, .. }
+            | Node::Skew { input, .. }
+            | Node::Polar { input, .. }
+            | Node::Cartesian { input, .. }
+            | Node::Tile { input, .. }
+            | Node::Crop { input, .. } => visit(input),
         }
-        .into_iter()
-        .flatten();
-        fixed
-            .chain(
-                variants
-                    .iter()
-                    .flat_map(|(p, m)| [Some(p.as_str()), m.as_deref()].into_iter().flatten()),
-            )
-            .chain(stops.iter().map(|(_, color)| color.as_str()))
+    }};
+}
+
+impl Node {
+    pub(crate) fn inputs(&self) -> impl Iterator<Item = &str> {
+        let mut names = Vec::new();
+        visit_inputs!(self, |name| names.push(String::as_str(name)));
+        names.into_iter()
+    }
+    pub(crate) fn inputs_mut(&mut self) -> Vec<&mut String> {
+        let mut names = Vec::new();
+        visit_inputs!(self, |name| names.push(name));
+        names
     }
 }
 
@@ -480,7 +507,7 @@ fn binding(name: &str) -> &str {
 
 #[derive(Debug, Clone)]
 pub(crate) struct Stage {
-    pub name: String,
+    pub name: Arc<str>,
     pub node: Arc<Node>,
     pub origin: Option<Origin>,
 }
@@ -497,7 +524,7 @@ impl Stage {
         Error::Node(Box::new(match &self.origin {
             Some(origin) => origin.error(&self.name, cause),
             None => NodeError {
-                node: self.name.clone(),
+                node: self.name.to_string(),
                 call: None,
                 graph: None,
                 line: None,
@@ -510,7 +537,7 @@ impl Stage {
 #[derive(Default, Debug)]
 pub struct Graph {
     pub(crate) nodes: Vec<Stage>,
-    indices: HashMap<String, usize>,
+    indices: HashMap<Arc<str>, usize>,
     kinds: Vec<Kind>,
     labeled: HashSet<usize>,
 }
@@ -546,12 +573,16 @@ impl<'a> Run<'a> {
             _ => unreachable!("path input checked on insert"),
         }
     }
+    /// Visited names whose value was cached before this run. `evaluate` visits every
+    /// ancestor; `Session::evaluate_outputs` stops at cached values.
     pub fn hits(&self) -> usize {
         self.hits
     }
     pub fn evaluated_count(&self) -> usize {
         self.order.len()
     }
+    /// Visited names that were not cached before this run, in order. Names for the same
+    /// value, such as aliases or repeated expressions, are listed but share its result.
     pub fn evaluated(&self) -> &[&'a str] {
         &self.order
     }
@@ -567,7 +598,7 @@ impl Graph {
         self.indices.get(name).map(|&i| &self.nodes[i].node)
     }
     pub(crate) fn insert_stage(&mut self, stage: Stage) -> Result<(), Error> {
-        let (name, node) = (stage.name.as_str(), stage.node.as_ref());
+        let (name, node) = (stage.name.as_ref(), stage.node.as_ref());
         if name.trim().is_empty() {
             return Err(Error::EmptyName);
         }
@@ -608,10 +639,14 @@ impl Graph {
             }
             _ => {}
         }
-        self.indices.insert(name.into(), self.nodes.len());
+        self.indices
+            .insert(Arc::clone(&stage.name), self.nodes.len());
         self.kinds.push(kind);
         self.nodes.push(stage);
         Ok(())
+    }
+    pub(crate) fn position(&self, name: &str) -> Option<usize> {
+        self.indices.get(name).copied()
     }
     pub(crate) fn kind(&self, name: &str) -> Kind {
         self.kinds[self.indices[name]]
@@ -638,18 +673,19 @@ impl Graph {
     ) -> Result<Run<'_>, Error> {
         self.run(targets, width, height, None, true)
     }
+    /// `ids` names the content of each node for `cache`, in node order.
     pub(crate) fn run(
         &self,
         targets: &[&str],
         width: u32,
         height: u32,
-        cache: Option<&mut crate::session::Cache>,
+        cache: Option<(&[u64], &mut Cache)>,
         outputs_only: bool,
     ) -> Result<Run<'_>, Error> {
         if targets.is_empty() {
             return Err(Error::NoTargets);
         }
-        let mut stack = targets
+        let targets = targets
             .iter()
             .map(|name| self.index(name))
             .collect::<Result<Vec<_>, _>>()?;
@@ -657,47 +693,64 @@ impl Graph {
         if width == 0 || height == 0 {
             return Err(Error::InvalidExtent);
         }
+        let (ids, cache) = cache.unzip();
+        let key = |i: usize| {
+            ids.map(|ids| Key {
+                id: ids[i],
+                dims: (self.kinds[i] != Kind::Path).then_some([width, height]),
+            })
+        };
+        let cost = |i: usize| {
+            if outputs_only && targets.contains(&i) {
+                TARGET
+            } else {
+                self.nodes[i].node.cost()
+            }
+        };
+        let hit = |i: usize| cache.as_deref()?.get(key(i)?);
+        // Everything below a cached output is unnecessary.
+        let plan = self.closure(&targets, |i| outputs_only && hit(i).is_some());
         let mut uses = HashMap::new();
         if outputs_only {
-            for &i in &stack {
-                uses.insert(self.nodes[i].name.as_str(), 1usize);
+            for &i in &targets {
+                uses.insert(self.nodes[i].name.as_ref(), 1usize);
             }
-        }
-        let mut needed = HashSet::new();
-        while let Some(i) = stack.pop() {
-            if needed.insert(i) {
+            for &i in plan.iter().filter(|&&i| hit(i).is_none()) {
                 for input in self.nodes[i].node.inputs() {
-                    if outputs_only {
-                        *uses.entry(input).or_default() += 1;
-                    }
-                    stack.push(self.indices[input]);
+                    *uses.entry(input).or_default() += 1;
                 }
             }
         }
-        let mut plan: Vec<_> = needed.into_iter().collect();
-        plan.sort_unstable();
-        let mut run = Run::of(HashMap::new());
-        // Stage metadata only: failed runs must preserve both values and LRU order.
-        let mut staged = cache.as_deref().cloned();
+        // Stage the bookkeeping: failed runs must preserve the cache and its order.
+        // A run of hits cannot fail and updates it in place below.
+        let refresh = |cache: &mut Cache| {
+            for i in self.closure(&targets, |_| false) {
+                cache.touch(key(i).expect("cached run"), cost(i));
+            }
+        };
+        let missing = plan.iter().any(|&i| hit(i).is_none());
+        let mut staged = cache.as_deref().filter(|_| missing).cloned();
         if let Some(next) = &mut staged {
-            next.resize([width, height]);
+            refresh(next);
         }
+        let mut run = Run::of(HashMap::new());
         for i in plan {
             let Stage { name, node, .. } = &self.nodes[i];
-            let value = if let Some(hit) = cache
-                .as_ref()
-                .and_then(|c| c.get(name))
-                .filter(|v| v.fits([width, height]))
-            {
+            if let Some(value) = hit(i) {
                 run.hits += 1;
-                Arc::clone(hit)
-            } else {
-                run.order.push(name);
-                self.compute(i, width, height, &run)
-                    .map_err(|e| self.nodes[i].error(e))?
+                run.fields.insert(name, Arc::clone(value));
+                continue;
+            }
+            run.order.push(name);
+            let repeated = staged.as_ref().and_then(|next| next.get(key(i)?));
+            let value = match repeated {
+                Some(value) => Arc::clone(value),
+                None => self
+                    .compute(i, width, height, &run)
+                    .map_err(|e| self.nodes[i].error(e))?,
             };
-            if let Some(next) = &mut staged {
-                next.record(name, &value);
+            if let Some((next, key)) = staged.as_mut().zip(key(i)) {
+                next.record(key, &value, cost(i));
             }
             run.fields.insert(name, value);
             if outputs_only {
@@ -710,10 +763,27 @@ impl Graph {
                 }
             }
         }
-        if let (Some(cache), Some(next)) = (cache, staged) {
-            *cache = next;
+        if let Some(cache) = cache {
+            match staged {
+                Some(next) => *cache = next,
+                None => refresh(cache),
+            }
         }
         Ok(run)
+    }
+
+    /// Unique targets and ancestors in topological order, not looking behind `stop`.
+    fn closure(&self, targets: &[usize], stop: impl Fn(usize) -> bool) -> Vec<usize> {
+        let mut stack = targets.to_vec();
+        let mut needed = HashSet::new();
+        while let Some(i) = stack.pop() {
+            if needed.insert(i) && !stop(i) {
+                stack.extend(self.nodes[i].node.inputs().map(|input| self.indices[input]));
+            }
+        }
+        let mut plan: Vec<_> = needed.into_iter().collect();
+        plan.sort_unstable();
+        plan
     }
 
     fn compute(

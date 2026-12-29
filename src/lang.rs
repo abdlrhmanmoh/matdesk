@@ -79,7 +79,7 @@ impl<'a> Parser<'a> {
             graph: self.graph.cloned(),
         };
         self.nodes.push(Stage {
-            name,
+            name: name.into(),
             node: Arc::new(node),
             origin: Some(origin),
         });
@@ -174,8 +174,8 @@ impl<'a> Parser<'a> {
         if root == self.owner && !self.nodes.is_empty() {
             return Ok((root, std::mem::take(&mut self.nodes)));
         }
-        if let Some(stage) = self.nodes.last_mut().filter(|s| s.name == root) {
-            stage.name = self.owner.clone()
+        if let Some(stage) = self.nodes.last_mut().filter(|s| *s.name == *root) {
+            stage.name = self.owner.as_str().into()
         } else {
             self.push(self.owner.clone(), Node::Copy(root), self.statement, None)
         }

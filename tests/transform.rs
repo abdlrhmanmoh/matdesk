@@ -506,10 +506,11 @@ fn resample_validation_and_cache_invalidation() {
             );
         }
         assert_eq!(s.evaluate(&targets, 7, 4).unwrap().evaluated_count(), 0);
-        for mode in [0, 2, 1] {
+        // Each new mode recomputes; returning to the first one is an undo.
+        for (mode, evaluated) in [(0, &["x", "out"][..]), (2, &["x", "out"]), (1, &[])] {
             s.apply(&format!("x={call},{mode})")).unwrap();
             let run = s.evaluate(&targets, 7, 4).unwrap();
-            assert_eq!(run.evaluated(), ["x", "out"], "{call},{mode}");
+            assert_eq!(run.evaluated(), evaluated, "{call},{mode}");
         }
     }
     assert_eq!(
