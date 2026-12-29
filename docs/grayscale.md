@@ -1,10 +1,10 @@
 # Phase 1C: grayscale rendering
 
-`cargo build --release`, then `target/release/strata FILE|- NODE WIDTH HEIGHT OUTPUT.png`. Use `-` for UTF-8 stdin. Each dimension is 1–8192. The CLI validates the whole document, evaluates the selected binding and its ancestors, then creates or replaces one 8-bit grayscale PNG (clamp to 0–1, multiply by 255 and round; no gamma conversion). Use a separate destination in an existing directory. Errors go to stderr with nonzero exit status; writes aren't atomic.
+`cargo build --release`, then `target/release/matdesk FILE|- NODE WIDTH HEIGHT OUTPUT.png`. Use `-` for UTF-8 stdin. Each dimension is 1–8192. The CLI validates the whole document, evaluates the selected binding and its ancestors, then creates or replaces one 8-bit grayscale PNG (clamp to 0–1, multiply by 255 and round; no gamma conversion). Use a separate destination in an existing directory. Errors go to stderr with nonzero exit status; writes aren't atomic.
 
 ```sh
-target/release/strata examples/ceramic.strata tile 768 768 target/ceramic.png
-printf 'a=circle(.5,.5,.34) | levels(-.02,.02,1) | invert()\n' | target/release/strata - a 320 200 target/disc.png
+target/release/matdesk examples/ceramic.matdesk tile 768 768 target/ceramic.png
+printf 'a=circle(.5,.5,.34) | levels(-.02,.02,1) | invert()\n' | target/release/matdesk - a 320 200 target/disc.png
 ```
 
 The [compact syntax](incremental.md) still applies. Optional labels can be supplied in any order. Pipes supply the first field argument, e.g. `clay | blur(.004)` is `blur(clay,.004)`. Scalar parameters are literals. Coordinates are fractions of one tile, right and down from top left. A UV circle on a rectangular raster appears elliptical in square pixels. All operations sample at texel centers.

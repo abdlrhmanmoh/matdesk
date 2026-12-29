@@ -1,5 +1,5 @@
 # Dried liquid: broad pools with a darker tide line. Scale in cycles per axis; strengths 0..1 suggested.
-strata 1
+matdesk 1
 graph Stains(seed=22, scale=5, amount=.4, rim=.65)
 pools = noise($seed,$scale,$scale)
 edge = fbm($seed,32,32,4)

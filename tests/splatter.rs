@@ -1,4 +1,4 @@
-use strata::Session;
+use matdesk::Session;
 
 #[test]
 fn variant_limits_and_optional_single_mask() {
@@ -45,7 +45,7 @@ fn repeatable_and_density_thins_without_moving_stamps() {
 #[test]
 fn mixed_native_and_graph_sources_share_coordinates_masks_and_choices() {
     let mut s = Session::default();
-    s.load("examples/forest_floor.strata").unwrap();
+    s.load("examples/forest_floor.matdesk").unwrap();
     s.apply(
         "g=gradient(); disc=circle(.5,.5,.3)|levels(-.01,.01,1)|invert();
         black=rgb(0,0,0); red=rgb(1,0,0);
@@ -65,7 +65,7 @@ fn mixed_native_and_graph_sources_share_coordinates_masks_and_choices() {
 #[test]
 fn tint_only_recooks_color_and_layout_edits_recook_all_passes() {
     let mut s = Session::default();
-    s.load("examples/forest_floor.strata").unwrap();
+    s.load("examples/forest_floor.matdesk").unwrap();
     let targets = ["mask", "base_color", "height", "normal", "roughness", "ao"];
     let before = s
         .evaluate(&targets, 96, 73)

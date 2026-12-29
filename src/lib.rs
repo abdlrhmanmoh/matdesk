@@ -29,7 +29,7 @@ pub use field::{Field, Noise, Pixels};
 pub use graph::{BevelProfile, BevelSide, BinaryOp, Extremum, Graph, Node, Run, UnaryOp};
 pub use session::{Edit, Session};
 
-/// Newest `.strata` language version. Text without a `strata N` header means version 1.
+/// Newest `.matdesk` language version. Text without a `matdesk N` header means version 1.
 ///
 /// Raise it when a default or an algorithm changes, and lower older definitions to
 /// nodes that keep their previous result.

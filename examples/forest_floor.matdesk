@@ -1,5 +1,5 @@
 graph ForestFloor(seed=193, count=94, green=.57)
-import "leaves/leaf.strata"
+import "leaves/leaf.matdesk"
 # Three independent leaf/vein graphs. The same variant order is used on every pass.
 fresh = @Leaf(seed=35,green=$green,bend=1.1)
 dry = @Leaf(seed=46,green=.14,bend=2.8)

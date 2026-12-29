@@ -1,5 +1,5 @@
+use matdesk::{Session, linear_to_srgb, srgb_to_linear};
 use std::{fs, io::Cursor, process::Command};
-use strata::{Session, linear_to_srgb, srgb_to_linear};
 fn close(a: f32, b: f32) {
     assert!((a - b).abs() < 1e-5, "{a} vs {b}")
 }
@@ -83,7 +83,7 @@ fn wrapped_stencils_match_tiled_interior() {
 #[test]
 fn palette_edit_is_selective() {
     let mut s = Session::default();
-    s.apply(include_str!("../examples/cobblestone.strata"))
+    s.apply(include_str!("../examples/cobblestone.matdesk"))
         .unwrap();
     let maps = ["base_color", "normal", "ao", "roughness", "metallic"];
     assert!(
@@ -102,7 +102,7 @@ fn palette_edit_is_selective() {
 }
 #[test]
 fn preview_responds_to_material_maps() {
-    let sample = |n, a, r, m| strata::shade([0.4, 0.25, 0.1], n, a, r, m);
+    let sample = |n, a, r, m| matdesk::shade([0.4, 0.25, 0.1], n, a, r, m);
     let n = [-0.3313, 0.265, 0.90554];
     let lit = sample(n, 1., 0.6, 0.);
     assert_eq!(sample(n, 0., 0.6, 0.), [0.; 3]);
@@ -113,9 +113,9 @@ fn preview_responds_to_material_maps() {
 
 #[test]
 fn cli_encodings() {
-    let dir = std::env::temp_dir().join(format!("strata-pbr-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("matdesk-pbr-{}", std::process::id()));
     fs::create_dir_all(&dir).unwrap();
-    let file = dir.join("test.strata");
+    let file = dir.join("test.matdesk");
     fs::write(
         &file,
         "height=.5;normal=normal(height,1);base_color=rgb(.5,0,1);ao=1;roughness=.5;metallic=0",
@@ -123,7 +123,7 @@ fn cli_encodings() {
     .unwrap();
     for (target, out) in [("--pbr", dir.clone()), ("height", dir.join("gray.png"))] {
         assert!(
-            Command::new(env!("CARGO_BIN_EXE_strata"))
+            Command::new(env!("CARGO_BIN_EXE_matdesk"))
                 .arg(&file)
                 .args([target, "7", "5"])
                 .arg(out)

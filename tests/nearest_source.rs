@@ -1,4 +1,4 @@
-use strata::Session;
+use matdesk::Session;
 
 #[test]
 fn nearest_source_cache_tracks_both_inputs() {
@@ -34,7 +34,7 @@ fn nearest_source_types_and_example() {
         assert!(s.apply(&format!("z=nearest_source({args})")).is_err());
     }
     let mut s = Session::default();
-    s.apply(include_str!("../examples/nearest_source.strata"))
+    s.apply(include_str!("../examples/nearest_source.matdesk"))
         .unwrap();
     let run = s.evaluate(&["base_color", "height"], 31, 19).unwrap();
     assert!(run.color("base_color").is_some());

@@ -51,11 +51,11 @@ For a strand that repeats across the tile, use an open path whose ends are exact
 - A [session](incremental.md) reuses path geometry at every resolution. Strokes and layouts are cached per resolution. Editing a stroke's width leaves the path and layouts cached; editing a path recomputes everything derived from it, including for a signed-zero change. Rejected edits leave caches intact.
 - A path or layout cannot be written as a PNG; the CLI says to render it through `stroke` or `splatter`. Rust callers can build `Node::Path`, `Node::Stroke` and `Node::CurveLayout` directly, with the same validation. There is no public geometry accessor on `Run`.
 
-[The example](../examples/curve_scatter.strata) combines riveted wire, stitches around a loop and a strand that tiles:
+[The example](../examples/curve_scatter.matdesk) combines riveted wire, stitches around a loop and a strand that tiles:
 
 ```sh
-cargo run --release -- examples/curve_scatter.strata --pbr 512 512 target/curve
-cargo run --release -- examples/curve_scatter.strata --view tiled 512 target/curve-tiled.png
+cargo run --release -- examples/curve_scatter.matdesk --pbr 512 512 target/curve
+cargo run --release -- examples/curve_scatter.matdesk --view tiled 512 target/curve-tiled.png
 cargo run -- --nodes path
 ```
 

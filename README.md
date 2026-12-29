@@ -1,4 +1,4 @@
-# Strata
+# Matdesk
 
 [Roadmap](docs/roadmap.md) · [Material authoring gaps](docs/node-gap-review.md)
 
@@ -8,32 +8,32 @@ A headless procedural material authoring engine in Rust. Artists and agents wire
 
 ## Quick material
 
-Combine [Dirt, Stains and Fabric](library/README.md) in an [editable canvas material](examples/worn_canvas.strata). From the repository root:
+Combine [Dirt, Stains and Fabric](library/README.md) in an [editable canvas material](examples/worn_canvas.matdesk). From the repository root:
 
 ```sh
-cargo run --release -- examples/worn_canvas.strata --pbr 512 512 target/canvas
-target/release/strata library/stains.strata --interface
-target/release/strata examples/curve_scatter.strata --view quad 384 target/stitches.png
+cargo run --release -- examples/worn_canvas.matdesk --pbr 512 512 target/canvas
+target/release/matdesk library/stains.matdesk --interface
+target/release/matdesk examples/curve_scatter.matdesk --view quad 384 target/stitches.png
 ```
 
 ## Bevel
 
-`bevel(mask,.085)` keeps the original smooth inward shoulder. Try `mask | bevel(.085,side=outward,profile=round)` to extend the rim into the background, or `mask | bevel(.085,width_map=grain,smoothing=.4)` for a varying shoulder. Radius is a positive fraction of the shorter side. Compare [editable profiles](examples/bevel.strata) and see [width, smoothing and custom curves](docs/cobblestone.md#bevel-controls).
+`bevel(mask,.085)` keeps the original smooth inward shoulder. Try `mask | bevel(.085,side=outward,profile=round)` to extend the rim into the background, or `mask | bevel(.085,width_map=grain,smoothing=.4)` for a varying shoulder. Radius is a positive fraction of the shorter side. Compare [editable profiles](examples/bevel.matdesk) and see [width, smoothing and custom curves](docs/cobblestone.md#bevel-controls).
 
 ```sh
 cargo build --release
 for n in classic ramp rounded bowl crown outside soft varied custom; do
-  target/release/strata examples/bevel.strata "$n" 384 256 "target/bevel-$n.png"
+  target/release/matdesk examples/bevel.matdesk "$n" 384 256 "target/bevel-$n.png"
 done
 ```
 
 ## Nearest source
 
-`nearest_source(mask,source)` copies a gray or linear RGB sample from the nearest foreground texel (`mask > .5`). Use the same mask to extend pigment and height together, as in [this editable graph](examples/nearest_source.strata):
+`nearest_source(mask,source)` copies a gray or linear RGB sample from the nearest foreground texel (`mask > .5`). Use the same mask to extend pigment and height together, as in [this editable graph](examples/nearest_source.matdesk):
 
 ```sh
-cargo run --release -- examples/nearest_source.strata base_color 384 256 target/nearest-color.png
-target/release/strata examples/nearest_source.strata height 384 256 target/nearest-height.png
+cargo run --release -- examples/nearest_source.matdesk base_color 384 256 target/nearest-color.png
+target/release/matdesk examples/nearest_source.matdesk height 384 256 target/nearest-height.png
 ```
 
 Distance is Euclidean in square texels, with X wrapping at the width and Y at the height, including across corners. There is no radius or cutoff. Among equally near periodic copies, choose the largest signed Y offset (down), then the largest signed X offset (right). Foreground samples stay unchanged; a full mask copies all samples and an empty mask gives zero or black. Only values propagate, not region labels.
@@ -42,10 +42,10 @@ The CPU transform scans rows then builds a lower envelope per column, taking lin
 
 ## Slope filters
 
-Compare `cut`, `grown` and `soft` in [chipped relief](examples/slope.strata):
+Compare `cut`, `grown` and `soft` in [chipped relief](examples/slope.matdesk):
 
 ```sh
-target/release/strata examples/slope.strata height 384 256 target/slope.png
+target/release/matdesk examples/slope.matdesk height 384 256 target/slope.png
 ```
 
 - `slope_blur(input,guide,radius,samples,mode=blur)` averages the center and 1–32 uphill taps. Use `mode=min` to erode bright details or `mode=max` to expand them. Radius is 0–0.25 of the shorter side.
@@ -55,21 +55,21 @@ Both use wrapped grayscale fields and the guide's central difference at the orig
 
 ## More examples
 
-With stable Rust, render the [editable ceramic tile](examples/ceramic.strata) or inspect an intermediate field:
+With stable Rust, render the [editable ceramic tile](examples/ceramic.matdesk) or inspect an intermediate field:
 
 ```sh
-cargo run --release -- examples/forest_floor.strata --view quad 384 target/forest-quad.png
-cargo run --release -- examples/leaves/leaf.strata --interface
-cargo run --release -- examples/leaves/pair.strata autumn.base_color 512 512 target/autumn.png
-cargo run --release -- examples/cobblestone.strata --view quad 384 target/quad.png
-cargo run --release -- examples/cobblestone.strata --pbr 768 768 target/pbr
-cargo run --release -- examples/cobblestone.strata height 768 768 target/cobblestone.png
-cargo run --release -- examples/ceramic.strata tile 768 768 target/ceramic.png
-target/release/strata - chips 512 320 target/chips.png < examples/ceramic.strata
-cargo run --release -- examples/adjustments.strata base_color 512 512 target/adjustments.png
-cargo run --release -- examples/transforms.strata height 512 512 target/transforms.png
-cargo run --release -- examples/transforms.strata pixelated 512 512 target/pixelated.png
-cargo run --release -- examples/curve_scatter.strata height 512 512 target/curve.png
+cargo run --release -- examples/forest_floor.matdesk --view quad 384 target/forest-quad.png
+cargo run --release -- examples/leaves/leaf.matdesk --interface
+cargo run --release -- examples/leaves/pair.matdesk autumn.base_color 512 512 target/autumn.png
+cargo run --release -- examples/cobblestone.matdesk --view quad 384 target/quad.png
+cargo run --release -- examples/cobblestone.matdesk --pbr 768 768 target/pbr
+cargo run --release -- examples/cobblestone.matdesk height 768 768 target/cobblestone.png
+cargo run --release -- examples/ceramic.matdesk tile 768 768 target/ceramic.png
+target/release/matdesk - chips 512 320 target/chips.png < examples/ceramic.matdesk
+cargo run --release -- examples/adjustments.matdesk base_color 512 512 target/adjustments.png
+cargo run --release -- examples/transforms.matdesk height 512 512 target/transforms.png
+cargo run --release -- examples/transforms.matdesk pixelated 512 512 target/pixelated.png
+cargo run --release -- examples/curve_scatter.matdesk height 512 512 target/curve.png
 cargo run -- --nodes transform
 ```
 
@@ -86,22 +86,22 @@ result = blend_mode(
     | clamp(max=1, min=0)
 ```
 
-Use positional arguments, then name controls in any order. Skip optional controls by naming later ones. Pipes fill the first native input; [graph calls](docs/subgraphs.md) use named arguments and leave exactly one field open for a pipe. Calls can span lines; begin a continuation with `|` or `|>`. See [binding and continuation rules](docs/incremental.md), [blend modes](docs/adjust.md) and [sampling filters](docs/transform.md). Numeric mode and filter codes still work. Start saved files with `strata 1` to [pin the language version](docs/subgraphs.md#file-version).
+Use positional arguments, then name controls in any order. Skip optional controls by naming later ones. Pipes fill the first native input; [graph calls](docs/subgraphs.md) use named arguments and leave exactly one field open for a pipe. Calls can span lines; begin a continuation with `|` or `|>`. See [binding and continuation rules](docs/incremental.md), [blend modes](docs/adjust.md) and [sampling filters](docs/transform.md). Numeric mode and filter codes still work. Start saved files with `matdesk 1` to [pin the language version](docs/subgraphs.md#file-version).
 
 ## Discover and use nodes
 
-`strata --nodes [FILTER]` searches names and categories (ASCII case-insensitive substring). The 70 entries are **32 built-in DSL calls, 35 catalog calls and 3 editable graphs**, not 70 kernels. Operators such as `*` are syntax for existing calls. `--inspect NAME` gives types, defaults, units in context and a standalone DSL example without rendering. Discovery ignores local overrides; DSL names remain case-sensitive.
+`matdesk --nodes [FILTER]` searches names and categories (ASCII case-insensitive substring). The 70 entries are **32 built-in DSL calls, 35 catalog calls and 3 editable graphs**, not 70 kernels. Operators such as `*` are syntax for existing calls. `--inspect NAME` gives types, defaults, units in context and a standalone DSL example without rendering. Discovery ignores local overrides; DSL names remain case-sensitive.
 
 ```sh
-strata --nodes noise
-strata --nodes @          # bundled graphs only
-strata --nodes weathering # Dirt and Stains
-strata --nodes textile    # Fabric
-strata --inspect Dirt     # @Dirt also works
-printf 'cloth=@Fabric(); soil=@Dirt(); result=cloth+soil*.1\n' | strata - result 256 160 worn.png
+matdesk --nodes noise
+matdesk --nodes @          # bundled graphs only
+matdesk --nodes weathering # Dirt and Stains
+matdesk --nodes textile    # Fabric
+matdesk --inspect Dirt     # @Dirt also works
+printf 'cloth=@Fabric(); soil=@Dirt(); result=cloth+soil*.1\n' | matdesk - result 256 160 worn.png
 ```
 
-Use `strata::discovery::nodes("")` or `strata::discovery::inspect("Dirt")` from Rust. The immutable index is built once on demand; no filesystem search or pixel evaluation. The original `catalog()` and `describe_node()` still cover just the catalog. See [generator conventions and trusted overrides](library/README.md).
+Use `matdesk::discovery::nodes("")` or `matdesk::discovery::inspect("Dirt")` from Rust. The immutable index is built once on demand; no filesystem search or pixel evaluation. The original `catalog()` and `describe_node()` still cover just the catalog. See [generator conventions and trusted overrides](library/README.md).
 
 Other examples and checks:
 
@@ -127,10 +127,10 @@ For repeated edits, use `Session::apply("n=noise(47,8); out=n*.7 | clamp(0,1)")`
 - [Proposed graph, agent protocol and cobblestone benchmark](docs/research/design.md)
 - [Contributor and agent instructions](AGENTS.md)
 
-The [cobblestone material](examples/cobblestone.strata) demonstrates map generation, not the full proposed benchmark.
+The [cobblestone material](examples/cobblestone.matdesk) demonstrates map generation, not the full proposed benchmark.
 
 ## License
 
-Unless otherwise noted, Strata's original code, documentation and procedural graphs are available under either the [MIT License](LICENSE-MIT) or the [Apache License, Version 2.0](LICENSE-APACHE), at your choice.
+Unless otherwise noted, Matdesk's original code, documentation and procedural graphs are available under either the [MIT License](LICENSE-MIT) or the [Apache License, Version 2.0](LICENSE-APACHE), at your choice.
 
 Third-party material retains its own licensing terms. See [credits and notices](THIRD_PARTY.md).

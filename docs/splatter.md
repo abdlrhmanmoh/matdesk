@@ -25,11 +25,11 @@ base_color = spots | splatter(rgb(.02,.01,.01),rgb(.6,.1,.02),disc)
 
 ## Forest floor
 
-[ForestFloor](../examples/forest_floor.strata) uses three editable Leaf → Veins graphs over procedural loam. Change `seed`, `count` or `green` in its header, or patch `fresh` independently in a loaded session. `fall` drives four aligned passes. Inspect the flat shaded `target/forest/preview.png`, the raw maps, a CPU quad and a non-square mask:
+[ForestFloor](../examples/forest_floor.matdesk) uses three editable Leaf → Veins graphs over procedural loam. Change `seed`, `count` or `green` in its header, or patch `fresh` independently in a loaded session. `fall` drives four aligned passes. Inspect the flat shaded `target/forest/preview.png`, the raw maps, a CPU quad and a non-square mask:
 
 ```sh
 cargo build --release
-target/release/strata examples/forest_floor.strata --pbr 768 768 target/forest
-target/release/strata examples/forest_floor.strata --view quad 384 target/forest-quad.png
-target/release/strata examples/forest_floor.strata mask 512 320 target/forest-mask.png
+target/release/matdesk examples/forest_floor.matdesk --pbr 768 768 target/forest
+target/release/matdesk examples/forest_floor.matdesk --view quad 384 target/forest-quad.png
+target/release/matdesk examples/forest_floor.matdesk mask 512 320 target/forest-mask.png
 ```

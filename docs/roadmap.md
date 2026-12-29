@@ -1,16 +1,16 @@
-# Strata roadmap
+# Matdesk roadmap
 
 ## Available now
 
 - **Core groundwork.** [Located errors](incremental.md#errors), [file versions](subgraphs.md#file-version), single-value uniform fields, a [content-keyed cache](incremental.md#cache) and a [region](cobblestone.md#region-identity) kind whose random shades survive resolution changes.
 
-- **1M.4: [advanced bevel](cobblestone.md#bevel-controls).** Inward and outward profiles, endpoint smoothing and gray width maps. [Editable comparison](../examples/bevel.strata); custom profiles use a downstream curve.
+- **1M.4: [advanced bevel](cobblestone.md#bevel-controls).** Inward and outward profiles, endpoint smoothing and gray width maps. [Editable comparison](../examples/bevel.matdesk); custom profiles use a downstream curve.
 
-- **1M.3: [nearest source](../README.md#nearest-source).** Periodic gray and color propagation with deterministic ties. [Editable example](../examples/nearest_source.strata).
+- **1M.3: [nearest source](../README.md#nearest-source).** Periodic gray and color propagation with deterministic ties. [Editable example](../examples/nearest_source.matdesk).
 
 - **1M.2: [call syntax](incremental.md).** Unordered labels, skipped defaults, readable blend and sampling choices, multiline calls and leading pipes. Reordering named arguments preserves cache reuse. Graph parameters remain numeric; no general enum declarations.
 
-- **1M.1: slope filters.** [Mean/min/max and signed scalar slope warp](../README.md#slope-filters) preserve the mean default and explicit XY warp. [Editable example](../examples/slope.strata).
+- **1M.1: slope filters.** [Mean/min/max and signed scalar slope warp](../README.md#slope-filters) preserve the mean default and explicit XY warp. [Editable example](../examples/slope.matdesk).
 - **Unified discovery (70 entries).** [CLI and Rust API](../README.md#discover-and-use-nodes) cover 32 built-in DSL calls, 35 catalog operations and 3 embedded graphs. File-local imports can override these graphs; they are not indexed. No dynamic package discovery.
 
 - [Math and adjustments](adjust.md): 20 catalog entries including grayscale conversion, curves and gradient stops, plus one blend operation with 12 modes.

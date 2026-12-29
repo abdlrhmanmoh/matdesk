@@ -1,6 +1,6 @@
 graph Damage(seed=17)
-import "leaf.strata"
-import "edge_damage.strata"
+import "leaf.matdesk"
+import "edge_damage.matdesk"
 leaf = @Leaf()
 grain = noise($seed, 48, 52)
 disc = circle(.5,.5,.31) | levels(-.003,.003,1) | invert()

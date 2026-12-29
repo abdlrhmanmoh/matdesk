@@ -1,5 +1,5 @@
 graph Pair(seed=47)
-import "leaf.strata"
+import "leaf.matdesk"
 spring = @Leaf(green=.68)
 autumn = @Leaf(seed=$seed,green=.18,bend=2.4)
 out mask = spring.mask

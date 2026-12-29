@@ -1,8 +1,8 @@
+use matdesk::{Edit, Error, Session};
 use std::fs;
-use strata::{Edit, Error, Session};
 
-const PAIR: &str = "examples/leaves/pair.strata";
-const LEAF: &str = "examples/leaves/leaf.strata";
+const PAIR: &str = "examples/leaves/pair.matdesk";
+const LEAF: &str = "examples/leaves/leaf.matdesk";
 
 #[test]
 fn standalone_and_nested_ports() {
@@ -117,7 +117,7 @@ fn named_inline_errors() {
         "graph X(); out x=1; out x=2",
         "graph X(); a=@X(); out x=a.x",
         "graph X(); out x=y; y=x",
-        "import \"other.strata\"",
+        "import \"other.matdesk\"",
     ] {
         assert!(s.apply(source).is_err(), "{source}");
         assert_eq!(s.interface(), "Gain(g=.25) -> value:Gray");
@@ -126,14 +126,14 @@ fn named_inline_errors() {
 
 #[test]
 fn relative_imports_reload_and_cycles() {
-    let dir = std::env::temp_dir().join(format!("strata-modules-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("matdesk-modules-{}", std::process::id()));
     fs::create_dir_all(dir.join("sub")).unwrap();
-    let root = dir.join("root.strata");
-    let child = dir.join("sub/c.strata");
+    let root = dir.join("root.matdesk");
+    let child = dir.join("sub/c.matdesk");
     let mut s = Session::default();
     fs::write(
         &root,
-        "import \"sub/c.strata\"; a=@C(); b=@C(seed=7); result=a.n+b.n",
+        "import \"sub/c.matdesk\"; a=@C(); b=@C(seed=7); result=a.n+b.n",
     )
     .unwrap();
     assert!(s.load(&root).is_err());
@@ -149,9 +149,9 @@ fn relative_imports_reload_and_cycles() {
     // b already computed the noise that a now asks for.
     assert_eq!(r.evaluated(), ["result"]);
     for (body, msg) in [
-        ("import \"../root.strata\"", "cycle"),
+        ("import \"../root.matdesk\"", "cycle"),
         ("import \"foo.txt\"", "relative"),
-        ("import \"/tmp/no.strata\"", "relative"),
+        ("import \"/tmp/no.matdesk\"", "relative"),
         ("n=1", "header"),
         ("graph C(seed=1); out n=outside", "a#outside"),
         ("graph C(seed=1); out n=n", "Cycle"),

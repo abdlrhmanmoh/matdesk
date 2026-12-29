@@ -1,4 +1,4 @@
-use strata::Session;
+use matdesk::Session;
 
 #[test]
 fn ramp_wrap_and_legacy_forms() {
@@ -61,7 +61,7 @@ fn invalid_slope_calls() {
 #[test]
 fn example_edits_invalidate_only_dependents() {
     let mut s = Session::default();
-    s.apply(include_str!("../examples/slope.strata")).unwrap();
+    s.apply(include_str!("../examples/slope.matdesk")).unwrap();
     let first = s
         .evaluate(&["height"], 127, 83)
         .unwrap()

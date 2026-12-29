@@ -1,9 +1,9 @@
+use matdesk::{Graph, Node, Session};
 use std::{
     fs,
     io::{Cursor, Write},
     process::{Command, Stdio},
 };
-use strata::{Graph, Node, Session};
 
 fn session(source: &str) -> Session {
     let mut s = Session::default();
@@ -109,21 +109,21 @@ fn validation_and_cache() {
 
 #[test]
 fn cli_file_stdin_and_failure() {
-    let path = std::env::temp_dir().join(format!("strata-{}.png", std::process::id()));
+    let path = std::env::temp_dir().join(format!("matdesk-{}.png", std::process::id()));
     let cli = |file: &str, node: &str| {
-        let mut c = Command::new(env!("CARGO_BIN_EXE_strata"));
+        let mut c = Command::new(env!("CARGO_BIN_EXE_matdesk"));
         c.args([file, node, "13", "7"]).arg(&path);
         c
     };
     assert!(
-        !cli("examples/ceramic.strata", "missing")
+        !cli("examples/ceramic.matdesk", "missing")
             .output()
             .unwrap()
             .status
             .success()
     );
     assert!(
-        cli("examples/ceramic.strata", "tile")
+        cli("examples/ceramic.matdesk", "tile")
             .output()
             .unwrap()
             .status
@@ -134,7 +134,7 @@ fn cli_file_stdin_and_failure() {
     proc.stdin
         .take()
         .unwrap()
-        .write_all(include_bytes!("../examples/ceramic.strata"))
+        .write_all(include_bytes!("../examples/ceramic.matdesk"))
         .unwrap();
     assert!(proc.wait().unwrap().success());
     assert_eq!(fs::read(&path).unwrap(), file);

@@ -57,6 +57,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "matdesk"
+version = "0.1.0"
+dependencies = [
+ "png",
+]
+
+[[package]]
 name = "miniz_oxide"
 version = "0.8.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -103,13 +110,6 @@ checksum = "fe0bb60b4d32f2b470fe03345e9595395ea33f6ae1e41d2b2d83a8d7efe03fab"
 dependencies = [
  "adler32furious",
  "crc32fast",
-]
-
-[[package]]
-name = "strata"
-version = "0.1.0"
-dependencies = [
- "png",
 ]
 
 [[package]]

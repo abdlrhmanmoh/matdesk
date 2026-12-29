@@ -1,12 +1,12 @@
+use matdesk::{
+    Session, catalog,
+    discovery::{Origin, inspect, nodes},
+};
 use std::{
     collections::HashSet,
     fs,
     io::Write,
     process::{Command, Stdio},
-};
-use strata::{
-    Session, catalog,
-    discovery::{Origin, inspect, nodes},
 };
 
 #[test]
@@ -42,7 +42,7 @@ fn parser_inventory_and_runnable_examples() {
 }
 
 fn cli(args: &[&str]) -> String {
-    let out = Command::new(env!("CARGO_BIN_EXE_strata"))
+    let out = Command::new(env!("CARGO_BIN_EXE_matdesk"))
         .current_dir(std::env::temp_dir())
         .args(args)
         .output()
@@ -91,7 +91,7 @@ fn search_and_inspect() {
     ] {
         assert!(desc.contains(part), "{desc}");
     }
-    let out = Command::new(env!("CARGO_BIN_EXE_strata"))
+    let out = Command::new(env!("CARGO_BIN_EXE_matdesk"))
         .args(["--inspect", "missing"])
         .output()
         .unwrap();
@@ -108,7 +108,7 @@ fn embedded_matches_sources_and_reuses_cache() {
     for (name, port) in [("Dirt", "mask"), ("Stains", "mask"), ("Fabric", "height")] {
         let mut direct = Session::default();
         direct
-            .load(format!("library/{}.strata", name.to_lowercase()))
+            .load(format!("library/{}.matdesk", name.to_lowercase()))
             .unwrap();
         let mut s = Session::default();
         let patch = format!("a=@{name}(); b=a.{port}");
@@ -119,18 +119,18 @@ fn embedded_matches_sources_and_reuses_cache() {
         );
         s.apply(&patch).unwrap();
         assert!(s.apply("a=@NoSuchGraph()").is_err());
-        assert!(s.apply("import \"library/dirt.strata\"").is_err());
+        assert!(s.apply("import \"library/dirt.matdesk\"").is_err());
         assert_eq!(s.evaluate(&["b"], 37, 29).unwrap().evaluated_count(), 0);
     }
 }
 
 #[test]
 fn trusted_local_override_and_stdin_isolation() {
-    let dir = std::env::temp_dir().join(format!("strata-discovery-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("matdesk-discovery-{}", std::process::id()));
     fs::create_dir(&dir).unwrap();
-    let file = dir.join("root.strata");
-    fs::write(dir.join("dirt.strata"), "graph Dirt(); out custom=.25").unwrap();
-    let import = "import \"dirt.strata\";";
+    let file = dir.join("root.matdesk");
+    fs::write(dir.join("dirt.matdesk"), "graph Dirt(); out custom=.25").unwrap();
+    let import = "import \"dirt.matdesk\";";
     fs::write(&file, format!("{import} a=@Dirt(); b=@Fabric()")).unwrap();
     let mut s = Session::default();
     s.load(&file).unwrap();
@@ -148,7 +148,7 @@ fn trusted_local_override_and_stdin_isolation() {
     fs::write(&file, "a=@Dirt().mask").unwrap();
     s.load(&file).unwrap();
     assert!(s.apply("graph Dirt();out mask=@Dirt()").is_err());
-    let mut child = Command::new(env!("CARGO_BIN_EXE_strata"))
+    let mut child = Command::new(env!("CARGO_BIN_EXE_matdesk"))
         .current_dir(&dir)
         .args(["-", "out", "31", "19", "test.png"])
         .stdin(Stdio::piped())

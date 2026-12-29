@@ -1,5 +1,5 @@
+use matdesk::{Graph, Node, Noise};
 use std::io::Write;
-use strata::{Graph, Node, Noise};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut graph = Graph::default();

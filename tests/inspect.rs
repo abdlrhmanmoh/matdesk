@@ -1,10 +1,10 @@
 use std::{fs, process::Command};
 #[test]
 fn view_cli() {
-    let path = std::env::temp_dir().join(format!("strata-view-{}.png", std::process::id()));
+    let path = std::env::temp_dir().join(format!("matdesk-view-{}.png", std::process::id()));
     let run = |view: &str, extra: &[&str]| {
-        Command::new(env!("CARGO_BIN_EXE_strata"))
-            .args(["examples/cobblestone.strata", "--view", view, "48"])
+        Command::new(env!("CARGO_BIN_EXE_matdesk"))
+            .args(["examples/cobblestone.matdesk", "--view", view, "48"])
             .arg(&path)
             .args(extra)
             .output()

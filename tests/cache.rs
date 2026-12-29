@@ -1,4 +1,4 @@
-use strata::{Error, Run, Session, inspect::MAPS};
+use matdesk::{Error, Run, Session, inspect::MAPS};
 
 const GRAPH: &str = "a=noise(1,4); b=blur(a,.05); w=path(0,0,.1,.2,.9,.8); s=stroke(w,.05); z=b*s";
 
@@ -122,7 +122,7 @@ fn failed_runs_leave_the_cache_alone() {
 
 #[test]
 fn oversized_material_repeats_stay_cheap() {
-    let mut s = session(include_str!("../examples/cobblestone.strata"));
+    let mut s = session(include_str!("../examples/cobblestone.matdesk"));
     let (w, h) = (96, 60);
     let fresh = {
         let run = s.graph().evaluate(&MAPS, w, h).unwrap();

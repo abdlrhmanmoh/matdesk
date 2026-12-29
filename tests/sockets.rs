@@ -1,19 +1,19 @@
+use matdesk::{Edit, Session};
 use std::fs;
-use strata::{Edit, Session};
 
 #[test]
 fn nested_round_trip_and_selective_reuse() {
-    let dir = std::env::temp_dir().join(format!("strata-sockets-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("matdesk-sockets-{}", std::process::id()));
     fs::create_dir_all(&dir).unwrap();
     fs::write(
-        dir.join("pass.strata"),
+        dir.join("pass.matdesk"),
         "graph Pass(x:gray,c:color,n:normal);out g=x;out tint=c;out direction=n",
     )
     .unwrap();
     fs::write(
-        dir.join("wrap.strata"),
+        dir.join("wrap.matdesk"),
         r#"graph Wrap(x:gray,c:color,n:normal)
- import "pass.strata"
+ import "pass.matdesk"
  p=c | @Pass(n=n,x=x)
  out gray=p.g
  out color=p.tint
@@ -21,7 +21,7 @@ fn nested_round_trip_and_selective_reuse() {
     )
     .unwrap();
     let mut s = Session::default();
-    s.load(dir.join("wrap.strata")).unwrap();
+    s.load(dir.join("wrap.matdesk")).unwrap();
     assert_eq!(
         s.interface(),
         "Wrap(x:Gray, c:Color, n:Normal) -> gray:Gray, color:Color, normal:Normal"
@@ -33,8 +33,8 @@ fn nested_round_trip_and_selective_reuse() {
             .contains("missing input c")
     );
     fs::write(
-        dir.join("root.strata"),
-        r#"import "wrap.strata"
+        dir.join("root.matdesk"),
+        r#"import "wrap.matdesk"
  a=@Wrap(x=g*1,c=t,n=d)
  d=normal(g,.2)
  g=noise(3,4)
@@ -42,7 +42,7 @@ fn nested_round_trip_and_selective_reuse() {
  b=@Wrap(x=a.gray,c=a.color,n=a.normal).normal"#,
     )
     .unwrap();
-    s.load(dir.join("root.strata")).unwrap();
+    s.load(dir.join("root.matdesk")).unwrap();
     let targets = ["a.gray", "a.color", "b"];
     let r = s.evaluate(&targets, 17, 11).unwrap();
     assert_eq!(r.get("a.gray"), r.get("g"));
@@ -66,7 +66,7 @@ fn nested_round_trip_and_selective_reuse() {
 #[test]
 fn pipe_and_named_values() {
     let mut s = Session::default();
-    s.load("examples/leaves/damage.strata").unwrap();
+    s.load("examples/leaves/damage.matdesk").unwrap();
     s.apply("a=disc | @EdgeDamage(noise=grain); b=a*1; c=blur(@EdgeDamage(mask=leaf.mask,noise=noise(17,48,52),amount=.7),.002)").unwrap();
     assert!(
         s.evaluate(&["leaf"], 73, 51)

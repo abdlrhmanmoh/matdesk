@@ -1,3 +1,4 @@
+use matdesk::{Run, Session, linear_to_srgb, shade};
 use png::{BitDepth, ColorType};
 use std::{
     env, fs,
@@ -5,7 +6,6 @@ use std::{
     path::Path,
     process::ExitCode,
 };
-use strata::{Run, Session, linear_to_srgb, shade};
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 fn byte(x: f32) -> u8 {
     (x.clamp(0., 1.) * 255.).round() as u8
@@ -65,7 +65,7 @@ fn map(run: &Run, name: &str, path: &Path) -> Result<()> {
         )
     }
 }
-use strata::inspect::{Camera, MAPS, Material, View};
+use matdesk::inspect::{Camera, MAPS, Material, View};
 fn inspect(file: &str, args: &[String]) -> Result<()> {
     let [name, size, path, options @ ..] = args else {
         return Err("expected VIEW SIZE OUTPUT.png [YAW PITCH ZOOM]".into());
@@ -155,18 +155,18 @@ fn render() -> Result<()> {
     let args: Vec<_> = env::args().skip(1).collect();
     if args.first().map(String::as_str) == Some("--nodes") {
         if args.len() > 2 {
-            return Err("usage: strata --nodes [FILTER]".into());
+            return Err("usage: matdesk --nodes [FILTER]".into());
         }
-        for info in strata::discovery::nodes(args.get(1).map_or("", String::as_str)) {
+        for info in matdesk::discovery::nodes(args.get(1).map_or("", String::as_str)) {
             println!("{} [{}]", info.signature(false), info.category);
         }
         return Ok(());
     }
     if args.first().map(String::as_str) == Some("--inspect") {
         let [_, name] = args.as_slice() else {
-            return Err("usage: strata --inspect NAME".into());
+            return Err("usage: matdesk --inspect NAME".into());
         };
-        let entry = strata::discovery::inspect(name)
+        let entry = matdesk::discovery::inspect(name)
             .ok_or_else(|| format!("unknown node {name}; try --nodes"))?;
         println!(
             "{} [{}]\n{}\n{}",
@@ -189,7 +189,7 @@ fn render() -> Result<()> {
         return inspect(file, rest);
     }
     let [file, target, width, height, path] = args.as_slice() else {
-        return Err("usage: strata --nodes [FILTER] | strata --inspect NAME | strata FILE|- --interface | strata FILE|- NODE WIDTH HEIGHT OUTPUT.png | strata FILE|- --pbr WIDTH HEIGHT DIR | strata FILE|- --view VIEW SIZE OUTPUT.png [YAW PITCH ZOOM]".into());
+        return Err("usage: matdesk --nodes [FILTER] | matdesk --inspect NAME | matdesk FILE|- --interface | matdesk FILE|- NODE WIDTH HEIGHT OUTPUT.png | matdesk FILE|- --pbr WIDTH HEIGHT DIR | matdesk FILE|- --view VIEW SIZE OUTPUT.png [YAW PITCH ZOOM]".into());
     };
     let (w, h) = (width.parse::<u32>()?, height.parse::<u32>()?);
     if !(1..=8192).contains(&w) || !(1..=8192).contains(&h) {
@@ -226,7 +226,7 @@ fn main() -> ExitCode {
     match render() {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
-            eprintln!("strata: {e}");
+            eprintln!("matdesk: {e}");
             ExitCode::FAILURE
         }
     }

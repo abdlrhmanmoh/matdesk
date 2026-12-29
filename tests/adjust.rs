@@ -1,5 +1,5 @@
+use matdesk::{Error, Graph, Node, Session};
 use std::process::Command;
-use strata::{Error, Graph, Node, Session};
 
 fn session(source: &str) -> Session {
     let mut s = Session::default();
@@ -9,11 +9,11 @@ fn session(source: &str) -> Session {
 fn close(a: f32, b: f32) {
     assert!((a - b).abs() < 1e-6, "{a} vs {b}");
 }
-fn row(run: &strata::Run<'_>, name: &str) -> Vec<f32> {
+fn row(run: &matdesk::Run<'_>, name: &str) -> Vec<f32> {
     let p = run.get(name).unwrap().pixels();
     p.to_vec()[..4].to_vec()
 }
-fn assert_row(run: &strata::Run<'_>, name: &str, expected: [f32; 4]) {
+fn assert_row(run: &matdesk::Run<'_>, name: &str, expected: [f32; 4]) {
     for (got, want) in row(run, name).into_iter().zip(expected) {
         close(got, want);
     }
@@ -362,20 +362,20 @@ fn parameter_cache_identity_and_color_reuse() {
 
 #[test]
 fn typed_socket_ports_for_catalog_nodes() {
-    let dir = std::env::temp_dir().join(format!("strata-adjust-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("matdesk-adjust-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(
-        dir.join("palette.strata"),
+        dir.join("palette.matdesk"),
         "graph Palette(x:gray)\nout color = x | gradient_stops(0,rgb(0,0,0),1,rgb(1,0,0))\nout shaped = x | curve(.25,.1,.75,.9)\nout turned = x | rotate(90)",
     )
     .unwrap();
     std::fs::write(
-        dir.join("root.strata"),
-        "import \"palette.strata\"\ng=gradient()\np=g | @Palette()\ncolor=p.color\nshaped=p.shaped\nturned=p.turned\nluma=grayscale(p.color)",
+        dir.join("root.matdesk"),
+        "import \"palette.matdesk\"\ng=gradient()\np=g | @Palette()\ncolor=p.color\nshaped=p.shaped\nturned=p.turned\nluma=grayscale(p.color)",
     )
     .unwrap();
     let mut s = Session::default();
-    s.load(dir.join("root.strata")).unwrap();
+    s.load(dir.join("root.matdesk")).unwrap();
     let run = s
         .evaluate(&["color", "shaped", "turned", "luma"], 5, 3)
         .unwrap();
@@ -391,7 +391,7 @@ fn typed_socket_ports_for_catalog_nodes() {
 #[test]
 fn example_documents_evaluate() {
     let mut s = Session::default();
-    s.load("examples/adjustments.strata").unwrap();
+    s.load("examples/adjustments.matdesk").unwrap();
     let run = s
         .evaluate(
             &["height", "base_color", "roughness", "normal", "ao"],
@@ -406,7 +406,7 @@ fn example_documents_evaluate() {
     assert!(run.get("roughness").is_some());
 
     let mut s = Session::default();
-    s.load("examples/transforms.strata").unwrap();
+    s.load("examples/transforms.matdesk").unwrap();
     let run = s
         .evaluate(
             &["height", "base_color", "normal", "ao", "roughness"],
@@ -422,7 +422,7 @@ fn example_documents_evaluate() {
 
 #[test]
 fn catalog_metadata_and_cli_discovery() {
-    let specs = strata::catalog();
+    let specs = matdesk::catalog();
     let mut names: Vec<_> = specs.iter().map(|s| s.name).collect();
     names.sort_unstable();
     names.dedup();
@@ -431,17 +431,17 @@ fn catalog_metadata_and_cli_discovery() {
         assert!(!spec.category.is_empty());
         assert!(!spec.summary.is_empty());
         assert!(!spec.output.is_empty());
-        assert_eq!(strata::describe_node(spec.name), Some(spec));
+        assert_eq!(matdesk::describe_node(spec.name), Some(spec));
         let sig = spec.signature();
         assert!(sig.starts_with(spec.name), "{sig}");
         assert!(sig.contains("->"));
         assert!(!spec.args.is_empty());
     }
     assert_eq!(
-        strata::describe_node("gradient_stops").unwrap().min_repeat,
+        matdesk::describe_node("gradient_stops").unwrap().min_repeat,
         2
     );
-    assert!(strata::describe_node("missing").is_none());
+    assert!(matdesk::describe_node("missing").is_none());
 
     let sources = [
         "divide(a=x,b=y)",
@@ -487,7 +487,7 @@ fn catalog_metadata_and_cli_discovery() {
     assert!(s.evaluate(&refs, 5, 3).is_ok());
     for src in sources {
         let name = src.split('(').next().unwrap();
-        assert!(strata::describe_node(name).is_some(), "{name}");
+        assert!(matdesk::describe_node(name).is_some(), "{name}");
     }
 
     // Pipes, defaults, and labels work through the generic catalog parser.
@@ -516,7 +516,7 @@ fn catalog_metadata_and_cli_discovery() {
         assert!(s.apply(bad).is_err(), "{bad}");
     }
 
-    let out = Command::new(env!("CARGO_BIN_EXE_strata"))
+    let out = Command::new(env!("CARGO_BIN_EXE_matdesk"))
         .args(["--nodes", "transform"])
         .output()
         .unwrap();
@@ -525,7 +525,7 @@ fn catalog_metadata_and_cli_discovery() {
     assert!(text.contains("transform2d("));
     assert!(text.contains("crop("));
     assert!(!text.contains("divide("));
-    let all = Command::new(env!("CARGO_BIN_EXE_strata"))
+    let all = Command::new(env!("CARGO_BIN_EXE_matdesk"))
         .arg("--nodes")
         .output()
         .unwrap();

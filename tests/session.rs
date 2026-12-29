@@ -1,4 +1,4 @@
-use strata::{Edit::*, Error, Node::*, Session};
+use matdesk::{Edit::*, Error, Node::*, Session};
 
 #[test]
 fn atomic_patches_and_deletes() {

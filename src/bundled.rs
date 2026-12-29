@@ -12,15 +12,15 @@ pub(crate) static GENERATORS: LazyLock<Vec<Generator>> = LazyLock::new(|| {
     [
         (
             "generator/weathering",
-            include_str!("../library/dirt.strata"),
+            include_str!("../library/dirt.matdesk"),
         ),
         (
             "generator/weathering",
-            include_str!("../library/stains.strata"),
+            include_str!("../library/stains.matdesk"),
         ),
         (
             "generator/textile",
-            include_str!("../library/fabric.strata"),
+            include_str!("../library/fabric.matdesk"),
         ),
     ]
     .into_iter()

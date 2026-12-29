@@ -1,4 +1,4 @@
-use strata::Session;
+use matdesk::Session;
 
 #[test]
 fn legacy_and_uniform_maps_match_exactly() {
@@ -108,7 +108,7 @@ fn bevel_cache_and_atomic_edits() {
 #[test]
 fn editable_bevel_comparison() {
     let mut s = Session::default();
-    s.apply(include_str!("../examples/bevel.strata")).unwrap();
+    s.apply(include_str!("../examples/bevel.matdesk")).unwrap();
     s.evaluate(
         &[
             "classic", "ramp", "rounded", "bowl", "crown", "outside", "soft", "varied", "custom",

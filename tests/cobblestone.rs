@@ -1,4 +1,4 @@
-use strata::{Error, Graph, Node, Session};
+use matdesk::{Error, Graph, Node, Session};
 
 #[test]
 fn identity_survives_alias_and_cache_but_not_arithmetic() {
@@ -73,7 +73,7 @@ fn slope_and_scan() {
 #[test]
 fn example_repeat_and_partial_edit() {
     let mut s = Session::default();
-    s.apply(include_str!("../examples/cobblestone.strata"))
+    s.apply(include_str!("../examples/cobblestone.matdesk"))
         .unwrap();
     let first = s
         .evaluate(&["height"], 175, 137)

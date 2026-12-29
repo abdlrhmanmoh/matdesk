@@ -1,9 +1,9 @@
+use matdesk::Session;
 use std::{
     fs,
     io::Write,
     process::{Command, Stdio},
 };
-use strata::Session;
 
 fn equivalent(original: &str, edit: &str) {
     let mut s = Session::default();
@@ -83,24 +83,24 @@ fn bad_bindings_are_atomic_and_located() {
 
 #[test]
 fn nested_files_and_stdin() {
-    let dir = std::env::temp_dir().join(format!("strata-dsl-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("matdesk-dsl-{}", std::process::id()));
     fs::create_dir_all(&dir).unwrap();
     fs::write(
-        dir.join("a#;(b).strata"),
+        dir.join("a#;(b).matdesk"),
         "graph Pair(\n a:gray,b:gray)\nout v=add(\n b=b, a=a)\n | invert()",
     )
     .unwrap();
-    let import = "import \"a#;(b).strata\"; # ignore ; (\n";
+    let import = "import \"a#;(b).matdesk\"; # ignore ; (\n";
     let body =
         "z=@Pair(\n b=gradient(),\n a=noise(1,\n 4))\n |> rotate(30,\n resample=nearest); extra=1";
-    fs::write(dir.join("root.strata"), format!("{import}{body}")).unwrap();
+    fs::write(dir.join("root.matdesk"), format!("{import}{body}")).unwrap();
     let mut s = Session::default();
-    s.load(dir.join("root.strata")).unwrap();
+    s.load(dir.join("root.matdesk")).unwrap();
     s.evaluate(&["z"], 31, 17).unwrap();
     s.apply("z=@Pair(a=noise(1,4),b=gradient()) | rotate(30,.5,.5,1)")
         .unwrap();
     assert_eq!(s.evaluate(&["z"], 31, 17).unwrap().evaluated_count(), 0);
-    let mut child = Command::new(env!("CARGO_BIN_EXE_strata"))
+    let mut child = Command::new(env!("CARGO_BIN_EXE_matdesk"))
         .current_dir(&dir)
         .args(["-", "z", "31", "17", "z.png"])
         .stdin(Stdio::piped())

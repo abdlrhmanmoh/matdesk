@@ -2,8 +2,8 @@
 
 ```sh
 cargo build --release
-target/release/strata examples/cobblestone.strata --view quad 384 target/quad.png
-target/release/strata examples/cobblestone.strata --view plane 512 target/plane.png 0 -75 1
+target/release/matdesk examples/cobblestone.matdesk --view quad 384 target/quad.png
+target/release/matdesk examples/cobblestone.matdesk --view plane 512 target/plane.png 0 -75 1
 ```
 
 `FILE|- --view sphere|cube|plane|tiled|quad SIZE OUTPUT.png [YAW PITCH ZOOM]` uses the [six PBR bindings](pbr.md). SIZE (1–4096) is both texture and panel side; start small because graph intermediates stay resident. Quad produces a 2×SIZE square, in reading order: sphere, rounded cube, grazing displaced plane, overhead 3×3 repeat. Output is sRGB8; use an existing parent directory. The render timer excludes loading, graph evaluation and PNG encoding.
@@ -13,7 +13,7 @@ Single views accept all three camera numbers together. Orthographic camera at +Z
 For camera sweeps, keep one evaluated run alive in Rust:
 
 ```rust
-use strata::inspect::{MAPS, Material, View};
+use matdesk::inspect::{MAPS, Material, View};
 let run = session.evaluate(&MAPS, 512, 320)?;
 let mat = Material::new(&run)?;
 for yaw in [10., 30., 50.] {

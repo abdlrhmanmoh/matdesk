@@ -1,7 +1,7 @@
 graph WornCanvas(seed=47)
-import "../library/dirt.strata"
-import "../library/stains.strata"
-import "../library/fabric.strata"
+import "../library/dirt.matdesk"
+import "../library/stains.matdesk"
+import "../library/fabric.matdesk"
 cloth = @Fabric(seed=$seed,repeats=19)
 dust = @Dirt(seed=$seed,amount=.43)
 spills = @Stains(amount=.32)

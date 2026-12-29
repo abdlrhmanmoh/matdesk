@@ -1,5 +1,5 @@
+use matdesk::{Session, discovery::inspect};
 use std::{collections::HashSet, fs};
-use strata::{Session, discovery::inspect};
 
 fn session(source: &str) -> Session {
     let mut s = Session::default();
@@ -65,28 +65,28 @@ fn irregular_regions_mostly_keep_their_shade() {
 
 #[test]
 fn regions_pass_through_aliases_sockets_and_outputs() {
-    let dir = std::env::temp_dir().join(format!("strata-region-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("matdesk-region-{}", std::process::id()));
     fs::create_dir_all(&dir).unwrap();
     let write = |name: &str, text: &str| fs::write(dir.join(name), text).unwrap();
     write(
-        "tint.strata",
+        "tint.matdesk",
         "graph Tint(r:region,seed=3); out o=region_random(r,$seed); out same=r",
     );
-    write("gray.strata", "graph Dim(x:gray); out o=x*.5");
+    write("gray.matdesk", "graph Dim(x:gray); out o=x*.5");
     write(
-        "root.strata",
-        "import \"tint.strata\"; import \"gray.strata\"
+        "root.matdesk",
+        "import \"tint.matdesk\"; import \"gray.matdesk\"
          f=noise(1,4)|flood_fill(); alias=f
          t=alias|@Tint(); again=region_random(t.same,3); direct=region_random(f,3)
          dim=@Dim(x=f); plain=f*.5",
     );
     let mut s = Session::default();
-    s.load(dir.join("tint.strata")).unwrap();
+    s.load(dir.join("tint.matdesk")).unwrap();
     assert_eq!(
         s.interface(),
         "Tint(r:Region, seed=3) -> o:Gray, same:Region"
     );
-    s.load(dir.join("root.strata")).unwrap();
+    s.load(dir.join("root.matdesk")).unwrap();
     let targets = ["t.o", "again", "direct", "dim", "plain", "alias", "t.same"];
     for _ in 0..2 {
         let run = s.evaluate(&targets, 31, 17).unwrap();

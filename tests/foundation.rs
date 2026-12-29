@@ -1,4 +1,4 @@
-use strata::{Error, Field, Graph, Node::*, Noise as Generator};
+use matdesk::{Error, Field, Graph, Node::*, Noise as Generator};
 
 #[test]
 fn centered_and_wrapped() {

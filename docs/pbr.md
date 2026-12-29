@@ -2,8 +2,8 @@
 
 ```sh
 cargo build --release
-time target/release/strata examples/cobblestone.strata --pbr 768 768 target/pbr
-target/release/strata examples/cobblestone.strata wear 512 320 target/wear.png
+time target/release/matdesk examples/cobblestone.matdesk --pbr 768 768 target/pbr
+target/release/matdesk examples/cobblestone.matdesk wear 512 320 target/wear.png
 ```
 
 The first render evaluates six named targets together and writes those names plus `preview.png` to the directory. It creates directories and replaces same-name files; writes are not atomic. Use a fresh destination if previous results matter. `-` still reads stdin. Single-node renders write scalar gray8 as before (even `height`), RGB as sRGB8 and normals as RGB8 data.

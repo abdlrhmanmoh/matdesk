@@ -2,7 +2,7 @@
 
 ```sh
 cargo build --release
-target/release/strata examples/cobblestone.strata height 768 768 target/cobblestone.png
+target/release/matdesk examples/cobblestone.matdesk height 768 768 target/cobblestone.png
 # Optional visual check with ImageMagick, not an engine dependency:
 magick -size 2304x2304 tile:target/cobblestone.png target/cobblestone-3x3.png
 ```
@@ -37,7 +37,7 @@ For this material's mask over six seeds, compared with 2048², the foreground ar
 
 ## Bevel controls
 
-`bevel(input,radius,side=inward,profile=smooth,smoothing=0,width_map=1)` returns gray height in [0,1]. The two-argument form is unchanged. See the [comparison graph](../examples/bevel.strata).
+`bevel(input,radius,side=inward,profile=smooth,smoothing=0,width_map=1)` returns gray height in [0,1]. The two-argument form is unchanged. See the [comparison graph](../examples/bevel.matdesk).
 
 - The gray input is binary at `input > .5`. For `inward`, background stays black; height starts from the normalized distance to background. For `outward`, foreground stays white; height starts from **one minus** the normalized distance to foreground. Distance is wrapped Euclidean center-to-center distance divided by local width and clamped to [0,1]. Call this low-to-high height `t`. No subpixel coverage or continuous signed contour. Empty masks stay zero and full masks stay one.
 - Radius must be finite and positive (no other cap). Width in pixels is `radius * min(width,height) * clamp(width_map,0,1)`. The gray multiplier is sampled at the output texel, not at the nearest seed. Zero local width gives the hard binary mask; widths up to one texel also give a hard step. Sharp map changes can create abrupt shoulders.

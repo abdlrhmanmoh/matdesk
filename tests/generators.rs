@@ -1,11 +1,11 @@
-use strata::Session;
+use matdesk::Session;
 
 #[test]
 fn generator_defaults_are_repeatable_bounded_and_nonconstant() {
     for (file, port) in [("dirt", "mask"), ("stains", "mask"), ("fabric", "height")] {
         let render = || {
             let mut s = Session::default();
-            s.load(format!("library/{file}.strata")).unwrap();
+            s.load(format!("library/{file}.matdesk")).unwrap();
             let run = s.evaluate(&[port], 173, 127).unwrap();
             run.get(port).unwrap().pixels().to_vec()
         };
@@ -19,7 +19,7 @@ fn generator_defaults_are_repeatable_bounded_and_nonconstant() {
 #[test]
 fn canvas_uses_all_three_generators_and_reuses_their_outputs() {
     let mut s = Session::default();
-    s.load("examples/worn_canvas.strata").unwrap();
+    s.load("examples/worn_canvas.matdesk").unwrap();
     let ports = [
         "height",
         "normal",

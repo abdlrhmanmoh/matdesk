@@ -1,5 +1,5 @@
 graph Leaf(seed=23, green=.4, bend=1.6)
-import "veins.strata"
+import "veins.matdesk"
 v = @Veins(seed=$seed,bend=$bend)
 grain = fbm($seed,13,19,4)
 blade = (circle(.28,.48,.45) | levels(-.002,.002,1) | invert())*(circle(.72,.48,.45) | levels(-.002,.002,1) | invert())*(rounded_box(.5,.48,.55,.84,.02) | levels(-.002,.002,1) | invert())

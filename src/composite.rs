@@ -23,7 +23,7 @@ fn version_header(position: usize, line: usize, text: &str) -> Result<u32, Error
     }
     let digits = !text.is_empty() && text.bytes().all(|c| c.is_ascii_digit());
     if !digits {
-        return Err(error("expected a version number, e.g. strata 1"));
+        return Err(error("expected a version number, e.g. matdesk 1"));
     }
     let version = text.parse().unwrap_or(u32::MAX);
     if !(1..=crate::VERSION).contains(&version) {
@@ -216,7 +216,7 @@ impl Definition {
         let mut def = Self::default();
         for (i, (line, statement)) in statements(source).into_iter().enumerate() {
             if let Some(version) = statement
-                .strip_prefix("strata ")
+                .strip_prefix("matdesk ")
                 .filter(|s| !s.trim_start().starts_with('='))
             {
                 def.version = Some(version_header(i, line, version.trim())?);
@@ -267,10 +267,10 @@ impl Definition {
                     .trim()
                     .strip_prefix('"')
                     .and_then(|s| s.strip_suffix('"'))
-                    .ok_or_else(|| err("expected import \"file.strata\""))?,
+                    .ok_or_else(|| err("expected import \"file.matdesk\""))?,
             );
-            if path.is_absolute() || path.extension().is_none_or(|x| x != "strata") {
-                return Err(err("expected relative .strata import"));
+            if path.is_absolute() || path.extension().is_none_or(|x| x != "matdesk") {
+                return Err(err("expected relative .matdesk import"));
             }
             let child = loader.file(&dir.join(path))?;
             if child.name.is_empty() {

@@ -1,5 +1,5 @@
+use matdesk::{Edit, Error, Field, Graph, Kind, Node, Session};
 use std::process::Command;
-use strata::{Edit, Error, Field, Graph, Kind, Node, Session};
 
 fn session(source: &str) -> Session {
     let mut s = Session::default();
@@ -320,10 +320,10 @@ fn paths_survive_resolution_changes_and_edits_are_selective() {
 
 #[test]
 fn path_sockets() {
-    let dir = std::env::temp_dir().join(format!("strata-path-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("matdesk-path-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(
-        dir.join("rivet.strata"),
+        dir.join("rivet.matdesk"),
         "graph RivetPath(p:path,count=5)
          copy=p
          out line=copy | stroke(.05)
@@ -332,8 +332,8 @@ fn path_sockets() {
     )
     .unwrap();
     std::fs::write(
-        dir.join("root.strata"),
-        "import \"rivet.strata\"
+        dir.join("root.matdesk"),
+        "import \"rivet.matdesk\"
          p=path(1,1,.2,.2,.8,.3,.5,.8)
          a=p | @RivetPath()
          b=@RivetPath(p=a.route,count=7)
@@ -341,12 +341,12 @@ fn path_sockets() {
     )
     .unwrap();
     let mut s = Session::default();
-    s.load(dir.join("rivet.strata")).unwrap();
+    s.load(dir.join("rivet.matdesk")).unwrap();
     assert_eq!(
         s.interface(),
         "RivetPath(p:Path, count=5) -> line:Gray, rivets:Gray, route:Path"
     );
-    s.load(dir.join("root.strata")).unwrap();
+    s.load(dir.join("root.matdesk")).unwrap();
     let run = s
         .evaluate(
             &["a.line", "b.line", "direct", "a.rivets", "b.rivets"],
@@ -371,13 +371,13 @@ fn path_sockets() {
 
 #[test]
 fn cli_discovery_and_target_errors() {
-    let strata = |args: &[&str]| {
-        Command::new(env!("CARGO_BIN_EXE_strata"))
+    let matdesk = |args: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_matdesk"))
             .args(args)
             .output()
             .unwrap()
     };
-    let text = String::from_utf8(strata(&["--nodes", "path"]).stdout).unwrap();
+    let text = String::from_utf8(matdesk(&["--nodes", "path"]).stdout).unwrap();
     for signature in [
         "path(closed, smooth, x, y, ...) -> path",
         "stroke(path, width) -> gray",
@@ -385,10 +385,10 @@ fn cli_discovery_and_target_errors() {
     ] {
         assert!(text.contains(signature), "{text}");
     }
-    let out = std::env::temp_dir().join(format!("strata-path-{}.png", std::process::id()));
+    let out = std::env::temp_dir().join(format!("matdesk-path-{}.png", std::process::id()));
     for target in ["wire", "rivets"] {
-        let run = strata(&[
-            "examples/curve_scatter.strata",
+        let run = matdesk(&[
+            "examples/curve_scatter.matdesk",
             target,
             "8",
             "8",
@@ -404,7 +404,7 @@ fn cli_discovery_and_target_errors() {
 #[test]
 fn example_document_evaluates() {
     let mut s = Session::default();
-    s.load("examples/curve_scatter.strata").unwrap();
-    let run = s.evaluate(&strata::inspect::MAPS, 48, 32).unwrap();
-    strata::inspect::Material::new(&run).unwrap();
+    s.load("examples/curve_scatter.matdesk").unwrap();
+    let run = s.evaluate(&matdesk::inspect::MAPS, 48, 32).unwrap();
+    matdesk::inspect::Material::new(&run).unwrap();
 }

@@ -1,5 +1,5 @@
+use matdesk::{Edit, Error, Node, NodeError, Session};
 use std::fs;
-use strata::{Edit, Error, Node, NodeError, Session};
 
 fn node(e: &Error) -> &NodeError {
     match e {
@@ -74,23 +74,23 @@ fn evaluation_names_the_failing_stage() {
 
 #[test]
 fn instances_report_path_graph_and_line() {
-    let dir = std::env::temp_dir().join(format!("strata-errors-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("matdesk-errors-{}", std::process::id()));
     fs::create_dir_all(&dir).unwrap();
     fs::write(
-        dir.join("inner.strata"),
+        dir.join("inner.matdesk"),
         "graph Inner(k=2)\nbase=3e38\nout v=1-base*$k",
     )
     .unwrap();
     fs::write(
-        dir.join("outer.strata"),
-        "graph Outer(x:gray)\nimport \"inner.strata\"\ni=@Inner()\nout v=i+x",
+        dir.join("outer.matdesk"),
+        "graph Outer(x:gray)\nimport \"inner.matdesk\"\ni=@Inner()\nout v=i+x",
     )
     .unwrap();
-    let root = dir.join("root.strata");
+    let root = dir.join("root.matdesk");
     let mut s = Session::default();
     fs::write(
         &root,
-        "import \"outer.strata\"\n\no=@Outer(x=1)\nz=invert(@Outer(x=2))",
+        "import \"outer.matdesk\"\n\no=@Outer(x=1)\nz=invert(@Outer(x=2))",
     )
     .unwrap();
     s.load(&root).unwrap();
@@ -104,7 +104,7 @@ fn instances_report_path_graph_and_line() {
     // A kind mismatch belongs to the call; the file is known while loading.
     fs::write(
         &root,
-        "import \"outer.strata\"\nc=rgb(1,0,0)\no=@Outer(x=c)",
+        "import \"outer.matdesk\"\nc=rgb(1,0,0)\no=@Outer(x=c)",
     )
     .unwrap();
     let error = s.load(&root).unwrap_err();
@@ -115,8 +115,8 @@ fn instances_report_path_graph_and_line() {
         ("o#x", Some(3), None)
     );
     assert!(error.to_string().contains("got Color from c"), "{error}");
-    fs::write(dir.join("inner.strata"), "graph Inner()\nout v=blur(1,9)").unwrap();
-    fs::write(&root, "import \"outer.strata\"\no=@Outer(x=1)").unwrap();
+    fs::write(dir.join("inner.matdesk"), "graph Inner()\nout v=blur(1,9)").unwrap();
+    fs::write(&root, "import \"outer.matdesk\"\no=@Outer(x=1)").unwrap();
     let error = s.load(&root).unwrap_err();
     let e = node(&error);
     assert_eq!(

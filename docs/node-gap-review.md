@@ -1,6 +1,6 @@
 # Material authoring gaps
 
-Baseline: Strata `c74d4ec` (1L), 88 tests and 68 discoverable entries: 30 original calls, 35 catalog calls and 3 editable graphs. Track gaps by the workflows artists can complete, not by matching node counts. One operation can cover several variants and a reusable graph can combine many kernels.
+Baseline: Matdesk `c74d4ec` (1L), 88 tests and 68 discoverable entries: 30 original calls, 35 catalog calls and 3 editable graphs. Track gaps by the workflows artists can complete, not by matching node counts. One operation can cover several variants and a reusable graph can combine many kernels.
 
 ## Where familiar names can mislead at baseline
 

@@ -1,5 +1,5 @@
+use matdesk::{Error, Graph, Node, Session};
 use std::f64::consts::TAU;
-use strata::{Error, Graph, Node, Session};
 
 fn session(source: &str) -> Session {
     let mut s = Session::default();
@@ -539,7 +539,7 @@ fn resample_labels_pipes_and_catalog() {
     }
     s.apply("z=rotate(n,90,resample=1)").unwrap();
 
-    let transforms: Vec<_> = strata::catalog()
+    let transforms: Vec<_> = matdesk::catalog()
         .iter()
         .filter(|spec| spec.category == "transform")
         .collect();
@@ -548,7 +548,7 @@ fn resample_labels_pipes_and_catalog() {
         let last = spec.args.last().unwrap();
         assert_eq!((last.name, last.default), ("resample", Some("0")));
     }
-    let out = std::process::Command::new(env!("CARGO_BIN_EXE_strata"))
+    let out = std::process::Command::new(env!("CARGO_BIN_EXE_matdesk"))
         .args(["--nodes", "transform"])
         .output()
         .unwrap();
@@ -562,7 +562,7 @@ fn resample_labels_pipes_and_catalog() {
 #[test]
 fn example_resampling_study() {
     let mut s = Session::default();
-    s.load("examples/transforms.strata").unwrap();
+    s.load("examples/transforms.matdesk").unwrap();
     let run = s.evaluate(&["pixelated", "sharpened"], 32, 24).unwrap();
     assert_ne!(run.get("pixelated"), run.get("sharpened"));
 }

@@ -1,9 +1,9 @@
+use matdesk::inspect::{MAPS, Material, View};
+use matdesk::{Error, Session};
 use std::{
     hint::black_box,
     time::{Duration, Instant},
 };
-use strata::inspect::{MAPS, Material, View};
-use strata::{Error, Session};
 
 const SOURCE: &str = "base=noise(47,8,5); detail=noise(11,32,20); gain=.3;
 scaled=detail*gain; mixed=base+scaled; mask=clamp(mixed,0,1); rough=invert(base)";
