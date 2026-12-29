@@ -1,5 +1,7 @@
 # Strata
 
+[Roadmap](docs/roadmap.md) · [Material authoring gaps](docs/node-gap-review.md)
+
 A headless procedural material authoring engine in Rust. Artists and agents wire typed nodes in code, inspect intermediate results and bake reproducible PBR maps. No editor or display server required.
 
 **Status:** CPU-only, single-threaded Rust library and CLI. No GUI, MCP server or disk cache yet. [Current features and roadmap](docs/roadmap.md) · [Artist generators](library/README.md) · [Typed graphs](docs/subgraphs.md) · [Splatter](docs/splatter.md) · [3D inspection](docs/inspect.md) · [PBR export](docs/pbr.md)
@@ -13,6 +15,19 @@ cargo run --release -- examples/worn_canvas.strata --pbr 512 512 target/canvas
 target/release/strata library/stains.strata --interface
 target/release/strata examples/curve_scatter.strata --view quad 384 target/stitches.png
 ```
+
+## Slope filters
+
+Compare `cut`, `grown` and `soft` in [chipped relief](examples/slope.strata):
+
+```sh
+target/release/strata examples/slope.strata height 384 256 target/slope.png
+```
+
+- `slope_blur(input,guide,radius,samples,mode=blur)` averages the center and 1–32 uphill taps. Use `mode=min` to erode bright details or `mode=max` to expand them. Radius is 0–0.25 of the shorter side.
+- `slope_warp(input,guide,amount)` samples just the displaced endpoint. Positive amounts sample uphill, negative downhill (−0.25 to 0.25 of the shorter side). For explicit XY displacement in UV units keep using `warp(input,x,y,amount)`.
+
+Both use wrapped grayscale fields and the guide's central difference at the original pixel. Flat guides leave the input unchanged; a unit change over the requested distance reaches full travel. Labels still follow signature order.
 
 ## More examples
 
@@ -38,7 +53,7 @@ See [cells, distance and regions](docs/cobblestone.md), [math and adjustments](d
 
 ## Discover and use nodes
 
-`strata --nodes [FILTER]` searches names and categories (ASCII case-insensitive substring). The 68 entries are **30 original DSL calls, 35 catalog calls and 3 editable graphs**, not 68 kernels. Operators such as `*` are syntax for existing calls. `--inspect NAME` gives types, defaults, units in context and a standalone DSL example without rendering. Discovery ignores local overrides; DSL names remain case-sensitive.
+`strata --nodes [FILTER]` searches names and categories (ASCII case-insensitive substring). The 69 entries are **31 built-in DSL calls, 35 catalog calls and 3 editable graphs**, not 69 kernels. Operators such as `*` are syntax for existing calls. `--inspect NAME` gives types, defaults, units in context and a standalone DSL example without rendering. Discovery ignores local overrides; DSL names remain case-sensitive.
 
 ```sh
 strata --nodes noise

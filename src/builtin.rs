@@ -52,7 +52,8 @@ builtins! {
     histogram_scan(input:"gray",position:"number",width:"number") -> "gray", "adjust", "Centered ramp; zero width thresholds", "gradient(),.5,.1";
     edge_detect(input:"gray") -> "gray", "filter", "Maximum axial neighbor difference", "noise(7,4)";
     blur(input:"gray",sigma:"number") -> "gray", "filter", "Wrapped Gaussian; sigma in UV per axis", "noise(1,8),.02";
-    slope_blur(input:"gray",guide:"gray",radius:"number",samples:"integer") -> "gray", "filter", "Average uphill; radius in fractions of shorter side", "gradient(),noise(7,4),.02,4";
+    slope_blur(input:"gray",guide:"gray",radius:"number",samples:"integer",mode:"blur|min|max"="blur") -> "gray", "filter", "Center + 1–32 uphill taps; radius 0..0.25 of shorter side", "gradient(),noise(7,4),.02,4,mode=min";
+    slope_warp(input:"gray",guide:"gray",amount:"number") -> "gray", "warp", "Sample uphill (+) or downhill (-); amount ±0.25 of shorter side", "gradient(),noise(7,4),.05";
     distance(input:"gray",cap:"number") -> "gray", "distance", "Distance to foreground (> .5); cap and result in fractions of shorter side", "gradient(),.2";
     bevel(input:"gray",radius:"number") -> "gray", "distance", "Inward shoulder; radius in fractions of shorter side", "gradient(),.1";
     flood_fill(input:"gray") -> "gray", "region", "Label connected foreground (> .5); gray preview retains labels", "noise(7,4)";

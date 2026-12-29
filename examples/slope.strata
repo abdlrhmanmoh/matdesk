@@ -1,0 +1,8 @@
+# Chipped relief. Render cut, grown and soft separately to compare edges.
+mask = cells(47,7,5,.7) | histogram_scan(.06,.02)
+guide = fbm(61,18,12,4)
+bent = mask | slope_warp(guide,.024)
+cut = bent | slope_blur(guide,.012,6,mode=min)
+grown = bent | slope_blur(guide,.012,6,mode=max)
+soft = bent | slope_blur(guide,.012,6,mode=blur)
+height = cut*.75 + soft*.25

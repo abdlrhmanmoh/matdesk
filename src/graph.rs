@@ -23,6 +23,12 @@ pub enum BinaryOp {
     Modulo,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Extremum {
+    Min,
+    Max,
+}
+
 /// Scalar, linear color or tangent normal fields. Constants broadcast across the run domain.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Node {
@@ -94,6 +100,18 @@ pub enum Node {
     },
     EdgeDetect {
         input: String,
+    },
+    SlopeWarp {
+        input: String,
+        guide: String,
+        amount: f32,
+    },
+    SlopeExtrema {
+        input: String,
+        guide: String,
+        radius: f32,
+        samples: u8,
+        mode: Extremum,
     },
     SlopeBlur {
         input: String,
@@ -331,6 +349,12 @@ impl Node {
             } => [Some(a.as_str()), Some(b.as_str()), Some(mask.as_str())],
             Self::DirectionalWarp {
                 input: a, map: b, ..
+            }
+            | Self::SlopeWarp {
+                input: a, guide: b, ..
+            }
+            | Self::SlopeExtrema {
+                input: a, guide: b, ..
             }
             | Self::SlopeBlur {
                 input: a, guide: b, ..
@@ -588,6 +612,8 @@ impl Graph {
                 | Node::Distance { .. }
                 | Node::Bevel { .. }
                 | Node::EdgeDetect { .. }
+                | Node::SlopeWarp { .. }
+                | Node::SlopeExtrema { .. }
                 | Node::SlopeBlur { .. }
                 | Node::HistogramScan { .. }
                 | Node::FloodFill { .. }

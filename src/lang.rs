@@ -508,6 +508,7 @@ impl<'a> Parser<'a> {
             | B::distance
             | B::bevel
             | B::histogram_scan
+            | B::slope_warp
             | B::slope_blur
             | B::region_random
             | B::levels
@@ -566,17 +567,46 @@ impl<'a> Parser<'a> {
                             seed: self.integer()?,
                         }
                     }
+                    "slope_warp" => {
+                        self.label("guide")?;
+                        Node::SlopeWarp {
+                            input,
+                            guide: self.expr(0, depth)?,
+                            amount: self.next_scalar("amount")?,
+                        }
+                    }
                     "slope_blur" => {
                         self.label("guide")?;
                         let guide = self.expr(0, depth)?;
                         let radius = self.next_scalar("radius")?;
                         self.expect(",")?;
                         self.label("samples")?;
-                        Node::SlopeBlur {
-                            input,
-                            guide,
-                            radius,
-                            samples: self.integer()?,
+                        let samples = self.integer()?;
+                        let mode = if self.eat(",") {
+                            self.label("mode")?;
+                            match self.name()? {
+                                "blur" => None,
+                                "min" => Some(crate::Extremum::Min),
+                                "max" => Some(crate::Extremum::Max),
+                                _ => return Err("expected slope mode blur, min or max".into()),
+                            }
+                        } else {
+                            None
+                        };
+                        match mode {
+                            None => Node::SlopeBlur {
+                                input,
+                                guide,
+                                radius,
+                                samples,
+                            },
+                            Some(mode) => Node::SlopeExtrema {
+                                input,
+                                guide,
+                                radius,
+                                samples,
+                                mode,
+                            },
                         }
                     }
                     "levels" => Node::Levels {

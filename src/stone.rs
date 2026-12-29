@@ -11,7 +11,6 @@ impl Node {
         get: impl Fn(&str) -> &'a Field,
     ) -> Result<Field, Error> {
         use Node::*;
-        let scale = w.min(h) as f64;
         match self {
             Cells {
                 seed,
@@ -54,37 +53,82 @@ impl Node {
                 guide,
                 radius,
                 samples,
-            } => {
-                let src = get(input);
-                let g = get(guide).pixels();
-                let n = *samples as usize;
-                let radius = *radius as f64 * scale;
-                Field::generate(w, h, |i| {
-                    let center = src.pixels()[i];
-                    let [l, r, t, b] = neighbors(i, w as usize, g.len());
-                    let dx = (g[r] as f64 - g[l] as f64) * 0.5;
-                    let dy = (g[b] as f64 - g[t] as f64) * 0.5;
-                    let len = (dx * dx + dy * dy).sqrt();
-                    if len == 0. || radius == 0. {
-                        return center;
-                    }
-                    // A unit change across one radius reaches full displacement.
-                    let step = radius * (len * radius).min(1.) / (len * n as f64);
-                    let x = (i % w as usize) as f64 + 0.5;
-                    let y = (i / w as usize) as f64 + 0.5;
-                    let mut sum = center as f64;
-                    for k in 1..=n {
-                        let d = k as f64 * step;
-                        sum += src
-                            .sample((x + d * dx) / w as f64, (y + d * dy) / h as f64)
-                            .expect("bounded offset") as f64;
-                    }
-                    (sum / (n + 1) as f64) as f32
-                })
-            }
+            } => slope(get(input), get(guide), *radius, *samples, Reduction::Mean),
+            SlopeExtrema {
+                input,
+                guide,
+                radius,
+                samples,
+                mode,
+            } => slope(
+                get(input),
+                get(guide),
+                *radius,
+                *samples,
+                match mode {
+                    crate::Extremum::Min => Reduction::Min,
+                    crate::Extremum::Max => Reduction::Max,
+                },
+            ),
+            SlopeWarp {
+                input,
+                guide,
+                amount,
+            } => slope(get(input), get(guide), *amount, 1, Reduction::Warp),
             _ => unreachable!("not a stone operation"),
         }
     }
+}
+
+enum Reduction {
+    Mean,
+    Min,
+    Max,
+    Warp,
+}
+
+fn slope(
+    src: &Field,
+    guide: &Field,
+    amount: f32,
+    samples: u8,
+    reduction: Reduction,
+) -> Result<Field, Error> {
+    let [w, h] = src.dimensions();
+    let g = guide.pixels();
+    let n = samples as usize;
+    let radius = amount.abs() as f64 * w.min(h) as f64;
+    Field::generate(w, h, |i| {
+        let center = src.pixels()[i];
+        let [l, r, t, b] = neighbors(i, w as usize, g.len());
+        let dx = (g[r] as f64 - g[l] as f64) * 0.5;
+        let dy = (g[b] as f64 - g[t] as f64) * 0.5;
+        let len = (dx * dx + dy * dy).sqrt();
+        if len == 0. || radius == 0. {
+            return center;
+        }
+        // A unit change across one radius reaches full displacement.
+        let step = radius * (len * radius).min(1.) / (len * n as f64);
+        let x = (i % w as usize) as f64 + 0.5;
+        let y = (i / w as usize) as f64 + 0.5;
+        let mut value = center as f64;
+        for k in 1..=n {
+            let d = (k as f64 * step).copysign(amount as f64);
+            let tap = src
+                .sample((x + d * dx) / w as f64, (y + d * dy) / h as f64)
+                .expect("bounded offset") as f64;
+            value = match reduction {
+                Reduction::Mean => value + tap,
+                Reduction::Min => value.min(tap),
+                Reduction::Max => value.max(tap),
+                Reduction::Warp => tap,
+            };
+        }
+        if matches!(reduction, Reduction::Mean) {
+            value /= (n + 1) as f64;
+        }
+        value as f32
+    })
 }
 
 fn neighbors(i: usize, w: usize, len: usize) -> [usize; 4] {

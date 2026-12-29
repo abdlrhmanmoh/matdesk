@@ -2,7 +2,8 @@
 
 ## Available now
 
-- **Phase 1L: unified discovery.** [CLI and Rust API](../README.md#discover-and-use-nodes) cover 30 original DSL calls, 35 catalog operations and 3 embedded graphs. File-local imports can override these graphs; they are not indexed. No dynamic package discovery.
+- **1M.1: slope filters.** [Mean/min/max and signed scalar slope warp](../README.md#slope-filters) preserve the mean default and explicit XY warp. [Editable example](../examples/slope.strata).
+- **Unified discovery (69 entries).** [CLI and Rust API](../README.md#discover-and-use-nodes) cover 31 built-in DSL calls, 35 catalog operations and 3 embedded graphs. File-local imports can override these graphs; they are not indexed. No dynamic package discovery.
 
 - [Math and adjustments](adjust.md): 20 catalog entries including grayscale conversion, curves and gradient stops, plus one blend operation with 12 modes.
 - [Transforms](transform.md): 11 operations with bilinear, nearest and bicubic sampling.
@@ -12,8 +13,19 @@
 
 ## Next, in order
 
-1. **Artist generator pack.** Build reusable masks for dust in cavities, streaks, chipped paint, scratches and water rings; expand Fabric with twill, knit and irregular threads. Separate placement masks from appearance. Expose seed, scale and a few meaningful controls. Add a native primitive only when a graph cannot express the operation efficiently. Benchmark: clean and aged versions of the same stitched canvas, swapping weave without rewiring the material.
-2. **Agent interface.** Wrap the existing session in a CPU-only stdio MCP server with eval, inspect, tx and export. Default to compact replies, optional contact sheets and safe project-relative file access. Test rollback, warm edits, memory limits and token cost before adding more tools.
-3. **Fill remaining node gaps by example.** Prioritize directional filtering and slope min/max for wear, region-local gradients and IDs for masonry, and a grid sampler for ordered patterns. Keep random Splatter distinct. Track visual regressions and peak memory on non-square, 512 and 2048 renders.
+See the [material authoring gap review](node-gap-review.md) for baseline semantics. Preserve old graphs; measure progress by useful editable materials, not menu size.
 
-The [research inventory](research/inventory.md) is upstream reference material, not a list of shipped nodes. Keep the runtime CPU-only. No GPU backend, GUI or mesh importer is required for these milestones.
+- **1M — Existing semantics and DSL.** Next (1M.2): bind named arguments in arbitrary order, rejecting duplicates and unknown names while preserving pipes and positional calls. Add general enum support and multiline calls before Tile Sampler. Extend distance, bevel, edges and tonal controls without silently changing defaults.
+- **1N — Sources.** Tileable noises, shapes and gradients.
+- **1O — Flood Fill.** Region IDs, local coordinates, gradients, statistics and mapper.
+- **1P — Placement.** Ordered grid/Tile Sampler separate from random Splatter; add per-instance controls.
+- **1Q — Artist graphs.** Reusable grunge, weathering and fabric. Separate placement from appearance; swap weave and aging on stitched canvas without rewiring.
+- **1R — Filters and warps.** Directional and multi-pass variants.
+- **1S — Normals and channels.** Explicit conventions, conversion, combination and relief quality.
+- **1T — Blending.** Height-aware masks and coherent material blends.
+- **1U — Raster workflow.** Bitmap inputs, resampling and channel packing.
+- **1V — Smart masks.** Derive wear from supplied maps, distinct from generic procedural dirt.
+- **1W — Splines.** Continuous mapping along paths.
+- **1X — Processors.** Bounded, deterministic pixel and pattern programs.
+
+Alongside node work: compact CPU-only stdio MCP over sessions (eval, inspect, tx, export), project-relative access, optional contact sheets. Test rollback, warm edits, memory and token costs. Track visual regressions on non-square, 512 and 2048 renders. Defer mesh workflows, HDRI and volumes. The [research inventory](research/inventory.md) is not the shipped catalog.

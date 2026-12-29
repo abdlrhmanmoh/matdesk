@@ -15,7 +15,9 @@ impl Node {
             Normal { scale, .. } | Ao { scale, .. } | Curvature { scale, .. } => vec![*scale],
             Cells { jitter, .. } => vec![*jitter],
             Distance { cap, .. } => vec![*cap],
-            Bevel { radius, .. } | SlopeBlur { radius, .. } => vec![*radius],
+            Bevel { radius, .. } | SlopeExtrema { radius, .. } | SlopeBlur { radius, .. } => {
+                vec![*radius]
+            }
             HistogramScan {
                 position, width, ..
             } => vec![*position, *width],
@@ -37,7 +39,7 @@ impl Node {
                 ..
             } => vec![*black, *white, *gamma],
             Blur { sigma, .. } => vec![*sigma],
-            Warp { amount, .. } => vec![*amount],
+            Warp { amount, .. } | SlopeWarp { amount, .. } => vec![*amount],
             DirectionalWarp {
                 amount, degrees, ..
             } => vec![*amount, *degrees],
@@ -173,7 +175,13 @@ impl Node {
                 "distance cap and bevel radius must be positive"
             }
             HistogramScan { width, .. } if width < 0. => "histogram width must be nonnegative",
-            SlopeBlur {
+            SlopeWarp { amount, .. } if !(-0.25..=0.25).contains(&amount) => {
+                "slope warp amount -0.25..=0.25"
+            }
+            SlopeExtrema {
+                radius, samples, ..
+            }
+            | SlopeBlur {
                 radius, samples, ..
             } if !(0.0..=0.25).contains(&radius) || !(1..=32).contains(&samples) => {
                 "slope radius 0..=0.25 and samples 1..=32"

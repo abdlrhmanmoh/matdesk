@@ -1,5 +1,9 @@
 # Working on Strata
 
+Public repository: write workflow comparisons in Strata’s own terminology. Keep local paths, private reference documents and competitor branding out of files and commit messages. Preserve upstream credits and license notices.
+
+**Handoff:** 1M.1 shipped `slope_blur` min/max (default mean) and signed `slope_warp`; XY warp unchanged. See [example](examples/slope.strata), [baseline gaps](docs/node-gap-review.md) and [roadmap](docs/roadmap.md). Verified fmt, 92 tests, strict Clippy and release CLI discovery plus slope/cobblestone renders (384×256). Next 1M.2: arbitrary-order named arguments with duplicate/unknown diagnostics and positional/pipe regressions. General enums, multiline calls, other filter upgrades and MCP remain deferred.
+
 Read [the research index](docs/research/README.md) and [design proposal](docs/research/design.md) before changing the engine. These are pinned research notes, not claims of implemented behavior. Check the current source and tests first.
 
 - Start with [current capabilities and next milestones](docs/roadmap.md). Keep new artist presets as editable [library graphs](library/README.md) when possible. Use `--nodes` then `--inspect NAME` or `strata::discovery` for the full inventory. Keep parser dispatch and metadata together (`src/builtin.rs`, `src/catalog.rs`); follow library instructions for `src/bundled.rs`. Update examples and `tests/discovery.rs` with any additions. Keep CLI output terse and the renderer CPU-only.

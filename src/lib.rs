@@ -20,7 +20,7 @@ mod stone;
 mod transform;
 pub use catalog::{ArgInfo, ArgKind, NodeInfo, catalog, describe_node};
 pub use field::{Field, Noise};
-pub use graph::{BinaryOp, Graph, Node, Run, UnaryOp};
+pub use graph::{BinaryOp, Extremum, Graph, Node, Run, UnaryOp};
 pub use session::{Edit, Session};
 
 #[derive(Debug, PartialEq, Eq)]
