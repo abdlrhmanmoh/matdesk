@@ -96,13 +96,7 @@ impl Session {
 
 // f32 equality alone would incorrectly reuse pixels after a signed-zero edit.
 fn same(a: &Node, b: &Node) -> bool {
-    match (a, b) {
-        (Node::Constant(x), Node::Constant(y)) => x.to_bits() == y.to_bits(),
-        (Node::Clamp { min: x, max: y, .. }, Node::Clamp { min: u, max: v, .. }) => {
-            a == b && x.to_bits() == u.to_bits() && y.to_bits() == v.to_bits()
-        }
-        _ => a == b,
-    }
+    a == b && a.parameters().map(f32::to_bits) == b.parameters().map(f32::to_bits)
 }
 
 fn build(nodes: &BTreeMap<String, Node>) -> Result<Graph, Error> {

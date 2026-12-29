@@ -1,0 +1,15 @@
+# Sea glass: hand-pressed ceramic with a recessed ring and chipped glaze
+clay = fbm(31,5,5,6)
+grain = fbm(71,53,53,4)
+pits = grain | levels(.63,.79,.85)
+dx = fbm(83,13,13,5) - .5
+dy = fbm(95,13,13,5) - .5
+edge = rounded_box(.5,.5,.948,.948,.065) | warp(dx,dy,.032)
+body = edge + pits*.018 | levels(-.033,.004,1.35) | invert() | blur(.002)
+rim = edge | levels(-.074,-.025,1)
+chips = rim * (grain | levels(.48,.71,1)) * .44
+ring = circle(.5,.5,.31) | directional_warp(dx,.017,35)
+stamp = (ring | levels(-.027,-.017,1)) - (ring | levels(-.009,.002,1))
+glaze = .64 + clay*.27 + (grain-.5)*.19 - chips - pits*.18 - stamp*.26
+grout = .085 + grain*.17
+tile = grout | blend(glaze,body)

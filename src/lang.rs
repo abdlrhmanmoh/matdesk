@@ -174,8 +174,103 @@ impl<'a> Parser<'a> {
         }
         Ok(())
     }
+    fn scalar(&mut self, label: &str) -> Parsed<f32> {
+        self.label(label)?;
+        self.number()
+    }
+    fn next_scalar(&mut self, label: &str) -> Parsed<f32> {
+        self.expect(",")?;
+        self.scalar(label)
+    }
+    fn next_field(&mut self, label: &str, depth: u8) -> Parsed<String> {
+        self.expect(",")?;
+        self.label(label)?;
+        self.expr(0, depth)
+    }
     fn call(&mut self, name: &str, pipe: Option<String>, depth: u8) -> Parsed<String> {
         let node = match name {
+            "circle" | "rounded_box" if pipe.is_none() => {
+                let center = [self.scalar("x")?, self.next_scalar("y")?];
+                if name == "circle" {
+                    Node::Circle {
+                        center,
+                        radius: self.next_scalar("radius")?,
+                    }
+                } else {
+                    Node::RoundedBox {
+                        center,
+                        size: [self.next_scalar("width")?, self.next_scalar("height")?],
+                        radius: self.next_scalar("radius")?,
+                    }
+                }
+            }
+            "fbm" if pipe.is_none() => {
+                self.label("seed")?;
+                let seed = self.integer()?;
+                self.expect(",")?;
+                self.label("x")?;
+                let x = self.integer()?;
+                self.expect(",")?;
+                self.label("y")?;
+                let y = self.integer()?;
+                self.expect(",")?;
+                self.label("octaves")?;
+                Node::Fbm {
+                    seed,
+                    periods: [x, y],
+                    octaves: self.integer()?,
+                }
+            }
+            "levels" | "blur" | "blend" | "warp" | "directional_warp" => {
+                let piped = pipe.is_some();
+                let input = if let Some(key) = pipe {
+                    key
+                } else {
+                    self.label(if name == "blend" { "a" } else { "input" })?;
+                    self.expr(0, depth)?
+                };
+                if !piped {
+                    self.expect(",")?;
+                }
+                match name {
+                    "levels" => Node::Levels {
+                        input,
+                        black: self.scalar("black")?,
+                        white: self.next_scalar("white")?,
+                        gamma: self.next_scalar("gamma")?,
+                    },
+                    "blur" => Node::Blur {
+                        input,
+                        sigma: self.scalar("sigma")?,
+                    },
+                    "blend" => {
+                        self.label("b")?;
+                        Node::Blend {
+                            a: input,
+                            b: self.expr(0, depth)?,
+                            mask: self.next_field("mask", depth)?,
+                        }
+                    }
+                    "warp" => {
+                        self.label("x")?;
+                        Node::Warp {
+                            input,
+                            x: self.expr(0, depth)?,
+                            y: self.next_field("y", depth)?,
+                            amount: self.next_scalar("amount")?,
+                        }
+                    }
+                    _ => {
+                        self.label("map")?;
+                        Node::DirectionalWarp {
+                            input,
+                            map: self.expr(0, depth)?,
+                            amount: self.next_scalar("amount")?,
+                            degrees: self.next_scalar("degrees")?,
+                        }
+                    }
+                }
+            }
             "gradient" if pipe.is_none() => Node::Gradient,
             "noise" if pipe.is_none() => {
                 self.label("seed")?;

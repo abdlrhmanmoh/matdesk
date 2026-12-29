@@ -8,24 +8,86 @@ pub enum Node {
     Constant(f32),
     Noise(Noise),
     Gradient,
+    Circle {
+        center: [f32; 2],
+        radius: f32,
+    },
+    RoundedBox {
+        center: [f32; 2],
+        size: [f32; 2],
+        radius: f32,
+    },
+    Fbm {
+        seed: u64,
+        periods: [u32; 2],
+        octaves: u8,
+    },
+    Levels {
+        input: String,
+        black: f32,
+        white: f32,
+        gamma: f32,
+    },
+    Blend {
+        a: String,
+        b: String,
+        mask: String,
+    },
+    Blur {
+        input: String,
+        sigma: f32,
+    },
+    Warp {
+        input: String,
+        x: String,
+        y: String,
+        amount: f32,
+    },
+    DirectionalWarp {
+        input: String,
+        map: String,
+        amount: f32,
+        degrees: f32,
+    },
     Copy(String),
     Invert(String),
     Subtract(String, String),
     Add(String, String),
     Multiply(String, String),
-    Clamp { input: String, min: f32, max: f32 },
+    Clamp {
+        input: String,
+        min: f32,
+        max: f32,
+    },
 }
 
 impl Node {
     pub(crate) fn inputs(&self) -> impl Iterator<Item = &str> {
         match self {
-            Self::Gradient | Self::Constant(_) | Self::Noise(_) => [None, None],
-            Self::Subtract(a, b) | Self::Add(a, b) | Self::Multiply(a, b) => {
-                [Some(a.as_str()), Some(b.as_str())]
+            Self::Gradient
+            | Self::Constant(_)
+            | Self::Noise(_)
+            | Self::Circle { .. }
+            | Self::RoundedBox { .. }
+            | Self::Fbm { .. } => [None, None, None],
+            Self::Blend { a, b, mask }
+            | Self::Warp {
+                input: a,
+                x: b,
+                y: mask,
+                ..
+            } => [Some(a.as_str()), Some(b.as_str()), Some(mask.as_str())],
+            Self::DirectionalWarp {
+                input: a, map: b, ..
             }
-            Self::Copy(input) | Self::Invert(input) | Self::Clamp { input, .. } => {
-                [Some(input.as_str()), None]
-            }
+            | Self::Subtract(a, b)
+            | Self::Add(a, b)
+            | Self::Multiply(a, b) => [Some(a.as_str()), Some(b.as_str()), None],
+            Self::Levels { input, .. }
+            | Self::Blur { input, .. }
+            | Self::Copy(input)
+            | Self::Invert(input)
+            | Self::Clamp { input, .. } => [Some(input.as_str()), None, None],
         }
         .into_iter()
         .flatten()
@@ -76,6 +138,7 @@ impl Graph {
             }
             _ => {}
         }
+        node.validate_material()?;
         for input in node.inputs() {
             self.index(input)?;
         }
@@ -132,6 +195,16 @@ impl Graph {
             }
             let input = |key: &String| run.fields[key.as_str()].pixels();
             let field = match node {
+                Node::Circle { .. }
+                | Node::RoundedBox { .. }
+                | Node::Fbm { .. }
+                | Node::Levels { .. }
+                | Node::Blend { .. }
+                | Node::Blur { .. }
+                | Node::Warp { .. }
+                | Node::DirectionalWarp { .. } => {
+                    node.material(width, height, |k| &run.fields[k])?
+                }
                 Node::Gradient => Field::generate(width, height, |i| {
                     ((i % width as usize) as f32 + 0.5) / width as f32
                 })?,

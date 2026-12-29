@@ -3,6 +3,7 @@
 mod field;
 mod graph;
 mod lang;
+mod material;
 mod session;
 pub use field::{Field, Noise};
 pub use graph::{Graph, Node, Run};
@@ -15,6 +16,7 @@ pub enum Error {
     NonFinite,
     InvalidPeriod,
     InvalidClamp,
+    InvalidParameter(&'static str),
     EmptyName,
     Duplicate(String),
     Unknown(String),

@@ -2,11 +2,20 @@
 
 A headless procedural material authoring engine in Rust. Artists and agents will wire typed nodes in code, inspect intermediate results and bake reproducible PBR maps. No editor or display server required.
 
-**Status:** Phase 1B: named graph patches and incremental evaluation in a local session. Standard-library Rust, single-threaded and grayscale only. No GUI, server or disk cache.
+**Status:** Phase 1C: seamless grayscale graphs, incremental sessions and PNG rendering. Pure Rust, single-threaded and grayscale only. No GUI, server or disk cache.
 
 ## Try it
 
-With stable Rust, run:
+With stable Rust, render the [editable ceramic tile](examples/ceramic.strata) or inspect an intermediate field:
+
+```sh
+cargo run --release -- examples/ceramic.strata tile 768 768 target/ceramic.png
+target/release/strata - chips 512 320 target/chips.png < examples/ceramic.strata
+```
+
+See [CLI and grayscale nodes](docs/grayscale.md) for units, signatures and limitations.
+
+Other examples and checks:
 
 ```sh
 cargo test
