@@ -6,6 +6,7 @@ mod bundled;
 mod cache;
 pub mod catalog;
 mod composite;
+mod constraints;
 pub mod discovery;
 mod error;
 mod field;
@@ -24,9 +25,11 @@ mod session;
 mod stone;
 mod transform;
 pub use catalog::{ArgInfo, ArgKind, NodeInfo, catalog, describe_node};
-pub use error::{Error, NodeError};
+pub use constraints::NumberRange;
+pub use error::{Error, ErrorReport, NodeError};
 pub use field::{Field, Noise, Pixels};
 pub use graph::{BevelProfile, BevelSide, BinaryOp, Extremum, Graph, Node, Run, UnaryOp};
+pub use parallel::{DEFAULT_MAX_THREADS, EngineConfig};
 pub use session::{Edit, Session};
 
 /// Newest `.matdesk` language version. Text without a `matdesk N` header means version 1.

@@ -2,7 +2,7 @@
 
 ## Available now
 
-- **Core groundwork.** [Located errors](incremental.md#errors), [file versions](subgraphs.md#file-version), single-value uniform fields, a [content-keyed cache](incremental.md#cache) and a [region](cobblestone.md#region-identity) kind whose random shades survive resolution changes.
+- **Core groundwork.** [Located errors and JSON reports](incremental.md#errors), [file versions](subgraphs.md#file-version), single-value uniform fields, an **in-memory, session-scoped** [content-keyed cache](incremental.md#cache) (512 MiB default budget, no disk persistence), configurable worker threads with [panic isolation](decisions.md#threads-and-worker-panics) and a [region](cobblestone.md#region-identity) kind whose random shades survive resolution changes.
 
 - **1M.4: [advanced bevel](cobblestone.md#bevel-controls).** Inward and outward profiles, endpoint smoothing and gray width maps. [Editable comparison](../examples/bevel.matdesk); custom profiles use a downstream curve.
 
@@ -36,4 +36,4 @@ See the [material authoring gap review](node-gap-review.md) for baseline semanti
 - **1W — Splines.** Continuous mapping along paths.
 - **1X — Processors.** Bounded, deterministic pixel and pattern programs.
 
-Alongside node work: compact CPU-only stdio MCP over sessions (eval, inspect, tx, export), project-relative access, optional contact sheets. Test rollback, warm edits, memory and token costs. Track visual regressions on non-square, 512 and 2048 renders. Defer mesh workflows, HDRI and volumes. The [research inventory](research/inventory.md) is not the shipped catalog.
+Deferred research direction, not a current commitment: a compact CPU-only stdio MCP server over sessions (eval, inspect, tx, export), project-relative access and optional contact sheets, as proposed in the [research design](research/design.md). MCP remains deferred; see [decisions](decisions.md#research-snapshots-and-mcp). Track visual regressions on non-square, 512 and 2048 renders. Defer mesh workflows, HDRI and volumes. The [research inventory](research/inventory.md) is not the shipped catalog.

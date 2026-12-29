@@ -1,5 +1,9 @@
 //! Native operations: signature, documentation, example and constructor in one entry.
 use crate::catalog::{ArgInfo, ArgKind, NodeInfo, Op, Parsed};
+use crate::constraints::{
+    AT_MOST_ONE, BLUR_SIGMA, CELL_PERIODS, DEGREES, FBM_OCTAVES, NONNEGATIVE, POSITIVE,
+    SCATTER_COUNT, SLOPE_RADIUS, SLOPE_SAMPLES, SLOPE_WARP_AMOUNT, UNIT_INTERVAL,
+};
 use crate::{BevelProfile, BevelSide, Extremum, Node, Noise};
 
 macro_rules! builtins {
@@ -15,18 +19,21 @@ macro_rules! builtins {
     (@choices $kind:literal) => { &[] };
     (@default) => { None };
     (@default $value:literal) => { Some($value) };
-    (@args $($arg:ident : $kind:tt $(= $default:literal)?),*) => {
+    (@range) => { None };
+    (@range ($range:expr)) => { Some($range) };
+    (@args $($arg:ident : $kind:tt $(= $default:literal)? $(@ $range:tt)?),*) => {
         &[$(ArgInfo {
             name: stringify!($arg),
             kind: builtins!(@kind $kind),
             accepts: builtins!(@accepts $kind),
             choices: builtins!(@choices $kind),
             default: builtins!(@default $($default)?),
+            range: builtins!(@range $($range)?),
         }),*]
     };
     // Arguments after a semicolon repeat as a group, at least once.
-    ($($name:ident ($($arg:ident : $kind:tt $(= $default:literal)?),*
-        $(; $($rep:ident : $rep_kind:tt $(= $rep_default:literal)?),+)?) -> $out:literal,
+    ($($name:ident ($($arg:ident : $kind:tt $(= $default:literal)? $(@ $range:tt)?),*
+        $(; $($rep:ident : $rep_kind:tt $(= $rep_default:literal)? $(@ $rep_range:tt)?),+)?) -> $out:literal,
         $category:literal, $summary:literal, $example:literal => |$a:pat_param| $build:expr; )*) => {
         pub(crate) static OPS: &[Op] = &[$(Op {
             info: NodeInfo {
@@ -34,8 +41,8 @@ macro_rules! builtins {
                 category: $category,
                 summary: $summary,
                 output: $out,
-                args: builtins!(@args $($arg : $kind $(= $default)?),*),
-                repeat: builtins!(@args $($($rep : $rep_kind $(= $rep_default)?),+)?),
+                args: builtins!(@args $($arg : $kind $(= $default)? $(@ $range)?),*),
+                repeat: builtins!(@args $($($rep : $rep_kind $(= $rep_default)? $(@ $rep_range)?),+)?),
                 min_repeat: 0 $(+ { let _ = [$(stringify!($rep)),+]; 1 })?,
             },
             example: $example,
@@ -47,26 +54,26 @@ macro_rules! builtins {
 builtins! {
     gradient() -> "gray", "pattern", "Horizontal UV ramp", ""
         => |_| Node::Gradient;
-    noise(seed:"integer",x:"integer",y:"integer"="x") -> "gray", "noise", "Periodic value noise; x,y cycles per tile", "47,6"
+    noise(seed:"integer",x:"integer"@(POSITIVE),y:"integer"="x"@(POSITIVE)) -> "gray", "noise", "Periodic value noise; x,y cycles per tile", "47,6"
         => |a| Node::Noise(Noise::new(a.integer(0)?, a.pair(1)?).map_err(|e| e.to_string())?);
-    fbm(seed:"integer",x:"integer",y:"integer",octaves:"integer") -> "gray", "noise", "Layered noise; x,y base cycles per tile", "47,6,6,4"
+    fbm(seed:"integer",x:"integer"@(POSITIVE),y:"integer"@(POSITIVE),octaves:"integer"@(FBM_OCTAVES)) -> "gray", "noise", "Layered noise; x,y base cycles per tile", "47,6,6,4"
         => |a| Node::Fbm {
             seed: a.integer(0)?,
             periods: a.pair(1)?,
             octaves: a.u8(3)?,
         };
-    cells(seed:"integer",x:"integer",y:"integer",jitter:"number") -> "gray", "noise", "Voronoi edge distance in lattice units; cells per axis, jitter 0..1", "47,7,5,.7"
+    cells(seed:"integer",x:"integer"@(CELL_PERIODS),y:"integer"@(CELL_PERIODS),jitter:"number"@(UNIT_INTERVAL)) -> "gray", "noise", "Voronoi edge distance in lattice units; cells per axis, jitter 0..1", "47,7,5,.7"
         => |a| Node::Cells {
             seed: a.integer(0)?,
             periods: a.pair(1)?,
             jitter: a.number(3)?,
         };
-    circle(x:"number",y:"number",radius:"number") -> "gray", "shape", "Signed UV distance to disc; negative inside", ".5,.5,.3"
+    circle(x:"number",y:"number",radius:"number"@(POSITIVE)) -> "gray", "shape", "Signed UV distance to disc; negative inside", ".5,.5,.3"
         => |a| Node::Circle {
             center: [a.number(0)?, a.number(1)?],
             radius: a.number(2)?,
         };
-    rounded_box(x:"number",y:"number",width:"number",height:"number",radius:"number") -> "gray", "shape", "Signed UV distance to rounded rectangle; full dimensions", ".5,.5,.7,.4,.1"
+    rounded_box(x:"number",y:"number",width:"number"@(POSITIVE),height:"number"@(POSITIVE),radius:"number"@(NONNEGATIVE)) -> "gray", "shape", "Signed UV distance to rounded rectangle; full dimensions", ".5,.5,.7,.4,.1"
         => |a| Node::RoundedBox {
             center: [a.number(0)?, a.number(1)?],
             size: [a.number(2)?, a.number(3)?],
@@ -86,14 +93,14 @@ builtins! {
             min: a.number(1)?,
             max: a.number(2)?,
         };
-    levels(input:"gray",black:"number",white:"number",gamma:"number") -> "gray", "adjust", "Normalize, clamp and apply inverse gamma", "gradient(),.1,.9,1"
+    levels(input:"gray",black:"number",white:"number",gamma:"number"@(POSITIVE)) -> "gray", "adjust", "Normalize, clamp and apply inverse gamma", "gradient(),.1,.9,1"
         => |a| Node::Levels {
             input: a.field(0)?,
             black: a.number(1)?,
             white: a.number(2)?,
             gamma: a.number(3)?,
         };
-    histogram_scan(input:"gray",position:"number",width:"number") -> "gray", "adjust", "Centered ramp; zero width thresholds", "gradient(),.5,.1"
+    histogram_scan(input:"gray",position:"number",width:"number"@(NONNEGATIVE)) -> "gray", "adjust", "Centered ramp; zero width thresholds", "gradient(),.5,.1"
         => |a| Node::HistogramScan {
             input: a.field(0)?,
             position: a.number(1)?,
@@ -101,12 +108,12 @@ builtins! {
         };
     edge_detect(input:"gray") -> "gray", "filter", "Maximum axial neighbor difference", "noise(7,4)"
         => |a| Node::EdgeDetect { input: a.field(0)? };
-    blur(input:"gray",sigma:"number") -> "gray", "filter", "Wrapped Gaussian; sigma in UV per axis", "noise(1,8),.02"
+    blur(input:"gray",sigma:"number"@(BLUR_SIGMA)) -> "gray", "filter", "Wrapped Gaussian; sigma in UV per axis", "noise(1,8),.02"
         => |a| Node::Blur {
             input: a.field(0)?,
             sigma: a.number(1)?,
         };
-    slope_blur(input:"gray",guide:"gray",radius:"number",samples:"integer",mode:[blur|min|max]="blur") -> "gray", "filter", "Center + 1–32 uphill taps; radius 0..0.25 of shorter side", "gradient(),noise(7,4),mode=min,samples=4,radius=.02"
+    slope_blur(input:"gray",guide:"gray",radius:"number"@(SLOPE_RADIUS),samples:"integer"@(SLOPE_SAMPLES),mode:[blur|min|max]="blur") -> "gray", "filter", "Center + 1–32 uphill taps; radius 0..0.25 of shorter side", "gradient(),noise(7,4),mode=min,samples=4,radius=.02"
         => |a| {
             let (input, guide) = (a.field(0)?, a.field(1)?);
             let (radius, samples) = (a.number(2)?, a.u8(3)?);
@@ -117,7 +124,7 @@ builtins! {
             };
             Node::SlopeExtrema { input, guide, radius, samples, mode }
         };
-    slope_warp(input:"gray",guide:"gray",amount:"number") -> "gray", "warp", "Sample uphill (+) or downhill (-); amount ±0.25 of shorter side", "gradient(),noise(7,4),.05"
+    slope_warp(input:"gray",guide:"gray",amount:"number"@(SLOPE_WARP_AMOUNT)) -> "gray", "warp", "Sample uphill (+) or downhill (-); amount ±0.25 of shorter side", "gradient(),noise(7,4),.05"
         => |a| Node::SlopeWarp {
             input: a.field(0)?,
             guide: a.field(1)?,
@@ -128,12 +135,12 @@ builtins! {
             mask: a.field(0)?,
             source: a.field(1)?,
         };
-    distance(input:"gray",cap:"number") -> "gray", "distance", "Distance to foreground (> .5); cap and result in fractions of shorter side", "gradient(),.2"
+    distance(input:"gray",cap:"number"@(POSITIVE)) -> "gray", "distance", "Distance to foreground (> .5); cap and result in fractions of shorter side", "gradient(),.2"
         => |a| Node::Distance {
             input: a.field(0)?,
             cap: a.number(1)?,
         };
-    bevel(input:"gray",radius:"number",side:[inward|outward]="inward",profile:[linear|round|smooth|concave|convex]="smooth",smoothing:"number"="0",width_map:"gray"="1") -> "gray", "distance", "Radius > 0 in shorter-side units; smoothing and width map 0..1", "noise(7,4),.06,side=outward,profile=round"
+    bevel(input:"gray",radius:"number"@(POSITIVE),side:[inward|outward]="inward",profile:[linear|round|smooth|concave|convex]="smooth",smoothing:"number"="0"@(UNIT_INTERVAL),width_map:"gray"="1") -> "gray", "distance", "Radius > 0 in shorter-side units; smoothing and width map 0..1", "noise(7,4),.06,side=outward,profile=round"
         => |a| {
             use {BevelProfile::*, BevelSide::*};
             let input = a.field(0)?;
@@ -190,22 +197,22 @@ builtins! {
             b: a.field(1)?,
             mask: a.field(2)?,
         };
-    normal(input:"gray",scale:"number") -> "normal", "pbr", "Tangent normal (+Y up); scale in tile widths per height unit", "noise(7,4),.02"
+    normal(input:"gray",scale:"number"@(NONNEGATIVE)) -> "normal", "pbr", "Tangent normal (+Y up); scale in tile widths per height unit", "noise(7,4),.02"
         => |a| Node::Normal {
             input: a.field(0)?,
             scale: a.number(1)?,
         };
-    ao(input:"gray",scale:"number") -> "gray", "pbr", "Ambient visibility; scale in tile widths per height unit", "noise(7,4),.02"
+    ao(input:"gray",scale:"number"@(NONNEGATIVE)) -> "gray", "pbr", "Ambient visibility; scale in tile widths per height unit", "noise(7,4),.02"
         => |a| Node::Ao {
             input: a.field(0)?,
             scale: a.number(1)?,
         };
-    curvature(input:"gray",scale:"number") -> "gray", "pbr", "Highlight ridges using scaled UV Laplacian", "noise(7,4),.001"
+    curvature(input:"gray",scale:"number"@(NONNEGATIVE)) -> "gray", "pbr", "Highlight ridges using scaled UV Laplacian", "noise(7,4),.001"
         => |a| Node::Curvature {
             input: a.field(0)?,
             scale: a.number(1)?,
         };
-    scatter_layout(seed:"integer",count:"integer",min:"number",max:"number",degrees:"number",density:"gray"="1") -> "layout", "scatter", "Random stamps; UV sides, clockwise degrees, density probability", "7,20,.05,.2,360"
+    scatter_layout(seed:"integer",count:"integer"@(SCATTER_COUNT),min:"number"@(POSITIVE),max:"number"@(AT_MOST_ONE),degrees:"number"@(DEGREES),density:"gray"="1") -> "layout", "scatter", "Random stamps; UV sides, clockwise degrees, density probability", "7,20,.05,.2,360"
         => |a| Node::ScatterLayout {
             seed: a.integer(0)?,
             count: a.u32(1)?,

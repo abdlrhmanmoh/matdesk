@@ -1,5 +1,7 @@
 # Phase 1D: periodic pavement
 
+> **Phase 1D reference, updated in place.** The periodic operations, regions and bevel controls below remain current; the timing and memory notes are annotated as historical where they predate later runtime work. Current CLI options, cache scope and worker threads are in [README](../README.md) and [decisions](decisions.md).
+
 ```sh
 cargo build --release
 target/release/matdesk examples/cobblestone.matdesk height 768 768 target/cobblestone.png
@@ -7,7 +9,7 @@ target/release/matdesk examples/cobblestone.matdesk height 768 768 target/cobble
 magick -size 2304x2304 tile:target/cobblestone.png target/cobblestone-3x3.png
 ```
 
-Try `stone`, `regions`, `shoulder`, `lift` or `rough` instead of `height`. Increase `.026` in `stone` for wider joints; change `lift`'s seed for different heights without changing the layout. For a 2:1 raster try doubling the horizontal cell and noise counts. The example is an editable height study, not a physical simulation. Export is still clamped 8-bit gray.
+Try `stone`, `regions`, `shoulder`, `lift` or `rough` instead of `height`. Increase `.026` in `stone` for wider joints; change `lift`'s seed for different heights without changing the layout. For a 2:1 raster try doubling the horizontal cell and noise counts. The example is an editable height study, not a physical simulation. Single-node scalar export stays clamped 8-bit gray; full `--pbr` export writes sRGB RGB8, linear gray8 maps and 16-bit linear height (see [PBR export](pbr.md)).
 
 ## Operations
 
@@ -46,6 +48,6 @@ For this material's mask over six seeds, compared with 2048², the foreground ar
 
 ## Implementation and cost
 
-Independent Rust kernels in `src/stone.rs`, informed by the [research notes and credits](research/algorithms.md); no upstream implementation or asset imported. The EDT uses circular row scans and a three-period column lower envelope (method reference: [Felzenszwalb and Huttenlocher, 2012](https://theoryofcomputing.org/articles/v008a019/index.html)). Linear work, one f64 scratch plane plus a column hull for distance and bevel; only `nearest_source` requests site indices. Cells minimize projected bisector distance, expanding the candidate window until a triangle-inequality bound excludes farther sites. The padded site grid uses 16 bytes per point. Iterative flood fill retains four bytes per pixel and temporarily uses eight more plus a stack. The session retains all evaluated stages, including anonymous fields; no memory admission control. Start small. The CLI's 8192-per-axis limit is not a memory guarantee.
+Independent Rust kernels in `src/stone.rs`, informed by the [research notes and credits](research/algorithms.md); no upstream implementation or asset imported. The EDT uses circular row scans and a three-period column lower envelope (method reference: [Felzenszwalb and Huttenlocher, 2012](https://theoryofcomputing.org/articles/v008a019/index.html)). Linear work, one f64 scratch plane plus a column hull for distance and bevel; only `nearest_source` requests site indices. Cells minimize projected bisector distance, expanding the candidate window until a triangle-inequality bound excludes farther sites. The padded site grid uses 16 bytes per point. Iterative flood fill retains four bytes per pixel and temporarily uses eight more plus a stack. `Session` keeps visited fields (including anonymous stages) in an in-memory cache with a default 512 MiB byte budget and eviction; `evaluate_outputs` keeps only targets in the run. The budget covers cached buffers and bookkeeping, not live runs, scratch buffers or transient allocations (see [cache scope](incremental.md#cache)). Start small; the CLI's 8192-per-axis limit is not a memory guarantee.
 
-On an i5-11400H, rustc 1.100.0, release build predating worker threads, median wall time of five fresh CLI renders of `height` including startup and PNG writing was 77 ms at 256², 694 ms at 768² and 622 ms at 1024×512. These are local observations, not warm session timings or the full design benchmark. Reuse `Session` for edits; e.g. changing `lift` alone reuses the flood labels and shoulder.
+Historical measurement: on an i5-11400H, rustc 1.100.0, a release build predating worker threads, median wall time of five fresh CLI renders of `height` including startup and PNG writing was 77 ms at 256², 694 ms at 768² and 622 ms at 1024×512. These local observations predate the current session cache and configurable worker threads and are not warm session timings or the full design benchmark. Reuse `Session` for edits; e.g. changing `lift` alone reuses the flood labels and shoulder.

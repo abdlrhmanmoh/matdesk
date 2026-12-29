@@ -1,0 +1,49 @@
+# Decisions and contracts
+
+This file records decisions that are not already fixed by the research snapshots or the current API. The files under [research](research/README.md) are pinned reference material and proposals; they describe recommendations and prior art, not shipped behavior. Keep them intact, and add later decisions or clarifications here or in the relevant reference page.
+
+## Research snapshots and MCP
+
+- `docs/research/` is read-only reference material: inventory data, prior-art comparisons and proposed contracts. Illustrative syntax and `eval`/`inspect`/`tx`/`export` or MCP-style protocol tables in [design.md](research/design.md) are research directions, not a parser, server or compatibility promise.
+- Matdesk currently ships a Rust library and a file/stdin CLI. A compact CPU-only stdio MCP server and its protocol remain **deferred** (matching [AGENTS.md](../AGENTS.md)); the roadmap lists that direction as future work, not as an available feature. No MCP server, network listener, daemon or durable revision store exists in this tree.
+
+## Cache scope
+
+- The engine cache belongs to one `Session` and lives in memory. It holds content-keyed evaluated fields and has a default budget of 512 MiB (`Session::set_cache_budget`, with zero disabling storage). Eviction is GreedyDual-Size with deterministic tie handling; see [sessions and cache](incremental.md#cache).
+- There is no disk cache, serialized cache, cross-process cache or whole-file digest. Dropping a session drops its cache. `Graph::evaluate` and `Graph::evaluate_outputs` called directly do not cache; the CLI evaluates through a fresh `Graph` and starts cold on every invocation.
+- The budget covers cached entry buffers and bookkeeping, not live runs, temporary allocations or the previous cache held during a failed/pending run.
+
+## Errors and CLI
+
+- Rust callers keep the structured `Error` enum and `Error::root()`. `Error::kind()` returns a stable snake_case name for the innermost cause. `Error::report()` returns an owned `ErrorReport` with the same view the CLI can print as JSON.
+- `--error-format text|json` controls stderr diagnostics. Text remains the default and preserves the existing `matdesk: ...` wording. JSON writes exactly one object followed by a newline to stderr, leaves stdout untouched and exits with a failure status. Global options (`--threads`, `--error-format`) may appear before or after the command; `--` ends option parsing.
+- The JSON object has this fixed field order:
+
+  ```json
+  {"kind":"invalid_parameter","message":"blur sigma in 0..=0.25","text":"line 2, b (blur): blur sigma in 0..=0.25","node":"b","call":"blur","graph":null,"line":2,"file":null}
+  ```
+
+  - `kind`: stable snake_case cause name. Current engine values are `invalid_extent`, `wrong_length`, `non_finite`, `invalid_period`, `invalid_clamp`, `invalid_parameter`, `composite`, `empty_name`, `duplicate`, `unknown`, `no_targets`, `cycle`, `syntax`, `unsupported_version` and `worker_panic`. Failures raised outside the engine (usage errors, I/O, argument parsing) use `cli`. Adding a new kind is additive.
+  - `message`: human-readable text of the innermost cause without location prefixes.
+  - `text`: the full location-aware message, identical to the default text diagnostic after `matdesk: `.
+  - `node`, `call`, `graph`, `line`: location fields carried by the error, when known. `line` is one-based and counts in `graph` when present; failures set through the Rust API can omit it.
+  - `file`: deepest file path named by an `Error::File` wrapper, when loading from disk.
+  - Unknown optional values are JSON `null`. Strings are JSON-escaped; the serializer is hand-written in `src/error.rs` so the crate keeps its single dependency.
+- **Batch processing:** there is no batch or multi-file CLI mode and no continue-on-error semantics. One invocation runs one command and stops on the first error. Callers that need many files use a shell loop, separate invocations or one Rust `Session`. If batch mode is added later, its partial-output and exit-status contract must be documented as a new decision rather than inferred.
+
+## Threads and worker panics
+
+- Expensive kernels and inspection rows use scoped pure-Rust CPU workers (`src/parallel.rs`). The default worker limit, including the calling thread, is available parallelism capped at `DEFAULT_MAX_THREADS = 8`; this preserves the original default behavior. Results never depend on the worker count.
+- Rust callers set a thread-local limit with `EngineConfig::new(n).run(|| ...)`; zero behaves like one, nested calls restore the previous limit, and helper threads inherit it. The CLI exposes `--threads N` for `N` in `1..=256` (larger requests are rejected to bound thread spawning). The effective count is also bounded by the amount of work.
+- A panic inside a worker chunk is caught and returned as `Error::WorkerPanic` (`kind: "worker_panic"`). The CLI reports it through the normal error path instead of aborting the process. Failure to spawn an optional helper only reduces parallelism.
+
+## Parameter metadata and validation
+
+- Numeric bounds shared by validation and discovery live in `src/constraints.rs` as `NumberRange` values. `ArgInfo.range` and `NodeInfo::rules()` carry per-argument ranges and cross-argument rules; `discovery::Entry` exposes `ranges()`, `rules` and `documentation()`.
+- `matdesk --inspect NAME` keeps the existing signature, summary and example lines and adds `Ranges:` and `Rules:` lines when present. The signature text itself is unchanged. `validate_material` and graph insertion use the same shared constants, so changing a numeric bound updates the checker and `--inspect` together. Cross-argument rules (for example `min <= max`, nonzero scale factors, count budgets and `path` length) are enforced by validation and listed as rules in discovery.
+- Documentation prose and examples describe the current accepted ranges; the executable metadata and validator are the authority. `tests/constraints.rs` checks metadata exposure and boundary acceptance/rejection, and `tests/discovery.rs` checks inventory counts, example runnability and catalog parity.
+
+## Discovery and verification
+
+- Discovery is compiled from descriptors: 32 built-in DSL calls, 35 catalog calls and 3 editable bundled graphs, 70 entries total. `src/bundled.rs` registers bundled graphs; file-local imports override them at load time and are intentionally not indexed.
+- The standard checks are `cargo fmt --check`, `cargo test --all-targets` and `cargo clippy --all-targets -- -D warnings`, run locally; no hosted CI workflow is configured.

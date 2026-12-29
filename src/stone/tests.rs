@@ -66,6 +66,41 @@ fn bevel_wraps_both_axes_and_preserves_uniform_masks() {
 }
 
 #[test]
+fn nearest_source_ties_favor_down_then_right() {
+    // Alternating foreground columns: each background texel is exactly one step
+    // from both neighbors, and the right-hand source wins.
+    let mask = Field::new(4, 1, vec![1., 0., 1., 0.]).unwrap();
+    let source = Value::Gray(Field::new(4, 1, vec![1., 2., 3., 4.]).unwrap());
+    let Value::Gray(out) = nearest_source(&mask, &source).unwrap() else {
+        panic!()
+    };
+    assert_eq!(out.pixels().to_vec(), [1., 3., 3., 1.]);
+
+    // The same tie along Y picks the larger (downward) row offset.
+    let mask = Field::new(1, 4, vec![1., 0., 1., 0.]).unwrap();
+    let source = Value::Gray(Field::new(1, 4, vec![1., 2., 3., 4.]).unwrap());
+    let Value::Gray(out) = nearest_source(&mask, &source).unwrap() else {
+        panic!()
+    };
+    assert_eq!(out.pixels().to_vec(), [1., 3., 3., 1.]);
+
+    // Equal distances at opposite diagonal offsets favor down even when that
+    // source lies to the left: (3,1) beats (1,3) around the corner at (0,0).
+    let mut mask = vec![0.; 16];
+    mask[7] = 1.; // (3, 1)
+    mask[13] = 1.; // (1, 3)
+    let mask = Field::new(4, 4, mask).unwrap();
+    let source = Value::Gray(Field::new(4, 4, (1..=16).map(|v| v as f32).collect()).unwrap());
+    let Value::Gray(out) = nearest_source(&mask, &source).unwrap() else {
+        panic!()
+    };
+    assert_eq!(out.pixels()[0], 8.);
+    // Foreground values stay unchanged.
+    assert_eq!(out.pixels()[7], 8.);
+    assert_eq!(out.pixels()[13], 14.);
+}
+
+#[test]
 fn nearest_source_matches_tiled_oracle() {
     for (w, h) in [(1, 7), (8, 1), (4, 3), (7, 9), (17, 13)] {
         let gray = Value::Gray(Field::generate(w, h, |i| (i + 1) as f32).unwrap());

@@ -1,4 +1,4 @@
-# Phase 1B: incremental sessions
+# Incremental sessions
 
 Run `cargo run --example incremental` for a cold evaluation, warm repeat and gain edit. Keep one `Session::default()` alive and submit short patches with `session.apply(source)?`. Example first patch:
 
@@ -15,7 +15,7 @@ Then submit just `gain=.8`. Evaluate any names with `session.evaluate(&["mask","
 - Newline or semicolon separates assignments. ASCII identifiers start with a letter or underscore and continue with letters, digits or underscores. Case matters. `#` comments end at newline. Parenthesized expressions can span lines. A line starting with `|` or `|>` continues the previous expression, even across blank or comment lines. A semicolon ends the statement; it cannot continue a call. No trailing commas or general newline continuation after operators.
 - Reference a binding by name. Aliases like `copy=grain` share pixels. Finite signed decimal f32 literals (including exponents) broadcast to the full domain. Parentheses group expressions; `*` binds tighter than left-associative `+` and `-`. No division or unary minus on fields.
 - Native calls bind positional arguments in signature order, including any pipe in slot one. Labels can appear in any order and skip defaults. After the first out-of-order label, name all remaining arguments: `noise(seed=1,4)` works but `noise(x=4,1)` is ambiguous. Unknown, duplicate (including piped), missing and ambiguous bindings fail the whole edit. Repeated pairs (points, stops, stamp variants) retain group order; finish each pair before repeating a label. Fields lower in signature order, so reordering labels alone preserves cached nodes.
-- `noise(seed,x,y)` uses a u64 seed and positive u32 lattice periods; omit y to reuse x. `gradient()` is the horizontal texel-center coordinate, a ramp with an intentional reset at the tile boundary. Catalog-driven operations in [math/adjustments](adjust.md), [2D transforms](transform.md) and [paths](path.md) use the same parser; `matdesk --nodes [FILTER]` prints signatures and categories; `matdesk --inspect NAME` adds types, summary and example.
+- `noise(seed,x,y)` uses a u64 seed and positive u32 lattice periods; omit y to reuse x. `gradient()` is the horizontal texel-center coordinate, a ramp with an intentional reset at the tile boundary. Catalog-driven operations in [math/adjustments](adjust.md), [2D transforms](transform.md) and [paths](path.md) use the same parser; `matdesk --nodes [FILTER]` prints signatures and categories; `matdesk --inspect NAME` adds types, summary, enforced ranges/rules and example.
 - `add(a,b)`, `subtract(a,b)`, `multiply(a,b)`, `invert(input)` (one minus input), `clamp(input,min,max)`. Bounds and noise parameters must be literals. Only clamp clips values. Lowest precedence `|` or `|>` supplies the first argument: `g | subtract(b=.2) | invert()` means `invert(subtract(g,.2))`.
 - Expression nesting is bounded (64 recursive levels). See [errors](#errors) for diagnostics. This is a small independent grammar, not a Sculta importer.
 
@@ -30,6 +30,8 @@ Syntax, type, parameter and evaluation errors name the binding, the operation in
 
 From Rust match `error.root()` for the cause, or `Error::Node(e)` for `e.node`, `e.call`, `e.graph` and `e.line`; `load` wraps both in `Error::File`. `Graph::insert` returns the bare cause for the node being inserted. Locations are not part of node identity: moving or reformatting lines keeps cached results.
 
+For machine-readable diagnostics, `Error::report()` returns an `ErrorReport` (also available from `ErrorReport::from(&error)`) with the stable snake_case `kind`, a location-free `message`, the full `text`, and optional `node`, `call`, `graph`, `line` and `file` fields. The CLI exposes the same object with `--error-format json` (printed as one line on stderr); the default text form is unchanged. See [errors and CLI](decisions.md#errors-and-cli) for the field contract and [threads](decisions.md#threads-and-worker-panics) for `EngineConfig` and `--threads`.
+
 ## Editing and reuse
 
 Rust callers can also use `session.edit([Edit::Set("gain".into(), Node::Constant(0.8))])?` and `Edit::Remove(name)` in any combination. The session reserves # for generated stages. Both patch APIs upsert names, retain omitted bindings and validate the whole candidate DAG before publication. Forward references and coordinated deletes are allowed; duplicate edits, unknown names, dangling inputs, invalid parameters and cycles reject the entire batch without disturbing cached results. Evaluation is separate: arithmetic overflow fails the run without publishing partial cache entries, **not** rolling back a previously committed patch.
@@ -38,7 +40,7 @@ Edits share unchanged node definitions and rebuild graph metadata, not pixels. V
 
 ## Cache
 
-Results are keyed by content: the operation, its exact parameter bits (`0` and `-0` differ), the content of its inputs and the resolution. Names, line numbers and edit history are not part of the key. So undoing an edit, returning to an earlier resolution, renaming a binding or repeating an expression under another name (including in another graph instance) all reuse earlier results. A [path](path.md) has no resolution and serves every size. Keys are compared exactly, not just by hash, so a collision cannot return wrong pixels.
+The cache is in memory and scoped to one `Session`; nothing is written to disk or shared between sessions or processes. Results are keyed by content: the operation, its exact parameter bits (`0` and `-0` differ), the content of its inputs and the resolution. Names, line numbers and edit history are not part of the key. So undoing an edit, returning to an earlier resolution, renaming a binding or repeating an expression under another name (including in another graph instance) all reuse earlier results. A [path](path.md) has no resolution and serves every size. Keys are compared exactly, not just by hash, so a collision cannot return wrong pixels.
 
 - `evaluate` visits every requested ancestor and keeps it inspectable, recomputing those no longer cached. `evaluate_outputs` keeps only targets and does not look behind a cached value, so repeating it costs nothing while the targets fit. Prefer it at large sizes.
 - `hits()` counts visited names whose value was cached before the run and `evaluated()` lists the others in execution order. Names for the same value (aliases, repeated expressions) are listed separately but computed once, budget permitting. `get(name)` includes hits. Inline expressions lower to ordinary nodes (including constants); generated names such as `mask#0` count too and are unstable across rewrites.
@@ -46,7 +48,7 @@ Results are keyed by content: the operation, its exact parameter bits (`0` and `
 - `cache_bytes()` counts held buffers (including regions and geometry) plus a few hundred bytes of bookkeeping per entry. Aliases share one entry. This is not a process memory limit: live runs, temporary buffers and the old cache during a pending run are separate.
 - A failed run changes nothing in the cache, including eviction order.
 
-Without a session, `Graph::evaluate` and `Graph::evaluate_outputs` never cache; the latter releases each field after its last consumer. The CLI uses it. Allow four bytes per gray pixel, twelve for RGB or normals, four for regions. Constants and values derived only from constants store one texel at any size.
+Without a session, `Graph::evaluate` and `Graph::evaluate_outputs` never cache; the latter releases each field after its last consumer. The CLI uses it and starts cold on every invocation. Allow four bytes per gray pixel, twelve for RGB or normals, four for regions. Constants and values derived only from constants store one texel at any size.
 
 At 2048², repeating an unchanged evaluation of the six maps of [cobblestone](../examples/cobblestone.matdesk) (85 nodes, default budget) recomputes 0 with `evaluate_outputs`, and about 30 cheap ones in 0.2 s with `evaluate`, against 1.8 s cold on the i5-11400H below.
 

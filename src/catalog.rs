@@ -1,7 +1,13 @@
 //! Reusable metadata and compact discovery for extension operations.
 //! Each operation is one `Op`: the parser and discovery read nothing else about it.
+use crate::constraints::{
+    AT_MOST_ONE, BLEND_MODES, CURVE_LAYOUT_COUNT, MIRROR_AXES, NONNEGATIVE, PATH_COORDS, POSITIVE,
+    QUANTIZE_STEPS, REPEATS, RESAMPLE_CODES, SKEW_AXES, UNIT_INTERVAL,
+};
 use crate::{BinaryOp, Node, UnaryOp};
 use std::sync::LazyLock;
+
+pub use crate::constraints::NumberRange;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ArgKind {
@@ -10,7 +16,7 @@ pub enum ArgKind {
     Integer,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ArgInfo {
     pub name: &'static str,
     pub kind: ArgKind,
@@ -20,9 +26,11 @@ pub struct ArgInfo {
     pub choices: &'static [&'static str],
     /// DSL text, or the name of an earlier argument to copy.
     pub default: Option<&'static str>,
+    /// Numeric bounds when this argument is constrained.
+    pub range: Option<NumberRange>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct NodeInfo {
     pub name: &'static str,
     pub category: &'static str,
@@ -35,6 +43,25 @@ pub struct NodeInfo {
 }
 
 impl NodeInfo {
+    /// Cross-argument or count constraints that are not a single argument range.
+    pub fn rules(&self) -> &'static str {
+        match self.name {
+            "clamp" => "min <= max",
+            "smoothstep" => "low <= high",
+            "remap" => "from_min != from_max",
+            "histogram_range" => "low < high",
+            "curve" => "x1 <= x2",
+            "gradient_stops" => "2..=64 strictly increasing stops",
+            "transform2d" | "scale" => "sx and sy nonzero",
+            "path" => "2..=64 points; not all equal",
+            "curve_layout" | "scatter_layout" => "min <= max; count * max² <= 64",
+            "rounded_box" => "radius <= half the shorter side",
+            "levels" => "black < white",
+            "fbm" => "periods fit u32 at every octave",
+            "splatter" => "1..=16 pattern/mask variants",
+            _ => "",
+        }
+    }
     pub fn signature(&self) -> String {
         let mut out = String::from(self.name);
         out.push('(');
@@ -130,6 +157,13 @@ const fn arg(name: &'static str, kind: ArgKind, accepts: &'static str) -> ArgInf
         accepts,
         choices: &[],
         default: None,
+        range: None,
+    }
+}
+const fn with_range(arg: ArgInfo, range: NumberRange) -> ArgInfo {
+    ArgInfo {
+        range: Some(range),
+        ..arg
     }
 }
 const fn typed(name: &'static str, accepts: &'static str) -> ArgInfo {
@@ -187,11 +221,15 @@ const fn info(
 const BINARY: &[ArgInfo] = &[field("a"), field("b")];
 const ONE_FIELD: &[ArgInfo] = &[field("input")];
 const EDGES: &[ArgInfo] = &[field("input"), number("low"), number("high")];
-const STOPS: &[ArgInfo] = &[number("position"), typed("color", "color")];
+const STOPS: &[ArgInfo] = &[
+    with_range(number("position"), UNIT_INTERVAL),
+    typed("color", "color"),
+];
 /// Trailing filter shared by every transform.
 const RESAMPLE: ArgInfo = ArgInfo {
     accepts: "integer|name",
     choices: &["bilinear", "nearest", "bicubic"],
+    range: Some(RESAMPLE_CODES),
     ..integer_default("resample", "0")
 };
 const BLEND_MODE: ArgInfo = ArgInfo {
@@ -210,6 +248,7 @@ const BLEND_MODE: ArgInfo = ArgInfo {
         "soft_light",
         "hard_light",
     ],
+    range: Some(BLEND_MODES),
     ..integer("mode")
 };
 const CENTER: &[ArgInfo] = &[
@@ -423,7 +462,7 @@ pub(crate) static OPS: &[Op] = &[
         "adjust",
         "clamp to [0,1] and snap to steps evenly spaced levels",
         "gray",
-        &[field("input"), integer("steps")],
+        &[field("input"), with_range(integer("steps"), QUANTIZE_STEPS)],
         "gradient(),5",
         |a| {
             Ok(Node::Quantize {
@@ -461,7 +500,11 @@ pub(crate) static OPS: &[Op] = &[
         "adjust",
         "triangular band centered at position with full width; width 0 tests equality",
         "gray",
-        &[field("input"), number("position"), number("width")],
+        &[
+            field("input"),
+            number("position"),
+            with_range(number("width"), NONNEGATIVE),
+        ],
         "gradient(),.5,.3",
         |a| {
             Ok(Node::HistogramSelect {
@@ -478,9 +521,9 @@ pub(crate) static OPS: &[Op] = &[
         "gray",
         &[
             field("input"),
-            number("x1"),
+            with_range(number("x1"), UNIT_INTERVAL),
             number("y1"),
-            number("x2"),
+            with_range(number("x2"), UNIT_INTERVAL),
             number("y2"),
         ],
         "gradient(),.3,.1,.7,.9",
@@ -616,7 +659,11 @@ pub(crate) static OPS: &[Op] = &[
         "transform",
         "mirror axis 0=x flip, 1=y flip, 2=both; resample 0=bilinear, 1=nearest, 2=bicubic",
         "gray|color",
-        &[image("input"), integer_default("axis", "0"), RESAMPLE],
+        &[
+            image("input"),
+            with_range(integer_default("axis", "0"), MIRROR_AXES),
+            RESAMPLE,
+        ],
         "gradient()",
         |a| {
             Ok(Node::Mirror {
@@ -631,7 +678,12 @@ pub(crate) static OPS: &[Op] = &[
         "transform",
         "seamless mirror-fold repeat x by y times; integers 1..=64; resample 0=bilinear, 1=nearest, 2=bicubic",
         "gray|color",
-        &[image("input"), integer("x"), integer("y"), RESAMPLE],
+        &[
+            image("input"),
+            with_range(integer("x"), REPEATS),
+            with_range(integer("y"), REPEATS),
+            RESAMPLE,
+        ],
         "gradient(),3,2",
         |a| {
             Ok(Node::Symmetry {
@@ -649,7 +701,7 @@ pub(crate) static OPS: &[Op] = &[
         &[
             image("input"),
             number("amount"),
-            integer_default("axis", "0"),
+            with_range(integer_default("axis", "0"), SKEW_AXES),
             RESAMPLE,
         ],
         "gradient(),.3",
@@ -699,8 +751,8 @@ pub(crate) static OPS: &[Op] = &[
         "gray|color",
         &[
             image("input"),
-            integer("x"),
-            integer("y"),
+            with_range(integer("x"), REPEATS),
+            with_range(integer("y"), REPEATS),
             number_default("offset_x", "0"),
             number_default("offset_y", "0"),
             RESAMPLE,
@@ -724,8 +776,8 @@ pub(crate) static OPS: &[Op] = &[
             image("input"),
             number("x"),
             number("y"),
-            number("width"),
-            number("height"),
+            with_range(number("width"), POSITIVE),
+            with_range(number("height"), POSITIVE),
             RESAMPLE,
         ],
         "gradient(),.1,.2,.5,.5",
@@ -745,8 +797,14 @@ pub(crate) static OPS: &[Op] = &[
             category: "path",
             summary: "2..=64 unwrapped UV points in -1..=2; closed 0=open, 1=loop; smooth 0=polyline, 1=centripetal Catmull-Rom",
             output: "path",
-            args: &[integer("closed"), integer("smooth")],
-            repeat: &[number("x"), number("y")],
+            args: &[
+                with_range(integer("closed"), UNIT_INTERVAL),
+                with_range(integer("smooth"), UNIT_INTERVAL),
+            ],
+            repeat: &[
+                with_range(number("x"), PATH_COORDS),
+                with_range(number("y"), PATH_COORDS),
+            ],
             min_repeat: 2,
         },
         example: "0,0,.1,.2,.9,.8",
@@ -767,7 +825,7 @@ pub(crate) static OPS: &[Op] = &[
         "path",
         "periodic signed distance to a round-capped path of full UV width; negative inside",
         "gray",
-        &[typed("path", "path"), number("width")],
+        &[typed("path", "path"), with_range(number("width"), POSITIVE)],
         "path(0,0,.1,.2,.9,.8),.05",
         |a| {
             Ok(Node::Stroke {
@@ -784,10 +842,10 @@ pub(crate) static OPS: &[Op] = &[
         &[
             typed("path", "path"),
             integer("seed"),
-            integer("count"),
-            number("min"),
-            number("max"),
-            integer_default("align", "1"),
+            with_range(integer("count"), CURVE_LAYOUT_COUNT),
+            with_range(number("min"), POSITIVE),
+            with_range(number("max"), AT_MOST_ONE),
+            with_range(integer_default("align", "1"), UNIT_INTERVAL),
         ],
         "path(0,0,.1,.2,.9,.8),7,10,.05,.1",
         |a| {

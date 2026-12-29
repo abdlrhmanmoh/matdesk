@@ -1,5 +1,7 @@
 # Phase 1E: editing and baking cobblestone
 
+> **Phase 1E reference.** Export channels, node conventions and map semantics below remain current; current runtime options, cache scope and worker threads are in [README](../README.md) and [decisions](decisions.md).
+
 ```sh
 cargo build --release
 time target/release/matdesk examples/cobblestone.matdesk --pbr 768 768 target/pbr
@@ -31,4 +33,4 @@ Edit `basalt` endpoints to change the stone palette, `wear` for lip highlights, 
 
 `shade` uses a front-facing view, upper-left directional light, ambient fill, diffuse and roughness-controlled Blinn highlights tinted by metallic. AO darkens the result. This is an inspection aid, not an energy-conserving renderer: no displacement, shadows, environment reflections, tone mapping or mesh tangents. Highlights may clip. Non-square images still describe one square tile and appear stretched at native aspect.
 
-One local 768×768 release CLI run took **0.829 s wall** including graph parsing, evaluation, shading and all seven PNG writes, excluding compilation. This is a spot check, not the research benchmark. No parallel scheduler, physical material record, alpha compositing or transactional export yet. Original Rust kernels and graph; see the [research index](research/README.md) for prior art and upstream credits. No upstream shader or asset was copied.
+One local 768×768 release CLI run at the time of this phase took **0.829 s wall** including graph parsing, evaluation, shading and all seven PNG writes, excluding compilation. This is a historical spot check, not the research benchmark. Evaluation still walks nodes in dependency order, while individual kernels and inspection bands use scoped worker threads; there is no parallel node scheduler, physical material record, alpha compositing or transactional export yet. Original Rust kernels and graph; see the [research index](research/README.md) for prior art and upstream credits. No upstream shader or asset was copied.

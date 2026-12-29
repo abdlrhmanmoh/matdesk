@@ -1,5 +1,9 @@
-use matdesk::{Edit, Error, Node, NodeError, Session};
-use std::fs;
+use matdesk::{Edit, Error, ErrorReport, Node, NodeError, Session};
+use std::{
+    fs,
+    io::Write,
+    process::{Command, Stdio},
+};
 
 fn node(e: &Error) -> &NodeError {
     match e {
@@ -124,7 +128,141 @@ fn instances_report_path_graph_and_line() {
         ("o#i#v", Some(2), Some("Inner"))
     );
     assert!(matches!(error.root(), Error::InvalidParameter(_)));
+    let report = error.report();
+    assert_eq!(report.kind, "invalid_parameter");
+    assert_eq!(report.message, "blur sigma in 0..=0.25");
+    assert_eq!(report.node.as_deref(), Some("o#i#v"));
+    assert_eq!(report.call.as_deref(), Some("blur"));
+    assert_eq!(report.graph.as_deref(), Some("Inner"));
+    assert_eq!(report.line, Some(2));
+    assert_eq!(report.file.as_deref(), root.to_str());
     fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn reports_expose_kind_message_location_and_json() {
+    let error = Session::default().apply("a=1;b=blur(a,.9)").unwrap_err();
+    let report = error.report();
+    assert_eq!(report, ErrorReport::from(&error));
+    assert_eq!(report.kind, "invalid_parameter");
+    assert_eq!(report.message, "blur sigma in 0..=0.25");
+    assert_eq!(report.text, "line 1, b (blur): blur sigma in 0..=0.25");
+    assert_eq!(report.node.as_deref(), Some("b"));
+    assert_eq!(report.call.as_deref(), Some("blur"));
+    assert_eq!(report.graph, None);
+    assert_eq!(report.line, Some(1));
+    assert_eq!(report.file, None);
+    assert_eq!(
+        report.to_json(),
+        r#"{"kind":"invalid_parameter","message":"blur sigma in 0..=0.25","text":"line 1, b (blur): blur sigma in 0..=0.25","node":"b","call":"blur","graph":null,"line":1,"file":null}"#
+    );
+
+    let syntax = Session::default().apply("a=(").unwrap_err();
+    let report = syntax.report();
+    assert_eq!(report.kind, "syntax");
+    assert_eq!(report.line, Some(1));
+    assert_eq!(report.text, syntax.to_string());
+    assert!(!report.message.starts_with("line "), "{}", report.message);
+    assert!(report.node.is_none() && report.text.starts_with("line 1: "));
+
+    let version = Session::default().apply("matdesk 99").unwrap_err();
+    let report = version.report();
+    assert_eq!(report.kind, "unsupported_version");
+    assert_eq!(
+        report.message,
+        "unsupported file version 99; this build reads up to 1"
+    );
+    assert_eq!(
+        report.text,
+        "line 1: unsupported file version 99; this build reads up to 1"
+    );
+    assert_eq!(report.line, Some(1));
+
+    let duplicate = Session::default().apply("a=1;a=2").unwrap_err().report();
+    assert_eq!(duplicate.kind, "duplicate");
+    assert_eq!(duplicate.message, "duplicate binding a");
+    assert_eq!(duplicate.line, Some(1));
+
+    let escaped = ErrorReport::simple("cli", "bad \"quote\"\nline\t\u{1}");
+    assert_eq!(
+        escaped.to_json(),
+        r#"{"kind":"cli","message":"bad \"quote\"\nline\t\u0001","text":"bad \"quote\"\nline\t\u0001","node":null,"call":null,"graph":null,"line":null,"file":null}"#
+    );
+}
+
+fn cli_error(args: &[&str], source: &str) -> std::process::Output {
+    let mut child = Command::new(env!("CARGO_BIN_EXE_matdesk"))
+        .args(args)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(source.as_bytes())
+        .unwrap();
+    child.wait_with_output().unwrap()
+}
+
+#[test]
+fn cli_error_format_and_thread_options() {
+    let source = "a=1\nb=blur(a,.9)";
+    let text = cli_error(&["-", "b", "4", "4", "/tmp/matdesk-never.png"], source);
+    assert!(!text.status.success());
+    assert!(text.stdout.is_empty());
+    assert_eq!(
+        String::from_utf8(text.stderr).unwrap(),
+        "matdesk: line 2, b (blur): blur sigma in 0..=0.25\n"
+    );
+
+    let json = cli_error(
+        &[
+            "--error-format",
+            "json",
+            "-",
+            "b",
+            "4",
+            "4",
+            "/tmp/matdesk-never.png",
+        ],
+        source,
+    );
+    assert!(!json.status.success());
+    assert!(json.stdout.is_empty());
+    assert_eq!(
+        String::from_utf8(json.stderr).unwrap(),
+        concat!(
+            r#"{"kind":"invalid_parameter","message":"blur sigma in 0..=0.25","#,
+            r#""text":"line 2, b (blur): blur sigma in 0..=0.25","node":"b","call":"blur","#,
+            r#""graph":null,"line":2,"file":null}"#,
+            "\n"
+        )
+    );
+
+    let usage = Command::new(env!("CARGO_BIN_EXE_matdesk"))
+        .args(["--error-format=json", "--threads", "0", "--nodes"])
+        .output()
+        .unwrap();
+    assert!(!usage.status.success());
+    assert_eq!(
+        String::from_utf8(usage.stderr).unwrap(),
+        concat!(
+            r#"{"kind":"cli","message":"invalid thread count \"0\"; expected 1..=256","#,
+            r#""text":"invalid thread count \"0\"; expected 1..=256","node":null,"call":null,"#,
+            r#""graph":null,"line":null,"file":null}"#,
+            "\n"
+        )
+    );
+
+    let ok = Command::new(env!("CARGO_BIN_EXE_matdesk"))
+        .args(["--threads", "1", "--nodes", "noise"])
+        .output()
+        .unwrap();
+    assert!(ok.status.success());
+    assert!(String::from_utf8(ok.stdout).unwrap().contains("noise("));
 }
 
 #[test]

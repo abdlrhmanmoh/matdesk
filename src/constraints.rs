@@ -1,0 +1,100 @@
+//! Shared numeric parameter bounds. Validation and discovery both read these
+//! values, so `--inspect` cannot drift from what the validator accepts.
+use std::fmt;
+
+/// A numeric parameter bound with optional inclusive or exclusive endpoints.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct NumberRange {
+    min: Option<(f64, bool)>,
+    max: Option<(f64, bool)>,
+}
+
+impl NumberRange {
+    pub const fn between(min: f64, max: f64) -> Self {
+        Self {
+            min: Some((min, true)),
+            max: Some((max, true)),
+        }
+    }
+    pub const fn greater(min: f64) -> Self {
+        Self {
+            min: Some((min, false)),
+            max: None,
+        }
+    }
+    pub const fn at_least(min: f64) -> Self {
+        Self {
+            min: Some((min, true)),
+            max: None,
+        }
+    }
+    pub const fn less(max: f64) -> Self {
+        Self {
+            min: None,
+            max: Some((max, false)),
+        }
+    }
+    pub const fn at_most(max: f64) -> Self {
+        Self {
+            min: None,
+            max: Some((max, true)),
+        }
+    }
+    pub fn contains(&self, value: f64) -> bool {
+        let above = match self.min {
+            Some((min, true)) => value >= min,
+            Some((min, false)) => value > min,
+            None => true,
+        };
+        let below = match self.max {
+            Some((max, true)) => value <= max,
+            Some((max, false)) => value < max,
+            None => true,
+        };
+        above && below
+    }
+}
+
+impl fmt::Display for NumberRange {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match (self.min, self.max) {
+            (Some((min, true)), Some((max, true))) => write!(f, "{min}..={max}"),
+            (Some((min, min_inclusive)), Some((max, max_inclusive))) => write!(
+                f,
+                "{}{min}, {max}{}",
+                if min_inclusive { '[' } else { '(' },
+                if max_inclusive { ']' } else { ')' }
+            ),
+            (Some((min, true)), None) => write!(f, ">= {min}"),
+            (Some((min, false)), None) => write!(f, "> {min}"),
+            (None, Some((max, true))) => write!(f, "<= {max}"),
+            (None, Some((max, false))) => write!(f, "< {max}"),
+            (None, None) => f.write_str("any"),
+        }
+    }
+}
+
+pub(crate) const POSITIVE: NumberRange = NumberRange::greater(0.);
+pub(crate) const NONNEGATIVE: NumberRange = NumberRange::at_least(0.);
+pub(crate) const UNIT_INTERVAL: NumberRange = NumberRange::between(0., 1.);
+pub(crate) const AT_MOST_ONE: NumberRange = NumberRange::at_most(1.);
+pub(crate) const RESAMPLE_CODES: NumberRange = NumberRange::between(0., 2.);
+pub(crate) const QUANTIZE_STEPS: NumberRange = NumberRange::between(2., 1024.);
+pub(crate) const MIRROR_AXES: NumberRange = NumberRange::between(0., 2.);
+pub(crate) const REPEATS: NumberRange = NumberRange::between(1., 64.);
+pub(crate) const SKEW_AXES: NumberRange = NumberRange::between(0., 1.);
+pub(crate) const BLEND_MODES: NumberRange = NumberRange::between(0., 11.);
+pub(crate) const PATH_COORDS: NumberRange = NumberRange::between(-1., 2.);
+pub(crate) const PATH_POINTS_COUNT: NumberRange = NumberRange::between(2., 64.);
+pub(crate) const GRADIENT_STOPS_COUNT: NumberRange = NumberRange::between(2., 64.);
+pub(crate) const CURVE_LAYOUT_COUNT: NumberRange = NumberRange::between(1., 65536.);
+pub(crate) const SCATTER_COUNT: NumberRange = NumberRange::between(0., 65536.);
+pub(crate) const LAYOUT_BUDGET: f64 = 64.;
+pub(crate) const DEGREES: NumberRange = NumberRange::between(0., 360.);
+pub(crate) const CELL_PERIODS: NumberRange = NumberRange::between(1., 1024.);
+pub(crate) const SLOPE_RADIUS: NumberRange = NumberRange::between(0., 0.25);
+pub(crate) const SLOPE_SAMPLES: NumberRange = NumberRange::between(1., 32.);
+pub(crate) const SLOPE_WARP_AMOUNT: NumberRange = NumberRange::between(-0.25, 0.25);
+pub(crate) const FBM_OCTAVES: NumberRange = NumberRange::between(1., 16.);
+pub(crate) const BLUR_SIGMA: NumberRange = NumberRange::between(0., 0.25);
+pub(crate) const SPLATTER_VARIANTS: NumberRange = NumberRange::between(1., 16.);

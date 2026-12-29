@@ -252,7 +252,7 @@ impl Node {
                 patterns,
             } if k(layout) == Layout
                 && matches!(k(background), Gray | Color)
-                && (1..=16).contains(&patterns.len())
+                && crate::constraints::SPLATTER_VARIANTS.contains(patterns.len() as f64)
                 && patterns.iter().all(|(p, m)| {
                     k(p) == k(background) && m.as_ref().is_none_or(|m| k(m) == Gray)
                 }) =>

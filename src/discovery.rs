@@ -1,5 +1,7 @@
 //! Process-wide searchable DSL index. No filesystem access or texture evaluation.
-use crate::{ArgInfo, NodeInfo, Session, builtin, bundled::GENERATORS, catalog, catalog::Op};
+use crate::{
+    ArgInfo, NodeInfo, NumberRange, Session, builtin, bundled::GENERATORS, catalog, catalog::Op,
+};
 use std::sync::LazyLock;
 
 #[derive(Debug, PartialEq, Eq)]
@@ -14,6 +16,8 @@ pub struct Input {
     pub name: &'static str,
     pub kind: &'static str,
     pub default: Option<&'static str>,
+    /// Bounds enforced for this numeric argument, when constrained.
+    pub range: Option<NumberRange>,
 }
 
 #[derive(Debug)]
@@ -29,6 +33,8 @@ pub struct Entry {
     pub min_repeat: u8,
     /// Result type or named graph ports.
     pub output: String,
+    /// Cross-argument or count constraints that are not single-argument ranges.
+    pub rules: &'static str,
     /// Standalone DSL assigning the result to `result`.
     pub example: String,
 }
@@ -67,6 +73,35 @@ impl Entry {
             self.output
         )
     }
+    /// Every constrained argument with its accepted range.
+    pub fn ranges(&self) -> impl Iterator<Item = (&'static str, NumberRange)> + '_ {
+        self.inputs
+            .iter()
+            .chain(&self.repeat)
+            .filter_map(|input| Some((input.name, input.range?)))
+    }
+    /// Text printed by `--inspect`: signature, summary, constraints and example.
+    pub fn documentation(&self) -> String {
+        use std::fmt::Write as _;
+        let mut out = format!(
+            "{} [{}]\n{}\n",
+            self.signature(true),
+            self.category,
+            self.summary
+        );
+        let ranges = self
+            .ranges()
+            .map(|(name, range)| format!("{name} {range}"))
+            .collect::<Vec<_>>();
+        if !ranges.is_empty() {
+            writeln!(out, "Ranges: {}", ranges.join(", ")).expect("string write");
+        }
+        if !self.rules.is_empty() {
+            writeln!(out, "Rules: {}", self.rules).expect("string write");
+        }
+        writeln!(out, "{}", self.example).expect("string write");
+        out
+    }
 }
 
 fn entry(origin: Origin, op: &'static Op) -> Entry {
@@ -83,6 +118,7 @@ fn entry(origin: Origin, op: &'static Op) -> Entry {
         name: arg.name,
         default: arg.default,
         kind: arg.accepts,
+        range: arg.range,
     };
     Entry {
         name,
@@ -93,6 +129,7 @@ fn entry(origin: Origin, op: &'static Op) -> Entry {
         repeat: repeat.iter().map(input).collect(),
         min_repeat,
         output: output.into(),
+        rules: op.info.rules(),
         example: format!("result={name}({})", op.example),
     }
 }
@@ -133,11 +170,13 @@ static INDEX: LazyLock<Vec<Entry>> = LazyLock::new(|| {
                         "seed" | "scale" | "repeats" => "integer",
                         _ => "number",
                     },
+                    range: None,
                 })
                 .collect(),
             repeat: vec![],
             min_repeat: 0,
             output,
+            rules: "",
             example: format!("result=@{}()", def.name),
         });
     }

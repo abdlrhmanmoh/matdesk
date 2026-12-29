@@ -4,7 +4,7 @@
 
 A headless procedural material authoring engine in Rust. Artists and agents wire typed nodes in code, inspect intermediate results and bake reproducible PBR maps. No editor or display server required.
 
-**Status:** CPU-only Rust library and CLI. Expensive kernels and inspection use up to eight threads. No GUI, MCP server or disk cache yet. [Current features and roadmap](docs/roadmap.md) · [Artist generators](library/README.md) · [Typed graphs](docs/subgraphs.md) · [Splatter](docs/splatter.md) · [3D inspection](docs/inspect.md) · [PBR export](docs/pbr.md)
+**Status:** CPU-only Rust library and CLI. Expensive kernels and inspection use up to eight threads by default, configurable with `--threads N` or `EngineConfig`. Evaluated fields are cached in memory per `Session` (512 MiB default budget); there is no persistent disk cache, GUI or MCP server. [Current features and roadmap](docs/roadmap.md) · [Decisions and non-scope](docs/decisions.md) · [Artist generators](library/README.md) · [Typed graphs](docs/subgraphs.md) · [Splatter](docs/splatter.md) · [3D inspection](docs/inspect.md) · [PBR export](docs/pbr.md)
 
 ## Quick material
 
@@ -90,7 +90,7 @@ Use positional arguments, then name controls in any order. Skip optional control
 
 ## Discover and use nodes
 
-`matdesk --nodes [FILTER]` searches names and categories (ASCII case-insensitive substring). The 70 entries are **32 built-in DSL calls, 35 catalog calls and 3 editable graphs**, not 70 kernels. Operators such as `*` are syntax for existing calls. `--inspect NAME` gives types, defaults, units in context and a standalone DSL example without rendering. Discovery ignores local overrides; DSL names remain case-sensitive.
+`matdesk --nodes [FILTER]` searches names and categories (ASCII case-insensitive substring). The 70 entries are **32 built-in DSL calls, 35 catalog calls and 3 editable graphs**, not 70 kernels. Operators such as `*` are syntax for existing calls. `--inspect NAME` gives types, defaults, enforced numeric ranges, cross-argument rules, units in context and a standalone DSL example without rendering. Discovery ignores local overrides; DSL names remain case-sensitive.
 
 ```sh
 matdesk --nodes noise
@@ -102,6 +102,14 @@ printf 'cloth=@Fabric(); soil=@Dirt(); result=cloth+soil*.1\n' | matdesk - resul
 ```
 
 Use `matdesk::discovery::nodes("")` or `matdesk::discovery::inspect("Dirt")` from Rust. The immutable index is built once on demand; no filesystem search or pixel evaluation. The original `catalog()` and `describe_node()` still cover just the catalog. See [generator conventions and trusted overrides](library/README.md).
+
+## CLI options and errors
+
+Global options may appear before or after the command; `--` ends option parsing.
+
+- `--threads N` sets the worker limit including the calling thread, `1..=256` (default: available parallelism capped at eight). Rust callers can use `EngineConfig::new(N).run(|| ...)`. Results never depend on the worker count. A worker panic fails the run cleanly as `Error::WorkerPanic`.
+- `--error-format text|json` selects stderr diagnostics. The default text line is unchanged: `matdesk: line 2, b (blur): blur sigma in 0..=0.25`. JSON prints one object on stderr with fields `kind`, `message`, `text`, `node`, `call`, `graph`, `line`, `file`; missing context is `null`. Rust callers get the same view from `error.report()` (`ErrorReport`), documented in [error and CLI contracts](docs/decisions.md#errors-and-cli).
+- There is no batch or continue-on-error CLI mode: each invocation runs one command and exits nonzero on error. Use a shell loop or a Rust `Session` for multiple files.
 
 Other examples and checks:
 
@@ -116,9 +124,9 @@ The [example](examples/preview.rs) writes or replaces `preview.pgm` in the worki
 
 Use `Graph::insert` in dependency order, then `Graph::evaluate` with target names, width and height. Inspect computed fields with `Run::get` (scalar), `Run::color`, `Run::normal` or `Run::region` and execution order with `Run::evaluated`. Only requested nodes and their ancestors run, once each per call.
 
-Failures name the binding, operation and line, e.g. `line 2, b (blur): blur sigma in 0..=0.25`. See [errors](docs/incremental.md#errors).
+Failures name the binding, operation and line, e.g. `line 2, b (blur): blur sigma in 0..=0.25`. See [errors](docs/incremental.md#errors) and [CLI/JSON contracts](docs/decisions.md#errors-and-cli).
 
-For repeated edits, use `Session::apply("n=noise(47,8); out=n*.7 | clamp(0,1)")` on a mutable session and call `session.evaluate(&["out"], 320, 200)`. Later patches replace only the named bindings. Results are [cached by content](docs/incremental.md#cache), so undo and earlier resolutions are reused; `evaluate_outputs` is the cheapest call at large sizes.
+For repeated edits, use `Session::apply("n=noise(47,8); out=n*.7 | clamp(0,1)")` on a mutable session and call `session.evaluate(&["out"], 320, 200)`. Later patches replace only the named bindings. Results are [cached in memory per session by content](docs/incremental.md#cache), so undo and earlier resolutions are reused; `evaluate_outputs` is the cheapest call at large sizes. Nothing is persisted to disk.
 
 - [Session API, compact syntax and benchmark](docs/incremental.md)
 - [CPU foundation decisions and sampling conventions](docs/cpu-foundation.md)

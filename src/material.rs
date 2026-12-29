@@ -107,24 +107,38 @@ impl Node {
         }
     }
     pub(crate) fn validate_material(&self) -> Result<(), Error> {
+        use crate::constraints::{
+            AT_MOST_ONE, BLEND_MODES, BLUR_SIGMA, CELL_PERIODS, CURVE_LAYOUT_COUNT, DEGREES,
+            FBM_OCTAVES, GRADIENT_STOPS_COUNT, LAYOUT_BUDGET, MIRROR_AXES, NONNEGATIVE,
+            PATH_COORDS, PATH_POINTS_COUNT, POSITIVE, QUANTIZE_STEPS, REPEATS, RESAMPLE_CODES,
+            SCATTER_COUNT, SKEW_AXES, SLOPE_RADIUS, SLOPE_SAMPLES, SLOPE_WARP_AMOUNT,
+            UNIT_INTERVAL,
+        };
         use Node::*;
         if !self.parameters().into_iter().all(f32::is_finite) {
             return Err(Error::NonFinite);
         }
         let issue = match *self {
-            _ if self.resample().is_some_and(|mode| mode > 2) => "resample must be 0..=2",
+            _ if self
+                .resample()
+                .is_some_and(|mode| !RESAMPLE_CODES.contains(mode as f64)) =>
+            {
+                "resample must be 0..=2"
+            }
             Smoothstep { low, high, .. } if low > high => "smoothstep low <= high",
             Remap {
                 from_min, from_max, ..
             } if from_min == from_max => "remap input endpoints must differ",
-            Quantize { steps, .. } if !(2..=1024).contains(&steps) => "quantize steps 2..=1024",
+            Quantize { steps, .. } if !QUANTIZE_STEPS.contains(steps as f64) => {
+                "quantize steps 2..=1024"
+            }
             HistogramRange { low, high, .. } if low >= high => "histogram_range low < high",
-            HistogramSelect { width, .. } if width < 0. => {
+            HistogramSelect { width, .. } if !NONNEGATIVE.contains(width as f64) => {
                 "histogram_select width must be nonnegative"
             }
             Curve { points, .. }
-                if !(0.0..=1.0).contains(&points[0])
-                    || !(0.0..=1.0).contains(&points[2])
+                if !UNIT_INTERVAL.contains(points[0] as f64)
+                    || !UNIT_INTERVAL.contains(points[2] as f64)
                     || points[0] > points[2] =>
             {
                 "curve handle x values must satisfy 0 <= x1 <= x2 <= 1"
@@ -135,41 +149,50 @@ impl Node {
             Scale { factor, .. } if factor[0] == 0. || factor[1] == 0. => {
                 "scale factors must be nonzero"
             }
-            Mirror { axis, .. } if axis > 2 => "mirror axis 0..=2",
+            Mirror { axis, .. } if !MIRROR_AXES.contains(axis as f64) => "mirror axis 0..=2",
             Symmetry { repeats, .. } | Tile { repeats, .. }
-                if repeats.iter().any(|n| !(1..=64).contains(n)) =>
+                if repeats.iter().any(|&n| !REPEATS.contains(n as f64)) =>
             {
                 "symmetry and tile repeats must be 1..=64"
             }
-            Skew { axis, .. } if axis > 1 => "skew axis 0 or 1",
-            Crop { size, .. } if size[0] <= 0. || size[1] <= 0. => {
+            Skew { axis, .. } if !SKEW_AXES.contains(axis as f64) => "skew axis 0 or 1",
+            Crop { size, .. } if size.iter().any(|&s| !POSITIVE.contains(s as f64)) => {
                 "crop width and height must be positive"
             }
-            BlendMode { mode, .. } if mode > 11 => "blend_mode mode 0..=11",
-            Path { closed, smooth, .. } if closed > 1 || smooth > 1 => {
+            BlendMode { mode, .. } if !BLEND_MODES.contains(mode as f64) => {
+                "blend_mode mode 0..=11"
+            }
+            Path { closed, smooth, .. }
+                if !UNIT_INTERVAL.contains(closed as f64)
+                    || !UNIT_INTERVAL.contains(smooth as f64) =>
+            {
                 "path closed and smooth must be 0 or 1"
             }
             Path { ref points, .. }
-                if !(2..=64).contains(&points.len())
+                if !PATH_POINTS_COUNT.contains(points.len() as f64)
                     || points
                         .as_flattened()
                         .iter()
-                        .any(|x| !(-1.0..=2.0).contains(x)) =>
+                        .any(|&x| !PATH_COORDS.contains(x as f64)) =>
             {
                 "path needs 2..=64 points with coordinates in -1..=2"
             }
             Path { ref points, .. } if points.iter().all(|p| p == &points[0]) => {
                 "path length must be positive"
             }
-            Stroke { width, .. } if width <= 0. => "stroke width must be positive",
-            CurveLayout { align, .. } if align > 1 => "curve_layout align must be 0 or 1",
+            Stroke { width, .. } if !POSITIVE.contains(width as f64) => {
+                "stroke width must be positive"
+            }
+            CurveLayout { align, .. } if !UNIT_INTERVAL.contains(align as f64) => {
+                "curve_layout align must be 0 or 1"
+            }
             CurveLayout {
                 count, min, max, ..
-            } if !(1..=65536).contains(&count)
-                || min <= 0.
+            } if !CURVE_LAYOUT_COUNT.contains(count as f64)
+                || !POSITIVE.contains(min as f64)
                 || min > max
-                || max > 1.
-                || count as f64 * (max as f64).powi(2) > 64. =>
+                || !AT_MOST_ONE.contains(max as f64)
+                || count as f64 * (max as f64).powi(2) > LAYOUT_BUDGET =>
             {
                 "curve_layout: count 1..=65536, 0 < min <= max <= 1, count * max² <= 64"
             }
@@ -179,37 +202,41 @@ impl Node {
                 max,
                 degrees,
                 ..
-            } if count > 65536
-                || min <= 0.
+            } if !SCATTER_COUNT.contains(count as f64)
+                || !POSITIVE.contains(min as f64)
                 || min > max
-                || max > 1.
-                || !(0.0..=360.).contains(&degrees)
-                || count as f64 * (max as f64).powi(2) > 64. =>
+                || !AT_MOST_ONE.contains(max as f64)
+                || !DEGREES.contains(degrees as f64)
+                || count as f64 * (max as f64).powi(2) > LAYOUT_BUDGET =>
             {
                 "scatter_layout: count <= 65536, 0 < min <= max <= 1, degrees 0..360, count * max² <= 64"
             }
-            Normal { scale, .. } | Ao { scale, .. } | Curvature { scale, .. } if scale < 0. => {
+            Normal { scale, .. } | Ao { scale, .. } | Curvature { scale, .. }
+                if !NONNEGATIVE.contains(scale as f64) =>
+            {
                 "scale must be nonnegative"
             }
             Cells {
                 periods, jitter, ..
-            } if periods.iter().any(|n| !(1..=1024).contains(n))
-                || !(0.0..=1.0).contains(&jitter) =>
+            } if periods.iter().any(|&n| !CELL_PERIODS.contains(n as f64))
+                || !UNIT_INTERVAL.contains(jitter as f64) =>
             {
                 "cells periods 1..=1024 and jitter 0..=1"
             }
-            AdvancedBevel { smoothing, .. } if !(0.0..=1.0).contains(&smoothing) => {
+            AdvancedBevel { smoothing, .. } if !UNIT_INTERVAL.contains(smoothing as f64) => {
                 "bevel smoothing must be 0..=1"
             }
             Distance { cap, .. }
             | Bevel { radius: cap, .. }
             | AdvancedBevel { radius: cap, .. }
-                if cap <= 0. =>
+                if !POSITIVE.contains(cap as f64) =>
             {
                 "distance cap and bevel radius must be positive"
             }
-            HistogramScan { width, .. } if width < 0. => "histogram width must be nonnegative",
-            SlopeWarp { amount, .. } if !(-0.25..=0.25).contains(&amount) => {
+            HistogramScan { width, .. } if !NONNEGATIVE.contains(width as f64) => {
+                "histogram width must be nonnegative"
+            }
+            SlopeWarp { amount, .. } if !SLOPE_WARP_AMOUNT.contains(amount as f64) => {
                 "slope warp amount -0.25..=0.25"
             }
             SlopeExtrema {
@@ -217,21 +244,27 @@ impl Node {
             }
             | SlopeBlur {
                 radius, samples, ..
-            } if !(0.0..=0.25).contains(&radius) || !(1..=32).contains(&samples) => {
+            } if !SLOPE_RADIUS.contains(radius as f64)
+                || !SLOPE_SAMPLES.contains(samples as f64) =>
+            {
                 "slope radius 0..=0.25 and samples 1..=32"
             }
-            Circle { radius, .. } if radius <= 0. => "circle radius > 0",
+            Circle { radius, .. } if !POSITIVE.contains(radius as f64) => "circle radius > 0",
             RoundedBox {
                 size: [w, h],
                 radius: r,
                 ..
-            } if w <= 0. || h <= 0. || r < 0. || r > w.min(h) * 0.5 => {
+            } if !POSITIVE.contains(w as f64)
+                || !POSITIVE.contains(h as f64)
+                || !NONNEGATIVE.contains(r as f64)
+                || r > w.min(h) * 0.5 =>
+            {
                 "positive box size; radius in 0..=half short side"
             }
             Fbm {
                 periods, octaves, ..
-            } if !(1..=16).contains(&octaves)
-                || periods.contains(&0)
+            } if !FBM_OCTAVES.contains(octaves as f64)
+                || periods.iter().any(|&p| !POSITIVE.contains(p as f64))
                 || periods.iter().any(|&p| p > u32::MAX >> (octaves - 1)) =>
             {
                 "fbm needs 1..=16 octaves and positive u32 periods at every octave"
@@ -241,11 +274,15 @@ impl Node {
                 white,
                 gamma,
                 ..
-            } if black >= white || gamma <= 0. => "levels black < white, gamma > 0",
-            Blur { sigma, .. } if !(0.0..=0.25).contains(&sigma) => "blur sigma in 0..=0.25",
+            } if black >= white || !POSITIVE.contains(gamma as f64) => {
+                "levels black < white, gamma > 0"
+            }
+            Blur { sigma, .. } if !BLUR_SIGMA.contains(sigma as f64) => "blur sigma in 0..=0.25",
             GradientStops { ref stops, .. }
-                if !(2..=64).contains(&stops.len())
-                    || stops.iter().any(|(p, _)| !(0.0..=1.0).contains(p))
+                if !GRADIENT_STOPS_COUNT.contains(stops.len() as f64)
+                    || stops
+                        .iter()
+                        .any(|&(p, _)| !UNIT_INTERVAL.contains(p as f64))
                     || stops.windows(2).any(|w| w[0].0 >= w[1].0) =>
             {
                 "gradient_stops needs 2..=64 strictly increasing positions in 0..=1"

@@ -1,24 +1,82 @@
 //! Scoped row workers. Results never depend on worker count or scheduling.
 use crate::Error;
 use std::{
-    panic::resume_unwind,
+    cell::Cell,
+    panic::{AssertUnwindSafe, catch_unwind},
     sync::{LazyLock, Mutex},
     thread,
 };
 
-static WORKERS: LazyLock<usize> =
-    LazyLock::new(|| thread::available_parallelism().map_or(1, |n| n.get().min(8)));
+/// Default upper bound on worker threads, including the calling thread.
+pub const DEFAULT_MAX_THREADS: usize = 8;
 
-/// Split whole rows among up to eight threads, at least `grain` elements each.
-/// `run` receives the first row index and the rows to fill.
+static DEFAULT_WORKERS: LazyLock<usize> = LazyLock::new(|| {
+    thread::available_parallelism().map_or(1, |n| n.get().min(DEFAULT_MAX_THREADS))
+});
+
+thread_local! {
+    static WORKER_LIMIT: Cell<Option<usize>> = const { Cell::new(None) };
+}
+
+/// Settings for pure CPU kernels. The default uses available parallelism, capped
+/// at eight threads; results never depend on the worker count.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct EngineConfig {
+    /// Upper bound on worker threads, including the calling thread; zero behaves
+    /// like one.
+    pub threads: usize,
+}
+
+impl Default for EngineConfig {
+    fn default() -> Self {
+        Self {
+            threads: *DEFAULT_WORKERS,
+        }
+    }
+}
+
+impl EngineConfig {
+    pub const fn new(threads: usize) -> Self {
+        Self { threads }
+    }
+    /// Run `f` on this thread with these worker settings; kernels spawned from it
+    /// inherit the same limit. Nested calls restore the previous setting.
+    /// The setting is thread-local and applies to work started inside `f`.
+    pub fn run<R>(self, f: impl FnOnce() -> R) -> R {
+        struct Restore(Option<usize>);
+        impl Drop for Restore {
+            fn drop(&mut self) {
+                WORKER_LIMIT.with(|limit| limit.set(self.0));
+            }
+        }
+        let previous = WORKER_LIMIT.with(|limit| limit.replace(Some(self.threads.max(1))));
+        let _restore = Restore(previous);
+        f()
+    }
+}
+
+fn configured_workers() -> Option<usize> {
+    WORKER_LIMIT.with(Cell::get)
+}
+
+fn worker_limit() -> usize {
+    configured_workers().unwrap_or(*DEFAULT_WORKERS).max(1)
+}
+
+/// Split whole rows among at most the configured worker limit, at least `grain`
+/// elements each. `run` receives the first row index and the rows to fill.
 pub(crate) fn rows<T: Send>(
     out: &mut [T],
     row: usize,
     grain: usize,
     run: impl Fn(usize, &mut [T]) -> Result<(), Error> + Sync,
 ) -> Result<(), Error> {
-    let workers = (*WORKERS).min(out.len() / grain);
+    let workers = worker_limit().min(out.len() / grain);
     split(out, row, workers, run)
+}
+
+fn guarded<T>(run: impl FnOnce() -> Result<T, Error>) -> Result<T, Error> {
+    catch_unwind(AssertUnwindSafe(run)).unwrap_or(Err(Error::WorkerPanic))
 }
 
 fn split<T: Send>(
@@ -28,28 +86,46 @@ fn split<T: Send>(
     run: impl Fn(usize, &mut [T]) -> Result<(), Error> + Sync,
 ) -> Result<(), Error> {
     if workers < 2 {
-        return run(0, out);
+        return guarded(|| run(0, out));
     }
     // Smaller chunks than workers balance uneven rows such as a sphere's.
     let count = (out.len() / row).div_ceil(4 * workers);
     let queue = Mutex::new(out.chunks_mut(count * row).enumerate());
     let work = || {
         loop {
-            let next = queue.lock().unwrap().next();
+            let next = queue.lock().unwrap_or_else(|e| e.into_inner()).next();
             let Some((i, chunk)) = next else {
                 return Ok(());
             };
-            run(i * count, chunk)?;
+            match catch_unwind(AssertUnwindSafe(|| run(i * count, chunk))) {
+                Ok(result) => result?,
+                Err(_) => return Err(Error::WorkerPanic),
+            }
         }
     };
+    let inherited = configured_workers();
     thread::scope(|scope| {
         // The caller also drains the queue, so a refused thread only costs speed.
         let helpers: Vec<_> = (1..workers)
-            .map_while(|_| thread::Builder::new().spawn_scoped(scope, work).ok())
+            .map_while(|_| {
+                thread::Builder::new()
+                    .spawn_scoped(scope, || {
+                        if let Some(limit) = inherited {
+                            WORKER_LIMIT.with(|cell| cell.set(Some(limit)));
+                        }
+                        work()
+                    })
+                    .ok()
+            })
             .collect();
-        helpers.into_iter().fold(work(), |result, helper| {
-            result.and(helper.join().unwrap_or_else(|panic| resume_unwind(panic)))
-        })
+        let mut result = work();
+        for helper in helpers {
+            let joined = helper.join().unwrap_or(Err(Error::WorkerPanic));
+            if result.is_ok() {
+                result = joined;
+            }
+        }
+        result
     })
 }
 
@@ -105,6 +181,58 @@ mod tests {
                 pixels(100_000, |x: &f32| x.is_finite(), at),
                 Err(Error::NonFinite)
             );
+        }
+    }
+
+    #[test]
+    fn worker_panics_become_errors() {
+        for workers in [1, 2, 8] {
+            EngineConfig::new(workers).run(|| {
+                for bad in [0, 37, 99_999] {
+                    let at = |i| {
+                        if i == bad {
+                            panic!("injected kernel panic");
+                        }
+                        1.
+                    };
+                    assert_eq!(
+                        pixels(100_000, |x: &f32| x.is_finite(), at),
+                        Err(Error::WorkerPanic)
+                    );
+                }
+            });
+        }
+    }
+
+    #[test]
+    fn nested_engine_config_restores_outer_limit() {
+        assert_eq!(configured_workers(), None);
+        EngineConfig::new(3).run(|| {
+            assert_eq!(configured_workers(), Some(3));
+            EngineConfig::new(0).run(|| assert_eq!(configured_workers(), Some(1)));
+            assert_eq!(configured_workers(), Some(3));
+            EngineConfig::new(5).run(|| assert_eq!(configured_workers(), Some(5)));
+            assert_eq!(configured_workers(), Some(3));
+        });
+        assert_eq!(configured_workers(), None);
+    }
+
+    #[test]
+    fn configured_worker_counts_do_not_change_results() {
+        let expected: Vec<_> = (0..10_000).collect();
+        for threads in [1, 2, 4, 16] {
+            let mut out = vec![0u32; 10_000];
+            EngineConfig::new(threads)
+                .run(|| {
+                    rows(&mut out, 1, 100, |first, chunk| {
+                        for (i, x) in chunk.iter_mut().enumerate() {
+                            *x = first as u32 + i as u32;
+                        }
+                        Ok(())
+                    })
+                })
+                .unwrap();
+            assert_eq!(out, expected);
         }
     }
 }

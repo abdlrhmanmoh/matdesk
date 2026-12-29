@@ -1,4 +1,4 @@
-use matdesk::{Run, Session, linear_to_srgb, shade};
+use matdesk::{EngineConfig, ErrorReport, Run, Session, linear_to_srgb, shade};
 use png::{BitDepth, ColorType};
 use std::{
     env, fs,
@@ -7,6 +7,111 @@ use std::{
     process::ExitCode,
 };
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
+
+const MAX_CLI_THREADS: usize = 256;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ErrorFormat {
+    Text,
+    Json,
+}
+
+struct Options {
+    threads: Option<usize>,
+    error_format: ErrorFormat,
+}
+
+fn parse_threads(value: &str) -> std::result::Result<usize, String> {
+    let count: usize = value
+        .parse()
+        .map_err(|_| format!("invalid thread count {value:?}; expected 1..={MAX_CLI_THREADS}"))?;
+    if !(1..=MAX_CLI_THREADS).contains(&count) {
+        return Err(format!(
+            "invalid thread count {value:?}; expected 1..={MAX_CLI_THREADS}"
+        ));
+    }
+    Ok(count)
+}
+
+fn set_error(slot: &mut Option<String>, message: String) {
+    if slot.is_none() {
+        *slot = Some(message);
+    }
+}
+
+/// Strip global options from anywhere in the argument list. Options need not
+/// appear before the command; `--` ends option parsing.
+fn parse_options(raw: Vec<String>) -> (Options, Vec<String>, Option<String>) {
+    let mut options = Options {
+        threads: None,
+        error_format: ErrorFormat::Text,
+    };
+    let mut args = Vec::with_capacity(raw.len());
+    let mut error = None;
+    let mut i = 0;
+    while i < raw.len() {
+        let arg = raw[i].as_str();
+        if arg == "--" {
+            args.extend(raw.iter().skip(i + 1).cloned());
+            break;
+        }
+        if let Some(value) = arg.strip_prefix("--threads=") {
+            match parse_threads(value) {
+                Ok(threads) => options.threads = Some(threads),
+                Err(message) => set_error(&mut error, message),
+            }
+        } else if arg == "--threads" {
+            match raw.get(i + 1) {
+                Some(value) => {
+                    i += 1;
+                    match parse_threads(value) {
+                        Ok(threads) => options.threads = Some(threads),
+                        Err(message) => set_error(&mut error, message),
+                    }
+                }
+                None => {
+                    set_error(&mut error, "--threads requires a value".into());
+                    break;
+                }
+            }
+        } else if let Some(value) = arg.strip_prefix("--error-format=") {
+            match value {
+                "text" => options.error_format = ErrorFormat::Text,
+                "json" => options.error_format = ErrorFormat::Json,
+                other => set_error(
+                    &mut error,
+                    format!("invalid error format {other:?}; expected text or json"),
+                ),
+            }
+        } else if arg == "--error-format" {
+            match raw.get(i + 1).map(String::as_str) {
+                Some("text") => {
+                    options.error_format = ErrorFormat::Text;
+                    i += 1;
+                }
+                Some("json") => {
+                    options.error_format = ErrorFormat::Json;
+                    i += 1;
+                }
+                Some(other) => {
+                    i += 1;
+                    set_error(
+                        &mut error,
+                        format!("invalid error format {other:?}; expected text or json"),
+                    );
+                }
+                None => {
+                    set_error(&mut error, "--error-format requires a value".into());
+                    break;
+                }
+            }
+        } else {
+            args.push(raw[i].clone());
+        }
+        i += 1;
+    }
+    (options, args, error)
+}
 fn byte(x: f32) -> u8 {
     (x.clamp(0., 1.) * 255.).round() as u8
 }
@@ -151,8 +256,7 @@ fn export(run: &Run, dir: &Path) -> Result<()> {
         preview,
     )
 }
-fn render() -> Result<()> {
-    let args: Vec<_> = env::args().skip(1).collect();
+fn render(args: &[String]) -> Result<()> {
     if args.first().map(String::as_str) == Some("--nodes") {
         if args.len() > 2 {
             return Err("usage: matdesk --nodes [FILTER]".into());
@@ -163,33 +267,27 @@ fn render() -> Result<()> {
         return Ok(());
     }
     if args.first().map(String::as_str) == Some("--inspect") {
-        let [_, name] = args.as_slice() else {
+        let [_, name] = args else {
             return Err("usage: matdesk --inspect NAME".into());
         };
         let entry = matdesk::discovery::inspect(name)
             .ok_or_else(|| format!("unknown node {name}; try --nodes"))?;
-        println!(
-            "{} [{}]\n{}\n{}",
-            entry.signature(true),
-            entry.category,
-            entry.summary,
-            entry.example
-        );
+        print!("{}", entry.documentation());
         return Ok(());
     }
-    if let [file, flag] = args.as_slice()
+    if let [file, flag] = args
         && flag == "--interface"
     {
         println!("{}", load(file)?.interface());
         return Ok(());
     }
-    if let [file, flag, rest @ ..] = args.as_slice()
+    if let [file, flag, rest @ ..] = args
         && flag == "--view"
     {
         return inspect(file, rest);
     }
-    let [file, target, width, height, path] = args.as_slice() else {
-        return Err("usage: matdesk --nodes [FILTER] | matdesk --inspect NAME | matdesk FILE|- --interface | matdesk FILE|- NODE WIDTH HEIGHT OUTPUT.png | matdesk FILE|- --pbr WIDTH HEIGHT DIR | matdesk FILE|- --view VIEW SIZE OUTPUT.png [YAW PITCH ZOOM]".into());
+    let [file, target, width, height, path] = args else {
+        return Err("usage: matdesk [--threads N] [--error-format text|json] --nodes [FILTER] | matdesk --inspect NAME | matdesk FILE|- --interface | matdesk FILE|- NODE WIDTH HEIGHT OUTPUT.png | matdesk FILE|- --pbr WIDTH HEIGHT DIR | matdesk FILE|- --view VIEW SIZE OUTPUT.png [YAW PITCH ZOOM]".into());
     };
     let (w, h) = (width.parse::<u32>()?, height.parse::<u32>()?);
     if !(1..=8192).contains(&w) || !(1..=8192).contains(&h) {
@@ -223,10 +321,29 @@ fn load(file: &str) -> Result<Session> {
     Ok(session)
 }
 fn main() -> ExitCode {
-    match render() {
+    let raw: Vec<_> = env::args().skip(1).collect();
+    let (options, args, parse_error) = parse_options(raw);
+    let result = match parse_error {
+        Some(message) => Err(message.into()),
+        None => {
+            let run = || render(&args);
+            match options.threads {
+                Some(threads) => EngineConfig::new(threads).run(run),
+                None => run(),
+            }
+        }
+    };
+    match result {
         Ok(()) => ExitCode::SUCCESS,
-        Err(e) => {
-            eprintln!("matdesk: {e}");
+        Err(error) => {
+            let report = error
+                .downcast_ref::<matdesk::Error>()
+                .map(matdesk::Error::report)
+                .unwrap_or_else(|| ErrorReport::simple("cli", error.to_string()));
+            match options.error_format {
+                ErrorFormat::Text => eprintln!("matdesk: {}", report.text),
+                ErrorFormat::Json => eprintln!("{}", report.to_json()),
+            }
             ExitCode::FAILURE
         }
     }
