@@ -1,4 +1,7 @@
-use crate::{Error, Field, Node, Run};
+use crate::{
+    Error, Field, Node, Run,
+    field::{Filter, bicubic, nearest},
+};
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Kind {
     Layout,
@@ -78,6 +81,13 @@ impl RgbField {
             let row = |y| f64::from(at(x0, y)[j]) * (1. - tx) + f64::from(at(x1, y)[j]) * tx;
             (row(y0) * (1. - ty) + row(y1) * ty) as f32
         }))
+    }
+    pub(crate) fn sample_with(&self, u: f64, v: f64, filter: Filter) -> Result<[f32; 3], Error> {
+        match filter {
+            Filter::Bilinear => self.sample(u, v),
+            Filter::Nearest => Ok(self.pixels[nearest(self.dims, u, v)?]),
+            Filter::Bicubic => bicubic(self.dims, u, v, |i| self.pixels[i]),
+        }
     }
     pub(crate) fn generate(w: u32, h: u32, at: impl Fn(usize) -> [f32; 3]) -> Result<Self, Error> {
         let n = (w as usize)

@@ -117,10 +117,13 @@ const BINARY: &[ArgInfo] = &[field("a"), field("b")];
 const ONE_FIELD: &[ArgInfo] = &[field("input")];
 const EDGES: &[ArgInfo] = &[field("input"), number("low"), number("high")];
 const STOPS: &[ArgInfo] = &[number("position"), field("color")];
+/// Trailing filter code shared by every transform: 0 bilinear, 1 nearest, 2 bicubic.
+const RESAMPLE: ArgInfo = integer_default("resample", "0");
 const CENTER: &[ArgInfo] = &[
     field("input"),
     number_default("cx", ".5"),
     number_default("cy", ".5"),
+    RESAMPLE,
 ];
 
 static SPECS: &[NodeInfo] = &[
@@ -265,7 +268,7 @@ static SPECS: &[NodeInfo] = &[
     info(
         "transform2d",
         "transform",
-        "scale, clockwise rotate and translate grayscale or color around tile center",
+        "scale, clockwise rotate and translate grayscale or color around tile center; resample 0=bilinear, 1=nearest, 2=bicubic",
         "gray|color",
         &[
             field("input"),
@@ -274,31 +277,33 @@ static SPECS: &[NodeInfo] = &[
             number("degrees"),
             number("sx"),
             number("sy"),
+            RESAMPLE,
         ],
     ),
     info(
         "translate",
         "transform",
-        "translate features by (tx, ty) tile widths, wrapping edges",
+        "translate features by (tx, ty) tile widths, wrapping edges; resample 0=bilinear, 1=nearest, 2=bicubic",
         "gray|color",
-        &[field("input"), number("tx"), number("ty")],
+        &[field("input"), number("tx"), number("ty"), RESAMPLE],
     ),
     info(
         "rotate",
         "transform",
-        "clockwise rotate in degrees around optional center, wrapping edges",
+        "clockwise rotate in degrees around optional center, wrapping edges; resample 0=bilinear, 1=nearest, 2=bicubic",
         "gray|color",
         &[
             field("input"),
             number("degrees"),
             number_default("cx", ".5"),
             number_default("cy", ".5"),
+            RESAMPLE,
         ],
     ),
     info(
         "scale",
         "transform",
-        "scale around optional center; factors must be nonzero; negative mirrors",
+        "scale around optional center; factors must be nonzero; negative mirrors; resample 0=bilinear, 1=nearest, 2=bicubic",
         "gray|color",
         &[
             field("input"),
@@ -306,51 +311,53 @@ static SPECS: &[NodeInfo] = &[
             number("sy"),
             number_default("cx", ".5"),
             number_default("cy", ".5"),
+            RESAMPLE,
         ],
     ),
     info(
         "mirror",
         "transform",
-        "mirror axis 0=x flip, 1=y flip, 2=both",
+        "mirror axis 0=x flip, 1=y flip, 2=both; resample 0=bilinear, 1=nearest, 2=bicubic",
         "gray|color",
-        &[field("input"), integer_default("axis", "0")],
+        &[field("input"), integer_default("axis", "0"), RESAMPLE],
     ),
     info(
         "symmetry",
         "transform",
-        "seamless mirror-fold repeat x by y times; integers 1..=64",
+        "seamless mirror-fold repeat x by y times; integers 1..=64; resample 0=bilinear, 1=nearest, 2=bicubic",
         "gray|color",
-        &[field("input"), integer("x"), integer("y")],
+        &[field("input"), integer("x"), integer("y"), RESAMPLE],
     ),
     info(
         "skew",
         "transform",
-        "skew amount on axis 0=horizontal or 1=vertical",
+        "skew amount on axis 0=horizontal or 1=vertical; resample 0=bilinear, 1=nearest, 2=bicubic",
         "gray|color",
         &[
             field("input"),
             number("amount"),
             integer_default("axis", "0"),
+            RESAMPLE,
         ],
     ),
     info(
         "polar",
         "transform",
-        "sample input in polar coordinates (angle, radius); inverse of cartesian",
+        "sample input in polar coordinates (angle, radius); inverse of cartesian; resample 0=bilinear, 1=nearest, 2=bicubic",
         "gray|color",
         CENTER,
     ),
     info(
         "cartesian",
         "transform",
-        "sample input disk at (center + radius*(cos,sin)); inverse of polar",
+        "sample input disk at (center + radius*(cos,sin)); inverse of polar; resample 0=bilinear, 1=nearest, 2=bicubic",
         "gray|color",
         CENTER,
     ),
     info(
         "tile",
         "transform",
-        "repeat input x by y times with optional tile offsets",
+        "repeat input x by y times with optional tile offsets; resample 0=bilinear, 1=nearest, 2=bicubic",
         "gray|color",
         &[
             field("input"),
@@ -358,12 +365,13 @@ static SPECS: &[NodeInfo] = &[
             integer("y"),
             number_default("offset_x", "0"),
             number_default("offset_y", "0"),
+            RESAMPLE,
         ],
     ),
     info(
         "crop",
         "transform",
-        "sample sub-rectangle (x,y,width,height) stretched to full tile",
+        "sample sub-rectangle (x,y,width,height) stretched to full tile; resample 0=bilinear, 1=nearest, 2=bicubic",
         "gray|color",
         &[
             field("input"),
@@ -371,6 +379,7 @@ static SPECS: &[NodeInfo] = &[
             number("y"),
             number("width"),
             number("height"),
+            RESAMPLE,
         ],
     ),
     // Additional color pack

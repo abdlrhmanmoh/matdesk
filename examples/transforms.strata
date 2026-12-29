@@ -15,3 +15,7 @@ normal = height | normal(.025)
 ao = height | ao(.028)
 roughness = height | remap(0,1,.35,.85)
 metallic = 0
+# Resampling study: the last argument picks 0 bilinear (default), 1 nearest or 2 bicubic.
+# Optional center/offset arguments must be written out before it.
+pixelated = relief | scale(8,8,.46,.6,1)
+sharpened = relief | scale(8,8,.46,.6,2) | clamp(0,1)

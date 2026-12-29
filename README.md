@@ -2,7 +2,7 @@
 
 A headless procedural material authoring engine in Rust. Artists and agents will wire typed nodes in code, inspect intermediate results and bake reproducible PBR maps. No editor or display server required.
 
-**Status:** Phase 1J: [math, adjustments and color blend modes](docs/adjust.md), [periodic 2D transforms](docs/transform.md), [seeded Splatter](docs/splatter.md), [reusable graphs with typed field sockets](docs/subgraphs.md), [CPU 3D inspection](docs/inspect.md), [editable PBR maps and flat preview](docs/pbr.md), incremental sessions and PNG rendering. Pure Rust, single-threaded. No GUI, server or disk cache.
+**Status:** Phase 1J: [math, adjustments and color blend modes](docs/adjust.md), [periodic 2D transforms](docs/transform.md) with selectable bilinear, nearest or bicubic resampling, [seeded Splatter](docs/splatter.md), [reusable graphs with typed field sockets](docs/subgraphs.md), [CPU 3D inspection](docs/inspect.md), [editable PBR maps and flat preview](docs/pbr.md), incremental sessions and PNG rendering. Pure Rust, single-threaded. No GUI, server or disk cache.
 
 ## Try it
 
@@ -19,6 +19,7 @@ cargo run --release -- examples/ceramic.strata tile 768 768 target/ceramic.png
 target/release/strata - chips 512 320 target/chips.png < examples/ceramic.strata
 cargo run --release -- examples/adjustments.strata base_color 512 512 target/adjustments.png
 cargo run --release -- examples/transforms.strata height 512 512 target/transforms.png
+cargo run --release -- examples/transforms.strata pixelated 512 512 target/pixelated.png
 cargo run -- --nodes transform
 ```
 

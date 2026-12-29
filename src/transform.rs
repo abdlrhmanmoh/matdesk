@@ -1,6 +1,7 @@
 //! Phase 1J: periodic 2D coordinate transformations for gray and color fields.
 use crate::{
     Error, Field, Node, Run,
+    field::Filter,
     pbr::{RgbField, Value},
 };
 
@@ -106,6 +107,26 @@ fn fold(t: f64) -> f64 {
     if m <= 1. { m } else { 2. - m }
 }
 
+impl Node {
+    /// Resampling code of a transform node; `None` for every other operation.
+    pub(crate) fn resample(&self) -> Option<u8> {
+        match self {
+            Self::Transform2D { resample, .. }
+            | Self::Translate { resample, .. }
+            | Self::Rotate { resample, .. }
+            | Self::Scale { resample, .. }
+            | Self::Mirror { resample, .. }
+            | Self::Symmetry { resample, .. }
+            | Self::Skew { resample, .. }
+            | Self::Polar { resample, .. }
+            | Self::Cartesian { resample, .. }
+            | Self::Tile { resample, .. }
+            | Self::Crop { resample, .. } => Some(*resample),
+            _ => None,
+        }
+    }
+}
+
 fn map_for(node: &Node) -> Option<(&str, Map)> {
     match node {
         Node::Transform2D {
@@ -115,6 +136,7 @@ fn map_for(node: &Node) -> Option<(&str, Map)> {
             degrees,
             sx,
             sy,
+            ..
         } => Some((
             input,
             Map::Transform2D {
@@ -125,13 +147,14 @@ fn map_for(node: &Node) -> Option<(&str, Map)> {
                 sy: f64::from(*sy),
             },
         )),
-        Node::Translate { input, x, y } => {
+        Node::Translate { input, x, y, .. } => {
             Some((input, Map::Translate(f64::from(*x), f64::from(*y))))
         }
         Node::Rotate {
             input,
             degrees,
             center,
+            ..
         } => Some((
             input,
             Map::Rotate {
@@ -143,6 +166,7 @@ fn map_for(node: &Node) -> Option<(&str, Map)> {
             input,
             factor,
             center,
+            ..
         } => Some((
             input,
             Map::Scale {
@@ -150,12 +174,15 @@ fn map_for(node: &Node) -> Option<(&str, Map)> {
                 center: center.map(f64::from),
             },
         )),
-        Node::Mirror { input, axis } => Some((input, Map::Mirror(*axis))),
-        Node::Symmetry { input, repeats } => Some((input, Map::Symmetry(repeats.map(f64::from)))),
+        Node::Mirror { input, axis, .. } => Some((input, Map::Mirror(*axis))),
+        Node::Symmetry { input, repeats, .. } => {
+            Some((input, Map::Symmetry(repeats.map(f64::from))))
+        }
         Node::Skew {
             input,
             amount,
             axis,
+            ..
         } => Some((
             input,
             Map::Skew {
@@ -163,12 +190,15 @@ fn map_for(node: &Node) -> Option<(&str, Map)> {
                 axis: *axis,
             },
         )),
-        Node::Polar { input, center } => Some((input, Map::Polar(center.map(f64::from)))),
-        Node::Cartesian { input, center } => Some((input, Map::Cartesian(center.map(f64::from)))),
+        Node::Polar { input, center, .. } => Some((input, Map::Polar(center.map(f64::from)))),
+        Node::Cartesian { input, center, .. } => {
+            Some((input, Map::Cartesian(center.map(f64::from))))
+        }
         Node::Tile {
             input,
             repeats,
             offset,
+            ..
         } => Some((
             input,
             Map::Tile {
@@ -180,6 +210,7 @@ fn map_for(node: &Node) -> Option<(&str, Map)> {
             input,
             origin,
             size,
+            ..
         } => Some((
             input,
             Map::Crop {
@@ -195,12 +226,19 @@ pub(crate) fn evaluate(node: &Node, w: u32, h: u32, run: &Run) -> Result<Option<
     let Some((input, map)) = map_for(node) else {
         return Ok(None);
     };
+    let filter = match node.resample() {
+        Some(1) => Filter::Nearest,
+        Some(2) => Filter::Bicubic,
+        _ => Filter::Bilinear,
+    };
     let uv = |i: usize| ((i % w as usize) as f64 + 0.5, (i / w as usize) as f64 + 0.5);
     if let Some(field) = run.get(input) {
         let out = Field::generate(w, h, |i| {
             let (x, y) = uv(i);
             let (u, v) = map.apply(x / w as f64, y / h as f64);
-            field.sample(u, v).expect("finite transformed coordinates")
+            field
+                .sample_with(u, v, filter)
+                .expect("finite transformed coordinates")
         })?;
         Ok(Some(Value::Gray(out)))
     } else {
@@ -208,7 +246,9 @@ pub(crate) fn evaluate(node: &Node, w: u32, h: u32, run: &Run) -> Result<Option<
         let out = RgbField::generate(w, h, |i| {
             let (x, y) = uv(i);
             let (u, v) = map.apply(x / w as f64, y / h as f64);
-            field.sample(u, v).expect("finite transformed coordinates")
+            field
+                .sample_with(u, v, filter)
+                .expect("finite transformed coordinates")
         })?;
         Ok(Some(Value::Color(out)))
     }

@@ -810,52 +810,63 @@ fn build_catalog_node(
             degrees: number(3)?,
             sx: number(4)?,
             sy: number(5)?,
+            resample: u8_arg(args, 6)?,
         },
         "translate" => Node::Translate {
             input: field(0)?,
             x: number(1)?,
             y: number(2)?,
+            resample: u8_arg(args, 3)?,
         },
         "rotate" => Node::Rotate {
             input: field(0)?,
             degrees: number(1)?,
             center: [number(2)?, number(3)?],
+            resample: u8_arg(args, 4)?,
         },
         "scale" => Node::Scale {
             input: field(0)?,
             factor: [number(1)?, number(2)?],
             center: [number(3)?, number(4)?],
+            resample: u8_arg(args, 5)?,
         },
         "mirror" => Node::Mirror {
             input: field(0)?,
             axis: u8_arg(args, 1)?,
+            resample: u8_arg(args, 2)?,
         },
         "symmetry" => Node::Symmetry {
             input: field(0)?,
             repeats: [u32_arg(args, 1)?, u32_arg(args, 2)?],
+            resample: u8_arg(args, 3)?,
         },
         "skew" => Node::Skew {
             input: field(0)?,
             amount: number(1)?,
             axis: u8_arg(args, 2)?,
+            resample: u8_arg(args, 3)?,
         },
         "polar" => Node::Polar {
             input: field(0)?,
             center: [number(1)?, number(2)?],
+            resample: u8_arg(args, 3)?,
         },
         "cartesian" => Node::Cartesian {
             input: field(0)?,
             center: [number(1)?, number(2)?],
+            resample: u8_arg(args, 3)?,
         },
         "tile" => Node::Tile {
             input: field(0)?,
             repeats: [u32_arg(args, 1)?, u32_arg(args, 2)?],
             offset: [number(3)?, number(4)?],
+            resample: u8_arg(args, 5)?,
         },
         "crop" => Node::Crop {
             input: field(0)?,
             origin: [number(1)?, number(2)?],
             size: [number(3)?, number(4)?],
+            resample: u8_arg(args, 5)?,
         },
         "blend_mode" => Node::BlendMode {
             a: field(0)?,

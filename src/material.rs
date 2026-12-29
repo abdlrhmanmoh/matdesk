@@ -80,6 +80,7 @@ impl Node {
             return Err(Error::NonFinite);
         }
         let issue = match *self {
+            _ if self.resample().is_some_and(|mode| mode > 2) => "resample must be 0..=2",
             Smoothstep { low, high, .. } if low > high => "smoothstep low <= high",
             Remap {
                 from_min, from_max, ..

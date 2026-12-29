@@ -205,52 +205,63 @@ pub enum Node {
         degrees: f32,
         sx: f32,
         sy: f32,
+        resample: u8,
     },
     Translate {
         input: String,
         x: f32,
         y: f32,
+        resample: u8,
     },
     Rotate {
         input: String,
         degrees: f32,
         center: [f32; 2],
+        resample: u8,
     },
     Scale {
         input: String,
         factor: [f32; 2],
         center: [f32; 2],
+        resample: u8,
     },
     Mirror {
         input: String,
         axis: u8,
+        resample: u8,
     },
     Symmetry {
         input: String,
         repeats: [u32; 2],
+        resample: u8,
     },
     Skew {
         input: String,
         amount: f32,
         axis: u8,
+        resample: u8,
     },
     Polar {
         input: String,
         center: [f32; 2],
+        resample: u8,
     },
     Cartesian {
         input: String,
         center: [f32; 2],
+        resample: u8,
     },
     Tile {
         input: String,
         repeats: [u32; 2],
         offset: [f32; 2],
+        resample: u8,
     },
     Crop {
         input: String,
         origin: [f32; 2],
         size: [f32; 2],
+        resample: u8,
     },
     BlendMode {
         a: String,

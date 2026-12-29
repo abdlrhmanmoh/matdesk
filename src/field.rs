@@ -80,6 +80,74 @@ impl Field {
             self.pixels[y as usize * self.dims[0].get() as usize + x as usize]
         })
     }
+
+    pub(crate) fn sample_with(&self, u: f64, v: f64, filter: Filter) -> Result<f32, Error> {
+        match filter {
+            Filter::Bilinear => self.sample(u, v),
+            Filter::Nearest => Ok(self.pixels[nearest(self.dimensions(), u, v)?]),
+            Filter::Bicubic => {
+                bicubic(self.dimensions(), u, v, |i| [self.pixels[i]]).map(|[value]| value)
+            }
+        }
+    }
+}
+
+/// Periodic reconstruction filter. All variants share the texel-center convention.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Filter {
+    Bilinear,
+    Nearest,
+    Bicubic,
+}
+
+/// Row-major index of the closest wrapped texel center. Exact ties, common when tiling
+/// or cropping, go right/down; the tolerance keeps rounding error from splitting them.
+pub(crate) fn nearest([w, h]: [u32; 2], u: f64, v: f64) -> Result<usize, Error> {
+    if !u.is_finite() || !v.is_finite() {
+        return Err(Error::NonFinite);
+    }
+    let axis = |uv: f64, n: u32| {
+        let i = (uv.rem_euclid(1.0) * f64::from(n) + 1e-9).floor() as i64;
+        i.rem_euclid(i64::from(n)) as usize
+    };
+    Ok(axis(v, h) * w as usize + axis(u, w))
+}
+
+/// Separable Catmull-Rom (a = -0.5) over 4x4 wrapped texels. The result is unclamped
+/// and can overshoot the source range.
+pub(crate) fn bicubic<const N: usize>(
+    [w, h]: [u32; 2],
+    u: f64,
+    v: f64,
+    at: impl Fn(usize) -> [f32; N],
+) -> Result<[f32; N], Error> {
+    if !u.is_finite() || !v.is_finite() {
+        return Err(Error::NonFinite);
+    }
+    let axis = |uv: f64, n: u32| {
+        let p = uv.rem_euclid(1.0) * f64::from(n) - 0.5;
+        let (i, t) = (p.floor() as i64, p - p.floor());
+        let index: [usize; 4] =
+            std::array::from_fn(|k| (i - 1 + k as i64).rem_euclid(i64::from(n)) as usize);
+        let weight = [
+            ((-0.5 * t + 1.0) * t - 0.5) * t,
+            (1.5 * t - 2.5) * t * t + 1.0,
+            ((-1.5 * t + 2.0) * t + 0.5) * t,
+            (0.5 * t - 0.5) * t * t,
+        ];
+        (index, weight)
+    };
+    let (xs, wx) = axis(u, w);
+    let (ys, wy) = axis(v, h);
+    let mut sum = [0.0f64; N];
+    for (y, wy) in ys.into_iter().zip(wy) {
+        for (x, wx) in xs.into_iter().zip(wx) {
+            for (total, value) in sum.iter_mut().zip(at(y * w as usize + x)) {
+                *total += wy * wx * f64::from(value);
+            }
+        }
+    }
+    Ok(sum.map(|value| value as f32))
 }
 
 enum Grid {

@@ -1,5 +1,5 @@
 use std::f64::consts::TAU;
-use strata::Session;
+use strata::{Error, Graph, Node, Session};
 
 fn session(source: &str) -> Session {
     let mut s = Session::default();
@@ -283,4 +283,286 @@ fn polar_cartesian_and_color_sampling() {
     }
     assert!(run.color("cpol").is_some());
     assert!(run.get("cpol").is_none());
+}
+
+/// Every transform with all optional arguments spelled out, ready for a trailing resample.
+const FULL: [&str; 11] = [
+    "transform2d(SRC,.13,.07,20,1.2,.9",
+    "translate(SRC,.13,.07",
+    "rotate(SRC,25,.5,.5",
+    "scale(SRC,1.3,.7,.5,.5",
+    "mirror(SRC,0",
+    "symmetry(SRC,2,3",
+    "skew(SRC,.3,0",
+    "polar(SRC,.5,.5",
+    "cartesian(SRC,.5,.5",
+    "tile(SRC,2,3,0,0",
+    "crop(SRC,.1,.2,.55,.65",
+];
+const SOURCES: &str = "n=noise(23,5,3); g=gradient();
+    c=gradient_stops(n,0,rgb(1,0,0),.5,rgb(0,1,.2),1,rgb(0,.3,1));";
+
+/// Independent Catmull-Rom reference: Keys' piecewise kernel, a = -0.5.
+fn keys(x: f64) -> f64 {
+    let x = x.abs();
+    if x < 1. {
+        1.5 * x.powi(3) - 2.5 * x.powi(2) + 1.
+    } else if x < 2. {
+        -0.5 * x.powi(3) + 2.5 * x.powi(2) - 4. * x + 2.
+    } else {
+        0.
+    }
+}
+fn cubic(w: usize, h: usize, u: f64, v: f64, at: impl Fn(usize) -> f32) -> f32 {
+    let (px, py) = (u * w as f64 - 0.5, v * h as f64 - 0.5);
+    let (ix, iy) = (px.floor() as i64, py.floor() as i64);
+    let mut sum = 0.;
+    for y in iy - 1..=iy + 2 {
+        for x in ix - 1..=ix + 2 {
+            let i = y.rem_euclid(h as i64) as usize * w + x.rem_euclid(w as i64) as usize;
+            sum += keys(px - x as f64) * keys(py - y as f64) * f64::from(at(i));
+        }
+    }
+    sum as f32
+}
+
+#[test]
+fn default_resample_is_explicit_bilinear() {
+    for call in FULL {
+        for src in ["n", "c"] {
+            let call = call.replace("SRC", src);
+            let mut s = session(&format!(
+                "{SOURCES} a={call}); b={call},0); d={call},resample=0)"
+            ));
+            let run = s.evaluate(&["a", "b", "d"], 9, 5).unwrap();
+            if src == "n" {
+                assert_eq!(run.get("a"), run.get("b"), "{call}");
+                assert_eq!(run.get("a"), run.get("d"), "{call}");
+            } else {
+                assert_eq!(run.color("a"), run.color("b"), "{call}");
+                assert_eq!(run.color("a"), run.color("d"), "{call}");
+            }
+            // Same node, so writing the default out must not evict the cached field.
+            s.apply(&format!("a={call},0)")).unwrap();
+            assert_eq!(s.evaluate(&["a"], 9, 5).unwrap().evaluated_count(), 0);
+        }
+    }
+}
+
+#[test]
+fn every_transform_honors_each_mode() {
+    let (w, h) = (9u32, 5u32);
+    for call in FULL {
+        for src in ["n", "c"] {
+            let call = call.replace("SRC", src);
+            let mut s = session(&format!(
+                "{SOURCES} near={call},1); cube={call},2); lin={call})"
+            ));
+            let run = s
+                .evaluate(&["n", "c", "near", "cube", "lin"], w, h)
+                .unwrap();
+            // A flip lands on texel centers, where all filters agree up to rounding.
+            let differs = !call.starts_with("mirror");
+            if src == "n" {
+                let source = run.get("n").unwrap().pixels();
+                let near = run.get("near").unwrap().pixels();
+                assert!(near.iter().all(|p| source.contains(p)), "{call}");
+                if differs {
+                    assert_ne!(run.get("near"), run.get("lin"), "{call}");
+                    assert_ne!(run.get("cube"), run.get("lin"), "{call}");
+                }
+            } else {
+                let source = run.color("c").unwrap().pixels();
+                let near = run.color("near").unwrap().pixels();
+                assert!(near.iter().all(|p| source.contains(p)), "{call}");
+                if differs {
+                    assert_ne!(run.color("near"), run.color("lin"), "{call}");
+                    assert_ne!(run.color("cube"), run.color("lin"), "{call}");
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn nearest_picks_exact_wrapped_texels() {
+    // Non-power-of-two sizes expose ties split by floating-point rounding.
+    for (w, h) in [(8usize, 4usize), (6, 10), (7, 3)] {
+        let mut s = session(&format!(
+            "{SOURCES} flip=mirror(n,2,1); flipc=mirror(c,2,1);
+             shift=translate(n,{tx},{ty},1); shiftc=translate(c,{tx},{ty},1);
+             t=tile(n,2,2,0,0,1); tc=tile(c,2,2,0,0,1);
+             cr=crop(n,.5,.5,1,1,1); half=crop(c,0,0,.5,.5,1)",
+            // Off-center by a quarter texel: right 2.25 texels and up .75, so (+2, -1).
+            tx = 2.25 / w as f64,
+            ty = -0.75 / h as f64,
+        ));
+        let names = [
+            "n", "c", "flip", "flipc", "shift", "shiftc", "t", "tc", "cr", "half",
+        ];
+        let run = s.evaluate(&names, w as u32, h as u32).unwrap();
+        let n = run.get("n").unwrap().pixels();
+        let c = run.color("c").unwrap().pixels();
+        let gray = |name: &str, i: usize| run.get(name).unwrap().pixels()[i];
+        let color = |name: &str, i: usize| run.color(name).unwrap().pixels()[i];
+        for y in 0..h {
+            for x in 0..w {
+                let i = y * w + x;
+                let flip = (h - 1 - y) * w + w - 1 - x;
+                assert_eq!(gray("flip", i), n[flip]);
+                assert_eq!(color("flipc", i), c[flip]);
+                let shift = (y + 1) % h * w + (x + w - 2) % w;
+                assert_eq!(gray("shift", i), n[shift]);
+                assert_eq!(color("shiftc", i), c[shift]);
+                // Doubling lands exactly between texels 2x and 2x+1: ties go right/down.
+                let tile = (2 * y + 1) % h * w + (2 * x + 1) % w;
+                assert_eq!(gray("t", i), n[tile], "{w}x{h} {x},{y}");
+                assert_eq!(color("tc", i), c[tile]);
+                // Odd sizes shift by half a texel, another tie.
+                let crop = (y + h.div_ceil(2)) % h * w + (x + w.div_ceil(2)) % w;
+                assert_eq!(gray("cr", i), n[crop], "{w}x{h} {x},{y}");
+                assert_eq!(color("half", i), c[(2 * y + 1) / 4 * w + (2 * x + 1) / 4]);
+            }
+        }
+    }
+}
+
+#[test]
+fn bicubic_matches_catmull_rom_across_seams() {
+    let (w, h) = (8usize, 5usize);
+    let mut s = session(&format!(
+        "{SOURCES} step=smoothstep(g,.5,.5);
+         id=translate(n,0,0,2); idc=translate(c,0,0,2);
+         half=translate(g,.0625,0,2); over=translate(step,.0625,0,2);
+         m=translate(n,.4,.7,2); mc=translate(c,.4,.7,2); lin=translate(n,.4,.7)"
+    ));
+    let names = ["n", "c", "id", "idc", "half", "over", "m", "mc", "lin"];
+    let run = s.evaluate(&names, w as u32, h as u32).unwrap();
+    let n = run.get("n").unwrap().pixels();
+    let c = run.color("c").unwrap().pixels();
+    // Half-texel weights are (-1, 9, 9, -1)/16. Ramp texels are (2i+1)/16, resetting at the
+    // edge. Column 0 straddles the seam: (-13 + 9*15 + 9*1 - 3)/256 = .5.
+    let half = run.get("half").unwrap().pixels();
+    close(half[0], 0.5);
+    // Column 1 sees texels 7,0,1,2: (-15 + 9*1 + 9*3 - 5)/256.
+    close(half[1], 0.0625);
+    close(half[4], 0.5);
+    // Beside a 0 -> 1 step, the same weights undershoot and overshoot; nothing is clamped.
+    let over = run.get("over").unwrap().pixels();
+    close(over[3], -0.0625);
+    close(over[4], 0.5);
+    close(over[5], 1.0625);
+    let (tx, ty) = (f64::from(0.4f32), f64::from(0.7f32));
+    for i in 0..w * h {
+        close(run.get("id").unwrap().pixels()[i], n[i]);
+        close3(run.color("idc").unwrap().pixels()[i], c[i]);
+        let (u, v) = center(w, h, i);
+        close(
+            run.get("m").unwrap().pixels()[i],
+            cubic(w, h, u - tx, v - ty, |i| n[i]),
+        );
+        close3(
+            run.color("mc").unwrap().pixels()[i],
+            std::array::from_fn(|j| cubic(w, h, u - tx, v - ty, |i| c[i][j])),
+        );
+    }
+    assert_ne!(run.get("m"), run.get("lin"));
+}
+
+#[test]
+fn single_texel_axes_wrap_in_every_mode() {
+    for (w, h) in [(1, 1), (1, 5), (5, 1), (2, 3)] {
+        for mode in 0..=2 {
+            let mut s = session(&format!("k=.375; r=rotate(k,33,.2,.9,{mode})"));
+            let run = s.evaluate(&["r"], w, h).unwrap();
+            assert!(
+                run.get("r")
+                    .unwrap()
+                    .pixels()
+                    .iter()
+                    .all(|p| (p - 0.375).abs() < 1e-6)
+            );
+        }
+    }
+}
+
+#[test]
+fn resample_validation_and_cache_invalidation() {
+    for call in FULL {
+        let call = call.replace("SRC", "n");
+        let mut s = session(&format!(
+            "{SOURCES} x={call},1); out=invert(x); other=invert(n)"
+        ));
+        let targets = ["out", "other"];
+        s.evaluate(&targets, 7, 4).unwrap();
+        assert_eq!(
+            s.apply(&format!("x={call},3)")),
+            Err(Error::InvalidParameter("resample must be 0..=2"))
+        );
+        for bad in ["256", "-1", ".5", "n", "1,0", "mode=1"] {
+            assert!(
+                s.apply(&format!("x={call},{bad})")).is_err(),
+                "{call},{bad}"
+            );
+        }
+        assert_eq!(s.evaluate(&targets, 7, 4).unwrap().evaluated_count(), 0);
+        for mode in [0, 2, 1] {
+            s.apply(&format!("x={call},{mode})")).unwrap();
+            let run = s.evaluate(&targets, 7, 4).unwrap();
+            assert_eq!(run.evaluated(), ["x", "out"], "{call},{mode}");
+        }
+    }
+    assert_eq!(
+        Graph::default().insert(
+            "x",
+            Node::Mirror {
+                input: "g".into(),
+                axis: 0,
+                resample: 3
+            }
+        ),
+        Err(Error::InvalidParameter("resample must be 0..=2"))
+    );
+}
+
+#[test]
+fn resample_labels_pipes_and_catalog() {
+    let mut s = session(&format!(
+        "{SOURCES} a=rotate(n,90,.5,.5,1); b=n |> rotate(degrees=90,cx=.5,cy=.5,resample=1);
+         d=tile(n,2,2,0,0,1); e=n |> tile(2,2,0,0,1);
+         f=polar(n,.5,.5,2); h=n | polar(cx=.5,cy=.5,resample=2)"
+    ));
+    let run = s.evaluate(&["a", "b", "d", "e", "f", "h"], 6, 4).unwrap();
+    for (x, y) in [("a", "b"), ("d", "e"), ("f", "h")] {
+        assert_eq!(run.get(x), run.get(y));
+    }
+    // Labels do not reorder arguments, so earlier optionals cannot be skipped.
+    assert!(s.apply("z=rotate(n,90,resample=1)").is_err());
+
+    let transforms: Vec<_> = strata::catalog()
+        .iter()
+        .filter(|spec| spec.category == "transform")
+        .collect();
+    assert_eq!(transforms.len(), FULL.len());
+    for spec in transforms {
+        let last = spec.args.last().unwrap();
+        assert_eq!((last.name, last.default), ("resample", Some("0")));
+    }
+    let out = std::process::Command::new(env!("CARGO_BIN_EXE_strata"))
+        .args(["--nodes", "transform"])
+        .output()
+        .unwrap();
+    let text = String::from_utf8(out.stdout).unwrap();
+    assert_eq!(
+        text.matches("resample=0) -> gray|color").count(),
+        FULL.len()
+    );
+}
+
+#[test]
+fn example_resampling_study() {
+    let mut s = Session::default();
+    s.load("examples/transforms.strata").unwrap();
+    let run = s.evaluate(&["pixelated", "sharpened"], 32, 24).unwrap();
+    assert_ne!(run.get("pixelated"), run.get("sharpened"));
 }

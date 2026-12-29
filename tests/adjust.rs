@@ -302,7 +302,8 @@ fn validation_errors() {
             Node::Crop {
                 input: "g".into(),
                 origin: [0., 0.],
-                size: [f32::INFINITY, 1.]
+                size: [f32::INFINITY, 1.],
+                resample: 0,
             }
         ),
         Err(Error::NonFinite)
@@ -504,7 +505,7 @@ fn catalog_metadata_and_cli_discovery() {
         "x=smoothstep(1)",
         "x=rotate(x,0,cy=.2)",
         "x=gradient_stops(x,0,red)",
-        "x=mirror(x,1,2)",
+        "z=mirror(x,1,2,0)",
     ] {
         let mut s = session("x=gradient(); y=invert(x); red=rgb(1,0,0);");
         assert!(s.apply(bad).is_err(), "{bad}");
