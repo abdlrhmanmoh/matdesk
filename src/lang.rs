@@ -209,6 +209,8 @@ impl<'a> Parser<'a> {
             .definition
             .imports
             .get(name)
+            .map(AsRef::as_ref)
+            .or_else(|| crate::bundled::resolve(name))
             .ok_or_else(|| format!("unknown graph {name}"))?;
         self.expect("(")?;
         let mut params = child.defaults.clone();
@@ -386,8 +388,10 @@ impl<'a> Parser<'a> {
             self.expect(")")?;
             return Ok(self.emit(node));
         }
-        let node = match name {
-            "scatter_layout" if pipe.is_none() => {
+        use crate::builtin::Builtin as B;
+        let op = B::parse(name).ok_or_else(|| format!("invalid operation {name}"))?;
+        let node = match op {
+            B::scatter_layout if pipe.is_none() => {
                 self.label("seed")?;
                 let seed = self.integer()?;
                 self.expect(",")?;
@@ -406,7 +410,7 @@ impl<'a> Parser<'a> {
                     },
                 }
             }
-            "splatter" => {
+            B::splatter => {
                 let layout = if let Some(key) = pipe {
                     key
                 } else {
@@ -439,7 +443,7 @@ impl<'a> Parser<'a> {
                     patterns,
                 }
             }
-            "circle" | "rounded_box" if pipe.is_none() => {
+            B::circle | B::rounded_box if pipe.is_none() => {
                 let center = [self.scalar("x")?, self.next_scalar("y")?];
                 if name == "circle" {
                     Node::Circle {
@@ -454,7 +458,7 @@ impl<'a> Parser<'a> {
                     }
                 }
             }
-            "fbm" | "cells" if pipe.is_none() => {
+            B::fbm | B::cells if pipe.is_none() => {
                 self.label("seed")?;
                 let seed = self.integer()?;
                 self.expect(",")?;
@@ -479,7 +483,7 @@ impl<'a> Parser<'a> {
                     }
                 }
             }
-            "edge_detect" | "flood_fill" => {
+            B::edge_detect | B::flood_fill => {
                 let input = if let Some(key) = pipe {
                     key
                 } else {
@@ -492,14 +496,25 @@ impl<'a> Parser<'a> {
                     Node::FloodFill { input }
                 }
             }
-            "rgb" if pipe.is_none() => Node::Rgb([
+            B::rgb if pipe.is_none() => Node::Rgb([
                 self.scalar("r")?,
                 self.next_scalar("g")?,
                 self.next_scalar("b")?,
             ]),
-            "normal" | "ao" | "curvature" | "gradient_map" | "distance" | "bevel"
-            | "histogram_scan" | "slope_blur" | "region_random" | "levels" | "blur" | "blend"
-            | "warp" | "directional_warp" => {
+            B::normal
+            | B::ao
+            | B::curvature
+            | B::gradient_map
+            | B::distance
+            | B::bevel
+            | B::histogram_scan
+            | B::slope_blur
+            | B::region_random
+            | B::levels
+            | B::blur
+            | B::blend
+            | B::warp
+            | B::directional_warp => {
                 let piped = pipe.is_some();
                 let input = if let Some(key) = pipe {
                     key
@@ -602,8 +617,8 @@ impl<'a> Parser<'a> {
                     }
                 }
             }
-            "gradient" if pipe.is_none() => Node::Gradient,
-            "noise" if pipe.is_none() => {
+            B::gradient if pipe.is_none() => Node::Gradient,
+            B::noise if pipe.is_none() => {
                 self.label("seed")?;
                 let seed = self.integer()?;
                 self.expect(",")?;
@@ -617,7 +632,7 @@ impl<'a> Parser<'a> {
                 };
                 Node::Noise(Noise::new(seed, [x, y]).map_err(|e| e.to_string())?)
             }
-            "invert" | "clamp" | "add" | "subtract" | "multiply" => {
+            B::invert | B::clamp | B::add | B::subtract | B::multiply => {
                 let a = if let Some(key) = pipe {
                     key
                 } else {

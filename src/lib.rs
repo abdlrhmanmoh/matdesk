@@ -1,8 +1,11 @@
 //! Headless procedural material primitives.
 
 mod adjust;
+mod builtin;
+mod bundled;
 pub mod catalog;
 mod composite;
+pub mod discovery;
 mod field;
 mod graph;
 pub mod inspect;

@@ -11,7 +11,7 @@ cargo run -- --nodes adjust
 cargo run -- --nodes blend
 ```
 
-Each output line is the signature, summary and category. Rust callers can use `catalog()`, `describe_node(name)` and `NodeInfo::signature()` for the same data. Arguments are positional with optional labels in signature order. A pipe supplies the first field argument; the next argument follows without a leading comma, as with existing nodes:
+Each output line is the signature and category. Use `--inspect NAME` for details. Rust callers can use `catalog()`, `describe_node(name)` and `NodeInfo::signature()` for catalog operations or `strata::discovery` for the full index. Arguments are positional with optional labels in signature order. A pipe supplies the first field argument; the next argument follows without a leading comma, as with existing nodes:
 
 ```text
 g=gradient()

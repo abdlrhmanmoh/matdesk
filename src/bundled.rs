@@ -1,0 +1,29 @@
+//! Closed, trusted source list. Parsing headers never expands graph calls.
+use crate::composite::Definition;
+use std::sync::LazyLock;
+
+pub(crate) struct Generator {
+    pub definition: Definition,
+    pub source: &'static str,
+}
+
+pub(crate) static GENERATORS: LazyLock<Vec<Generator>> = LazyLock::new(|| {
+    [
+        include_str!("../library/dirt.strata"),
+        include_str!("../library/stains.strata"),
+        include_str!("../library/fabric.strata"),
+    ]
+    .into_iter()
+    .map(|source| Generator {
+        definition: Definition::inline(source).expect("invalid bundled graph"),
+        source,
+    })
+    .collect()
+});
+
+pub(crate) fn resolve(name: &str) -> Option<&'static Definition> {
+    GENERATORS
+        .iter()
+        .map(|g| &g.definition)
+        .find(|d| d.name == name)
+}

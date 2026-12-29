@@ -1,12 +1,9 @@
 # Artist generators
 
-Editable graphs, not new Rust kernels. From a file in `examples/` import only what you use:
+Editable graphs, not new Rust kernels. These sources ship in the binary; use them from any directory, file, stdin or `Session::apply` without imports:
 
 ```text
 graph Surface(seed=47)
-import "../library/dirt.strata"
-import "../library/stains.strata"
-import "../library/fabric.strata"
 cloth = @Fabric(repeats=19)
 dirt = @Dirt(seed=$seed,amount=.43)
 spill = @Stains(amount=.32)
@@ -14,7 +11,7 @@ out height = cloth*.42 + dirt*.055
 out weathering = max(dirt,spill)
 ```
 
-Single-output instances work like ordinary fields. Imports resolve relative to the importing file, not the working directory. Use trusted files; stdin does not resolve imports.
+Single-output instances work like ordinary fields. To use an edited copy immediately, add e.g. `import "../library/dirt.strata"` in a file under `examples/`. Direct imports win by exact graph name in that file only, including subsequent session patches. Duplicate imports of a name, imports matching the current header and self-calls are errors. No fallback on invalid overrides. Paths resolve relative to the importing file, not the working directory. Use trusted files only (symlinks and `..` allowed); stdin and in-memory source cannot import files. No directory scans. `--inspect Dirt` describes the compiled version; use `FILE --interface` for a local copy.
 
 | Graph | Output | Artist controls |
 |---|---|---|
@@ -23,6 +20,10 @@ Single-output instances work like ordinary fields. Imports resolve relative to t
 | [Fabric](fabric.strata) | `height` | Alternating plain weave. `repeats` is the number of two-thread repeats on each axis (integer 1–64); `fuzz` adds grain. |
 
 All outputs are Gray in [0,1]. White means more coverage or higher relief. Use integer seeds. For Dirt and Stains, `scale` is a positive integer cycle count (higher = smaller patches). Start with 0–1 for amount, grit, rim and fuzz. These are suggested ranges, not UI constraints. At small resolutions use fewer repeats to avoid aliasing. Fabric is a height pattern, not a complete cloth shader.
+
+## Adding a bundled generator
+
+Write a self-contained `.strata` file here with a short first-line `# ` summary including units, a unique PascalCase header, numeric defaults and one explicit output. No imports, graph calls or required sockets in bundled sources. Register its `include_str!` in `src/bundled.rs` and rebuild. Discovery reads defaults and output types from the graph; `seed`, `scale` and `repeats` denote unsigned integers here, other controls are numbers. Update `src/discovery.rs` if introducing other integer controls. Types are hints; consuming operations validate literals. Update the table, counts and source parity tests in `tests/discovery.rs`. Keep names unique ignoring ASCII case across the full index.
 
 From the repository root:
 

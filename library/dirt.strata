@@ -1,4 +1,4 @@
-# Patchy deposits with fine granular breakup. White = more dirt.
+# Patchy deposits with fine granular breakup. White = more dirt. Scale in cycles per axis; strengths 0..1 suggested.
 graph Dirt(seed=47, scale=6, amount=.5, grit=.35)
 patches = fbm($seed,$scale,$scale,5)
 dust = fbm($seed,73,73,3)

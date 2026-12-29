@@ -34,7 +34,20 @@ cargo run --release -- examples/curve_scatter.strata height 512 512 target/curve
 cargo run -- --nodes transform
 ```
 
-See [cells, distance and regions](docs/cobblestone.md), [math and adjustments](docs/adjust.md), [2D transforms](docs/transform.md), [paths](docs/path.md) and [CLI and grayscale nodes](docs/grayscale.md) for units, signatures and limitations. `strata --nodes [FILTER]` lists 35 catalog operations, not the older built-ins or imported graphs. Use `--interface` on a graph file to inspect its sockets.
+See [cells, distance and regions](docs/cobblestone.md), [math and adjustments](docs/adjust.md), [2D transforms](docs/transform.md), [paths](docs/path.md) and [CLI and grayscale nodes](docs/grayscale.md) for units, signatures and limitations. Use `--interface` on a graph file to inspect its sockets.
+
+## Discover and use nodes
+
+`strata --nodes [FILTER]` searches names and categories (ASCII case-insensitive substring). The 68 entries are **30 original DSL calls, 35 catalog calls and 3 editable graphs**, not 68 kernels. Operators such as `*` are syntax for existing calls. `--inspect NAME` gives types, defaults, units in context and a standalone DSL example without rendering. Discovery ignores local overrides; DSL names remain case-sensitive.
+
+```sh
+strata --nodes noise
+strata --nodes @          # bundled graphs only
+strata --inspect Dirt     # @Dirt also works
+printf 'cloth=@Fabric(); soil=@Dirt(); result=cloth+soil*.1\n' | strata - result 256 160 worn.png
+```
+
+Use `strata::discovery::nodes("")` or `strata::discovery::inspect("Dirt")` from Rust. The immutable index is built once on demand; no filesystem search or pixel evaluation. The original `catalog()` and `describe_node()` still cover just the catalog. See [generator conventions and trusted overrides](library/README.md).
 
 Other examples and checks:
 

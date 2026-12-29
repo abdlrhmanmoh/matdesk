@@ -268,7 +268,7 @@ static SPECS: &[NodeInfo] = &[
     info(
         "transform2d",
         "transform",
-        "scale, clockwise rotate and translate grayscale or color around tile center; resample 0=bilinear, 1=nearest, 2=bicubic",
+        "scale, rotate clockwise in degrees and translate in UV around tile center; resample 0=bilinear, 1=nearest, 2=bicubic",
         "gray|color",
         &[
             field("input"),
@@ -290,7 +290,7 @@ static SPECS: &[NodeInfo] = &[
     info(
         "rotate",
         "transform",
-        "clockwise rotate in degrees around optional center, wrapping edges; resample 0=bilinear, 1=nearest, 2=bicubic",
+        "clockwise rotate in degrees around optional UV center, wrapping edges; resample 0=bilinear, 1=nearest, 2=bicubic",
         "gray|color",
         &[
             field("input"),
@@ -303,7 +303,7 @@ static SPECS: &[NodeInfo] = &[
     info(
         "scale",
         "transform",
-        "scale around optional center; factors must be nonzero; negative mirrors; resample 0=bilinear, 1=nearest, 2=bicubic",
+        "scale around optional UV center; factors must be nonzero; negative mirrors; resample 0=bilinear, 1=nearest, 2=bicubic",
         "gray|color",
         &[
             field("input"),
@@ -357,7 +357,7 @@ static SPECS: &[NodeInfo] = &[
     info(
         "tile",
         "transform",
-        "repeat input x by y times with optional tile offsets; resample 0=bilinear, 1=nearest, 2=bicubic",
+        "repeat input x by y times with optional UV offsets; resample 0=bilinear, 1=nearest, 2=bicubic",
         "gray|color",
         &[
             field("input"),
@@ -371,7 +371,7 @@ static SPECS: &[NodeInfo] = &[
     info(
         "crop",
         "transform",
-        "sample sub-rectangle (x,y,width,height) stretched to full tile; resample 0=bilinear, 1=nearest, 2=bicubic",
+        "sample UV sub-rectangle (x,y,width,height) stretched to full tile; resample 0=bilinear, 1=nearest, 2=bicubic",
         "gray|color",
         &[
             field("input"),
@@ -402,7 +402,7 @@ static SPECS: &[NodeInfo] = &[
     info(
         "curve_layout",
         "path",
-        "splatter layout of count stamps evenly spaced by arc length; align 1=follow tangent, 0=axis-aligned",
+        "splatter layout of count stamps (min/max UV sides) evenly spaced by arc length; align 1=follow tangent, 0=axis-aligned",
         "layout",
         &[
             field("path"),

@@ -1,4 +1,4 @@
-# Plain weave. Each repeat contains two crossings per axis.
+# Plain weave. Each repeat contains two crossings per axis. Repeats 1..64; fuzz 0..1 suggested.
 graph Fabric(seed=61, repeats=16, fuzz=.12)
 x = gradient()
 y = x | rotate(90)

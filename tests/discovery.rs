@@ -1,0 +1,149 @@
+use std::{
+    collections::HashSet,
+    fs,
+    io::Write,
+    process::{Command, Stdio},
+};
+use strata::{
+    Session, catalog,
+    discovery::{Origin, inspect, nodes},
+};
+
+#[test]
+fn parser_inventory_and_runnable_examples() {
+    let mut names = HashSet::new();
+    let mut counts = [0; 3];
+    for e in nodes("") {
+        assert!(names.insert(e.name.to_ascii_lowercase()), "{}", e.name);
+        assert!(!e.summary.is_empty() && !e.output.is_empty());
+        assert!(e.example.contains(&format!("{}(", e.name)));
+        counts[match e.origin {
+            Origin::Builtin => 0,
+            Origin::Catalog => 1,
+            Origin::Graph => 2,
+        }] += 1;
+        let mut session = Session::default();
+        session
+            .apply(&e.example)
+            .unwrap_or_else(|err| panic!("{}: {err}", e.example));
+        session
+            .evaluate(&["result"], 23, 17)
+            .unwrap_or_else(|err| panic!("{}: {err}", e.example));
+    }
+    assert_eq!(counts, [30, 35, 3]);
+    for spec in catalog() {
+        let entry = inspect(spec.name).unwrap();
+        assert_eq!(entry.origin, Origin::Catalog);
+        assert_eq!(entry.signature(false), spec.signature());
+    }
+    for name in "gradient noise fbm cells circle rounded_box add subtract multiply invert clamp levels histogram_scan edge_detect blur slope_blur distance bevel flood_fill region_random warp directional_warp rgb gradient_map blend normal ao curvature scatter_layout splatter".split_whitespace() {
+        assert_eq!(inspect(name).unwrap().origin, Origin::Builtin);
+    }
+}
+
+fn cli(args: &[&str]) -> String {
+    let out = Command::new(env!("CARGO_BIN_EXE_strata"))
+        .current_dir(std::env::temp_dir())
+        .args(args)
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{:?}", out.stderr);
+    String::from_utf8(out.stdout).unwrap()
+}
+
+#[test]
+fn search_and_inspect() {
+    assert_eq!(cli(&["--nodes"]).lines().count(), nodes("").count());
+    assert_eq!(cli(&["--nodes", "TrAnsForm"]).lines().count(), 11);
+    assert_eq!(cli(&["--nodes", "@"]).lines().count(), 3);
+    assert_eq!(cli(&["--nodes", "@"]), cli(&["--nodes", "generator"]));
+    assert_eq!(cli(&["--nodes", "dirT"]).lines().count(), 1);
+    assert!(cli(&["--nodes", "missing"]).is_empty());
+    assert!(inspect("dir").is_none() && inspect("@noise").is_none());
+    assert!(cli(&["--inspect", "noise"]).contains("y:integer=x"));
+    assert!(cli(&["--inspect", "stroke"]).contains("path:path"));
+    let desc = cli(&["--inspect", "@dirt"]);
+    for part in [
+        "@Dirt(",
+        "seed:integer=47",
+        "amount:number=.5",
+        "mask:gray",
+        "cycles",
+        "result=@Dirt()",
+    ] {
+        assert!(desc.contains(part), "{desc}");
+    }
+    let out = Command::new(env!("CARGO_BIN_EXE_strata"))
+        .args(["--inspect", "missing"])
+        .output()
+        .unwrap();
+    assert!(!out.status.success() && out.stdout.is_empty());
+    assert!(
+        String::from_utf8(out.stderr)
+            .unwrap()
+            .contains("unknown node missing")
+    );
+}
+
+#[test]
+fn embedded_matches_sources_and_reuses_cache() {
+    for (name, port) in [("Dirt", "mask"), ("Stains", "mask"), ("Fabric", "height")] {
+        let mut direct = Session::default();
+        direct
+            .load(format!("library/{}.strata", name.to_lowercase()))
+            .unwrap();
+        let mut s = Session::default();
+        let patch = format!("a=@{name}(); b=a.{port}");
+        s.apply(&patch).unwrap();
+        assert_eq!(
+            s.evaluate(&["b"], 37, 29).unwrap().get("b"),
+            direct.evaluate(&[port], 37, 29).unwrap().get(port)
+        );
+        s.apply(&patch).unwrap();
+        assert!(s.apply("a=@NoSuchGraph()").is_err());
+        assert!(s.apply("import \"library/dirt.strata\"").is_err());
+        assert_eq!(s.evaluate(&["b"], 37, 29).unwrap().evaluated_count(), 0);
+    }
+}
+
+#[test]
+fn trusted_local_override_and_stdin_isolation() {
+    let dir = std::env::temp_dir().join(format!("strata-discovery-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let file = dir.join("root.strata");
+    fs::write(dir.join("dirt.strata"), "graph Dirt(); out custom=.25").unwrap();
+    let import = "import \"dirt.strata\";";
+    fs::write(&file, format!("{import} a=@Dirt(); b=@Fabric()")).unwrap();
+    let mut s = Session::default();
+    s.load(&file).unwrap();
+    s.apply("c=@Dirt().custom").unwrap();
+    assert_eq!(
+        s.evaluate(&["c", "b"], 9, 7)
+            .unwrap()
+            .get("c")
+            .unwrap()
+            .pixels()[0],
+        0.25_f32
+    );
+    fs::write(&file, format!("{import}{import} a=@Dirt()")).unwrap();
+    assert!(s.load(&file).is_err());
+    fs::write(&file, "a=@Dirt().mask").unwrap();
+    s.load(&file).unwrap();
+    assert!(s.apply("graph Dirt();out mask=@Dirt()").is_err());
+    let mut child = Command::new(env!("CARGO_BIN_EXE_strata"))
+        .current_dir(&dir)
+        .args(["-", "out", "31", "19", "test.png"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(b"out=@Dirt().mask+@Stains()+@Fabric()")
+        .unwrap();
+    assert!(child.wait().unwrap().success());
+    assert!(dir.join("test.png").exists());
+    fs::remove_dir_all(dir).unwrap();
+}
