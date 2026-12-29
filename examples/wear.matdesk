@@ -1,0 +1,18 @@
+# Compare the supplied relief maps, variation and the two derived masks.
+matdesk 1
+graph WornPaint(seed=73)
+import "materials/surface_wear.matdesk"
+plate = rounded_box(.5,.5,.84,.84,.15) | histogram_scan(0,.02) | invert()
+raised = plate | bevel(.075) | blur(.006)
+out height = raised + @Studs(repeats=5)*.14
+bend = curvature(height,.00047)
+out ao = ao(height,.065)
+variation = @Grunge(seed=$seed,amount=.61)
+wear = @SurfaceWear(bend=bend,visibility=ao,variation=variation,breakup=.75)
+out abrasion = wear.abrasion
+out deposits = wear.deposits
+paint = blend(rgb(.025,.13,.115),rgb(.53,.55,.57),abrasion)
+out base_color = blend(paint,rgb(.075,.042,.023),deposits)
+out metallic = abrasion*(1-deposits)
+out roughness = .49 - abrasion*.24 + deposits*.39
+out normal = normal(height,.032,sobel)

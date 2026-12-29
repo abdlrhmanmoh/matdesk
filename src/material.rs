@@ -6,15 +6,32 @@ impl Node {
         use Node::*;
         match self {
             Path { points, .. } => points.as_flattened().to_vec(),
-            Stroke { width, .. } => vec![*width],
+            PixelProcessor { program, .. } | PatternProcessor { program, .. } => {
+                program.iter().map(|p| p.1).collect()
+            }
+            Stroke { width, .. } | CurveMap { width, .. } => vec![*width],
             CurveLayout { min, max, .. } => vec![*min, *max],
+            GridLayout {
+                stagger,
+                jitter,
+                scale,
+                degrees,
+                ..
+            } => vec![*stagger, *jitter, *scale, *degrees],
             ScatterLayout {
                 min, max, degrees, ..
             } => vec![*min, *max, *degrees],
             Rgb([r, g, b]) => vec![*r, *g, *b],
-            Normal { scale, .. } | Ao { scale, .. } | Curvature { scale, .. } => vec![*scale],
+            SobelNormal { scale, .. }
+            | Normal { scale, .. }
+            | Ao { scale, .. }
+            | Curvature { scale, .. } => vec![*scale],
+            HeightMask { contrast, .. } => vec![*contrast],
+            RegionGradient { degrees, .. } => vec![*degrees],
+            Wave { phase, .. } => vec![*phase],
             Cells { jitter, .. } => vec![*jitter],
             Distance { cap, .. } => vec![*cap],
+            AxialEdges { tolerance, .. } => vec![*tolerance],
             AdvancedBevel {
                 radius, smoothing, ..
             } => vec![*radius, *smoothing],
@@ -41,6 +58,10 @@ impl Node {
                 gamma,
                 ..
             } => vec![*black, *white, *gamma],
+            DirectionalBlur {
+                radius, degrees, ..
+            } => vec![*radius, *degrees],
+            FlowWarp { amount, .. } => vec![*amount],
             Blur { sigma, .. } => vec![*sigma],
             Warp { amount, .. } | SlopeWarp { amount, .. } => vec![*amount],
             DirectionalWarp {
@@ -54,7 +75,12 @@ impl Node {
                 to_max,
                 ..
             } => vec![*from_min, *from_max, *to_min, *to_max],
-            HistogramRange { low, high, .. } => vec![*low, *high],
+            HistogramRange { low, high, .. } | HistogramCompress { low, high, .. } => {
+                vec![*low, *high]
+            }
+            HistogramBand {
+                low, high, feather, ..
+            } => vec![*low, *high, *feather],
             HistogramSelect {
                 position, width, ..
             } => vec![*position, *width],
@@ -86,10 +112,15 @@ impl Node {
             | NearestSource { .. }
             | EdgeDetect { .. }
             | FloodFill { .. }
+            | RegionArea { .. }
+            | RegionStat { .. }
+            | RegionMap { .. }
             | RegionRandom { .. }
             | Fbm { .. }
+            | NormalMix { .. }
             | Blend { .. }
             | Copy(_)
+            | Bitmap(_)
             | Input(_)
             | Socket(..)
             | Invert(_)
@@ -100,6 +131,11 @@ impl Node {
             | Binary { .. }
             | Quantize { .. }
             | AutoLevels { .. }
+            | NormalEncode { .. }
+            | NormalDecode { .. }
+            | NormalCombine { .. }
+            | RgbChannels { .. }
+            | Channel { .. }
             | Grayscale { .. }
             | Mirror { .. }
             | Symmetry { .. }
@@ -119,6 +155,14 @@ impl Node {
             return Err(Error::NonFinite);
         }
         let issue = match *self {
+            PatternProcessor { counts, .. } if !counts.iter().all(|n| (1..=256).contains(n)) => {
+                "pattern_processor counts must be 1..=256"
+            }
+            PixelProcessor { ref program, .. } | PatternProcessor { ref program, .. }
+                if !(1..=32).contains(&program.len()) =>
+            {
+                "processor needs 1..=32 instructions"
+            }
             _ if self
                 .resample()
                 .is_some_and(|mode| !RESAMPLE_CODES.contains(mode as f64)) =>
@@ -132,7 +176,22 @@ impl Node {
             Quantize { steps, .. } if !QUANTIZE_STEPS.contains(steps as f64) => {
                 "quantize steps 2..=1024"
             }
+            RegionGradient { degrees, .. } if !DEGREES.contains(degrees as f64) => {
+                "region gradient degrees must be in 0..=360"
+            }
             HistogramRange { low, high, .. } if low >= high => "histogram_range low < high",
+            HistogramCompress { low, high, .. }
+                if low > high
+                    || !UNIT_INTERVAL.contains(low as f64)
+                    || !UNIT_INTERVAL.contains(high as f64) =>
+            {
+                "histogram_compress requires 0 <= low <= high <= 1"
+            }
+            HistogramBand {
+                low, high, feather, ..
+            } if low > high || !NONNEGATIVE.contains(feather as f64) => {
+                "histogram_band requires low <= high and nonnegative feather"
+            }
             HistogramSelect { width, .. } if !NONNEGATIVE.contains(width as f64) => {
                 "histogram_select width must be nonnegative"
             }
@@ -159,6 +218,9 @@ impl Node {
             Crop { size, .. } if size.iter().any(|&s| !POSITIVE.contains(s as f64)) => {
                 "crop width and height must be positive"
             }
+            HeightMask { contrast, .. } if !NONNEGATIVE.contains(contrast as f64) => {
+                "height_mask contrast must be nonnegative"
+            }
             BlendMode { mode, .. } if !BLEND_MODES.contains(mode as f64) => {
                 "blend_mode mode 0..=11"
             }
@@ -183,6 +245,11 @@ impl Node {
             Stroke { width, .. } if !POSITIVE.contains(width as f64) => {
                 "stroke width must be positive"
             }
+            CurveMap { width, repeats, .. }
+                if !POSITIVE.contains(width as f64) || !REPEATS.contains(repeats as f64) =>
+            {
+                "curve_map requires positive width and 1..=64 repeats"
+            }
             CurveLayout { align, .. } if !UNIT_INTERVAL.contains(align as f64) => {
                 "curve_layout align must be 0 or 1"
             }
@@ -195,6 +262,23 @@ impl Node {
                 || count as f64 * (max as f64).powi(2) > LAYOUT_BUDGET =>
             {
                 "curve_layout: count 1..=65536, 0 < min <= max <= 1, count * max² <= 64"
+            }
+            GridLayout {
+                counts,
+                stagger,
+                jitter,
+                scale,
+                degrees,
+                ..
+            } if counts
+                .iter()
+                .any(|&n| !crate::constraints::GRID_COUNT.contains(n as f64))
+                || [stagger, jitter, scale]
+                    .iter()
+                    .any(|&v| !UNIT_INTERVAL.contains(v as f64))
+                || !DEGREES.contains(degrees as f64) =>
+            {
+                "grid_layout: counts 1..=256, stagger, jitter and scale 0..=1, degrees 0..=360"
             }
             ScatterLayout {
                 count,
@@ -211,7 +295,11 @@ impl Node {
             {
                 "scatter_layout: count <= 65536, 0 < min <= max <= 1, degrees 0..360, count * max² <= 64"
             }
-            Normal { scale, .. } | Ao { scale, .. } | Curvature { scale, .. }
+            Channel { component, .. } if component > 2 => "channel component must be 0..=2",
+            SobelNormal { scale, .. }
+            | Normal { scale, .. }
+            | Ao { scale, .. }
+            | Curvature { scale, .. }
                 if !NONNEGATIVE.contains(scale as f64) =>
             {
                 "scale must be nonnegative"
@@ -233,6 +321,13 @@ impl Node {
             {
                 "distance cap and bevel radius must be positive"
             }
+            AxialEdges {
+                width, tolerance, ..
+            } if !crate::constraints::EDGE_WIDTH.contains(width as f64)
+                || !NONNEGATIVE.contains(tolerance as f64) =>
+            {
+                "edge width must be 1..=32 and tolerance nonnegative"
+            }
             HistogramScan { width, .. } if !NONNEGATIVE.contains(width as f64) => {
                 "histogram width must be nonnegative"
             }
@@ -248,6 +343,13 @@ impl Node {
                 || !SLOPE_SAMPLES.contains(samples as f64) =>
             {
                 "slope radius 0..=0.25 and samples 1..=32"
+            }
+            Wave { cycles, .. }
+                if cycles
+                    .iter()
+                    .any(|&c| !crate::constraints::WAVE_CYCLES.contains(c as f64)) =>
+            {
+                "wave cycles must be in 0..=1024"
             }
             Circle { radius, .. } if !POSITIVE.contains(radius as f64) => "circle radius > 0",
             RoundedBox {
@@ -277,6 +379,20 @@ impl Node {
             } if black >= white || !POSITIVE.contains(gamma as f64) => {
                 "levels black < white, gamma > 0"
             }
+            DirectionalBlur {
+                radius,
+                degrees,
+                samples,
+                ..
+            } if !crate::constraints::LINE_RADIUS.contains(radius as f64)
+                || !DEGREES.contains(degrees as f64)
+                || !crate::constraints::LINE_SAMPLES.contains(samples as f64) =>
+            {
+                "directional_blur: radius 0..=0.25, degrees 0..=360, samples 1..=32"
+            }
+            FlowWarp { steps, .. } if !crate::constraints::FLOW_STEPS.contains(steps as f64) => {
+                "flow_warp steps 1..=32"
+            }
             Blur { sigma, .. } if !BLUR_SIGMA.contains(sigma as f64) => "blur sigma in 0..=0.25",
             GradientStops { ref stops, .. }
                 if !GRADIENT_STOPS_COUNT.contains(stops.len() as f64)
@@ -304,6 +420,19 @@ impl Node {
             (x / w as f64, y / h as f64)
         };
         match self {
+            Wave { cycles, phase } => {
+                let [x, y] = cycles.map(f64::from);
+                let offset = f64::from(*phase).rem_euclid(1.);
+                let sample =
+                    |turns: f64| (0.5 - 0.5 * (std::f64::consts::TAU * turns).cos()) as f32;
+                if *cycles == [0, 0] {
+                    return Field::constant(w, h, sample(offset));
+                }
+                Field::parallel(w, h, |i| {
+                    let (u, v) = center_uv(i);
+                    sample(x * u + y * v + offset)
+                })
+            }
             Circle { center, radius } | RoundedBox { center, radius, .. } => {
                 let r = *radius as f64;
                 let delta = |u: f64, c: f32| {
@@ -355,6 +484,30 @@ impl Node {
                     ((a[i] as f64 - lo) / span).clamp(0., 1.).powf(exponent) as f32
                 })
             }
+            HeightMask {
+                a,
+                b,
+                mask,
+                contrast,
+            } => {
+                let inputs = [a, b, mask].map(|key| get(key).pixels());
+                Field::pointwise(w, h, inputs, |[a, b, mask]| {
+                    let t = f64::from(mask.clamp(0., 1.));
+                    if t == 0. || t == 1. || a == b || *contrast == 0. {
+                        return t as f32;
+                    }
+                    // Multiply B:A odds by 2^stops. Scale the smaller weight
+                    // down instead of overflowing the larger one.
+                    let stops = (f64::from(b) - f64::from(a)) * f64::from(*contrast);
+                    let gain = (-stops.abs()).exp2();
+                    let (wa, wb) = if stops > 0. {
+                        ((1. - t) * gain, t)
+                    } else {
+                        (1. - t, t * gain)
+                    };
+                    (wb / (wa + wb)) as f32
+                })
+            }
             Blend { a, b, mask } => {
                 let (a, b, m) = (get(a).pixels(), get(b).pixels(), get(mask).pixels());
                 Field::pointwise(w, h, [a, b, m], |[a, b, m]| {
@@ -362,6 +515,20 @@ impl Node {
                     (a as f64 * (1. - t) + b as f64 * t) as f32
                 })
             }
+            DirectionalBlur {
+                input,
+                radius,
+                degrees,
+                samples,
+                extrema,
+            } => directional::line(get(input), *radius, *degrees, *samples, *extrema),
+            FlowWarp {
+                input,
+                x,
+                y,
+                amount,
+                steps,
+            } => directional::flow(get(input), get(x), get(y), *amount, *steps),
             Blur { input, sigma } => {
                 let tmp = pass(get(input), *sigma, true)?;
                 pass(&tmp, *sigma, false)
@@ -390,6 +557,7 @@ impl Node {
 }
 
 mod blur;
+mod directional;
 
 fn pass(src: &Field, sigma: f32, horizontal: bool) -> Result<Field, Error> {
     let [w, h] = src.dimensions();

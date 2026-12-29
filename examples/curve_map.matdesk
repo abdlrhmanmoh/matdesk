@@ -1,0 +1,20 @@
+# Braided trim: compare a closed loop with a strand crossing the tile boundary.
+loop_path = path(1,1, .24,.17, .76,.17, .88,.4, .67,.59, .28,.59, .12,.4)
+strand = path(0,1, 0,.82, .25,.76, .75,.88, 1,.82)
+# Each source tile runs along the cord from left to right.
+thread = (wave(1,1)*.6 + .4) * wave(0,1)
+weave = thread * .8 + .2
+dye = weave | gradient_map(rgb(.08,.02,.01),rgb(.97,.6,.19))
+rim = loop_path | curve_map(weave,.105,28)
+band = strand | curve_map(weave,.08,16)
+trim = max(rim,band)
+coverage = loop_path | curve_map(1,.105)
+cloth = fbm(42,32,32,3)
+height = cloth*.08 + trim*.65
+backing = cloth | gradient_map(rgb(.02,.03,.04),rgb(.06,.15,.17))
+loop_color = loop_path | curve_map(dye,.105,28)
+base_color = blend(backing,loop_color,coverage) | blend(rgb(.74,.45,.16),band)
+normal = height | normal(.015)
+ao = height | ao(.02)
+metallic = 0
+roughness = .82 - trim*.35

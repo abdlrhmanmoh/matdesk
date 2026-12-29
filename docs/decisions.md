@@ -45,5 +45,6 @@ This file records decisions that are not already fixed by the research snapshots
 
 ## Discovery and verification
 
-- Discovery is compiled from descriptors: 32 built-in DSL calls, 35 catalog calls and 3 editable bundled graphs, 70 entries total. `src/bundled.rs` registers bundled graphs; file-local imports override them at load time and are intentionally not indexed.
+- Bitmap files are supplied by the CLI or Rust caller as [explicit snapshots](raster.md), not opened from a graph expression. Resampling and decoded sample values are part of node identity. Binding paths are not. Linear RGB8 data packing is opt-in; ordinary Color PNG output retains the sRGB transfer.
+- Discovery is compiled from descriptors: 49 built-in DSL calls, 38 catalog calls and 7 editable bundled graphs, 94 entries total. `src/bundled.rs` registers bundled graphs; file-local imports override them at load time and are intentionally not indexed.
 - The standard checks are `cargo fmt --check`, `cargo test --all-targets` and `cargo clippy --all-targets -- -D warnings`, run locally; no hosted CI workflow is configured.

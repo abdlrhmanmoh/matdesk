@@ -1,0 +1,17 @@
+# Raised metal plates with dry deposits preferentially filling recesses.
+matdesk 1
+graph Layers(contrast=8)
+import "materials/height_mix.matdesk"
+plate = @Studs(repeats=5,cutoff=.12,gamma=.45)
+deposit = histogram_compress(@Ridges(seed=19),.22,.45)
+coverage = @Grunge(seed=53,amount=.54)
+steel = rgb(.22,.29,.35)
+oxide = gradient_map(deposit,rgb(.12,.037,.012),rgb(.65,.29,.08))
+mix = @HeightMix(height_a=plate,height_b=deposit,coverage=coverage,color_a=steel,color_b=oxide,normal_a=normal(plate,.025,sobel),normal_b=normal(deposit,.025,sobel),rough_a=.29,rough_b=.89,metal_a=1,metal_b=0,ao_a=ao(plate,.018),ao_b=ao(deposit,.018),contrast=$contrast)
+out weight = mix.weight
+out height = mix.height
+out base_color = mix.base_color
+out normal = mix.normal
+out roughness = mix.roughness
+out metallic = mix.metallic
+out ao = mix.ao

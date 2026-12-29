@@ -1,8 +1,9 @@
 //! Native operations: signature, documentation, example and constructor in one entry.
 use crate::catalog::{ArgInfo, ArgKind, NodeInfo, Op, Parsed};
 use crate::constraints::{
-    AT_MOST_ONE, BLUR_SIGMA, CELL_PERIODS, DEGREES, FBM_OCTAVES, NONNEGATIVE, POSITIVE,
-    SCATTER_COUNT, SLOPE_RADIUS, SLOPE_SAMPLES, SLOPE_WARP_AMOUNT, UNIT_INTERVAL,
+    AT_MOST_ONE, BLUR_SIGMA, CELL_PERIODS, DEGREES, EDGE_WIDTH, FBM_OCTAVES, FLOW_STEPS,
+    GRID_COUNT, LINE_RADIUS, LINE_SAMPLES, NONNEGATIVE, POSITIVE, SCATTER_COUNT, SLOPE_RADIUS,
+    SLOPE_SAMPLES, SLOPE_WARP_AMOUNT, UNIT_INTERVAL, WAVE_CYCLES,
 };
 use crate::{BevelProfile, BevelSide, Extremum, Node, Noise};
 
@@ -52,8 +53,14 @@ macro_rules! builtins {
 }
 
 builtins! {
+ pixel_processor(input:"gray",seed:"integer";op:[add|mul|u|v|wave|random|tap_x|tap_y],value:"number") -> "gray","processor","At texel centers run 1..32 scalar steps on gray; wrapped additive taps in UV, wave in cycles","gradient(),7,random,.1,wave,3"
+ => |a| Node::PixelProcessor{input:a.field(0)?, seed:a.integer(1)?,program:crate::processor::parse(a)?};
+ pattern_processor(input:"gray",columns:"integer"@(GRID_COUNT),rows:"integer"@(GRID_COUNT),seed:"integer";op:[add|mul|u|v|wave|random|tap_x|tap_y],value:"number") -> "layout","processor","Run 1..32 scalar steps at grid centers; clamp side to 0..1 cells, skip zero, row-major","0,8,5,7,random,.8,add,.2"
+ => |a| Node::PatternProcessor{input:a.field(0)?, counts:a.pair(1)?,seed:a.integer(3)?,program:crate::processor::parse(a)?};
     gradient() -> "gray", "pattern", "Horizontal UV ramp", ""
         => |_| Node::Gradient;
+    wave(x:"integer"@(WAVE_CYCLES),y:"integer"@(WAVE_CYCLES),phase:"number"="0") -> "gray", "pattern", "Periodic cosine gradient; x,y cycles per tile, phase in turns; starts black", "3,2,phase=.125"
+        => |a| Node::Wave { cycles: a.pair(0)?, phase: a.number(2)? };
     noise(seed:"integer",x:"integer"@(POSITIVE),y:"integer"="x"@(POSITIVE)) -> "gray", "noise", "Periodic value noise; x,y cycles per tile", "47,6"
         => |a| Node::Noise(Noise::new(a.integer(0)?, a.pair(1)?).map_err(|e| e.to_string())?);
     fbm(seed:"integer",x:"integer"@(POSITIVE),y:"integer"@(POSITIVE),octaves:"integer"@(FBM_OCTAVES)) -> "gray", "noise", "Layered noise; x,y base cycles per tile", "47,6,6,4"
@@ -106,8 +113,14 @@ builtins! {
             position: a.number(1)?,
             width: a.number(2)?,
         };
-    edge_detect(input:"gray") -> "gray", "filter", "Maximum axial neighbor difference", "noise(7,4)"
-        => |a| Node::EdgeDetect { input: a.field(0)? };
+    edge_detect(input:"gray",width:"integer"="1"@(EDGE_WIDTH),tolerance:"number"="0"@(NONNEGATIVE)) -> "gray", "filter", "Maximum axial difference within 1–32 texels; discard values at or below tolerance", "noise(7,4),width=2,tolerance=.05"
+        => |a| {
+            let (input,width,tolerance) = (a.field(0)?,a.u8(1)?,a.number(2)?);
+            if width == 1 && tolerance == 0. {
+                return Ok(Node::EdgeDetect { input });
+            }
+            Node::AxialEdges { input,width,tolerance }
+        };
     blur(input:"gray",sigma:"number"@(BLUR_SIGMA)) -> "gray", "filter", "Wrapped Gaussian; sigma in UV per axis", "noise(1,8),.02"
         => |a| Node::Blur {
             input: a.field(0)?,
@@ -164,6 +177,17 @@ builtins! {
         };
     flood_fill(input:"gray") -> "region", "region", "Label connected foreground (> .5); gray inputs read a random preview shade per region", "noise(7,4)"
         => |a| Node::FloodFill { input: a.field(0)? };
+    region_area(input:"region") -> "gray", "region", "Component area as a fraction of the whole tile; background zero", "flood_fill(noise(7,4))"
+        => |a| Node::RegionArea { input:a.field(0)? };
+    region_stat(input:"region",source:"gray",mode:[mean|min|max]="mean") -> "gray", "region", "Reduce a gray source per component; background zero", "flood_fill(noise(7,4)),gradient(),mode=max"
+        => |a| Node::RegionStat {
+            input:a.field(0)?, source:a.field(1)?,
+            mode:match a.integer(2)? {0=>crate::RegionStatistic::Mean,1=>crate::RegionStatistic::Min,_=>crate::RegionStatistic::Max}
+        };
+    region_gradient(input:"region",degrees:"number"="0"@(DEGREES)) -> "gray", "region", "Local bounding-box ramp; clockwise from right, 0 for U and 90 for V", "flood_fill(noise(7,4)),45"
+        => |a| Node::RegionGradient {input:a.field(0)?,degrees:a.number(1)?};
+    region_map(input:"region",pattern:"gray") -> "gray", "region", "Fit a gray pattern to each component box; wrapped bilinear sampling", "flood_fill(noise(7,4)),wave(2,1)"
+        => |a| Node::RegionMap {input:a.field(0)?, pattern:a.field(1)?};
     region_random(input:"region",seed:"integer") -> "gray", "region", "Random shade per flood_fill region, keyed by its center so it survives resolution changes", "flood_fill(noise(7,4)),12"
         => |a| Node::RegionRandom {
             input: a.field(0)?,
@@ -175,6 +199,15 @@ builtins! {
             x: a.field(1)?,
             y: a.field(2)?,
             amount: a.number(3)?,
+        };
+    directional_blur(input:"gray",radius:"number"@(LINE_RADIUS),degrees:"number"@(DEGREES),samples:"integer"="8"@(LINE_SAMPLES),mode:[blur|min|max]="blur") -> "gray", "filter", "Symmetric line; radius in shorter-side units, clockwise degrees, samples per side plus center", "noise(7,4),.08,30,samples=6"
+        => |a| Node::DirectionalBlur {
+            input:a.field(0)?, radius:a.number(1)?, degrees:a.number(2)?, samples:a.u8(3)?,
+            extrema:match a.integer(4)? {0=>None,1=>Some(Extremum::Min),_=>Some(Extremum::Max)}
+        };
+    flow_warp(input:"gray",x:"gray",y:"gray",amount:"number",steps:"integer"="4"@(FLOW_STEPS)) -> "gray", "warp", "Follow signed XY velocity in UV for 1–32 steps; sample input once at the end", "gradient(),noise(7,4)-.5,noise(9,4)-.5,.15,steps=6"
+        => |a| Node::FlowWarp {
+            input:a.field(0)?, x:a.field(1)?, y:a.field(2)?, amount:a.number(3)?, steps:a.u8(4)?
         };
     directional_warp(input:"gray",map:"gray",amount:"number",degrees:"number") -> "gray", "warp", "UV displacement clockwise from right in degrees", "gradient(),noise(7,5),.1,30"
         => |a| Node::DirectionalWarp {
@@ -191,17 +224,32 @@ builtins! {
             low: a.field(1)?,
             high: a.field(2)?,
         };
+    height_mask(a:"gray",b:"gray",mask:"gray",contrast:"number"="4"@(NONNEGATIVE)) -> "gray", "blend", "Bias coverage toward taller input; contrast in stops per height unit, endpoints preserved", "noise(7,4),noise(8,5),gradient()"
+        => |a| Node::HeightMask {a:a.field(0)?,b:a.field(1)?,mask:a.field(2)?,contrast:a.number(3)?};
+    normal_mix(a:"normal",b:"normal",mask:"gray") -> "normal", "blend", "Interpolate unit normals by clamped mask and renormalize; cancellation gives +Z", "normal(gradient(),.2),normal(noise(7,4),.03),gradient()"
+        => |a| Node::NormalMix {a:a.field(0)?,b:a.field(1)?,mask:a.field(2)?};
     blend(a:"gray|color",b:"gray|color",mask:"gray") -> "gray|color", "color", "Mix matching fields by clamped mask", "0,1,gradient()"
         => |a| Node::Blend {
             a: a.field(0)?,
             b: a.field(1)?,
             mask: a.field(2)?,
         };
-    normal(input:"gray",scale:"number"@(NONNEGATIVE)) -> "normal", "pbr", "Tangent normal (+Y up); scale in tile widths per height unit", "noise(7,4),.02"
-        => |a| Node::Normal {
-            input: a.field(0)?,
-            scale: a.number(1)?,
+    channel(input:"color",component:[red|green|blue]) -> "gray", "color", "Extract one linear RGB component without clamping", "rgb(.1,.2,.3),green"
+        => |a| Node::Channel {input:a.field(0)?,component:a.u8(1)?};
+    rgb_channels(red:"gray",green:"gray",blue:"gray") -> "color", "color", "Assemble three gray fields as linear RGB", "gradient(),.25,noise(7,4)"
+        => |a| Node::RgbChannels {red:a.field(0)?,green:a.field(1)?,blue:a.field(2)?};
+    normal(input:"gray",scale:"number"@(NONNEGATIVE),filter:[central|sobel]="central") -> "normal", "pbr", "Tangent normal (+Y up); scale in tile widths per height unit; central or smoothed Sobel differences", "noise(7,4),.02,filter=sobel"
+        => |a| {
+            let (input,scale)=(a.field(0)?,a.number(1)?);
+            if a.integer(2)?==0 {return Ok(Node::Normal {input,scale});}
+            Node::SobelNormal {input,scale}
         };
+    normal_encode(input:"normal",green:[up|down]="up") -> "color", "pbr", "Map tangent components to linear RGB in [0,1]; down reverses green", "normal(gradient(),.2),green=down"
+        => |a| Node::NormalEncode {input:a.field(0)?,flip_y:a.integer(1)?!=0};
+    normal_decode(input:"color",green:[up|down]="up") -> "normal", "pbr", "Decode linear RGB to a unit tangent normal; zero vector gives +Z", "rgb(.5,.5,1)"
+        => |a| Node::NormalDecode {input:a.field(0)?,flip_y:a.integer(1)?!=0};
+    normal_combine(base:"normal",detail:"normal") -> "normal", "pbr", "Rotate detail from flat +Z to the base tangent normal", "normal(gradient(),.2),normal(noise(7,4),.03)"
+        => |a| Node::NormalCombine {base:a.field(0)?,detail:a.field(1)?};
     ao(input:"gray",scale:"number"@(NONNEGATIVE)) -> "gray", "pbr", "Ambient visibility; scale in tile widths per height unit", "noise(7,4),.02"
         => |a| Node::Ao {
             input: a.field(0)?,
@@ -211,6 +259,11 @@ builtins! {
         => |a| Node::Curvature {
             input: a.field(0)?,
             scale: a.number(1)?,
+        };
+    grid_layout(columns:"integer"@(GRID_COUNT),rows:"integer"@(GRID_COUNT),seed:"integer"="0",stagger:"number"="0"@(UNIT_INTERVAL),jitter:"number"="0"@(UNIT_INTERVAL),scale:"number"="1"@(UNIT_INTERVAL),degrees:"number"="0"@(DEGREES),density:"gray"="1",size_map:"gray"="1",rotation_map:"gray"="1") -> "layout", "scatter", "Row-major grid; stagger odd rows in cells, jitter within cells, clockwise rotation in cell space; maps sampled at centers", "6,4,stagger=.5,scale=.9"
+        => |a| Node::GridLayout {
+            counts:a.pair(0)?, seed:a.integer(2)?, stagger:a.number(3)?, jitter:a.number(4)?, scale:a.number(5)?, degrees:a.number(6)?,
+            density:a.optional_field(7),size_map:a.optional_field(8),rotation_map:a.optional_field(9),
         };
     scatter_layout(seed:"integer",count:"integer"@(SCATTER_COUNT),min:"number"@(POSITIVE),max:"number"@(AT_MOST_ONE),degrees:"number"@(DEGREES),density:"gray"="1") -> "layout", "scatter", "Random stamps; UV sides, clockwise degrees, density probability", "7,20,.05,.2,360"
         => |a| Node::ScatterLayout {

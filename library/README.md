@@ -17,9 +17,24 @@ Single-output instances work like ordinary fields. To use an edited copy immedia
 |---|---|---|
 | [Dirt](dirt.matdesk) | `mask` | Patchy deposits. Raise `amount` for coverage, `grit` for breakup. |
 | [Stains](stains.matdesk) | `mask` | Liquid pools. Raise `amount` for coverage, `rim` for the dried edge. |
+| [Ridges](ridges.matdesk) | `height` | Folded noise. Positive integer `scale` sets base cycles per tile. Try `sharpness` 1–8. |
+| [Studs](studs.matdesk) | `height` | Rounded crowns. `repeats` 1–1024 suggested, `cutoff` below 1, positive `gamma`. |
+| [Twill](twill.matdesk) | `height` | Diagonal crossover. `repeats` counts groups of four threads (positive integer, up to 1024); reduce it for small images. |
+| [Grunge](grunge.matdesk) | `mask` | Dry broken deposits. Integer `scale` sets base cycles, `amount` sets coverage and `breakup` adds patch detail. |
 | [Fabric](fabric.matdesk) | `height` | Alternating plain weave. `repeats` is the number of two-thread repeats on each axis (integer 1–64); `fuzz` adds grain. |
 
 All outputs are Gray in [0,1]. White means more coverage or higher relief. Use integer seeds. For Dirt and Stains, `scale` is a positive integer cycle count (higher = smaller patches). Start with 0–1 for amount, grit, rim and fuzz. These are suggested ranges, not UI constraints. At small resolutions use fewer repeats to avoid aliasing. Fabric is a height pattern, not a complete cloth shader.
+
+## Stitched canvas
+
+[Stitched canvas](../examples/stitched_canvas.matdesk) combines Twill and Grunge with a reusable staggered seam. Render with `cargo run -- examples/stitched_canvas.matdesk --pbr 512 512 target/stitched`. Inspect `weave`, `aging`, `thread` or `height` separately. For a plain weave and dried spills, replace only these two bindings:
+
+```text
+weave = @Fabric(seed=47,repeats=16)
+aging = @Stains(seed=12,amount=.5)
+```
+
+The bond and stitch mask do not depend on either graph. Changing aging only affects color and roughness, while changing weave also changes height, normals and occlusion. [Cache tests](../tests/generators.rs) exercise both edits. Use the compiled sources by default; a file-local import can override a generator.
 
 ## Adding a bundled generator
 
@@ -35,6 +50,6 @@ target/release/matdesk library/fabric.matdesk height 512 512 target/weave.png
 target/release/matdesk examples/worn_canvas.matdesk --pbr 512 512 target/canvas
 ```
 
-[Worn canvas](../examples/worn_canvas.matdesk) combines the three generators. It uses separate wear masks for color and roughness, so spilled liquid doesn't emboss the weave.
+[Worn canvas](../examples/worn_canvas.matdesk) combines Fabric, Dirt and Stains. It uses separate wear masks for color and roughness, so spilled liquid doesn't emboss the weave.
 
 ![Worn canvas, flat CPU preview](../docs/worn-canvas.png)

@@ -319,6 +319,79 @@ fn paths_survive_resolution_changes_and_edits_are_selective() {
 }
 
 #[test]
+fn continuous_repeat_uses_arc_length_and_signed_width() {
+    let mut s = session(
+        "p=path(0,0,0,.5,.125,.5,1,.5); g=gradient(); c=rgb_channels(g,rotate(g,90),1);
+        x=p | curve_map(c,width=.5,repeats=3); y=curve_map(p,g,.5,3)",
+    );
+    let run = s.evaluate(&["x", "y"], 64, 32).unwrap();
+    let rgb = run.color("x").unwrap().pixels();
+    let gray = run.get("y").unwrap().pixels();
+    for i in 0..2048 {
+        let u = (i % 64) as f64 + 0.5;
+        let row = i / 64;
+        assert_eq!(gray[i], rgb[i][0]);
+        if (8..24).contains(&row) {
+            near(rgb[i][0], (3. * u / 64.).fract(), 1e-6);
+            near(rgb[i][1], (row as f64 - 7.5) / 16., 1e-6);
+            assert_eq!(rgb[i][2], 1.);
+        } else {
+            assert_eq!(rgb[i], [0.; 3]);
+        }
+    }
+}
+
+#[test]
+fn mapping_wraps_with_round_caps_and_stable_ties() {
+    let a = "x=curve_map(path(0,0,.875,.5,1.125,.5),1,.25)";
+    let b = "x=curve_map(path(0,0,-.125,.5,.125,.5),1,.25)";
+    let image = field(a, 32, 16);
+    assert_eq!(image, field(b, 32, 16));
+    assert_eq!(image[8 * 32 + 7], 1.);
+    assert_eq!(image[9 * 32 + 7], 0.);
+    // Retracing the first segment must not reverse the sampled ramp.
+    let x = field("x=curve_map(path(0,0,0,.5,1,.5,0,.5),gradient(),.2)", 32, 9);
+    near(x[4 * 32 + 8], 8.5 / 64., 1e-6);
+}
+
+#[test]
+fn closed_map_wraps_phase_at_start() {
+    // Start halfway along the top edge of a square with perimeter two.
+    let x = field(
+        "x=curve_map(path(1,0,.5,.25,.75,.25,.75,.75,.25,.75,.25,.25),gradient(),.1,2)",
+        64,
+        34,
+    );
+    near(x[8 * 64 + 31], 63.5 / 64., 1e-6);
+    near(x[8 * 64 + 32], 0.5 / 64., 1e-6);
+}
+
+#[test]
+fn curve_map_edits_are_atomic_and_selective() {
+    let mut s = session("p=path(0,1,0,.5,.5,.3,1,.5); g=gradient(); x=curve_map(p,g,.1)");
+    s.evaluate(&["x"], 37, 23).unwrap();
+    for bad in [
+        "x=curve_map(p,g,0)",
+        "x=curve_map(p,g,.1,65)",
+        "x=curve_map(p,g,.1,0)",
+        "x=curve_map(p,g,.1,1.5)",
+        "x=curve_map(g,g,.1)",
+        "x=curve_map(p,p,.1)",
+        "x=curve_map(p,normal(g,1),.1)",
+    ] {
+        assert!(s.apply(bad).is_err(), "{bad}");
+    }
+    assert_eq!(s.evaluate(&["x"], 37, 23).unwrap().evaluated_count(), 0);
+    for edit in ["x=curve_map(p,g,.2)", "x=curve_map(p,g,.2,2)"] {
+        s.apply(edit).unwrap();
+        assert_eq!(s.evaluate(&["x"], 37, 23).unwrap().evaluated_count(), 1);
+    }
+    s.load("examples/curve_map.matdesk").unwrap();
+    let run = s.evaluate(&matdesk::inspect::MAPS, 64, 32).unwrap();
+    matdesk::inspect::Material::new(&run).unwrap();
+}
+
+#[test]
 fn path_sockets() {
     let dir = std::env::temp_dir().join(format!("matdesk-path-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();

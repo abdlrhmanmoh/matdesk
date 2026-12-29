@@ -1,0 +1,62 @@
+# Matdesk-only inspection of the floor. Render 'view' at a 2:1 aspect ratio.
+# All of the projection and window lighting live here, not in the PBR maps.
+matdesk 1
+graph Daylight(center=.402, front=.949, width=.892)
+import "floor.matdesk"
+mat = @Terracotta()
+
+# Project onto a receding floor. Refine the hit in the relief, toward the eye
+# for high spots and away from the eye for the recessed mortar.
+u = pixel_processor(0,0,u,1)
+v = pixel_processor(0,0,v,1)
+q = .491 + v*.509
+span = divide($width,q)
+dx = $center + span*(u-.5)-u
+dy = $front + span*(v-1)*1.035-v
+ray_x = (.5-u)*span*.008
+ray_y = span*.024
+# Bisect a shallow interval above and below the mean face. Each tap tests
+# whether the trial position is inside the surface before halving the step.
+a = (smoothstep(warp(h,dx,dy,1),.38,.38)-.5)*.16
+b1 = a + (smoothstep(warp(h,dx+ray_x*a,dy+ray_y*a,1)-a,.38,.38)-.5)*.08
+c = b1 + (smoothstep(warp(h,dx+ray_x*b1,dy+ray_y*b1,1)-b1,.38,.38)-.5)*.04
+d = c + (smoothstep(warp(h,dx+ray_x*c,dy+ray_y*c,1)-c,.38,.38)-.5)*.02
+e = d + (smoothstep(warp(h,dx+ray_x*d,dy+ray_y*d,1)-d,.38,.38)-.5)*.01
+hit = e + (smoothstep(warp(h,dx+ray_x*e,dy+ray_y*e,1)-e,.38,.38)-.5)*.005
+px = dx+ray_x*hit
+py = dy+ray_y*hit
+
+# Short directional visibility taps under the lip. Broader occlusion and
+# the individual pore shadows come from the material's own visibility map.
+h = mat.height
+near = warp(h,-.87,-.49,.0011) - h
+mid = warp(h,-.87,-.49,.003) - h
+far = warp(h,-.87,-.49,.006) - h
+slope = max(max(near*20,mid*7.33),far*3.67)
+shade = slope | smoothstep(.19,.91)
+visibility = warp(mat.ao,px,py,1)
+exposure = 1-warp(shade,px,py,1)*.72
+
+# Read the PBR channels at the projected coordinates.
+n = normal_encode(mat.normal)
+nx = warp(channel(n,red),px,py,1)*2-1
+ny = warp(channel(n,green),px,py,1)*2-1
+nz = warp(channel(n,blue),px,py,1)*2-1
+rough = warp(mat.roughness,px,py,1)
+r = warp(channel(mat.base_color,red),px,py,1)
+g = warp(channel(mat.base_color,green),px,py,1)
+b = warp(channel(mat.base_color,blue),px,py,1)
+
+# Diffuse light from the upper left with a broad, grazing window reflection.
+spot = 1 - smoothstep(u+.74*(v-.28)*(v-.28),-.1,1.24)
+light = 1.35 + spot*1.27 - .37*v - .19*smoothstep(u,.78,1)
+cosine = max(0,nz*.349 - nx*.86 + ny*.37)
+key = light*exposure*cosine
+fill = .21 + (1-v)*.125
+diffuse = (fill+key)*visibility
+hx = nx+.06+u*.70
+hy = ny+.46*v-.154
+lobe = divide(hx*hx+hy*hy,rough*rough*.34)
+reflection = divide(.218*spot+.014,.33+lobe*2.1)
+specular = reflection*visibility*exposure*nz*(1.43-rough)
+out view = rgb_channels(r*diffuse*1.035+specular, g*diffuse+specular, b*diffuse*.95+specular*1.03)

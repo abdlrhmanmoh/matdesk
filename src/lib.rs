@@ -1,6 +1,9 @@
 //! Headless procedural material primitives.
 
 mod adjust;
+mod bitmap;
+mod processor;
+pub use processor::Instruction;
 mod builtin;
 mod bundled;
 mod cache;
@@ -19,15 +22,16 @@ mod path;
 mod pbr;
 mod region;
 pub use pbr::{Kind, RgbField, linear_to_srgb, shade, srgb_to_linear};
-pub use region::Regions;
+pub use region::{RegionStatistic, Regions};
 mod scatter;
 mod session;
 mod stone;
 mod transform;
+pub use bitmap::Bitmap;
 pub use catalog::{ArgInfo, ArgKind, NodeInfo, catalog, describe_node};
 pub use constraints::NumberRange;
 pub use error::{Error, ErrorReport, NodeError};
-pub use field::{Field, Noise, Pixels};
+pub use field::{Field, Filter as BitmapFilter, Noise, Pixels};
 pub use graph::{BevelProfile, BevelSide, BinaryOp, Extremum, Graph, Node, Run, UnaryOp};
 pub use parallel::{DEFAULT_MAX_THREADS, EngineConfig};
 pub use session::{Edit, Session};

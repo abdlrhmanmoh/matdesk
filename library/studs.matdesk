@@ -1,0 +1,7 @@
+# Rounded studs. Repeats per axis; cutoff 0..0.9 controls footprint, gamma > 0 controls crown.
+matdesk 1
+graph Studs(repeats=6, cutoff=.18, gamma=.65)
+horizontal = wave($repeats,0)
+vertical = wave(0,$repeats)
+dome = horizontal*vertical
+out height = dome | levels($cutoff,1,$gamma)

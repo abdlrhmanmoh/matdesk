@@ -1,0 +1,106 @@
+# Octagonal fired clay with matching square inserts. All distances in tile pitches
+# except for the UV filter widths and the height-to-normal conversion.
+matdesk 1
+graph Terracotta(joint=.022, cut=.168, firing=239, porosity=1)
+
+# Slightly wandering courses. The two shapes share the same diagonal joint.
+u = pixel_processor(0,0,u,1)
+v = pixel_processor(0,0,v,1)
+du = (fbm(13,5,6,4)-.5)*.055 + (fbm(15,31,34,4)-.5)*.012
+dv = (fbm(36,6,5,4)-.5)*.055 + (fbm(38,35,31,4)-.5)*.012
+x = u*5 + du
+y = v*5 + dv
+sx = .5 - abs(fract(x)-.5)
+sy = .5 - abs(fract(y)-.5)
+side = min(sx,sy)
+trim = $cut + (fbm(216,9,10,3)-.5)*.036
+diagonal = (sx+sy-trim)*.707107
+# Ease the transitions at cut corners and at the four points of each insert.
+corner = max(0,.021-abs(side-diagonal))
+octagon = min(side,diagonal) - corner*corner*11.9
+point = max(0,.012-side)
+insert = -1*diagonal - point*point*28
+outline = max(octagon,insert)
+small = insert | smoothstep(0,0)
+
+# Sample independent kiln and bed variations at the centers of the pieces,
+# including the quarter inserts shared across opposing texture boundaries.
+cx = blend(floor(x)+.5,round(x),small)
+cy = blend(floor(y)+.5,round(y),small)
+ox = cx*.2-u
+oy = cy*.2-v
+batch = noise($firing,10) | warp(ox,oy,1)
+oxide = noise(237,10) | warp(ox,oy,1)
+seat = noise(369,10) | warp(ox,oy,1)
+open = noise(462,10) | warp(ox,oy,1)
+
+# Uneven joint, soft arris and a few localized losses from the outer lip.
+width = (fbm(31,13,13,4)-.5)*.014 + (seat-.5)*.006
+sand = fbm(51,489,503,3)-.5
+fine = noise(345,1654,1718)-.5
+meal = fbm(33,147,151,4)-.5
+worn = fbm(689,32,28,4) | smoothstep(.52,.81)
+nicks = meal + sand*.42 + worn*.17 | smoothstep(.186,.408)
+edge = outline - $joint*.5 - width - meal*.005 - sand*.003 - nicks*.008 - worn*.005
+clay = edge | smoothstep(-.0028,.0028)
+roll = edge | levels(-.003,.016,1.8)
+shoulder = edge | smoothstep(-.004,.008)
+margin = edge - worn*.024 | remap(.041,0,0,1)
+
+# Fired body: broad kiln blush, soft worked patches, and fine aggregate.
+cloud = fbm(97,9,11,6)-.5
+# Light passes in the clay, turned between pieces and broken up by hand pressure.
+pressure = fbm(310,18,22,4)-.5
+across = fbm(74,19,114,4)-.5 | warp(cloud,pressure,.019)
+along = fbm(82,128,17,4)-.5 | warp(pressure,cloud,.024)
+drag = blend(across,along,smoothstep(seat,.24,.76))
+body = fbm(63,24,27,5)-.5
+mottle = fbm(202,84,93,5)-.5
+
+# Pores range from scattered pinholes to sparse, irregular open bubbles.
+# The amount varies both across a face and between batches.
+voids = (open-.5)*.066 + body*.146 + cloud*.056 + mottle*.065 + drag*.044 + margin*worn*.059
+rx = noise(652,263,247)-.5
+ry = noise(671,251,271)-.5
+coarse = noise(42,193,178) | warp(rx,ry,.0019)
+air = coarse*.70 + noise(360,305,286)*.30 + sand*.15 + voids
+pit = air | smoothstep(.867,.966)
+seed = noise(31,475,489)*.73 + noise(107,687,658)*.27 + fine*.095 + voids
+pin = seed | smoothstep(.847,.954)
+pores = max(pit,pin*.76)*$porosity
+
+# Modest bedding differences, a low crown and a hand-smoothed face.
+fall = (x-cx)*(oxide-.5)*.03 + (y-cy)*(batch-.5)*.034
+crown = outline | levels(0,.26,1.8)
+face = .058 + seat*.044 + fall + crown*.034 + cloud*.065 + body*.03 + drag*.025
+lip = shoulder*.63 + roll*.37
+ragged = (meal*.023 + sand*.024 - nicks*.027 - worn*.021)*margin
+# A fine, slightly dragged skin between the pores.
+skin = noise(540,815,1329)-.5 | warp(mottle,meal,.0013)
+tooth = .91 + pressure*.63 + open*.24 + drag*.38
+texture = (meal*.014 + sand*.013 + fine*.004 + mottle*.013 + skin*.006)*tooth
+mortar = .29 + body*.02 + meal*.024 + sand*.031 + fine*.013
+biscuit = .29 + lip*(face+ragged) + texture - pit*.049*$porosity - pin*.025*$porosity
+profile = blend(mortar,biscuit,edge | smoothstep(-.005,.0005))
+out height = profile | blur(.00016)
+out normal = normal(height,.022,filter=sobel)
+shadow = height | ao(.023)
+out ao = shadow*(1-clay*pores*.47)
+
+# Linear pigments. Warm buff and russet are two firings of the same clay;
+# irregular lighter rims follow the rounding, never a painted outline.
+blush = (noise(587,7,8)-.5)*.24 + (1-crown)*.128
+tone = .094 + batch*.6 + oxide*.1 + cloud*.54 + body*.22 + drag*.23 + mottle*.19 + blush
+fired = tone | gradient_stops(
+    0,rgb(.318,.114,.061), .32,rgb(.429,.178,.088),
+    .61,rgb(.531,.258,.128), 1,rgb(.68,.389,.202))
+red = blend_mode(fired,rgb(1.025,.815,.94),oxide*.81,multiply)
+dust = margin*(.103+meal*.32+sand*.28+nicks*.14+worn*.13) + max(0,mottle-.17)*.24
+powder = blend(red,rgb(.73,.51,.34),dust)
+grain = 1 + meal*.19 + sand*.23 + fine*.128 + skin*.074 - pores*.46
+terracotta = blend_mode(powder,rgb_channels(grain,grain,grain),1,multiply)
+lime = .57 + cloud*.34 + body*.28 + meal*.53 + sand*.71 + fine*.4
+joint_color = lime | gradient_map(rgb(.20,.155,.13),rgb(.513,.43,.372))
+out base_color = blend(joint_color,terracotta,clay)
+out roughness = blend(.88+sand*.19,.638+open*.10+pressure*.18+body*.16+drag*.14+meal*.115+pores*.19+margin*.066,clay) | clamp(.5,.98)
+out metallic = 0

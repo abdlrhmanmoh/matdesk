@@ -1,4 +1,4 @@
-# Phase 1K: paths, strokes and curve layouts
+# Paths, strokes, continuous patterns and curve layouts
 
 A path is a reusable value, not a pixel field. Draw it with `stroke`, or place stamps along it with `curve_layout` and the existing [`splatter`](splatter.md). Geometry lives in `src/path.rs`.
 
@@ -29,6 +29,22 @@ A periodic signed distance field, like `circle` and `rounded_box`: negative insi
 - Distances are measured in UV. On a non-square raster a stroke has different pixel thickness horizontally and vertically, as circles do.
 - Evaluation is exact on the CPU for the flattened path. Each 16×16 texel block first discards segments that cannot be nearest to any of its texels; this does not change results.
 
+## Continuous mapping
+
+`curve_map(path,pattern,width,repeats=1) -> gray|color` bends a gray or linear RGB pattern along a path without placing stamps. The result has the pattern's kind. See [the trim example](../examples/curve_map.matdesk).
+
+```text
+strand = path(0,1, 0,.82, .25,.76, .75,.88, 1,.82)
+height = strand | curve_map(wave(1,1), width=.08, repeats=16)
+mask = strand | curve_map(1,.08)
+```
+
+- The footprint is the same round-capped band as `stroke`, including the boundary. Full UV width must be positive. Outside is zero or black; use the mask above to blend onto a background. No edge antialiasing.
+- Project each texel center onto the nearest periodic chord, clamping to its endpoints. Exact distance ties favor the earliest chord in traversal order, then the lowest tile shift in Y, then X. Crossings select one strand, not a blend.
+- U is cumulative arc length to the projection divided by total length, times 1–64 whole repeats. Bilinear filtering wraps U, so the end and start share a phase on closed loops. Use a horizontally tileable pattern. Open caps hold the endpoint phase.
+- For unit chord direction `(dx,dy)` and offset `(x,y)` from the projection, V is `.5 + (dx*y - dy*x)/width`. Positive points down on a rightward chord. Filtering clamps V to the outer row centers. Reversal flips both axes. Corners and changes of nearest chord can pinch or jump; smooth paths reduce this effect.
+- Editing width, repeats or the pattern reuses cached path geometry. Rust callers use `Node::CurveMap`. The version 1 path, stroke and stamp algorithms are unchanged.
+
 ## `curve_layout(path,seed,count,min,max,align=1) -> layout`
 
 Creates `count` stamps (1–65,536) evenly spaced by arc length, for use by any number of `splatter` passes.
@@ -41,7 +57,7 @@ Creates `count` stamps (1–65,536) evenly spaced by arc length, for use by any 
 
 ## Seams
 
-Paths themselves never wrap; `stroke` and `splatter` do. Moving every point by a whole tile gives the same image, up to floating-point rounding.
+Paths themselves never wrap; `stroke`, `curve_map` and `splatter` do. Moving every point by a whole tile gives the same image, up to floating-point rounding.
 
 For a strand that repeats across the tile, use an open path whose ends are exactly one tile apart, such as `0,.88` and `1,.88`, with matching end slopes. When scattering on such a path, its two end stamps land on the same spot. To avoid that, end the path one stamp spacing early.
 

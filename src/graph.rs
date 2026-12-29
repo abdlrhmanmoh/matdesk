@@ -49,6 +49,17 @@ pub enum BevelProfile {
 /// they and whatever follows from them alone are stored as one value.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Node {
+    PixelProcessor {
+        input: String,
+        seed: u64,
+        program: Vec<(crate::Instruction, f32)>,
+    },
+    PatternProcessor {
+        input: String,
+        counts: [u32; 2],
+        seed: u64,
+        program: Vec<(crate::Instruction, f32)>,
+    },
     /// Unwrapped UV points; `closed` and `smooth` are 0 or 1.
     Path {
         closed: u8,
@@ -59,6 +70,13 @@ pub enum Node {
         path: String,
         width: f32,
     },
+    /// Continuous pattern along a path, with full UV width and whole repeats.
+    CurveMap {
+        path: String,
+        pattern: String,
+        width: f32,
+        repeats: u32,
+    },
     /// Stamps evenly spaced by arc length; `align` 1 follows the tangent, 0 does not.
     CurveLayout {
         path: String,
@@ -67,6 +85,17 @@ pub enum Node {
         min: f32,
         max: f32,
         align: u8,
+    },
+    GridLayout {
+        counts: [u32; 2],
+        seed: u64,
+        stagger: f32,
+        jitter: f32,
+        scale: f32,
+        degrees: f32,
+        density: Option<String>,
+        size_map: Option<String>,
+        rotation_map: Option<String>,
     },
     ScatterLayout {
         seed: u64,
@@ -81,12 +110,38 @@ pub enum Node {
         background: String,
         patterns: Vec<(String, Option<String>)>,
     },
+    Bitmap(crate::Bitmap),
     Constant(f32),
     Rgb([f32; 3]),
     GradientMap {
         input: String,
         low: String,
         high: String,
+    },
+    Channel {
+        input: String,
+        component: u8,
+    },
+    RgbChannels {
+        red: String,
+        green: String,
+        blue: String,
+    },
+    NormalEncode {
+        input: String,
+        flip_y: bool,
+    },
+    NormalDecode {
+        input: String,
+        flip_y: bool,
+    },
+    NormalCombine {
+        base: String,
+        detail: String,
+    },
+    SobelNormal {
+        input: String,
+        scale: f32,
     },
     Normal {
         input: String,
@@ -102,6 +157,10 @@ pub enum Node {
     },
     Noise(Noise),
     Gradient,
+    Wave {
+        cycles: [u32; 2],
+        phase: f32,
+    },
     Cells {
         seed: u64,
         periods: [u32; 2],
@@ -130,6 +189,11 @@ pub enum Node {
     EdgeDetect {
         input: String,
     },
+    AxialEdges {
+        input: String,
+        width: u8,
+        tolerance: f32,
+    },
     SlopeWarp {
         input: String,
         guide: String,
@@ -156,6 +220,22 @@ pub enum Node {
     FloodFill {
         input: String,
     },
+    RegionArea {
+        input: String,
+    },
+    RegionStat {
+        input: String,
+        source: String,
+        mode: crate::RegionStatistic,
+    },
+    RegionGradient {
+        input: String,
+        degrees: f32,
+    },
+    RegionMap {
+        input: String,
+        pattern: String,
+    },
     RegionRandom {
         input: String,
         seed: u64,
@@ -180,6 +260,17 @@ pub enum Node {
         white: f32,
         gamma: f32,
     },
+    HeightMask {
+        a: String,
+        b: String,
+        mask: String,
+        contrast: f32,
+    },
+    NormalMix {
+        a: String,
+        b: String,
+        mask: String,
+    },
     Blend {
         a: String,
         b: String,
@@ -194,6 +285,20 @@ pub enum Node {
         x: String,
         y: String,
         amount: f32,
+    },
+    DirectionalBlur {
+        input: String,
+        radius: f32,
+        degrees: f32,
+        samples: u8,
+        extrema: Option<Extremum>,
+    },
+    FlowWarp {
+        input: String,
+        x: String,
+        y: String,
+        amount: f32,
+        steps: u8,
     },
     DirectionalWarp {
         input: String,
@@ -247,6 +352,17 @@ pub enum Node {
         input: String,
         low: f32,
         high: f32,
+    },
+    HistogramCompress {
+        input: String,
+        low: f32,
+        high: f32,
+    },
+    HistogramBand {
+        input: String,
+        low: f32,
+        high: f32,
+        feather: f32,
     },
     HistogramSelect {
         input: String,
@@ -343,15 +459,27 @@ macro_rules! visit_inputs {
         let mut visit = $visit;
         match $node {
             Node::Path { .. }
+            | Node::Bitmap(_)
             | Node::Constant(_)
             | Node::Rgb(_)
             | Node::Noise(_)
             | Node::Gradient
+            | Node::Wave { .. }
             | Node::Cells { .. }
             | Node::Circle { .. }
             | Node::RoundedBox { .. }
             | Node::Fbm { .. }
             | Node::Input(_) => {}
+            Node::GridLayout {
+                density,
+                size_map,
+                rotation_map,
+                ..
+            } => {
+                for key in [density, size_map, rotation_map].into_iter().flatten() {
+                    visit(key);
+                }
+            }
             Node::ScatterLayout { density, .. } => {
                 if let Some(density) = density {
                     visit(density);
@@ -390,8 +518,21 @@ macro_rules! visit_inputs {
                 high: b,
                 input: c,
             }
+            | Node::RgbChannels {
+                red: a,
+                green: b,
+                blue: c,
+            }
+            | Node::HeightMask { a, b, mask: c, .. }
+            | Node::NormalMix { a, b, mask: c }
             | Node::Blend { a, b, mask: c }
             | Node::BlendMode { a, b, mask: c, .. }
+            | Node::FlowWarp {
+                input: a,
+                x: b,
+                y: c,
+                ..
+            }
             | Node::Warp {
                 input: a,
                 x: b,
@@ -414,7 +555,22 @@ macro_rules! visit_inputs {
             | Node::SlopeBlur {
                 input: a, guide: b, ..
             }
+            | Node::RegionStat {
+                input: a,
+                source: b,
+                ..
+            }
+            | Node::RegionMap {
+                input: a,
+                pattern: b,
+            }
             | Node::NearestSource { mask: a, source: b }
+            | Node::NormalCombine { base: a, detail: b }
+            | Node::CurveMap {
+                path: a,
+                pattern: b,
+                ..
+            }
             | Node::Subtract(a, b)
             | Node::Add(a, b)
             | Node::Multiply(a, b)
@@ -422,8 +578,14 @@ macro_rules! visit_inputs {
                 visit(a);
                 visit(b);
             }
-            Node::Stroke { path: input, .. }
+            Node::PixelProcessor { input, .. }
+            | Node::PatternProcessor { input, .. }
+            | Node::Stroke { path: input, .. }
             | Node::CurveLayout { path: input, .. }
+            | Node::Channel { input, .. }
+            | Node::NormalEncode { input, .. }
+            | Node::NormalDecode { input, .. }
+            | Node::SobelNormal { input, .. }
             | Node::Normal { input, .. }
             | Node::Ao { input, .. }
             | Node::Curvature { input, .. }
@@ -431,9 +593,13 @@ macro_rules! visit_inputs {
             | Node::Distance { input, .. }
             | Node::Bevel { input, .. }
             | Node::EdgeDetect { input }
+            | Node::AxialEdges { input, .. }
             | Node::HistogramScan { input, .. }
             | Node::FloodFill { input }
+            | Node::RegionArea { input }
+            | Node::RegionGradient { input, .. }
             | Node::RegionRandom { input, .. }
+            | Node::DirectionalBlur { input, .. }
             | Node::Blur { input, .. }
             | Node::Socket(input, _)
             | Node::Copy(input)
@@ -445,6 +611,8 @@ macro_rules! visit_inputs {
             | Node::Quantize { input, .. }
             | Node::AutoLevels { input }
             | Node::HistogramRange { input, .. }
+            | Node::HistogramCompress { input, .. }
+            | Node::HistogramBand { input, .. }
             | Node::HistogramSelect { input, .. }
             | Node::Curve { input, .. }
             | Node::Grayscale { input }
@@ -797,6 +965,7 @@ impl Graph {
         let previews = self.previews(node, run);
         let run = previews.as_ref().unwrap_or(run);
         Ok(Arc::new(match node.as_ref() {
+            Node::Bitmap(bitmap) => bitmap.render(width, height)?,
             Node::Input(_) => return Err(Error::Composite(format!("missing input {name}"))),
             Node::Socket(key, _) | Node::Copy(key) => match run.fields[key.as_str()].as_ref() {
                 Value::Region(r) if self.kinds[i] == Kind::Gray => Value::Gray(r.preview()),
@@ -829,6 +998,7 @@ impl Graph {
     fn kernel(&self, i: usize, width: u32, height: u32, run: &Run<'_>) -> Result<Value, Error> {
         let node = self.nodes[i].node.as_ref();
         let gray = |k: &str| run.get(k).unwrap();
+        let region = |key: &str| run.region(key).unwrap();
         let input = |key: &String| gray(key).pixels();
         if let Node::NearestSource { mask, source } = node {
             return crate::stone::nearest_source(gray(mask), &run.fields[source.as_str()]);
@@ -838,7 +1008,11 @@ impl Graph {
         }
         if matches!(
             node,
-            Node::ScatterLayout { .. } | Node::CurveLayout { .. } | Node::Splatter { .. }
+            Node::PatternProcessor { .. }
+                | Node::GridLayout { .. }
+                | Node::ScatterLayout { .. }
+                | Node::CurveLayout { .. }
+                | Node::Splatter { .. }
         ) {
             return node.scatter(width, height, run);
         }
@@ -852,11 +1026,28 @@ impl Graph {
             return node.rgb_value(width, height, run);
         }
         let field = match node {
-            Node::ScatterLayout { .. }
+            Node::PixelProcessor {
+                input,
+                seed,
+                program,
+            } => crate::processor::pixels(gray(input), width, height, *seed, program)?,
+            Node::PatternProcessor { .. }
+            | Node::GridLayout { .. }
+            | Node::ScatterLayout { .. }
             | Node::Splatter { .. }
             | Node::Rgb(_)
             | Node::GradientMap { .. }
+            | Node::NormalEncode { .. }
+            | Node::NormalDecode { .. }
+            | Node::NormalMix { .. }
+            | Node::NormalCombine { .. }
+            | Node::SobelNormal { .. }
+            | Node::RgbChannels { .. }
             | Node::Normal { .. } => unreachable!(),
+            Node::Channel { input, component } => {
+                let color = run.color(input).unwrap().pixels();
+                Field::generate(width, height, |i| color[i][*component as usize])?
+            }
             Node::Ao { input, scale } | Node::Curvature { input, scale } => {
                 crate::pbr::relief(gray(input), *scale, matches!(node, Node::Ao { .. }))?
             }
@@ -865,22 +1056,32 @@ impl Graph {
             | Node::Bevel { .. }
             | Node::AdvancedBevel { .. }
             | Node::EdgeDetect { .. }
+            | Node::AxialEdges { .. }
             | Node::SlopeWarp { .. }
             | Node::SlopeExtrema { .. }
             | Node::SlopeBlur { .. }
             | Node::HistogramScan { .. } => node.stone(width, height, gray)?,
             Node::FloodFill { input } => return Ok(Value::Region(Regions::fill(gray(input))?)),
-            Node::RegionRandom { input, seed } => match run.fields[input.as_str()].as_ref() {
-                Value::Region(regions) => regions.shade(*seed)?,
-                _ => unreachable!("region input checked on insert"),
-            },
-            Node::Circle { .. }
+            Node::RegionRandom { input, seed } => region(input).shade(*seed)?,
+            Node::RegionArea { input } => region(input).area()?,
+            Node::RegionStat {
+                input,
+                source,
+                mode,
+            } => region(input).stat(gray(source), *mode)?,
+            Node::RegionGradient { input, degrees } => region(input).gradient(*degrees)?,
+            Node::RegionMap { input, pattern } => region(input).map(gray(pattern))?,
+            Node::Wave { .. }
+            | Node::Circle { .. }
             | Node::RoundedBox { .. }
             | Node::Fbm { .. }
             | Node::Levels { .. }
+            | Node::HeightMask { .. }
             | Node::Blend { .. }
             | Node::Blur { .. }
             | Node::Warp { .. }
+            | Node::FlowWarp { .. }
+            | Node::DirectionalBlur { .. }
             | Node::DirectionalWarp { .. } => node.material(width, height, gray)?,
             Node::Gradient => Field::generate(width, height, |i| {
                 ((i % width as usize) as f32 + 0.5) / width as f32
@@ -890,6 +1091,7 @@ impl Graph {
                 Field::pointwise(width, height, [a], |[a]| 1. - a)?
             }
             Node::Noise(noise) => noise.render(width, height)?,
+            Node::Bitmap(_) => unreachable!("bitmap evaluated directly"),
             Node::Constant(x) => Field::generate(width, height, |_| *x)?,
             Node::Subtract(a, b) | Node::Add(a, b) | Node::Multiply(a, b) => {
                 let (a, b) = (input(a), input(b));

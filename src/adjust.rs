@@ -108,6 +108,31 @@ pub(crate) fn evaluate(node: &Node, w: u32, h: u32, run: &Run) -> Result<Option<
             })?;
             Value::Gray(out)
         }
+        Node::HistogramCompress { input, low, high } => {
+            let (lo, hi) = (f64::from(*low), f64::from(*high));
+            Value::Gray(Field::pointwise(w, h, [gray(input)], |[x]| {
+                (lo + f64::from(x).clamp(0., 1.) * (hi - lo)) as f32
+            })?)
+        }
+        Node::HistogramBand {
+            input,
+            low,
+            high,
+            feather,
+        } => {
+            let (lo, hi, fade) = (f64::from(*low), f64::from(*high), f64::from(*feather));
+            Value::Gray(Field::pointwise(w, h, [gray(input)], |[x]| {
+                let x = f64::from(x);
+                let outside = (lo - x).max(x - hi);
+                if outside <= 0. {
+                    1.
+                } else if outside >= fade {
+                    0.
+                } else {
+                    (1. - outside / fade) as f32
+                }
+            })?)
+        }
         Node::HistogramSelect {
             input,
             position,

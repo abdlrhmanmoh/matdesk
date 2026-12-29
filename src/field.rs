@@ -249,7 +249,7 @@ impl Field {
 
 /// Periodic reconstruction filter. All variants share the texel-center convention.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Filter {
+pub enum Filter {
     Bilinear,
     Nearest,
     Bicubic,

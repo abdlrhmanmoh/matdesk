@@ -93,7 +93,7 @@ impl PathData {
         // No point on the torus is farther than this from a given point.
         let reach = std::f64::consts::FRAC_1_SQRT_2 + 1e-9;
         let mut segments = Vec::new();
-        for pair in self.vertices.windows(2) {
+        for (index, pair) in self.vertices.windows(2).enumerate() {
             let (a, b) = (pair[0], pair[1]);
             let shifts = [0, 1].map(|j| {
                 let first = (-reach - a[j].max(b[j])).ceil() as i64;
@@ -101,22 +101,78 @@ impl PathData {
             });
             for y in shifts[1].clone() {
                 for x in shifts[0].clone() {
-                    segments.push(Segment::new([a[0] + x as f64, a[1] + y as f64], sub(b, a)));
+                    segments.push(Segment::new(
+                        [a[0] + x as f64, a[1] + y as f64],
+                        sub(b, a),
+                        index,
+                    ));
                 }
             }
         }
         segments
     }
     fn stroke(&self, width: f32, w: u32, h: u32) -> Result<Field, Error> {
-        const BLOCK: usize = 16;
         let half = f64::from(width) * 0.5;
+        Field::generate(
+            w,
+            h,
+            self.raster(w, h, move |segments, p| {
+                (nearest(segments, p) - half) as f32
+            }),
+        )
+    }
+
+    fn mapped<T: Default>(
+        &self,
+        w: u32,
+        h: u32,
+        width: f32,
+        repeats: u32,
+        sample: impl Fn(f64, f64) -> Result<T, Error>,
+    ) -> impl FnMut(usize) -> T {
+        let width = f64::from(width);
+        let total = *self.lengths.last().unwrap();
+        let edge = 0.5 / f64::from(h);
+        self.raster(w, h, move |segments, p| {
+            // Stable segment and copy order survives block culling.
+            let mut best = None;
+            let mut distance = f64::INFINITY;
+            for segment in segments {
+                let (d, t) = segment.project(p);
+                if d < distance {
+                    distance = d;
+                    best = Some((segment, t));
+                }
+            }
+            if distance > width * width * 0.25 {
+                return T::default();
+            }
+            let (segment, t) = best.unwrap();
+            let i = segment.index;
+            let arc = self.lengths[i] + t * (self.lengths[i + 1] - self.lengths[i]);
+            let [dx, dy] = segment.delta;
+            let [x, y] = sub(p, segment.start);
+            let transverse = (dx * y - dy * x) / segment.squared_length.sqrt();
+            let u = arc / total * f64::from(repeats);
+            let v = (0.5 + transverse / width).clamp(edge, 1. - edge);
+            sample(u, v).expect("finite path coordinates")
+        })
+    }
+
+    fn raster<T>(
+        &self,
+        w: u32,
+        h: u32,
+        shade: impl Fn(&[Segment], Point) -> T,
+    ) -> impl FnMut(usize) -> T {
+        const BLOCK: usize = 16;
         let (fw, fh) = (f64::from(w), f64::from(h));
         let segments = self.periodic_segments();
         // Distance is 1-Lipschitz: a segment nearest to any texel in a block is at most
         // two block radii farther from the block center than the center's own nearest.
         let radius = (BLOCK as f64 * 0.5 / fw).hypot(BLOCK as f64 * 0.5 / fh);
         let mut near: Vec<Vec<Segment>> = Vec::new();
-        Field::generate(w, h, |i| {
+        move |i: usize| {
             let (x, y) = (i % w as usize, i / w as usize);
             let column = x / BLOCK;
             if x % BLOCK == 0 && y % BLOCK == 0 {
@@ -134,8 +190,8 @@ impl PathData {
                 );
             }
             let p = [(x as f64 + 0.5) / fw, (y as f64 + 0.5) / fh];
-            (nearest(&near[column], p) - half) as f32
-        })
+            shade(&near[column], p)
+        }
     }
 }
 
@@ -144,21 +200,26 @@ struct Segment {
     start: Point,
     delta: Point,
     squared_length: f64,
+    index: usize,
 }
 impl Segment {
-    fn new(start: Point, delta: Point) -> Self {
+    fn new(start: Point, delta: Point, index: usize) -> Self {
         Self {
+            index,
             start,
             delta,
             squared_length: delta[0] * delta[0] + delta[1] * delta[1],
         }
     }
     fn squared(&self, p: Point) -> f64 {
+        self.project(p).0
+    }
+    fn project(&self, p: Point) -> (f64, f64) {
         let [x, y] = sub(p, self.start);
         let [dx, dy] = self.delta;
         let t = ((x * dx + y * dy) / self.squared_length).clamp(0., 1.);
         let (x, y) = (x - t * dx, y - t * dy);
-        x * x + y * y
+        (x * x + y * y, t)
     }
 }
 fn nearest(segments: &[Segment], p: Point) -> f64 {
@@ -194,6 +255,28 @@ pub(crate) fn evaluate(node: &Node, w: u32, h: u32, run: &Run) -> Result<Option<
             smooth,
             points,
         } => Value::Path(PathData::new(*closed == 1, *smooth == 1, points)),
+        Node::CurveMap {
+            path,
+            pattern,
+            width,
+            repeats,
+        } => {
+            let path = run.path(path);
+            if let Some(gray) = run.get(pattern) {
+                Value::Gray(Field::generate(
+                    w,
+                    h,
+                    path.mapped(w, h, *width, *repeats, |u, v| gray.sample(u, v)),
+                )?)
+            } else {
+                let color = run.color(pattern).unwrap();
+                Value::Color(crate::RgbField::generate(
+                    w,
+                    h,
+                    path.mapped(w, h, *width, *repeats, |u, v| color.sample(u, v)),
+                )?)
+            }
+        }
         Node::Stroke { path, width } => Value::Gray(run.path(path).stroke(*width, w, h)?),
         _ => return Ok(None),
     }))
@@ -286,7 +369,7 @@ mod tests {
                 for x in -4..=4 {
                     for y in -4..=4 {
                         let start = [pair[0][0] + f64::from(x), pair[0][1] + f64::from(y)];
-                        all.push(Segment::new(start, sub(pair[1], pair[0])));
+                        all.push(Segment::new(start, sub(pair[1], pair[0]), 0));
                     }
                 }
             }

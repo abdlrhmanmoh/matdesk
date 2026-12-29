@@ -7,7 +7,10 @@ use crate::{
 
 #[derive(Debug)]
 pub(crate) struct Stamp {
+    // Cell-space centers keep shared edges exact even on odd-size targets.
     center: [f64; 2],
+    // UV-to-cell scale; legacy scatter and path stamps use the whole tile.
+    cells: [u32; 2],
     side: f64,
     sin: f64,
     cos: f64,
@@ -17,6 +20,93 @@ pub(crate) struct Stamp {
 impl Node {
     pub(crate) fn scatter(&self, w: u32, h: u32, run: &Run) -> Result<Value, Error> {
         match self {
+            Self::PatternProcessor {
+                input,
+                counts,
+                seed,
+                program,
+            } => {
+                let field = run.get(input).unwrap();
+                let [cols, rows] = *counts;
+                let mut stamps = Vec::new();
+                for i in 0..cols * rows {
+                    let center = [f64::from(i % cols) + 0.5, f64::from(i / cols) + 0.5];
+                    let uv = [center[0] / f64::from(cols), center[1] / f64::from(rows)];
+                    let side = crate::processor::execute(field, uv, *seed, u64::from(i), program)?
+                        .clamp(0., 1.);
+                    if side > 0. {
+                        stamps.push(Stamp {
+                            center,
+                            cells: *counts,
+                            side: f64::from(side),
+                            sin: 0.,
+                            cos: 1.,
+                            choice: f64::from(random(*seed, u64::from(i) * 64 + 32)),
+                        });
+                    }
+                }
+                Ok(Value::Layout(stamps))
+            }
+            Self::GridLayout {
+                counts,
+                seed,
+                stagger,
+                jitter,
+                scale,
+                degrees,
+                density,
+                size_map,
+                rotation_map,
+            } => {
+                if w == 0 || h == 0 {
+                    return Err(Error::InvalidExtent);
+                }
+                let map = |name: &Option<String>| name.as_deref().map(|k| run.get(k).unwrap());
+                let (density, size, rotation) = (map(density), map(size_map), map(rotation_map));
+                let [cols, rows] = *counts;
+                let mut stamps = Vec::new();
+                for i in 0..cols * rows {
+                    let draw = |lane: u64| f64::from(random(*seed, u64::from(i) * 8 + lane));
+                    let row = i / cols;
+                    let offset = f64::from(row % 2) * f64::from(*stagger);
+                    let x =
+                        f64::from(i % cols) + 0.5 + offset + f64::from(*jitter) * (draw(0) - 0.5);
+                    let y = f64::from(row) + 0.5 + f64::from(*jitter) * (draw(1) - 0.5);
+                    let center = [x.rem_euclid(f64::from(cols)), y];
+                    let u = center[0] / f64::from(cols);
+                    let v = center[1] / f64::from(rows);
+                    let sample = |field: Option<&Field>| -> Result<f64, Error> {
+                        match field {
+                            Some(f) => Ok(f64::from(f.sample(u, v)?.clamp(0., 1.))),
+                            None => Ok(1.),
+                        }
+                    };
+                    if draw(2) >= sample(density)? {
+                        continue;
+                    }
+                    let side = f64::from(*scale) * sample(size)?;
+                    if side == 0. {
+                        continue;
+                    }
+                    let angle = f64::from(*degrees) * sample(rotation)?;
+                    let (sin, cos) = match angle {
+                        0. | 360. => (0., 1.),
+                        90. => (1., 0.),
+                        180. => (0., -1.),
+                        270. => (-1., 0.),
+                        _ => angle.to_radians().sin_cos(),
+                    };
+                    stamps.push(Stamp {
+                        center,
+                        cells: *counts,
+                        side,
+                        sin,
+                        cos,
+                        choice: draw(5),
+                    });
+                }
+                Ok(Value::Layout(stamps))
+            }
             Self::ScatterLayout {
                 seed,
                 count,
@@ -43,6 +133,7 @@ impl Node {
                     let (sin, cos) = (*degrees as f64 * draw(4)).to_radians().sin_cos();
                     stamps.push(Stamp {
                         center,
+                        cells: [1, 1],
                         side,
                         sin,
                         cos,
@@ -73,6 +164,7 @@ impl Node {
                         let [cos, sin] = if *align == 1 { tangent } else { [1., 0.] };
                         Stamp {
                             center,
+                            cells: [1, 1],
                             side: *min as f64 + (*max as f64 - *min as f64) * draw(3),
                             sin,
                             cos,
@@ -138,22 +230,24 @@ fn raster<T: Copy, const N: usize>(
     for stamp in stamps {
         let Stamp {
             center: [cx, cy],
+            cells,
             side,
             sin,
             cos,
             choice,
         } = *stamp;
         let (pattern, mask) = sources[(choice * sources.len() as f64) as usize];
-        // Walk the unwrapped rotated square's bounding box once, including corners.
+        // Rotate in cell space; a rectangular grid then stretches to tile UV.
+        let [nx, ny] = cells.map(f64::from);
         let r = 0.5 * side * (sin.abs() + cos.abs());
-        let bounds = |c: f64, n: u32| {
+        let bounds = |c: f64, n: u32, r: f64| {
             ((c - r) * n as f64).floor() as i64..((c + r) * n as f64).ceil() as i64
         };
-        for y in bounds(cy, h) {
-            let dy = (y as f64 + 0.5) / h as f64 - cy;
+        for y in bounds(cy / ny, h, r / ny) {
+            let dy = (y as f64 + 0.5) * ny / h as f64 - cy;
             let row = y.rem_euclid(h as i64) as usize * stride;
-            for x in bounds(cx, w) {
-                let dx = (x as f64 + 0.5) / w as f64 - cx;
+            for x in bounds(cx / nx, w, r / nx) {
+                let dx = (x as f64 + 0.5) * nx / w as f64 - cx;
                 let u = (dx * cos + dy * sin) / side + 0.5;
                 let v = (dy * cos - dx * sin) / side + 0.5;
                 if !(0.0..1.).contains(&u) || !(0.0..1.).contains(&v) {
@@ -193,6 +287,7 @@ mod tests {
     fn corner(choice: f64) -> Stamp {
         Stamp {
             center: [0., 0.],
+            cells: [1, 1],
             side: 0.5,
             sin: 0.,
             cos: 1.,

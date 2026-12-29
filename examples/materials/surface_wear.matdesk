@@ -1,0 +1,10 @@
+# Supply curvature (neutral .5, bright ridges), AO visibility (white open) and variation.
+matdesk 1
+graph SurfaceWear(bend:gray, visibility:gray, variation:gray, edge_gain=3, cavity_gain=2, breakup=.45)
+open = clamp(visibility,0,1)
+ridge = (bend-.5)*2 | clamp(0,1)
+valley = (.5-bend)*2 | clamp(0,1)
+grain = blend(1,clamp(variation,0,1),$breakup)
+# Breakup only reduces existing evidence; it cannot invent wear on a flat open plane.
+out abrasion = ridge*open*grain*$edge_gain | clamp(0,1)
+out deposits = max(valley,1-open)*grain*$cavity_gain | clamp(0,1)

@@ -58,6 +58,12 @@ impl<S: BuildHasher> Identities<S> {
             self.next
         })
     }
+    // A discarded source must not stay alive just because small cached
+    // derivatives are retained. Losing its id can only cost a recomputation.
+    pub fn discard_unused_bitmaps(&mut self, live: &HashSet<u64>) {
+        self.ids
+            .retain(|shape, id| !matches!(shape.node, Node::Bitmap(_)) || live.contains(id));
+    }
     /// Occasionally forget shapes that neither `live` ids nor their ancestors use.
     pub fn sweep(&mut self, live: impl Iterator<Item = u64>) {
         if self.ids.len() <= self.limit {
@@ -184,24 +190,38 @@ impl Node {
     pub(crate) fn cost(&self) -> u64 {
         let cost = match self {
             Self::Curve { .. } => KEEP,
+            Self::PixelProcessor { program, .. } | Self::PatternProcessor { program, .. } => {
+                8 + program.len() as u64 * 4
+            }
+            Self::Bitmap(_) => 8,
             Self::Splatter { .. } => 32,
+            Self::GridLayout { .. } | Self::SobelNormal { .. } | Self::NormalCombine { .. } => 8,
             Self::Cells { .. }
             | Self::Blur { .. }
             | Self::Distance { .. }
             | Self::Bevel { .. }
             | Self::AdvancedBevel { .. }
             | Self::NearestSource { .. }
+            | Self::CurveMap { .. }
             | Self::Stroke { .. } => 16,
+            Self::DirectionalBlur { samples, .. } => 4 + 8 * u64::from(*samples),
+            Self::FlowWarp { steps, .. } => 4 + 8 * u64::from(*steps),
+            Self::AxialEdges { width, .. } => 4 * u64::from(*width),
             Self::Fbm { octaves, .. } => 4 * u64::from(*octaves),
             Self::SlopeBlur { samples, .. } | Self::SlopeExtrema { samples, .. } => {
                 4 + 2 * u64::from(*samples)
             }
+            Self::RegionGradient { .. } | Self::RegionMap { .. } => 16,
+            Self::RegionArea { .. } | Self::RegionStat { .. } => 4,
             Self::FloodFill { .. }
             | Self::Binary {
                 op: BinaryOp::Power,
                 ..
             } => 8,
-            Self::Noise(_)
+            Self::NormalMix { .. }
+            | Self::HeightMask { .. }
+            | Self::Wave { .. }
+            | Self::Noise(_)
             | Self::Warp { .. }
             | Self::DirectionalWarp { .. }
             | Self::SlopeWarp { .. }

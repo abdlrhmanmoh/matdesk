@@ -46,6 +46,8 @@ Nodes built with the Rust API are already lowered and have no version.
 
 ## Required fields
 
+For root gray and color inputs, [bind bitmap snapshots](raster.md) with `--bitmap` or `Session::bind_bitmap`. A graph file itself does not read raster paths.
+
 [EdgeDamage](../examples/leaves/edge_damage.matdesk) is an ordinary graph, not a native operation:
 
 ```text

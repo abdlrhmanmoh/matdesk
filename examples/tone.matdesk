@@ -1,0 +1,10 @@
+# Compare input stretch and output compression using the same bounds.
+ramp = gradient()
+stretched = ramp | histogram_range(.25,.75)
+compressed = ramp | histogram_compress(.25,.75)
+
+# Isolate midtones in a tileable surface, then limit roughness contrast.
+stone = noise(47,5,4)
+hard = stone | histogram_band(.4,.6)
+soft = stone | histogram_band(.4,.6,feather=.15)
+roughness = soft | histogram_compress(.32,.78)

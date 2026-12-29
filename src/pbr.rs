@@ -149,7 +149,11 @@ impl RgbField {
             }
         }
     }
-    pub(crate) fn generate(w: u32, h: u32, at: impl Fn(usize) -> [f32; 3]) -> Result<Self, Error> {
+    pub(crate) fn generate(
+        w: u32,
+        h: u32,
+        mut at: impl FnMut(usize) -> [f32; 3],
+    ) -> Result<Self, Error> {
         let n = Self::texels(w, h)?;
         let mut pixels = Vec::new();
         pixels
@@ -204,12 +208,20 @@ impl RgbField {
         })
     }
 }
+mod normals;
+
 impl Node {
     /// Whether region inputs arrive as such rather than as their gray preview.
     pub(crate) fn takes_regions(&self) -> bool {
         matches!(
             self,
-            Self::RegionRandom { .. } | Self::Copy(_) | Self::Socket(..)
+            Self::RegionRandom { .. }
+                | Self::RegionArea { .. }
+                | Self::RegionStat { .. }
+                | Self::RegionGradient { .. }
+                | Self::RegionMap { .. }
+                | Self::Copy(_)
+                | Self::Socket(..)
         )
     }
     /// Uniform inputs give a uniform result, equal bit for bit to evaluating a single
@@ -217,7 +229,15 @@ impl Node {
     /// never uniform, so strokes and splatter need no entry.
     fn spreads(&self, run: &Run) -> bool {
         match self {
-            Self::ScatterLayout { .. } => false,
+            Self::PixelProcessor { .. }
+            | Self::PatternProcessor { .. }
+            | Self::GridLayout { .. }
+            | Self::ScatterLayout { .. }
+            | Self::RegionGradient { .. }
+            | Self::RegionMap { .. }
+            | Self::RegionArea { .. }
+            | Self::CurveMap { .. }
+            | Self::RegionStat { .. } => false,
             // Summing or transforming zeros can change their sign.
             Self::Blur { input, .. } => run.get(input).unwrap().pixels().uniform() != Some(0.),
             Self::Constant(_) | Self::Rgb(_) => true,
@@ -235,11 +255,26 @@ impl Node {
     pub(crate) fn kind(&self, k: impl Fn(&str) -> Kind) -> Result<Kind, Error> {
         use Kind::*;
         match self {
+            Self::PatternProcessor { input, .. } if k(input) == Gray => Ok(Layout),
+            Self::PixelProcessor { input, .. } if k(input) == Gray => Ok(Gray),
+            Self::PixelProcessor { .. } | Self::PatternProcessor { .. } => {
+                Err(Error::InvalidParameter("processor expects gray input"))
+            }
             Self::Path { .. } => Ok(Path),
+            Self::CurveMap { path, pattern, .. } => match (k(path), k(pattern)) {
+                (Path, kind @ (Gray | Color)) => Ok(kind),
+                _ => Err(Error::InvalidParameter(
+                    "curve_map expects a path and a gray or color pattern",
+                )),
+            },
             Self::Stroke { path, .. } if k(path) == Path => Ok(Gray),
             Self::CurveLayout { path, .. } if k(path) == Path => Ok(Layout),
             Self::Stroke { .. } | Self::CurveLayout { .. } => Err(Error::InvalidParameter(
                 "stroke and curve_layout expect a path input",
+            )),
+            Self::GridLayout { .. } if self.inputs().all(|i| k(i) == Gray) => Ok(Layout),
+            Self::GridLayout { .. } => Err(Error::InvalidParameter(
+                "grid_layout expects gray density, size and rotation maps",
             )),
             Self::ScatterLayout { density, .. }
                 if density.as_ref().is_none_or(|d| k(d) == Gray) =>
@@ -271,11 +306,28 @@ impl Node {
                 "nearest_source expects a gray mask and gray or color source",
             )),
             Self::FloodFill { input } if k(input) == Gray => Ok(Region),
+            Self::RegionArea { input } | Self::RegionGradient { input, .. }
+                if k(input) == Region =>
+            {
+                Ok(Gray)
+            }
+            Self::RegionArea { .. } | Self::RegionGradient { .. } => {
+                Err(Error::InvalidParameter("expected a region from flood_fill"))
+            }
+            Self::RegionStat { input, source, .. }
+            | Self::RegionMap {
+                input,
+                pattern: source,
+            } if k(input) == Region && k(source) == Gray => Ok(Gray),
+            Self::RegionStat { .. } | Self::RegionMap { .. } => Err(Error::InvalidParameter(
+                "expected a region and a gray field",
+            )),
             Self::RegionRandom { input, .. } if k(input) == Region => Ok(Gray),
             Self::RegionRandom { .. } => Err(Error::InvalidParameter(
                 "region_random expects a region from flood_fill; declare graph inputs that carry one as region",
             )),
             Self::Copy(a) => Ok(k(a)),
+            Self::Bitmap(bitmap) => Ok(bitmap.kind()),
             Self::Input(kind) | Self::Socket(_, kind) => Ok(*kind),
             Self::Rgb(_) => Ok(Color),
             Self::GradientMap {
@@ -288,10 +340,32 @@ impl Node {
             {
                 Ok(Color)
             }
-            Self::Normal { input, .. } if k(input) == Gray => Ok(Normal),
-            Self::GradientMap { .. } | Self::Normal { .. } => Err(Error::InvalidParameter(
-                "expected scalar input and RGB gradient endpoints",
+            Self::Channel { input, .. } if k(input) == Color => Ok(Gray),
+            Self::Channel { .. } => Err(Error::InvalidParameter("channel expects color input")),
+            Self::RgbChannels { .. } if self.inputs().all(|s| k(s) == Gray) => Ok(Color),
+            Self::RgbChannels { .. } => Err(Error::InvalidParameter(
+                "rgb_channels expects three gray fields",
             )),
+            Self::NormalEncode { input, .. } if k(input) == Normal => Ok(Color),
+            Self::NormalDecode { input, .. } if k(input) == Color => Ok(Normal),
+            Self::NormalCombine { base, detail } if k(base) == Normal && k(detail) == Normal => {
+                Ok(Normal)
+            }
+            Self::NormalEncode { .. } => {
+                Err(Error::InvalidParameter("normal_encode expects a normal"))
+            }
+            Self::NormalDecode { .. } => {
+                Err(Error::InvalidParameter("normal_decode expects linear RGB"))
+            }
+            Self::NormalCombine { .. } => Err(Error::InvalidParameter(
+                "normal_combine expects two normals",
+            )),
+            Self::SobelNormal { input, .. } | Self::Normal { input, .. } if k(input) == Gray => {
+                Ok(Normal)
+            }
+            Self::GradientMap { .. } | Self::SobelNormal { .. } | Self::Normal { .. } => Err(
+                Error::InvalidParameter("expected scalar input and RGB gradient endpoints"),
+            ),
             Self::Grayscale { input } if k(input) == Color => Ok(Gray),
             Self::Grayscale { .. } => {
                 Err(Error::InvalidParameter("grayscale expects a color input"))
@@ -313,6 +387,8 @@ impl Node {
             | Self::Quantize { .. }
             | Self::AutoLevels { .. }
             | Self::HistogramRange { .. }
+            | Self::HistogramCompress { .. }
+            | Self::HistogramBand { .. }
             | Self::HistogramSelect { .. }
             | Self::Curve { .. }
                 if self.inputs().all(|x| k(x) == Gray) =>
@@ -326,6 +402,8 @@ impl Node {
             | Self::Quantize { .. }
             | Self::AutoLevels { .. }
             | Self::HistogramRange { .. }
+            | Self::HistogramCompress { .. }
+            | Self::HistogramBand { .. }
             | Self::HistogramSelect { .. }
             | Self::Curve { .. } => Err(Error::InvalidParameter(
                 "math and adjustment inputs must be gray",
@@ -358,6 +436,14 @@ impl Node {
             | Self::Crop { .. } => Err(Error::InvalidParameter(
                 "transformation expects a gray or color input",
             )),
+            Self::NormalMix { a, b, mask }
+                if k(a) == Normal && k(b) == Normal && k(mask) == Gray =>
+            {
+                Ok(Normal)
+            }
+            Self::NormalMix { .. } => Err(Error::InvalidParameter(
+                "normal_mix expects two normals and a gray mask",
+            )),
             Self::BlendMode { a, b, mask, .. }
                 if k(a) == k(b) && matches!(k(a), Gray | Color) && k(mask) == Gray =>
             {
@@ -388,6 +474,51 @@ impl Node {
                     let t = m.clamp(0., 1.) as f64;
                     std::array::from_fn(|j| (a[j] as f64 * (1. - t) + b[j] as f64 * t) as f32)
                 })?
+            }
+            Self::RgbChannels { red, green, blue } => {
+                let channels = [red, green, blue].map(|s| run.get(s).unwrap().pixels());
+                RgbField::pointwise(w, h, [], channels, |[], rgb| rgb)?
+            }
+            Self::NormalEncode { input, flip_y } => {
+                let a = run.normal(input).unwrap().pixels();
+                RgbField::pointwise(w, h, [a], [], |[a], []| normals::encode(a, *flip_y))?
+            }
+            Self::NormalDecode { input, flip_y } => {
+                let a = run.color(input).unwrap().pixels();
+                return Ok(Value::Normal(RgbField::pointwise(
+                    w,
+                    h,
+                    [a],
+                    [],
+                    |[a], []| normals::decode(a, *flip_y),
+                )?));
+            }
+            Self::NormalMix { a, b, mask } => {
+                let inputs = [a, b].map(|key| run.normal(key).unwrap().pixels());
+                let coverage = run.get(mask).unwrap().pixels();
+                return Ok(Value::Normal(RgbField::pointwise(
+                    w,
+                    h,
+                    inputs,
+                    [coverage],
+                    |[a, b], [m]| normals::mix(a, b, m),
+                )?));
+            }
+            Self::NormalCombine { base, detail } => {
+                let sources = [base, detail].map(|s| run.normal(s).unwrap().pixels());
+                return Ok(Value::Normal(RgbField::pointwise(
+                    w,
+                    h,
+                    sources,
+                    [],
+                    |[b, d], []| normals::combine(b, d),
+                )?));
+            }
+            Self::SobelNormal { input, scale } => {
+                return Ok(Value::Normal(normals::sobel(
+                    run.get(input).unwrap(),
+                    *scale,
+                )?));
             }
             Self::Normal { input, scale } => {
                 let f = run.get(input).unwrap();

@@ -47,7 +47,7 @@ impl NodeInfo {
     pub fn rules(&self) -> &'static str {
         match self.name {
             "clamp" => "min <= max",
-            "smoothstep" => "low <= high",
+            "smoothstep" | "histogram_compress" | "histogram_band" => "low <= high",
             "remap" => "from_min != from_max",
             "histogram_range" => "low < high",
             "curve" => "x1 <= x2",
@@ -496,6 +496,46 @@ pub(crate) static OPS: &[Op] = &[
         },
     ),
     info(
+        "histogram_compress",
+        "adjust",
+        "clamp input to [0,1] then map into [low,high]; equal bounds give a constant",
+        "gray",
+        &[
+            field("input"),
+            with_range(number("low"), UNIT_INTERVAL),
+            with_range(number("high"), UNIT_INTERVAL),
+        ],
+        "gradient(),.25,.75",
+        |a| {
+            Ok(Node::HistogramCompress {
+                input: a.field(0)?,
+                low: a.number(1)?,
+                high: a.number(2)?,
+            })
+        },
+    ),
+    info(
+        "histogram_band",
+        "adjust",
+        "select inclusive [low,high]; linear fade outside each edge over feather input units",
+        "gray",
+        &[
+            field("input"),
+            number("low"),
+            number("high"),
+            with_range(number_default("feather", "0"), NONNEGATIVE),
+        ],
+        "gradient(),.35,.65,feather=.1",
+        |a| {
+            Ok(Node::HistogramBand {
+                input: a.field(0)?,
+                low: a.number(1)?,
+                high: a.number(2)?,
+                feather: a.number(3)?,
+            })
+        },
+    ),
+    info(
         "histogram_select",
         "adjust",
         "triangular band centered at position with full width; width 0 tests equality",
@@ -831,6 +871,27 @@ pub(crate) static OPS: &[Op] = &[
             Ok(Node::Stroke {
                 path: a.field(0)?,
                 width: a.number(1)?,
+            })
+        },
+    ),
+    info(
+        "curve_map",
+        "path",
+        "Wrap a pattern by arc length along a round-capped path; full UV width, whole repeats, zero outside",
+        "gray|color",
+        &[
+            typed("path", "path"),
+            image("pattern"),
+            with_range(number("width"), POSITIVE),
+            with_range(integer_default("repeats", "1"), REPEATS),
+        ],
+        "path(0,1,0,.5,.4,.2,1,.5),gradient(),.1,8",
+        |a| {
+            Ok(Node::CurveMap {
+                path: a.field(0)?,
+                pattern: a.field(1)?,
+                width: a.number(2)?,
+                repeats: a.u32(3)?,
             })
         },
     ),
