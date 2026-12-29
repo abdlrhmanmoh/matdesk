@@ -1,6 +1,7 @@
 use crate::{Error, Node, Noise};
 
-use crate::composite::Params;
+use crate::composite::{Definition, Params};
+use std::collections::{HashMap, HashSet};
 
 pub(crate) type Binding = (String, Vec<(String, Node)>);
 pub(crate) type Batch = Vec<Binding>;
@@ -10,12 +11,16 @@ pub(crate) fn parse(
     line: usize,
     scope: &str,
     params: &Params,
+    definition: &Definition,
+    budget: &mut usize,
 ) -> Result<Binding, Error> {
     let mut p = Parser {
         rest: statement,
         owner: String::new(),
         scope,
         params,
+        definition,
+        budget,
         nodes: vec![],
     };
     p.assignment().map_err(|message| Error::Syntax {
@@ -33,6 +38,8 @@ struct Parser<'a> {
     owner: String,
     scope: &'a str,
     params: &'a Params,
+    definition: &'a Definition,
+    budget: &'a mut usize,
     nodes: Vec<(String, Node)>,
 }
 impl<'a> Parser<'a> {
@@ -122,7 +129,11 @@ impl<'a> Parser<'a> {
         if !self.rest.trim().is_empty() {
             return Err("unexpected token".into());
         }
-        if let Some((name, _)) = self.nodes.last_mut() {
+        // A terminal instance already emitted its public ports and optional value.
+        if root == self.owner && !self.nodes.is_empty() {
+            return Ok((root, std::mem::take(&mut self.nodes)));
+        }
+        if let Some((name, _)) = self.nodes.last_mut().filter(|(key, _)| key == &root) {
             *name = self.owner.clone()
         } else {
             self.nodes.push((self.owner.clone(), Node::Copy(root)))
@@ -134,7 +145,9 @@ impl<'a> Parser<'a> {
             return Err("nesting limit".into());
         }
         self.rest = self.rest.trim_start();
-        let mut lhs = if self.eat("(") {
+        let mut lhs = if self.eat("@") {
+            self.instance(None, depth)?
+        } else if self.eat("(") {
             let value = self.expr(0, depth + 1)?;
             self.expect(")")?;
             value
@@ -166,6 +179,10 @@ impl<'a> Parser<'a> {
                 '-'
             } else if min == 0 && self.eat("|") {
                 self.eat(">");
+                if self.eat("@") {
+                    lhs = self.instance(Some(lhs), depth)?;
+                    continue;
+                }
                 let name = self.name()?;
                 self.expect("(")?;
                 lhs = self.call(name, Some(lhs), depth + 1)?;
@@ -181,6 +198,97 @@ impl<'a> Parser<'a> {
             });
         }
         Ok(lhs)
+    }
+    fn instance(&mut self, pipe: Option<String>, depth: u8) -> Parsed<String> {
+        let name = self.name()?;
+        if name == self.definition.name {
+            return Err(format!("recursive graph {name}"));
+        }
+        let child = self
+            .definition
+            .imports
+            .get(name)
+            .ok_or_else(|| format!("unknown graph {name}"))?;
+        self.expect("(")?;
+        let mut params = child.defaults.clone();
+        let mut fields = HashMap::new();
+        let mut seen = HashSet::new();
+        if !self.eat(")") {
+            loop {
+                let key = self.name()?;
+                if !seen.insert(key) {
+                    return Err(format!("duplicate {name}.{key}"));
+                }
+                self.expect("=")?;
+                if let Some(value) = params.get_mut(key) {
+                    let literal = if self.eat("$") {
+                        self.parameter()?
+                    } else {
+                        let start = self.rest;
+                        self.number()?;
+                        &start[..start.len() - self.rest.len()]
+                    };
+                    *value = literal.into();
+                } else if child.inputs.iter().any(|(k, _)| k == key) {
+                    fields.insert(key, self.expr(0, depth + 1)?);
+                } else {
+                    return Err(format!("unknown argument {name}.{key}"));
+                }
+                if self.eat(")") {
+                    break;
+                }
+                self.expect(",")?;
+            }
+        }
+        // Every field is required: exactly one socket must remain for the pipe.
+        if let Some(source) = pipe {
+            let mut open = child
+                .inputs
+                .iter()
+                .filter(|(k, _)| !fields.contains_key(k.as_str()));
+            let (key, _) = open
+                .next()
+                .ok_or_else(|| format!("no free input for pipe into {name}"))?;
+            if open.next().is_some() {
+                return Err(format!("ambiguous pipe into {name}: name all other inputs"));
+            }
+            fields.insert(key.as_str(), source);
+        }
+        let direct = depth == 0 && self.rest.trim().is_empty();
+        let owner = if direct {
+            self.owner.clone()
+        } else {
+            format!("{}#@{}", self.owner, self.nodes.len())
+        };
+        let inner = format!("{owner}#");
+        for (key, kind) in &child.inputs {
+            let source = fields
+                .remove(key.as_str())
+                .ok_or_else(|| format!("missing input {name}.{key}"))?;
+            self.nodes
+                .push((format!("{inner}{key}"), Node::Socket(source, *kind)));
+        }
+        let batch = child
+            .expand(&inner, &params, self.budget)
+            .map_err(|e| format!("{owner} @{name}: {e}"))?;
+        self.nodes
+            .extend(batch.into_iter().flat_map(|(_, nodes)| nodes));
+        for port in child.outputs() {
+            self.nodes.push((
+                format!("{owner}.{port}"),
+                Node::Copy(format!("{inner}{port}")),
+            ));
+        }
+        if !direct && self.eat(".") {
+            return Ok(format!("{owner}.{}", self.name()?));
+        }
+        if let [port] = child.outputs() {
+            self.nodes
+                .push((owner.clone(), Node::Copy(format!("{owner}.{port}"))));
+        } else if !direct {
+            return Err(format!("ambiguous {name}: specify .port"));
+        }
+        Ok(owner)
     }
     // Optional labels are checked in signature order. A bare name is still a reference.
     fn label(&mut self, expected: &str) -> Parsed<()> {

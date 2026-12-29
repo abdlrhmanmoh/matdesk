@@ -1,6 +1,6 @@
-# Phase 1G — reusable graphs
+# Phase 1G.2 — reusable graphs and typed sockets
 
-A file is still a runnable graph. Give it one name, numeric defaults and explicit outputs to make it importable. For example, save as `grain.strata`:
+A graph without required inputs is directly runnable. Give it one name, numeric defaults and explicit outputs to make it importable. For example, save as `grain.strata`:
 
 ```text
 graph Grain(seed=17, amount=.2)
@@ -20,10 +20,43 @@ out height = a.height + b.height
 out base_color = blend(a.color,b.color,b.height)
 ```
 
-- One statement per line or separate with semicolons; `#` starts a comment. Graph names, parameters, bindings and ports use the existing ASCII identifier syntax. `out` marks an ordinary binding as public; forward references work. Export a port again with `out name = child.port`. A whole instance isn't a field.
-- Use `$name` where a literal would go, including integer arguments and scalar field constants. Defaults are mandatory; overrides are named, unordered numeric literals or forwarded parameters. No parameter expressions, field inputs, implicit seed changes or typed declarations yet. The consuming operation checks type and range; integer seeds parse directly from the literal, not via a float. An omitted override means the graph default, not the previous override.
+- One statement per line or separate with semicolons; `#` starts a comment. Graph names, parameters, bindings and ports use the existing ASCII identifier syntax. `out` marks an ordinary binding as public; forward references work. Export a port again with `out name = child.port`. A single-output instance is also a field; multi-output instances require `.port` in expressions.
+- Use `$name` where a literal would go, including integer arguments and scalar field constants. Numeric defaults are mandatory; numeric overrides are named, unordered numeric literals or forwarded parameters. No numeric parameter expressions or implicit seed changes. The consuming operation checks type and range; integer seeds parse directly from the literal, not via a float. An omitted override means the graph default, not the previous override.
 - Only directly imported names are visible. Paths are relative to the importing file's canonical directory, not the process directory. Imports require a relative `.strata` path and a named graph with at least one output. No escapes for `#`, quotes or semicolons in paths. Use trusted files: relative paths can include `..` and follow symlinks. stdin and in-memory source do not resolve files.
 - Imports are read once per canonical file per load. Import cycles, duplicate names, self-instantiation, missing bindings/ports and dependency cycles are errors. Limit: 32 files along an import path, 65,536 expanded statements per compilation/patch. File headers/imports are checked on load; operation bodies are checked when expanded (run a library file standalone to validate its defaults). No library registry or filesystem watching.
+
+## Required fields
+
+[EdgeDamage](../examples/leaves/edge_damage.strata) is an ordinary graph, not a native operation:
+
+```text
+graph EdgeDamage(mask:gray, noise:gray, amount=.5)
+rim = mask | blur(.012) | invert()
+out damaged = mask - rim * noise * $amount | clamp(0,1)
+```
+
+[Damage](../examples/leaves/damage.strata) imports it alongside Leaf:
+
+```text
+leaf = @Leaf()
+grain = noise(17,48,52)
+disc = circle(.5,.5,.31)
+out shape = @EdgeDamage(mask=disc, noise=grain)
+out chipped = leaf.mask | @EdgeDamage(noise=grain,amount=.7) | blur(.002)
+```
+
+- Declare required fields as `name:gray`, `name:color` or `name:normal`. Reference them by bare name, not `$`. Fields and numeric settings cannot share a key. No automatic color, normal or grayscale conversion. Flood-fill labels remain metadata on Gray aliases, not a fourth socket kind.
+- Bind fields by name to any field expression, including `noise=noise(17,48,52)`, `mask=child.mask` or a forwarded input. The expression resolves in the caller, not the imported graph. Numbers in field expressions make Gray constants.
+- A pipe fills the first unbound field input after named arguments. Since all field inputs are required, leave exactly one open; zero or multiple openings are errors. The type must match. Numeric parameters never consume a pipe.
+- Use `shape` or `shape.damaged` interchangeably. Inside expressions, `@Leaf().mask` selects a port without naming the instance. To retain all ports assign the call directly to a binding.
+- `--interface` checks a definition with symbolic inputs, without synthesizing pixels. Render through a caller: evaluating an unbound input fails.
+
+```sh
+cargo run --release -- examples/leaves/edge_damage.strata --interface
+# EdgeDamage(mask:Gray, noise:Gray, amount=.5) -> damaged:Gray
+target/release/strata examples/leaves/damage.strata shape 384 256 target/shape.png
+target/release/strata examples/leaves/damage.strata chipped 384 256 target/chipped.png
+```
 
 ## Inspect and render
 

@@ -1,5 +1,5 @@
 //! File-local graph definitions lowered to ordinary session nodes, not runtime kernels.
-use crate::{Error, Node, lang, lang::Batch};
+use crate::{Error, Kind, Node, lang, lang::Batch};
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
     fs,
@@ -21,42 +21,12 @@ fn ident(s: &str) -> Result<&str, Error> {
     }
     Ok(s)
 }
-fn signature<'a>(s: &'a str, parent: &Params) -> Result<(&'a str, Params), Error> {
-    let (name, args) = s
-        .strip_suffix(')')
-        .and_then(|s| s.split_once('('))
-        .ok_or_else(|| err("expected Name(key=value, ...)"))?;
-    let mut values = Params::new();
-    if !args.trim().is_empty() {
-        for arg in args.split(',') {
-            let (key, value) = arg
-                .split_once('=')
-                .ok_or_else(|| err("expected key=value"))?;
-            let key = ident(key.trim())?;
-            let value = value.trim();
-            let value = if let Some(k) = value.strip_prefix('$') {
-                parent
-                    .get(k)
-                    .ok_or_else(|| err(format!("unknown parameter ${k}")))?
-            } else {
-                value
-            };
-            if !value.parse::<f32>().is_ok_and(f32::is_finite) {
-                return Err(err(format!("expected finite number for {key}")));
-            }
-            if values.insert(key.into(), value.into()).is_some() {
-                return Err(Error::Duplicate(key.into()));
-            }
-        }
-    }
-    Ok((ident(name.trim())?, values))
-}
-
 #[derive(Debug, Default)]
 pub(crate) struct Definition {
-    name: String,
-    defaults: Params,
-    imports: BTreeMap<String, Arc<Definition>>,
+    pub name: String,
+    pub inputs: Vec<(String, Kind)>,
+    pub defaults: Params,
+    pub imports: BTreeMap<String, Arc<Definition>>,
     body: Vec<(usize, String)>,
     outputs: Vec<String>,
 }
@@ -113,6 +83,42 @@ impl Definition {
         patch.name = self.name.clone();
         patch.expand("", &self.defaults, &mut 65536)
     }
+    fn header(&mut self, header: &str) -> Result<(), Error> {
+        let (name, args) = header
+            .strip_suffix(')')
+            .and_then(|s| s.split_once('('))
+            .ok_or_else(|| err("expected Name(input:gray, key=value)"))?;
+        self.name = ident(name.trim())?.into();
+        let mut seen = HashSet::new();
+        if args.trim().is_empty() {
+            return Ok(());
+        }
+        for arg in args.split(',') {
+            let (key, value) = arg
+                .split_once([':', '='])
+                .ok_or_else(|| err("expected input:type or key=value"))?;
+            let key = ident(key.trim())?;
+            if !seen.insert(key) {
+                return Err(Error::Duplicate(key.into()));
+            }
+            let value = value.trim();
+            if arg.contains(':') {
+                let kind = match value {
+                    "gray" => Kind::Gray,
+                    "color" => Kind::Color,
+                    "normal" => Kind::Normal,
+                    _ => return Err(err(format!("unknown field type {value}"))),
+                };
+                self.inputs.push((key.into(), kind));
+            } else {
+                if !value.parse::<f32>().is_ok_and(f32::is_finite) {
+                    return Err(err(format!("expected finite number for {key}")));
+                }
+                self.defaults.insert(key.into(), value.into());
+            }
+        }
+        Ok(())
+    }
     fn parse(source: &str, mut loader: Option<(&mut Loader, &Path)>) -> Result<Self, Error> {
         let mut def = Self::default();
         for (i, line) in source.lines().enumerate() {
@@ -131,9 +137,7 @@ impl Definition {
                     if !def.name.is_empty() {
                         return Err(err("multiple graph headers"));
                     }
-                    let (name, defaults) = signature(header, &Params::new())?;
-                    def.name = name.into();
-                    def.defaults = defaults;
+                    def.header(header)?;
                 } else if let Some(import) = s
                     .strip_prefix("import ")
                     .filter(|s| !s.trim_start().starts_with('='))
@@ -185,55 +189,35 @@ impl Definition {
         Ok(def)
     }
     pub fn compile(&self) -> Result<Batch, Error> {
-        self.expand("", &self.defaults, &mut 65536)
+        let mut batch = self.expand("", &self.defaults, &mut 65536)?;
+        for (key, kind) in &self.inputs {
+            batch.push((key.clone(), vec![(key.clone(), Node::Input(*kind))]));
+        }
+        Ok(batch)
     }
-    fn expand(&self, scope: &str, params: &Params, budget: &mut usize) -> Result<Batch, Error> {
+    pub fn expand(&self, scope: &str, params: &Params, budget: &mut usize) -> Result<Batch, Error> {
         let mut batch = Batch::new();
-        let mut seen = HashSet::new();
+        let mut seen: HashSet<_> = self
+            .inputs
+            .iter()
+            .map(|(k, _)| format!("{scope}{k}"))
+            .collect();
         for (line, s) in &self.body {
             *budget = budget
                 .checked_sub(1)
                 .ok_or_else(|| err("expanded statement limit"))?;
-            let binding = if let Some((key, call)) = s
-                .split_once('=')
-                .and_then(|(k, v)| Some((k.trim(), v.trim().strip_prefix('@')?)))
+            let binding = lang::parse(s, *line, scope, params, self, budget)?;
+            if !binding.1.iter().any(|(key, _)| key == &binding.0)
+                && self
+                    .outputs
+                    .iter()
+                    .any(|port| port == &binding.0[scope.len()..])
             {
-                let owner = format!("{scope}{}", ident(key)?);
-                if self.outputs.iter().any(|k| k == key) {
-                    return Err(err("export an instance.port, not a whole instance"));
-                }
-                let (name, args) = signature(call, params)?;
-                if name == self.name {
-                    return Err(err(format!("recursive graph {name} at {owner}")));
-                }
-                let child = self
-                    .imports
-                    .get(name)
-                    .ok_or_else(|| err(format!("unknown graph {name} at {owner}")))?;
-                let mut values = child.defaults.clone();
-                for (k, v) in args {
-                    *values
-                        .get_mut(&k)
-                        .ok_or_else(|| err(format!("unknown parameter {owner}.{k}")))? = v;
-                }
-                // '#' is reserved by Session for owned stages; only aliases cross the boundary.
-                let inner = format!("{owner}#");
-                let mut nodes: Vec<_> = child
-                    .expand(&inner, &values, budget)
-                    .map_err(|e| err(format!("{owner} @{name}: {e}")))?
-                    .into_iter()
-                    .flat_map(|(_, nodes)| nodes)
-                    .collect();
-                for port in &child.outputs {
-                    nodes.push((
-                        format!("{owner}.{port}"),
-                        Node::Copy(format!("{inner}{port}")),
-                    ))
-                }
-                (owner, nodes)
-            } else {
-                lang::parse(s, *line, scope, params)?
-            };
+                return Err(err(format!(
+                    "ambiguous instance {}: export a .port",
+                    binding.0
+                )));
+            }
             if !seen.insert(binding.0.clone()) {
                 return Err(Error::Duplicate(binding.0));
             }
@@ -243,9 +227,10 @@ impl Definition {
     }
     pub fn interface(&self, graph: &crate::Graph) -> String {
         let args = self
-            .defaults
+            .inputs
             .iter()
-            .map(|(k, v)| format!("{k}={v}"))
+            .map(|(key, kind)| format!("{key}:{kind:?}"))
+            .chain(self.defaults.iter().map(|(k, v)| format!("{k}={v}")))
             .collect::<Vec<_>>()
             .join(", ");
         format!(

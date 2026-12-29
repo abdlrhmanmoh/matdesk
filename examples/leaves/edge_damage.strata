@@ -1,0 +1,3 @@
+graph EdgeDamage(mask:gray, noise:gray, amount=.5)
+rim = mask | blur(.012) | invert()
+out damaged = mask - rim * noise * $amount | clamp(0,1)

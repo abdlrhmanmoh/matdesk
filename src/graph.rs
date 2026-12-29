@@ -104,6 +104,10 @@ pub enum Node {
         degrees: f32,
     },
     Copy(String),
+    /// Symbolic field for type-checking a standalone definition.
+    Input(Kind),
+    /// A typed alias; checked again whenever the source changes.
+    Socket(String, Kind),
     Invert(String),
     Subtract(String, String),
     Add(String, String),
@@ -119,6 +123,7 @@ impl Node {
     pub(crate) fn inputs(&self) -> impl Iterator<Item = &str> {
         match self {
             Self::Gradient
+            | Self::Input(_)
             | Self::Rgb(_)
             | Self::Cells { .. }
             | Self::Constant(_)
@@ -158,6 +163,7 @@ impl Node {
             | Self::FloodFill { input }
             | Self::RegionRandom { input, .. }
             | Self::Blur { input, .. }
+            | Self::Socket(input, _)
             | Self::Copy(input)
             | Self::Invert(input)
             | Self::Clamp { input, .. } => [Some(input.as_str()), None, None],
@@ -234,7 +240,13 @@ impl Graph {
             Node::FloodFill { .. } => {
                 self.labeled.insert(self.nodes.len());
             }
-            Node::Copy(k) if labeled(k) => {
+            Node::Socket(k, expected) if self.kind(k) != *expected => {
+                return Err(Error::Composite(format!(
+                    "{name}: expected {expected:?}, got {:?} from {k}",
+                    self.kind(k)
+                )));
+            }
+            Node::Socket(k, _) | Node::Copy(k) if labeled(k) => {
                 self.labeled.insert(self.nodes.len());
             }
             _ => {}
@@ -248,10 +260,14 @@ impl Graph {
         self.kinds[self.indices[name]]
     }
     fn index(&self, name: &str) -> Result<usize, Error> {
-        self.indices
-            .get(name)
-            .copied()
-            .ok_or_else(|| Error::Unknown(name.into()))
+        self.indices.get(name).copied().ok_or_else(|| {
+            let prefix = format!("{name}.");
+            if self.indices.keys().any(|key| key.starts_with(&prefix)) {
+                Error::Composite(format!("ambiguous instance {name}: specify .port"))
+            } else {
+                Error::Unknown(name.into())
+            }
+        })
     }
     pub fn evaluate(&self, targets: &[&str], width: u32, height: u32) -> Result<Run<'_>, Error> {
         self.run(targets, width, height, None)
@@ -296,7 +312,9 @@ impl Graph {
             }
             let gray = |k: &str| run.get(k).unwrap();
             let input = |key: &String| gray(key).pixels();
-            if self.kinds[i] != Kind::Gray && !matches!(node, Node::Copy(_)) {
+            if self.kinds[i] != Kind::Gray
+                && !matches!(node, Node::Input(_) | Node::Copy(_) | Node::Socket(..))
+            {
                 let value = node.rgb_value(width, height, &run)?;
                 run.fields.insert(name, Arc::new(value));
                 run.order.push(name);
@@ -326,7 +344,8 @@ impl Graph {
                 Node::Gradient => Field::generate(width, height, |i| {
                     ((i % width as usize) as f32 + 0.5) / width as f32
                 })?,
-                Node::Copy(key) => {
+                Node::Input(_) => return Err(Error::Composite(format!("missing input {name}"))),
+                Node::Socket(key, _) | Node::Copy(key) => {
                     run.fields
                         .insert(name, Arc::clone(&run.fields[key.as_str()]));
                     run.order.push(name);

@@ -101,8 +101,13 @@ impl Session {
             {
                 return Err(Error::InvalidParameter("edit the instance, not a port"));
             }
-            // An instance owns private stages and public ports, but has no field of its own.
-            if !nodes.is_empty() && !nodes.iter().any(|(key, _)| key == name) {
+            if !replace && matches!(old.get(name), Some(Node::Input(_))) {
+                return Err(Error::Duplicate(name.clone()));
+            }
+            if nodes
+                .iter()
+                .any(|(key, _)| key.split_once('.').is_some_and(|(root, _)| root == name))
+            {
                 instances.insert(name.clone());
             } else {
                 instances.remove(name);
@@ -180,7 +185,18 @@ fn build(nodes: &BTreeMap<String, Node>) -> Result<Graph, Error> {
             if done.contains(name) {
                 continue;
             }
-            let node = nodes.get(name).ok_or_else(|| Error::Unknown(name.into()))?;
+            let node = nodes.get(name).ok_or_else(|| {
+                let prefix = format!("{name}.");
+                if nodes
+                    .range(prefix.clone()..)
+                    .next()
+                    .is_some_and(|(k, _)| k.starts_with(&prefix))
+                {
+                    Error::Composite(format!("ambiguous instance {name}: specify .port"))
+                } else {
+                    Error::Unknown(name.into())
+                }
+            })?;
             if exit {
                 graph.insert(name, node.clone())?;
                 done.insert(name);

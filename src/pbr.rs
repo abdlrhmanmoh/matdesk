@@ -1,6 +1,6 @@
 use crate::{Error, Field, Node, Run};
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub(crate) enum Kind {
+pub enum Kind {
     Gray,
     Color,
     Normal,
@@ -80,6 +80,7 @@ impl Node {
         use Kind::*;
         match self {
             Self::Copy(a) => Ok(k(a)),
+            Self::Input(kind) | Self::Socket(_, kind) => Ok(*kind),
             Self::Rgb(_) => Ok(Color),
             Self::GradientMap {
                 low: a,
