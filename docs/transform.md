@@ -2,7 +2,7 @@
 
 Phase 1J adds coordinate transformations for `Gray` and `Color` fields in `src/transform.rs`. Every node preserves dimensions and kind and resamples its input periodically with a [selectable filter](#resampling). The default is the bilinear filter of `Field::sample` / `RgbField::sample`. Coordinates are normalized to one tile: `u` increases right, `v` increases down. Rotations are clockwise degrees in UV space. A non-square raster still describes one square UV tile, so circles and rotations in UV appear stretched at native pixel aspect; account for aspect in the source if needed.
 
-Signed distance, normal and layout fields are rejected; only `Gray` and `Color` are accepted. All scalar parameters must be finite, and every node returns an error on invalid parameters. Transforms wrap across tile edges instead of clamping, so periodic sources stay seamless. Repeated transforms resample repeatedly, compounding the filter's softening or ringing; there is no antialiasing or mip filtering.
+Only `Gray` and `Color` are accepted. Signed distance is stored as Gray, so it can be resampled, but scaling can change its distance calibration. Normals, paths and layouts are not accepted. All scalar parameters must be finite, and every node returns an error on invalid parameters. Sampling wraps instead of clamping. That does not guarantee matching output edges: a crop, arbitrary rotation or fractional scale may introduce a seam. Check a tiled preview. Repeated transforms resample repeatedly, compounding the filter's softening or ringing; there is no antialiasing or mip filtering.
 
 ## Nodes
 
@@ -30,7 +30,7 @@ Every transform takes a trailing integer `resample`. It changes only how the sou
 | `1` | nearest neighbor, one texel | exact source values and crisp edges; blocky when enlarging |
 | `2` | bicubic Catmull-Rom, 4×4 texels | sharper than bilinear; can ring and overshoot |
 
-For an axis with `n` texels and sample coordinate `u`, let `p = n*fract(u) - .5`, `i = floor(p)` and `t = p - i`. Texel `k` is centered at `(k+.5)/n`, and all indices wrap modulo `n`, independently per axis, so every filter stays seamless on non-square rasters.
+For an axis with `n` texels and sample coordinate `u`, let `p = n*fract(u) - .5`, `i = floor(p)` and `t = p - i`. Texel `k` is centered at `(k+.5)/n`, and all indices wrap modulo `n`, independently per axis, so every filter wraps its sample indices even on non-square rasters.
 
 - **Bilinear** weights texels `i, i+1` by `1-t, t`.
 - **Nearest** reads texel `floor(n*fract(u))` without mixing. A sample midway between two centers goes to the right/lower texel. Such ties are routine (`tile(2,2)` hits one at every pixel), so samples within `1e-9` texel below the midpoint count as ties too. This keeps rounding error from choosing sides unevenly.

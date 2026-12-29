@@ -1,0 +1,11 @@
+# Plain weave. Each repeat contains two crossings per axis.
+graph Fabric(seed=61, repeats=16, fuzz=.12)
+x = gradient()
+y = x | rotate(90)
+warp = x*2 | fract() | histogram_select(.5,1) | smoothstep(.025,.88)
+weft = y*2 | fract() | histogram_select(.5,1) | smoothstep(.025,.88)
+over = abs(floor(x*2)-floor(y*2))
+crossing = blend(max(warp,weft*.57),max(weft,warp*.57),over)
+threads = crossing | tile($repeats,$repeats)
+fibers = noise($seed,171,171) - .5
+out height = threads*.82 + .08 + fibers*$fuzz | clamp(0,1)

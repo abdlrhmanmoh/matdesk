@@ -1,0 +1,7 @@
+# Patchy deposits with fine granular breakup. White = more dirt.
+graph Dirt(seed=47, scale=6, amount=.5, grit=.35)
+patches = fbm($seed,$scale,$scale,5)
+dust = fbm($seed,73,73,3)
+grain = noise($seed,173,173)
+deposits = patches + (dust-.5)*$grit + (grain-.5)*.12
+out mask = deposits + ($amount-.5)*.86 | smoothstep(.41,.69)

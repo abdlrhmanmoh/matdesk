@@ -1,0 +1,15 @@
+graph WornCanvas(seed=47)
+import "../library/dirt.strata"
+import "../library/stains.strata"
+import "../library/fabric.strata"
+cloth = @Fabric(seed=$seed,repeats=19)
+dust = @Dirt(seed=$seed,amount=.43)
+spills = @Stains(amount=.32)
+linen = cloth | gradient_map(rgb(.21,.135,.07),rgb(.70,.53,.31))
+soiled = blend(linen,rgb(.08,.05,.022),dust*.68)
+out base_color = blend(soiled,rgb(.13,.056,.019),spills*.85)
+out height = cloth*.42 + dust*.055
+out roughness = .84 + dust*.11 - spills*.13
+out metallic = 0
+out normal = height | normal(.006)
+out ao = height | ao(.008)

@@ -1,10 +1,20 @@
 # Strata
 
-A headless procedural material authoring engine in Rust. Artists and agents will wire typed nodes in code, inspect intermediate results and bake reproducible PBR maps. No editor or display server required.
+A headless procedural material authoring engine in Rust. Artists and agents wire typed nodes in code, inspect intermediate results and bake reproducible PBR maps. No editor or display server required.
 
-**Status:** Phase 1K: [reusable paths, strokes and scatter-on-curve layouts](docs/path.md), [math, adjustments and color blend modes](docs/adjust.md), [periodic 2D transforms](docs/transform.md) with selectable bilinear, nearest or bicubic resampling, [seeded Splatter](docs/splatter.md), [reusable graphs with typed field sockets](docs/subgraphs.md), [CPU 3D inspection](docs/inspect.md), [editable PBR maps and flat preview](docs/pbr.md), incremental sessions and PNG rendering. Pure Rust, single-threaded. No GUI, server or disk cache.
+**Status:** CPU-only, single-threaded Rust library and CLI. No GUI, MCP server or disk cache yet. [Current features and roadmap](docs/roadmap.md) · [Artist generators](library/README.md) · [Typed graphs](docs/subgraphs.md) · [Splatter](docs/splatter.md) · [3D inspection](docs/inspect.md) · [PBR export](docs/pbr.md)
 
-## Try it
+## Quick material
+
+Combine [Dirt, Stains and Fabric](library/README.md) in an [editable canvas material](examples/worn_canvas.strata). From the repository root:
+
+```sh
+cargo run --release -- examples/worn_canvas.strata --pbr 512 512 target/canvas
+target/release/strata library/stains.strata --interface
+target/release/strata examples/curve_scatter.strata --view quad 384 target/stitches.png
+```
+
+## More examples
 
 With stable Rust, render the [editable ceramic tile](examples/ceramic.strata) or inspect an intermediate field:
 
@@ -24,7 +34,7 @@ cargo run --release -- examples/curve_scatter.strata height 512 512 target/curve
 cargo run -- --nodes transform
 ```
 
-See [cells, distance and regions](docs/cobblestone.md), [math and adjustments](docs/adjust.md), [2D transforms](docs/transform.md), [paths](docs/path.md) and [CLI and grayscale nodes](docs/grayscale.md) for units, signatures and limitations. `strata --nodes [FILTER]` lists the catalog-driven operations without evaluating a file.
+See [cells, distance and regions](docs/cobblestone.md), [math and adjustments](docs/adjust.md), [2D transforms](docs/transform.md), [paths](docs/path.md) and [CLI and grayscale nodes](docs/grayscale.md) for units, signatures and limitations. `strata --nodes [FILTER]` lists 35 catalog operations, not the older built-ins or imported graphs. Use `--interface` on a graph file to inspect its sockets.
 
 Other examples and checks:
 

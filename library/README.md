@@ -1,0 +1,39 @@
+# Artist generators
+
+Editable graphs, not new Rust kernels. From a file in `examples/` import only what you use:
+
+```text
+graph Surface(seed=47)
+import "../library/dirt.strata"
+import "../library/stains.strata"
+import "../library/fabric.strata"
+cloth = @Fabric(repeats=19)
+dirt = @Dirt(seed=$seed,amount=.43)
+spill = @Stains(amount=.32)
+out height = cloth*.42 + dirt*.055
+out weathering = max(dirt,spill)
+```
+
+Single-output instances work like ordinary fields. Imports resolve relative to the importing file, not the working directory. Use trusted files; stdin does not resolve imports.
+
+| Graph | Output | Artist controls |
+|---|---|---|
+| [Dirt](dirt.strata) | `mask` | Patchy deposits. Raise `amount` for coverage, `grit` for breakup. |
+| [Stains](stains.strata) | `mask` | Liquid pools. Raise `amount` for coverage, `rim` for the dried edge. |
+| [Fabric](fabric.strata) | `height` | Alternating plain weave. `repeats` is the number of two-thread repeats on each axis (integer 1–64); `fuzz` adds grain. |
+
+All outputs are Gray in [0,1]. White means more coverage or higher relief. Use integer seeds. For Dirt and Stains, `scale` is a positive integer cycle count (higher = smaller patches). Start with 0–1 for amount, grit, rim and fuzz. These are suggested ranges, not UI constraints. At small resolutions use fewer repeats to avoid aliasing. Fabric is a height pattern, not a complete cloth shader.
+
+From the repository root:
+
+```sh
+cargo build --release
+target/release/strata library/dirt.strata --interface
+target/release/strata library/stains.strata mask 512 512 target/spills.png
+target/release/strata library/fabric.strata height 512 512 target/weave.png
+target/release/strata examples/worn_canvas.strata --pbr 512 512 target/canvas
+```
+
+[Worn canvas](../examples/worn_canvas.strata) combines the three generators. It uses separate wear masks for color and roughness, so spilled liquid doesn't emboss the weave.
+
+![Worn canvas, flat CPU preview](../docs/worn-canvas.png)

@@ -2,6 +2,7 @@
 
 Read [the research index](docs/research/README.md) and [design proposal](docs/research/design.md) before changing the engine. These are pinned research notes, not claims of implemented behavior. Check the current source and tests first.
 
+- Start with [current capabilities and next milestones](docs/roadmap.md). Keep new artist presets as editable [library graphs](library/README.md) when possible. Check the DSL as well as `src/catalog.rs`; the catalog is not yet exhaustive. Keep CLI output terse and the renderer CPU-only.
 - For node work, see [inventory instructions](docs/research/inventory.md), [399 node definitions](docs/research/nodes.jsonl) and [algorithm notes](docs/research/algorithms.md).
 - For runtime work, see [the Rust audit](docs/research/rust-audit.md).
 - Keep the engine independent, pure Rust, headless, local and CPU-first. Prioritize seamless 2D materials, typed graphs, deterministic seeds and inspectable intermediate results. Keep reusable artistic graphs separate from native kernels. Mesh workflows come later.

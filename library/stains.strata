@@ -1,0 +1,8 @@
+# Dried liquid: broad pools with a darker tide line.
+graph Stains(seed=22, scale=5, amount=.4, rim=.65)
+pools = noise($seed,$scale,$scale)
+edge = fbm($seed,32,32,4)
+level = pools + (edge-.5)*.28 + ($amount-.5)*.95
+inside = level | smoothstep(.54,.605)
+ring = level | histogram_select(.59,.085)
+out mask = inside*(.23+edge*.22) + ring*$rim | clamp(0,1)
