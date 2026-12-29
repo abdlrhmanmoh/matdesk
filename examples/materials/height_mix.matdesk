@@ -1,0 +1,10 @@
+# One height-aware weight for all six channels. Supply heights in matching units.
+matdesk 1
+graph HeightMix(height_a:gray, height_b:gray, coverage:gray, color_a:color, color_b:color, normal_a:normal, normal_b:normal, rough_a:gray, rough_b:gray, metal_a:gray, metal_b:gray, ao_a:gray, ao_b:gray, contrast=4)
+out weight = height_mask(height_a,height_b,coverage,$contrast)
+out height = blend(height_a,height_b,weight)
+out base_color = blend(color_a,color_b,weight)
+out normal = normal_mix(normal_a,normal_b,weight)
+out roughness = blend(rough_a,rough_b,weight)
+out metallic = blend(metal_a,metal_b,weight)
+out ao = blend(ao_a,ao_b,weight)

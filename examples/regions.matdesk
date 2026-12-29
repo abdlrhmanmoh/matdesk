@@ -1,0 +1,13 @@
+# Compare connected-component measurements with fitted patterns.
+mask = cells(43,6,4,.72) | histogram_scan(.045,0)
+parts = flood_fill(mask)
+area = region_area(parts)
+stone = noise(47,4,3)
+average = parts | region_stat(stone)
+brightest = parts | region_stat(stone,mode=max)
+u = parts | region_gradient()
+v = parts | region_gradient(90)
+slope = parts | region_gradient(35)
+stripes = parts | region_map(wave(3,1))
+shoulder = bevel(mask,.025)
+height = shoulder * (.45 + .27*average + .15*slope + .13*stripes)

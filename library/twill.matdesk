@@ -1,0 +1,15 @@
+# Diagonal weave. Repeats in four-thread groups per axis; fuzz 0..1 suggested.
+matdesk 1
+graph Twill(seed=61, repeats=8, fuzz=.12)
+# Doubling a cosine ridge twice gives four thread crowns per group.
+x = wave($repeats,0)
+y = wave(0,$repeats)
+xx = 4*x*(1-x)
+yy = 4*y*(1-y)
+warp = 4*xx*(1-xx) | smoothstep(.02,.93)
+weft = 4*yy*(1-yy) | smoothstep(.02,.93)
+# Offset each row by one thread. Blend across the crossover.
+over = wave($repeats,$repeats,.125) | smoothstep(.28,.72)
+yarn = blend(max(warp,weft*.44),max(weft,warp*.44),over)
+fiber = noise($seed,173,171) - .5
+out height = yarn*.82 + .08 + fiber*$fuzz | clamp(0,1)

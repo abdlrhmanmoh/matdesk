@@ -1,0 +1,6 @@
+# Folded four-octave noise. Scale in base cycles per tile; sharpness 1..8 suggested.
+matdesk 1
+graph Ridges(seed=47, scale=5, sharpness=3)
+terrain = fbm($seed,$scale,$scale,4)
+crest = 1 - abs(terrain*2 - 1)
+out height = power(crest,$sharpness) | clamp(0,1)

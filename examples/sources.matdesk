@@ -1,0 +1,6 @@
+# Three tileable sources and a simple relief combining them.
+stripes = wave(3,2,phase=.125)
+rock = @Ridges(seed=61,scale=4,sharpness=2)
+buttons = @Studs(repeats=5,cutoff=.15,gamma=.8)
+height = buttons*.7 + rock*.2 + stripes*.1
+normal_map = normal(height,.025)

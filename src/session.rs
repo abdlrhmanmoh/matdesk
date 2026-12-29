@@ -92,6 +92,17 @@ impl Session {
         self.definition = definition;
         Ok(())
     }
+    /// Supply or replace a declared gray or color input with an immutable bitmap.
+    pub fn bind_bitmap(&mut self, name: &str, bitmap: crate::Bitmap) -> Result<(), Error> {
+        if !self.definition.inputs.iter().any(|(key, _)| key == name) {
+            return Err(Error::Unknown(name.into()));
+        }
+        let mut stage = Stage::new(name, Node::Bitmap(bitmap));
+        if let Some(i) = self.graph.position(name) {
+            stage.origin = self.graph.nodes[i].origin.clone();
+        }
+        self.commit(vec![(name.into(), vec![stage])], false)
+    }
     pub fn interface(&self) -> String {
         self.definition.interface(&self.graph)
     }
@@ -138,7 +149,21 @@ impl Session {
             {
                 return Err(Error::InvalidParameter("edit the instance, not a port"));
             }
-            if !replace && matches!(old.node(name).map(Arc::as_ref), Some(Node::Input(_))) {
+            if !replace
+                && let Some((_, kind)) = self.definition.inputs.iter().find(|(k, _)| k == name)
+            {
+                let [stage] = nodes.as_slice() else {
+                    return Err(Error::Duplicate(name.clone()));
+                };
+                let Node::Bitmap(bitmap) = stage.node.as_ref() else {
+                    return Err(Error::Duplicate(name.clone()));
+                };
+                if bitmap.kind() != *kind {
+                    return Err(
+                        stage.error(Error::InvalidParameter("bitmap kind does not match input"))
+                    );
+                }
+            } else if !replace && matches!(old.node(name).map(Arc::as_ref), Some(Node::Input(_))) {
                 return Err(Error::Duplicate(name.clone()));
             }
             if nodes
@@ -215,6 +240,14 @@ impl Session {
             };
             kept.push(before.is_some_and(|i| self.ids[i] == id));
             ids.push(id);
+        }
+        if old
+            .nodes
+            .iter()
+            .any(|s| matches!(s.node.as_ref(), Node::Bitmap(_)))
+        {
+            self.identities
+                .discard_unused_bitmaps(&ids.iter().copied().collect());
         }
         self.identities
             .sweep(ids.iter().copied().chain(self.cache.ids()));

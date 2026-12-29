@@ -1,0 +1,9 @@
+# The same carved bands under a straight displacement and a traced flow.
+source = wave(9,2) | histogram_scan(.5,.18)
+x = noise(47,4,3) - .5
+y = noise(53,4,3) - .5
+straight = warp(source,x,y,.23)
+traced = flow_warp(source,x,y,.23,steps=6)
+brushed = traced | directional_blur(.035,30,samples=8)
+thin = traced | directional_blur(.015,30,samples=5,mode=min)
+thick = traced | directional_blur(.015,30,samples=5,mode=max)

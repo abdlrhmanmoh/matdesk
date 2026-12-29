@@ -57,6 +57,24 @@ impl Node {
                         .fold(0., f32::max)
                 })
             }
+            AxialEdges {
+                input,
+                width,
+                tolerance,
+            } => {
+                let a = get(input).pixels().to_slice();
+                Field::parallel(w, h, |i| {
+                    let mut best = 0_f32;
+                    let mut rays = [i; 4];
+                    for _ in 0..*width {
+                        for (direction, j) in rays.iter_mut().enumerate() {
+                            *j = neighbors(*j, w as usize, a.len())[direction];
+                            best = best.max((a[i] - a[*j]).abs());
+                        }
+                    }
+                    if best > *tolerance { best } else { 0. }
+                })
+            }
             SlopeBlur {
                 input,
                 guide,

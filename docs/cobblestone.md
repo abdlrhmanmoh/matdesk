@@ -19,11 +19,13 @@ Try `stone`, `regions`, `shoulder`, `lift` or `rough` instead of `height`. Incre
 - `histogram_scan(input,position,width)` is a linear 0–1 ramp centered at position over the given nonnegative full width, clamped outside. Zero width means `input > position`. No global histogram or percentile calculation.
 - `distance(input,cap)` returns the exact periodic Euclidean distance to the nearest foreground texel center, clipped to a positive cap **without** normalization. Empty → cap, full → zero. For inside distance on a binary mask use `distance(invert(mask),cap)`.
 - `bevel(input,radius)` uses distance to the nearest background center divided by positive radius, clamped to `t` in [0,1], then `t²(3−2t)`. Empty → zero, full → one. See [bevel controls](#bevel-controls) for other profiles and outward relief.
-- `edge_detect(input)` returns the maximum absolute difference from the four axial neighbors. A binary step marks both sides. No normalization or threshold.
+- `edge_detect(input)` returns the maximum absolute difference from the four axial neighbors. A binary step marks both sides. No normalization or threshold by default. See [edge controls](#edge-controls).
 - `slope_blur(input,guide,radius,samples)` averages the center and 1–32 additional equally spaced bilinear samples in the fixed uphill direction of the guide's centered one-pixel differences (divided by two). For radius `R` in pixels and gradient magnitude `g` per pixel, travel is `R * min(1,R*g)`. Radius parameter 0–0.25; zero or flat guide returns the center exactly. Mean only, no advection.
 - `flood_fill(input)` finds four-connected foreground components, wrapping both seams, and returns a **region**, not gray. Regions pass through aliases, graph inputs declared `name:region` and graph outputs. Rust reads them with `Run::region(name)`: `labels()` is an exact u32 plane, zero for background and then 1..=`count()` in row-major order of each first texel. Labels belong to one raster and shift with resolution.
 - Where a gray field is expected (arithmetic, filters, `gray` graph inputs, PNG output), a region is read as `region_random(input,0)`, a preview shade per region. Older graphs that used `flood_fill` as gray keep loading. There is no way back: gray never becomes a region, and `Run::get` returns nothing for one.
 - `region_random(input,seed)` gives each region a random shade in [0,1); background stays zero. The shade depends on the seed and the region's center, so it survives a change of resolution or aspect. See [region identity](#region-identity).
+
+Use [Flood Fill tools](regions.md) for area, per-component reductions, local U/V, directional gradients and pattern mapping.
 
 ## Region identity
 
@@ -36,6 +38,12 @@ Limits: the result is stable, not guaranteed. A shade changes when
 - several regions share a cell and their order by size changes, which takes hundreds of small regions.
 
 For this material's mask over six seeds, compared with 2048², the foreground area whose shade differs was about 9% at 256², 1.3% at 512² and 0.5% at 1024². Moving or reshaping a region by an edit can also change its shade. These are raster components, not analytic site IDs.
+
+## Edge controls
+
+`edge_detect(input,width=1,tolerance=0)` compares each gray texel with every sample one through `width` steps away along each of the four wrapped axes (left, right, up, down). Width is an integer **1–32 in texels**, not a fraction of the shorter side. It sets reach on each side of a step, not total line thickness. No diagonal samples.
+
+Keep the maximum absolute difference unchanged if it exceeds the nonnegative tolerance; otherwise return zero. For example, with tolerance 0.1 a difference of 0.1 disappears and 0.3 stays 0.3. The cutoff applies after measuring the full reach, so wider settings can pick up gradual ramps. Compare [classic, wide and strong](../examples/edges.matdesk).
 
 ## Bevel controls
 

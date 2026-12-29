@@ -2,7 +2,15 @@ use matdesk::Session;
 
 #[test]
 fn generator_defaults_are_repeatable_bounded_and_nonconstant() {
-    for (file, port) in [("dirt", "mask"), ("stains", "mask"), ("fabric", "height")] {
+    for (file, port) in [
+        ("dirt", "mask"),
+        ("stains", "mask"),
+        ("fabric", "height"),
+        ("twill", "height"),
+        ("grunge", "mask"),
+        ("ridges", "height"),
+        ("studs", "height"),
+    ] {
         let render = || {
             let mut s = Session::default();
             s.load(format!("library/{file}.matdesk")).unwrap();
@@ -13,6 +21,40 @@ fn generator_defaults_are_repeatable_bounded_and_nonconstant() {
         assert_eq!(field, render(), "{file}");
         assert!(field.iter().all(|p| (0.0..=1.0).contains(p)), "{file}");
         assert!(field.iter().any(|p| (*p - field[0]).abs() > 0.1), "{file}");
+    }
+}
+
+#[test]
+fn stitched_canvas_swaps_appearance_without_recooking_placement() {
+    let mut s = Session::default();
+    s.load("examples/stitched_canvas.matdesk").unwrap();
+    let targets = [
+        "height",
+        "normal",
+        "base_color",
+        "roughness",
+        "metallic",
+        "ao",
+        "thread",
+    ];
+    let run = s.evaluate(&targets, 193, 127).unwrap();
+    let height = run.get("height").unwrap().pixels().to_vec();
+    let thread = run.get("thread").unwrap().pixels().to_vec();
+    let color = run.color("base_color").unwrap().pixels().to_vec();
+    assert!(thread.iter().any(|&t| t > 0.9));
+    s.apply("aging=@Stains(seed=12,amount=.5)").unwrap();
+    let run = s.evaluate(&targets, 193, 127).unwrap();
+    assert_ne!(run.color("base_color").unwrap().pixels(), color);
+    assert_eq!(run.get("height").unwrap().pixels(), height);
+    for name in ["height", "normal", "ao", "bond", "crown", "thread", "weave"] {
+        assert!(!run.evaluated().contains(&name), "{name}");
+    }
+    s.apply("weave=@Fabric(seed=47,repeats=16)").unwrap();
+    let run = s.evaluate(&targets, 193, 127).unwrap();
+    assert_ne!(run.get("height").unwrap().pixels(), height);
+    assert_eq!(run.get("thread").unwrap().pixels(), thread);
+    for name in ["bond", "thread", "crown", "aging", "roughness"] {
+        assert!(!run.evaluated().contains(&name), "{name}");
     }
 }
 

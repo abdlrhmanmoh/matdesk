@@ -460,6 +460,8 @@ fn catalog_metadata_and_cli_discovery() {
         "quantize(x,4)",
         "auto_levels(x)",
         "histogram_range(x,0,1)",
+        "histogram_compress(x,.1,.8)",
+        "histogram_band(x,.2,.8,.1)",
         "histogram_select(x,.5,.2)",
         "curve(x,0,0,1,1)",
         "gradient_stops(x,0,red,1,blue)",

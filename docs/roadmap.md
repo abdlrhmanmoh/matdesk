@@ -11,29 +11,50 @@
 - **1M.2: [call syntax](incremental.md).** Unordered labels, skipped defaults, readable blend and sampling choices, multiline calls and leading pipes. Reordering named arguments preserves cache reuse. Graph parameters remain numeric; no general enum declarations.
 
 - **1M.1: slope filters.** [Mean/min/max and signed scalar slope warp](../README.md#slope-filters) preserve the mean default and explicit XY warp. [Editable example](../examples/slope.matdesk).
-- **Unified discovery (70 entries).** [CLI and Rust API](../README.md#discover-and-use-nodes) cover 32 built-in DSL calls, 35 catalog operations and 3 embedded graphs. File-local imports can override these graphs; they are not indexed. No dynamic package discovery.
+- **Unified discovery (94 entries).** [CLI and Rust API](../README.md#discover-and-use-nodes) cover 49 built-in DSL calls, 38 catalog operations and 7 embedded graphs. File-local imports can override these graphs; they are not indexed. No dynamic package discovery.
 
-- [Math and adjustments](adjust.md): 20 catalog entries including grayscale conversion, curves and gradient stops, plus one blend operation with 12 modes.
+- [Math and adjustments](adjust.md): 22 catalog entries including grayscale conversion, curves and gradient stops, plus one blend operation with 12 modes.
 - [Transforms](transform.md): 11 operations with bilinear, nearest and bicubic sampling.
 - [Paths](path.md): path, stroke and curve_layout; use with [Splatter](splatter.md) for seams, rivets and stitches.
 - [Starter generators](../library/README.md): Dirt, Stains and Fabric. These are editable graphs, not native nodes.
 - [CPU material inspection](inspect.md), [PBR export](pbr.md), [typed subgraphs](subgraphs.md) and in-process [sessions](incremental.md).
 
-## Next, in order
+- **1M.5 — [Edge controls](cobblestone.md#edge-controls).** Wrapped axial reach and contrast tolerance with unchanged defaults. See the [comparison](../examples/edges.matdesk).
+
+- **1M.6 — [Tone controls](adjust.md#tone-controls).** Output-range compression and feathered band selection. See the [comparison graph](../examples/tone.matdesk).
+
+- **1M.7 — [Shaping comparison](adjust.md#shaping-comparison).** Composed levels, output black and white, hard and eased scans. [Editable example](../examples/shaping.matdesk).
+
+- **1N — [Tileable sources](sources.md).** Periodic cosine gradient and two editable generators for folded noise and rounded studs. [Example](../examples/sources.matdesk).
+
+- **1O — [Flood Fill tools](regions.md).** Local U/V, directional gradients, area, gray statistics and fitted gray patterns on the existing region grid. [Example](../examples/regions.matdesk).
+
+- **1P — [Ordered placement](splatter.md#ordered-grids).** Grid layout with stagger, jitter, density, size and rotation maps; share it across gray and color passes. [Example](../examples/grid.matdesk).
+
+- **1Q — [Artist graphs](../library/README.md#stitched-canvas).** Twill, Grunge and [stitched canvas](../examples/stitched_canvas.matdesk) with separately editable placement, weave and aging.
+
+- **1R — [Filters and warps](grayscale.md#directional-filters-and-flow).** Symmetric directional mean/min/max and multi-step XY flow with a single source lookup. [Comparison](../examples/flow.matdesk).
+
+- **1S — [Normals and channels](pbr.md#normals-and-channels).** Sobel option, typed normal encoding and decoding, reoriented detail and RGB channel access. [Comparison](../examples/channels.matdesk).
+
+- **1T — [Height-aware blending](pbr.md#height-aware-material-mixing).** Height-biased coverage, normalized normal mixing and a reusable six-channel [material blend](../examples/materials/height_mix.matdesk).
+
+- **1U — [Raster workflow](raster.md).** Explicit gray8/16 and RGB8 PNG bindings, periodic resampling and raw RGB8 channel packing. [Example](../examples/bitmap.matdesk).
+
+- **1V — [Smart masks](wear.md).** Abrasion and deposits from supplied curvature, visibility and variation. [Worn paint](../examples/wear.matdesk) uses the same graph with procedural inputs.
+
+- **1W — [Splines](path.md#continuous-mapping).** Continuous gray and color mapping by arc length on straight and smooth paths. [Trim example](../examples/curve_map.matdesk).
+
+- **1X — [Processors](processors.md).** Bounded, seeded gray pixel programs and grid stamp size programs. [Embossed dots](../examples/processors.matdesk).
+
+## Verification through 1X
+
+`cargo test --all-targets` passed 197 tests. The processor example rendered height at 384×256. Processor tests cover wrapped taps, one versus four workers, selective cache invalidation, rejected edits and overflow. The trim example rendered base color at 384×256 and height at 512² and 2048². Formatting and Clippy with warnings denied passed. Render smoke checks included [grid height](../examples/grid.matdesk) at 512² and 2048², [worn paint](../examples/wear.matdesk) at 384×256 and 512², and the supplied-map workflow in [wear](wear.md). These are functional checks, not benchmark results or a pixel-diff baseline.
+
+## Follow-up
 
 See the [material authoring gap review](node-gap-review.md) for baseline semantics. Preserve old graphs; measure progress by useful editable materials, not menu size.
 
-- **1M — Existing semantics and DSL.** Next (1M.5): add edge width and tolerance controls while preserving the axial difference default. Then extend tonal controls.
-- **1N — Sources.** Tileable noises, shapes and gradients.
-- **1O — Flood Fill.** Local coordinates, gradients, statistics and mapper on the existing region kind.
-- **1P — Placement.** Ordered grid/Tile Sampler separate from random Splatter; add per-instance controls.
-- **1Q — Artist graphs.** Reusable grunge, weathering and fabric. Separate placement from appearance; swap weave and aging on stitched canvas without rewiring.
-- **1R — Filters and warps.** Directional and multi-pass variants.
-- **1S — Normals and channels.** Explicit conventions, conversion, combination and relief quality.
-- **1T — Blending.** Height-aware masks and coherent material blends.
-- **1U — Raster workflow.** Bitmap inputs, resampling and channel packing.
-- **1V — Smart masks.** Derive wear from supplied maps, distinct from generic procedural dirt.
-- **1W — Splines.** Continuous mapping along paths.
-- **1X — Processors.** Bounded, deterministic pixel and pattern programs.
+No further feature is scheduled. Suggested next task: turn the processor and trim smoke renders into repeatable visual regression checks, including non-square, 512² and 2048² domains. Record baseline generation and comparison tolerances.
 
 Deferred research direction, not a current commitment: a compact CPU-only stdio MCP server over sessions (eval, inspect, tx, export), project-relative access and optional contact sheets, as proposed in the [research design](research/design.md). MCP remains deferred; see [decisions](decisions.md#research-snapshots-and-mcp). Track visual regressions on non-square, 512 and 2048 renders. Defer mesh workflows, HDRI and volumes. The [research inventory](research/inventory.md) is not the shipped catalog.

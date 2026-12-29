@@ -45,6 +45,21 @@ Fields are row-major finite f32 grayscale. Arithmetic runs in f64 and casts back
 - `gradient_stops(input, position, color, ...)` maps a scalar field to linear RGB through 2 to 64 stops. Positions must be strictly increasing in `[0,1]`; each color is a `Color` field, which may vary spatially. Interpolation is linear between adjacent stops and clamps to the first or last stop outside the range. Output kind is `Color`.
 - `grayscale(input)` converts a `Color` field to `Gray` using Rec.709 linear luminance `0.2126*R + 0.7152*G + 0.0722*B`. There is no implicit conversion from `Normal` or automatic gamma handling.
 
+## Tone controls
+
+The [1M.6 comparison graph](../examples/tone.matdesk) uses two new gray operations. Neither measures the image histogram. Both work on individual texels and preserve uniform inputs as uniform fields.
+
+- `histogram_compress(input,low,high)` clamps the input to [0,1], then maps it linearly into the output interval: `low + clamp(input,0,1) * (high-low)`. Require `0 <= low <= high <= 1`. Equal bounds give a constant. For example, bounds .25 and .75 map black to .25 and white to .75. In contrast, `histogram_range` maps .25 to black and .75 to white with those same bounds.
+- `histogram_band(input,low,high,feather=0)` returns one throughout the inclusive interval. Require finite `low <= high` and nonnegative feather. Outside, the weight falls linearly to zero over the feather distance on each side, measured in input units. A zero feather makes a hard cutoff. Equal bounds select a single value, or a triangular band when feather is positive.
+
+Use `levels` before compression to set input black, white and gamma. Use `histogram_scan` for a single threshold rather than a bounded selection. The existing stretch, scan, select and curve calls are unchanged.
+
+## Shaping comparison
+
+[Compare levels, scan and curves](../examples/shaping.matdesk) on the same ramp. For input black .25 and white .75, `levels(.25,.75,1)` matches `histogram_scan(.5,.5)`. Gamma .5 squares that normalized value; gamma 2 takes its square root. Add `histogram_compress(.125,.875)` after gamma for output black and white. This keeps the gamma stage reusable when only the endpoints change.
+
+For a hard cut, use a zero-width scan (equality stays black). For eased shoulders, feed a soft scan into `curve(.33333334,0,.6666667,1)`. This approximates cubic smoothstep while leaving the scan position and width independently editable. These combinations cover the grayscale comparison without changing any version 1 signatures. Per-channel corrections are a separate workflow.
+
 ## Blend modes
 
 `blend_mode(a,b,mask,mode)` accepts either two `Gray` fields or two `Color` fields with a `Gray` mask. It preserves the input kind and rejects mixed kinds or a non-gray mask. The mask is clamped to `[0,1]`; output is `a` when the mask is `0`, the blended value when `1`, and linear interpolation between them otherwise.

@@ -1,0 +1,11 @@
+# Compare input gamma, output endpoints and transition shape on one ramp.
+ramp = gradient()
+linear = ramp | levels(.25,.75,1)
+shadow = ramp | levels(.25,.75,.5)
+lift = ramp | levels(.25,.75,2)
+roughness = shadow | histogram_compress(.125,.875)
+
+# The soft scan matches linear here; the curve eases both shoulders.
+hard = ramp | histogram_scan(.5,0)
+soft = ramp | histogram_scan(.5,.5)
+eased = soft | curve(.33333334,0,.6666667,1)

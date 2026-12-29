@@ -1,0 +1,16 @@
+# Keep normal fields typed until an explicit encoding boundary.
+height = @Studs(repeats=6,cutoff=.12)
+central = normal(height,.025)
+base = normal(height,.025,filter=sobel)
+detail = normal(noise(19,73,61),.002,filter=sobel)
+combined = normal_combine(base,detail)
+encoded = normal_encode(combined,green=down)
+r = channel(encoded,red)
+g = channel(encoded,green)
+b = channel(encoded,blue)
+repacked = rgb_channels(r,g,b)
+normal = normal_decode(repacked,green=down)
+base_color = gradient_map(height,rgb(.065,.09,.12),rgb(.42,.53,.61))
+roughness = histogram_compress(height,.31,.63)
+metallic = .7
+ao = ao(height,.017)

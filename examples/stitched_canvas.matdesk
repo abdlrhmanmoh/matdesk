@@ -1,0 +1,24 @@
+# Swap only weave and aging to change the finish without replacing the seam.
+matdesk 1
+graph StitchedCanvas(seed=47, wear=.65)
+weave = @Twill(seed=$seed,repeats=8)
+aging = @Grunge(seed=$seed,amount=.48)
+
+# Placement uses neither weave nor aging. Reuse the bond in two passes.
+bond = grid_layout(20,2,seed=31,stagger=.5)
+dash = rounded_box(.5,.5,.74,.033,.015) | levels(-.004,.004,1) | invert()
+thread = splatter(bond,0,1,dash)
+crown = splatter(bond,0,wave(0,23),dash)
+channel = wave(0,2) | smoothstep(.977,1)
+
+# Weathering changes pigment and roughness, not yarn relief.
+dye = gradient_map(weave,rgb(.025,.052,.072),rgb(.135,.245,.29))
+fade = aging*$wear | clamp(0,1)
+cloth = blend(dye,rgb(.39,.345,.24),fade)
+sewn = blend(cloth,rgb(.77,.59,.32),thread)
+out base_color = sewn
+out height = .17 + weave*.24 - channel*.075 + crown*.36
+out roughness = .73 + fade*.18 - thread*.13
+out metallic = 0
+out normal = normal(height,.008)
+out ao = ao(height,.01)

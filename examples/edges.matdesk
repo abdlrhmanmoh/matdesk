@@ -1,0 +1,5 @@
+# Compare axial reach and a contrast cutoff on the same tile.
+source = noise(47,5,4)
+classic = source | edge_detect()
+wide = source | edge_detect(width=3)
+strong = source | edge_detect(width=3,tolerance=.08)

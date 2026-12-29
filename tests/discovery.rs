@@ -30,13 +30,13 @@ fn parser_inventory_and_runnable_examples() {
             .evaluate(&["result"], 23, 17)
             .unwrap_or_else(|err| panic!("{}: {err}", e.example));
     }
-    assert_eq!(counts, [32, 35, 3]);
+    assert_eq!(counts, [49, 38, 7]);
     for spec in catalog() {
         let entry = inspect(spec.name).unwrap();
         assert_eq!(entry.origin, Origin::Catalog);
         assert_eq!(entry.signature(false), spec.signature());
     }
-    for name in "gradient noise fbm cells circle rounded_box add subtract multiply invert clamp levels histogram_scan edge_detect blur slope_blur slope_warp distance nearest_source bevel flood_fill region_random warp directional_warp rgb gradient_map blend normal ao curvature scatter_layout splatter".split_whitespace() {
+    for name in "pixel_processor pattern_processor gradient wave noise fbm cells circle rounded_box add subtract multiply invert clamp levels histogram_scan edge_detect blur slope_blur slope_warp distance nearest_source bevel flood_fill region_area region_stat region_gradient region_map region_random warp flow_warp directional_warp directional_blur rgb gradient_map blend height_mask normal_mix channel rgb_channels normal_encode normal_decode normal_combine normal ao curvature grid_layout scatter_layout splatter".split_whitespace() {
         assert_eq!(inspect(name).unwrap().origin, Origin::Builtin);
     }
 }
@@ -55,7 +55,7 @@ fn cli(args: &[&str]) -> String {
 fn search_and_inspect() {
     assert_eq!(cli(&["--nodes"]).lines().count(), nodes("").count());
     assert_eq!(cli(&["--nodes", "TrAnsForm"]).lines().count(), 11);
-    assert_eq!(cli(&["--nodes", "@"]).lines().count(), 3);
+    assert_eq!(cli(&["--nodes", "@"]).lines().count(), 7);
     assert_eq!(cli(&["--nodes", "@"]), cli(&["--nodes", "generator"]));
     assert_eq!(cli(&["--nodes", "dirT"]).lines().count(), 1);
     let weathering = cli(&["--nodes", "Weathering"]);
@@ -68,6 +68,15 @@ fn search_and_inspect() {
     assert!(cli(&["--inspect", "rotate"]).contains("resample=nearest"));
     assert!(cli(&["--inspect", "blend_mode"]).contains("mode=overlay"));
     assert!(cli(&["--inspect", "stroke"]).contains("path:path"));
+    let compress = cli(&["--inspect", "histogram_compress"]);
+    assert!(compress.contains("low 0..=1, high 0..=1"));
+    assert!(compress.contains("low <= high"));
+    let band = cli(&["--inspect", "histogram_band"]);
+    assert!(band.contains("feather:number=0") && band.contains("feather >= 0"));
+    let edge = cli(&["--inspect", "edge_detect"]);
+    for part in ["width:integer=1", "tolerance:number=0"] {
+        assert!(edge.contains(part), "{edge}");
+    }
     let bevel = cli(&["--inspect", "bevel"]);
     for part in [
         "side:inward|outward=inward",
@@ -105,7 +114,15 @@ fn search_and_inspect() {
 
 #[test]
 fn embedded_matches_sources_and_reuses_cache() {
-    for (name, port) in [("Dirt", "mask"), ("Stains", "mask"), ("Fabric", "height")] {
+    for (name, port) in [
+        ("Dirt", "mask"),
+        ("Stains", "mask"),
+        ("Fabric", "height"),
+        ("Ridges", "height"),
+        ("Studs", "height"),
+        ("Grunge", "mask"),
+        ("Twill", "height"),
+    ] {
         let mut direct = Session::default();
         direct
             .load(format!("library/{}.matdesk", name.to_lowercase()))

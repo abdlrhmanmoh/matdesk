@@ -1,0 +1,11 @@
+# Supply an opaque gray height and an sRGB albedo through --bitmap.
+matdesk 1
+graph BitmapSurface(relief:gray,pigment:color,scale=.02)
+out height = relief
+out base_color = pigment
+out normal = normal(relief,$scale,sobel)
+out roughness = histogram_compress(1-relief,.38,.82)
+out metallic = 0
+out ao = ao(relief,$scale)
+# Linear data channels: ambient visibility, roughness, metallic.
+out packed = rgb_channels(ao,roughness,metallic)

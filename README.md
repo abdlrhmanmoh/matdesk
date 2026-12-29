@@ -16,6 +16,57 @@ target/release/matdesk library/stains.matdesk --interface
 target/release/matdesk examples/curve_scatter.matdesk --view quad 384 target/stitches.png
 ```
 
+For a [stitched variant](examples/stitched_canvas.matdesk), [swap Twill and Grunge](library/README.md#stitched-canvas) without changing the seam layout.
+
+## Map-driven wear
+
+[Worn paint](examples/wear.matdesk) derives abrasion and deposits from curvature and ambient visibility. [Use your own maps](docs/wear.md#supplied-maps) with the same graph.
+
+## Bitmap inputs and packed maps
+
+Bind an opaque PNG to a required graph input with `--bitmap NAME MODE FILTER FILE`. Use `--data` for packed RGB8 without sRGB conversion. [Round-trip walkthrough and Rust API](docs/raster.md) · [Example](examples/bitmap.matdesk)
+
+## Material layers
+
+[Layered plates](examples/layers.matdesk) uses one `height_mask` to mix all six PBR channels with a [reusable typed graph](examples/materials/height_mix.matdesk). See [height-aware mixing](docs/pbr.md#height-aware-material-mixing).
+
+## Normals and channels
+
+`normal(height,.025,filter=sobel)` smooths height derivatives. Use `normal_combine(base,detail)` to orient detail over a base normal. [Typed conversions and RGB channels](docs/pbr.md#normals-and-channels) · [PBR example](examples/channels.matdesk)
+
+## Directional filters and flow
+
+Use `directional_blur(input,.035,30)` to brush a gray field along a line, or `flow_warp(input,x,y,.2,steps=6)` to trace signed XY displacements. [Sampling details](docs/grayscale.md#directional-filters-and-flow) · [Comparison](examples/flow.matdesk)
+
+## Ordered placement
+
+`grid_layout(6,8,stagger=.5,scale=.95)` lays out a running bond. Reuse it across `splatter` passes for color and relief. [Grid controls](docs/splatter.md#ordered-grids) · [Editable example](examples/grid.matdesk)
+
+## Flood Fill tools
+
+Use `parts = flood_fill(mask)`, then `region_gradient(parts,45)` for local slopes or `region_map(parts,wave(3,1))` to fit stripes to each piece. See [measurements and mapping](docs/regions.md) and the [relief example](examples/regions.matdesk).
+
+## Tileable sources
+
+Use `wave(3,2,phase=.125)` for diagonal bands, `@Ridges(seed=61)` for folded noise or `@Studs(repeats=5)` for repeating relief. See [source controls](docs/sources.md) and the [combined material](examples/sources.matdesk).
+
+## Tone controls
+
+Select midtones with a soft transition, then limit the roughness range:
+
+```text
+stone = noise(47,5,4)
+roughness = stone | histogram_band(.4,.6,feather=.15) | histogram_compress(.32,.78)
+```
+
+Compare [input stretch and output compression](examples/tone.matdesk) or see [tone controls](docs/adjust.md#tone-controls).
+
+See also the [levels and curve comparison](examples/shaping.matdesk).
+
+## Edge detection
+
+Try `source | edge_detect(width=3,tolerance=.08)` to compare up to three texels in each axial direction and keep only differences above .08. See [edge controls](docs/cobblestone.md#edge-controls) and the [comparison graph](examples/edges.matdesk).
+
 ## Bevel
 
 `bevel(mask,.085)` keeps the original smooth inward shoulder. Try `mask | bevel(.085,side=outward,profile=round)` to extend the rim into the background, or `mask | bevel(.085,width_map=grain,smoothing=.4)` for a varying shoulder. Radius is a positive fraction of the shorter side. Compare [editable profiles](examples/bevel.matdesk) and see [width, smoothing and custom curves](docs/cobblestone.md#bevel-controls).
@@ -73,6 +124,10 @@ cargo run --release -- examples/curve_scatter.matdesk height 512 512 target/curv
 cargo run -- --nodes transform
 ```
 
+Use `pixel_processor(0,7,u,2,v,1,wave,1)` for diagonal bands and `pattern_processor` to program stamp sizes. See [scalar instructions](docs/processors.md) and [embossed dots](examples/processors.matdesk).
+
+Use `route | curve_map(wave(1,1),.08,12)` for a continuous patterned cord, or `curve_layout` for separate stamps. Try the [trim example](examples/curve_map.matdesk) and [mapping guide](docs/path.md#continuous-mapping).
+
 See [cells, distance and regions](docs/cobblestone.md), [math and adjustments](docs/adjust.md), [2D transforms](docs/transform.md), [paths](docs/path.md) and [CLI and grayscale nodes](docs/grayscale.md) for units, signatures and limitations. Use `--interface` on a graph file to inspect its sockets.
 
 ## Writing calls
@@ -90,13 +145,13 @@ Use positional arguments, then name controls in any order. Skip optional control
 
 ## Discover and use nodes
 
-`matdesk --nodes [FILTER]` searches names and categories (ASCII case-insensitive substring). The 70 entries are **32 built-in DSL calls, 35 catalog calls and 3 editable graphs**, not 70 kernels. Operators such as `*` are syntax for existing calls. `--inspect NAME` gives types, defaults, enforced numeric ranges, cross-argument rules, units in context and a standalone DSL example without rendering. Discovery ignores local overrides; DSL names remain case-sensitive.
+`matdesk --nodes [FILTER]` searches names and categories (ASCII case-insensitive substring). The 94 entries are **49 built-in DSL calls, 38 catalog calls and 7 editable graphs**, not 94 kernels. Operators such as `*` are syntax for existing calls. `--inspect NAME` gives types, defaults, enforced numeric ranges, cross-argument rules, units in context and a standalone DSL example without rendering. Discovery ignores local overrides; DSL names remain case-sensitive.
 
 ```sh
 matdesk --nodes noise
 matdesk --nodes @          # bundled graphs only
-matdesk --nodes weathering # Dirt and Stains
-matdesk --nodes textile    # Fabric
+matdesk --nodes weathering # Dirt, Stains and Grunge
+matdesk --nodes textile    # Fabric and Twill
 matdesk --inspect Dirt     # @Dirt also works
 printf 'cloth=@Fabric(); soil=@Dirt(); result=cloth+soil*.1\n' | matdesk - result 256 160 worn.png
 ```
@@ -107,6 +162,7 @@ Use `matdesk::discovery::nodes("")` or `matdesk::discovery::inspect("Dirt")` fro
 
 Global options may appear before or after the command; `--` ends option parsing.
 
+- `--bitmap NAME MODE FILTER FILE` supplies a required gray or color input. Repeat for multiple files. [PNG formats and filters](docs/raster.md#inputs).
 - `--threads N` sets the worker limit including the calling thread, `1..=256` (default: available parallelism capped at eight). Rust callers can use `EngineConfig::new(N).run(|| ...)`. Results never depend on the worker count. A worker panic fails the run cleanly as `Error::WorkerPanic`.
 - `--error-format text|json` selects stderr diagnostics. The default text line is unchanged: `matdesk: line 2, b (blur): blur sigma in 0..=0.25`. JSON prints one object on stderr with fields `kind`, `message`, `text`, `node`, `call`, `graph`, `line`, `file`; missing context is `null`. Rust callers get the same view from `error.report()` (`ErrorReport`), documented in [error and CLI contracts](docs/decisions.md#errors-and-cli).
 - There is no batch or continue-on-error CLI mode: each invocation runs one command and exits nonzero on error. Use a shell loop or a Rust `Session` for multiple files.

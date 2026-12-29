@@ -7,6 +7,14 @@ const GRID: u64 = 64;
 /// Irrational offset, so that centers on simple fractions of a tile avoid cell edges.
 const PHASE: f64 = 0.381_966;
 
+/// Reduction of a gray field over each connected component.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RegionStatistic {
+    Mean,
+    Min,
+    Max,
+}
+
 /// Four-connected foreground components of a periodic mask.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Regions {
@@ -114,6 +122,8 @@ impl Regions {
         Ok(Self { dims, labels, keys })
     }
 }
+
+mod measure;
 
 #[cfg(test)]
 mod tests;

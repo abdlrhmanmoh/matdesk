@@ -2,7 +2,7 @@
 
 Public repository: write workflow comparisons in Matdesk’s own terminology. Keep local paths, private reference documents and competitor branding out of files and commit messages. Preserve upstream credits and license notices.
 
-**Handoff:** 1M.4 shipped [advanced bevel](docs/cobblestone.md#bevel-controls) with two sides, five profiles, endpoint smoothing and gray width maps. Keep the original inward path and shared periodic EDT compatible. See [comparison](examples/bevel.matdesk), [cache and type tests](tests/bevel.rs) and [oracle tests](src/stone/tests.rs). Custom profiles use downstream curve, not inline handles. Next [1M.5](docs/roadmap.md): edge width and tolerance with unchanged axial default; test rectangular seams and invalid edits. Tone, general enum parameters and MCP remain deferred.
+**Handoff:** Through 1X: [scalar processors](docs/processors.md) share a bounded instruction set in src/processor.rs. Pixel programs render gray; pattern programs control stamp size in src/scatter.rs. See [example](examples/processors.matdesk) and tests/processors.rs. The [roadmap](docs/roadmap.md) has no further committed feature. Suggested next task: establish repeatable visual regression checks for the processor and trim examples on rectangular, 512² and 2048² domains; document baselines separately from performance measurements. Preserve version 1 graphs. General enum parameters and MCP remain deferred.
 
 Read [the research index](docs/research/README.md) and [design proposal](docs/research/design.md) before changing the engine. These are pinned research notes, not claims of implemented behavior. Check the current source and tests first.
 

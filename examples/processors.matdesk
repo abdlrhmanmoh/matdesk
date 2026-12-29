@@ -1,0 +1,6 @@
+# Embossed dots with a diagonal size wave and seeded variation.
+stripe = pixel_processor(0,7,u,2,v,1,wave,1)
+dots = pattern_processor(stripe,16,10,42,mul,.55,random,.2,add,.2)
+dome = wave(1,0)*wave(0,1)
+height = splatter(dots,0,dome)
+base_color = height | gradient_map(rgb(.035,.06,.08),rgb(.9,.55,.17))
