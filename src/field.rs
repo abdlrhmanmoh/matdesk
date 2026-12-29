@@ -1,0 +1,142 @@
+use crate::{Error, wrap_texel};
+use std::num::NonZeroU32;
+
+type Size = [NonZeroU32; 2];
+
+fn size([w, h]: [u32; 2]) -> Option<Size> {
+    Some([NonZeroU32::new(w)?, NonZeroU32::new(h)?])
+}
+
+fn layout(width: u32, height: u32) -> Result<(Size, usize), Error> {
+    let dims = size([width, height]).ok_or(Error::InvalidExtent)?;
+    let len = (width as usize)
+        .checked_mul(height as usize)
+        .ok_or(Error::InvalidExtent)?;
+    std::alloc::Layout::array::<f32>(len).map_err(|_| Error::InvalidExtent)?;
+    Ok((dims, len))
+}
+
+/// Finite row-major grayscale values; not restricted to [0, 1].
+#[derive(Debug, PartialEq)]
+pub struct Field {
+    dims: Size,
+    pixels: Vec<f32>,
+}
+
+impl Field {
+    pub fn new(width: u32, height: u32, pixels: Vec<f32>) -> Result<Self, Error> {
+        let (dims, len) = layout(width, height)?;
+        if len != pixels.len() {
+            return Err(Error::WrongLength);
+        }
+        if !pixels.iter().all(|x| x.is_finite()) {
+            return Err(Error::NonFinite);
+        }
+        Ok(Self { dims, pixels })
+    }
+    pub fn dimensions(&self) -> [u32; 2] {
+        self.dims.map(NonZeroU32::get)
+    }
+    pub fn pixels(&self) -> &[f32] {
+        &self.pixels
+    }
+
+    pub(crate) fn generate(
+        width: u32,
+        height: u32,
+        mut pixel: impl FnMut(usize) -> f32,
+    ) -> Result<Self, Error> {
+        let (dims, len) = layout(width, height)?;
+        let mut pixels = Vec::new();
+        pixels
+            .try_reserve_exact(len)
+            .map_err(|_| Error::InvalidExtent)?;
+        for i in 0..len {
+            let value = pixel(i);
+            if !value.is_finite() {
+                return Err(Error::NonFinite);
+            }
+            pixels.push(value);
+        }
+        Ok(Self { dims, pixels })
+    }
+
+    /// Periodic bilinear lookup. Texel (x,y) is centered at ((x+.5)/width,(y+.5)/height).
+    pub fn sample(&self, u: f64, v: f64) -> Result<f32, Error> {
+        interpolate(self.dims, u, v, Grid::Texels, |x, y| {
+            self.pixels[y as usize * self.dims[0].get() as usize + x as usize]
+        })
+    }
+}
+
+enum Grid {
+    Texels,
+    Lattice,
+}
+
+fn interpolate(
+    dims: Size,
+    u: f64,
+    v: f64,
+    grid: Grid,
+    at: impl Fn(u32, u32) -> f32,
+) -> Result<f32, Error> {
+    if !u.is_finite() || !v.is_finite() {
+        return Err(Error::NonFinite);
+    }
+    let axis = |uv: f64, n: NonZeroU32| {
+        let offset = match grid {
+            Grid::Texels => 0.5,
+            Grid::Lattice => 0.0,
+        };
+        let p = uv.rem_euclid(1.0) * f64::from(n.get()) - offset;
+        let i = p.floor() as i64;
+        let t = p - p.floor();
+        let weight = if matches!(grid, Grid::Lattice) {
+            t * t * (3.0 - 2.0 * t)
+        } else {
+            t
+        };
+        (wrap_texel(i, n), wrap_texel(i + 1, n), weight)
+    };
+    let (x0, x1, tx) = axis(u, dims[0]);
+    let (y0, y1, ty) = axis(v, dims[1]);
+    let row = |y| f64::from(at(x0, y)) * (1.0 - tx) + f64::from(at(x1, y)) * tx;
+    Ok((row(y0) * (1.0 - ty) + row(y1) * ty) as f32)
+}
+
+/// Periodic value noise with integer lattice periods per UV tile.
+#[derive(Clone, Copy, Debug)]
+pub struct Noise {
+    seed: u64,
+    periods: Size,
+}
+impl Noise {
+    pub fn new(seed: u64, periods: [u32; 2]) -> Result<Self, Error> {
+        Ok(Self {
+            seed,
+            periods: size(periods).ok_or(Error::InvalidPeriod)?,
+        })
+    }
+    pub fn sample(&self, u: f64, v: f64) -> Result<f32, Error> {
+        interpolate(self.periods, u, v, Grid::Lattice, |x, y| {
+            // SplitMix64 finalizer on a seeded, packed lattice coordinate.
+            let mut z = ((u64::from(y) << 32) | u64::from(x))
+                .wrapping_add(self.seed.wrapping_mul(0x9e3779b97f4a7c15));
+            z = (z ^ (z >> 30)).wrapping_mul(0xbf58476d1ce4e5b9);
+            z = (z ^ (z >> 27)).wrapping_mul(0x94d049bb133111eb);
+            ((z ^ (z >> 31)) >> 40) as f32 / 16777216.0
+        })
+    }
+    pub fn render(&self, width: u32, height: u32) -> Result<Field, Error> {
+        Field::generate(width, height, |i| {
+            let x = i % width as usize;
+            let y = i / width as usize;
+            self.sample(
+                (x as f64 + 0.5) / f64::from(width),
+                (y as f64 + 0.5) / f64::from(height),
+            )
+            .expect("finite texel centers")
+        })
+    }
+}

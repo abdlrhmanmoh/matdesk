@@ -1,5 +1,31 @@
 //! Headless procedural material primitives.
 
+mod field;
+mod graph;
+pub use field::{Field, Noise};
+pub use graph::{Graph, Node, Run};
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum Error {
+    InvalidExtent,
+    WrongLength,
+    NonFinite,
+    InvalidPeriod,
+    InvalidClamp,
+    EmptyName,
+    Duplicate(String),
+    Unknown(String),
+    NoTargets,
+}
+
+impl std::fmt::Display for Error {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{self:?}")
+    }
+}
+
+impl std::error::Error for Error {}
+
 /// Maps an integer texel coordinate into a repeating image axis.
 pub fn wrap_texel(index: i64, extent: std::num::NonZeroU32) -> u32 {
     index.rem_euclid(i64::from(extent.get())) as u32
