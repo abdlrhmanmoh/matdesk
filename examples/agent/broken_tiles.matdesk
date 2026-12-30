@@ -1,0 +1,237 @@
+# Old glazed wall tiles: stained, crazed and chipped down to the red clay.
+matdesk 1
+graph BrokenTiles(
+  seed: int = 7 "Layout of all damage and stains",
+  chips: number 0..1 = .5 "How many corners and edges are broken, and how far",
+  cracks: number 0..1 = .5 "Long dark cracks across a tile",
+  crazing: number 0..1 = .5 "Fine net of cracks in the glaze",
+  dirt: number 0..1 = .5 "Ageing, drips, moss and dirt",
+  cement_dark: color = srgb(24,20,14) "Joint, dirty",
+  cement_mid: color = srgb(80,71,54) "Joint, middle",
+  cement_light: color = srgb(152,142,122) "Joint, clean cement",
+  moss_dark: color = srgb(40,35,20) "Dry moss, deep",
+  moss_light: color = srgb(108,96,58) "Dry moss, tips",
+  clay_color: color = srgb(200,116,68) "Clay",
+  clay_dark: color = srgb(116,66,40) "Clay, dark hollows",
+  clay_light: color = srgb(224,160,108) "Clay, pale crumbs",
+  straw_color: color = srgb(168,148,112) "Dry roots and straw",
+  ochre_color: color = srgb(158,122,82) "Clay, dusty inside",
+  under_color: color = srgb(194,184,162) "Ground under the glaze in shallow chips",
+  crack_color: color = srgb(38,31,23) "Long cracks",
+  craze_color: color = srgb(108,92,70) "Crazing",
+  age_color: color = srgb(178,150,100) "Ageing of the glaze",
+  smear_color: color = srgb(128,110,82) "Brown smears",
+  drip_color: color = srgb(98,95,86) "Grey runs",
+  rust_color: color = srgb(162,112,44) "Rust runs",
+  glaze_warm: color = srgb(206,196,172) "Glaze, warm tiles",
+  glaze_color: color = srgb(212,206,192) "Glaze",
+  glaze_cool: color = srgb(209,208,201) "Glaze, cool tiles"
+)
+import "tile_crack.matdesk"
+# Six by six tiles of 145 mm. Lengths below are in tile pitches of 150 mm.
+surface(width=.9,height=.933,depth=.008)
+
+# ---- Tiles and joints
+t = @Tiles(columns=6,rows=6,joint=.07,aspect=.965)
+hx = .465-abs(t.px)
+hy = .4831-abs(t.py)
+# Distance to the joint with a small round corner, straight along the sides.
+kx = max(.022-hx,0)
+ky = max(.022-hy,0)
+edge = min(hx,min(hy,.022-sqrt(kx*kx+ky*ky)))
+tile = smoothstep(edge,0,.004)
+round_edge = smoothstep(min(edge,.022),-.004,.022)
+own = random(t.id,8,$seed)
+ox = u()+random(t.id,9,$seed)
+oy = v()+random(t.id,10,$seed)
+lean = (random(t.id,1,$seed)-.5)*.035+t.px*(random(t.id,2,$seed)-.5)*.04+t.py*(random(t.id,3,$seed)-.5)*.04
+wave_s = (sample(fractal(5,14,octaves=4),ox,oy)-.5)*.016
+glaze_top = .9+lean+wave_s-(1-round_edge)*.09
+glaze_h = glaze_top-crack*.05-net*.008-speck_a*.02
+
+grime = fractal(18,22,octaves=6,roughness=.65)-.5
+
+# ---- Chips. Each joint crossing has its own damage, each tile corner there its own bite.
+right = floor(t.px+1)
+low = floor(t.py+1)
+cross = modulo(t.column+right,6)+modulo(t.row+low,6)*6
+corner = t.id*4+right*2+low
+hurt = $chips*1.04-random(cross,1,$seed)
+hit = smoothstep(hurt,0,.001)*smoothstep(.76+$chips*.24-random(corner,3,$seed),0,.001)
+force = (.45+.55*random(cross,2,$seed))*(.6+.4*smoothstep(hurt,0,.3))
+flat_corner = smoothstep(random(corner,9,$seed),.82,.821)
+ax = (1-flat_corner*.35)*clamp(force*(.17+.6*random(corner,4,$seed)),.09,.42)
+ay = (1-flat_corner*.35)*clamp(force*(.17+.6*random(corner,5,$seed)),.09,.42)
+bend = 1.12+.95*random(corner,6,$seed)
+qx = max(hx,0)
+qy = max(hy,0)
+bite = (power(power(qx/ax,bend)+power(qy/ay,bend),1/bend)-1)*min(ax,ay)
+# A second, smaller shell next to the first, on one of the two sides.
+along = smoothstep(random(corner,7,$seed),.5,.501)
+lx = qx-ax*along*.85
+ly = qy-ay*(1-along)*.85
+lobe = sqrt(lx*lx+ly*ly)-min(min(ax,ay)*(.15+.4*random(corner,8,$seed)),.42-max(ax*along,ay*(1-along))*.85)
+corner_d = blend(.5,min(bite,lobe),hit)
+# Small shells along the sides: up and down the upright joints, then along the level ones.
+sv = t.id*2+right
+sh = t.id*2+low+100
+ev = (t.py-(random(sv,11,$seed)-.5)*.5)/(.05+.11*random(sv,12,$seed))
+eh = (t.px-(random(sh,11,$seed)-.5)*.5)/(.05+.11*random(sh,12,$seed))
+dv = .03+.08*random(sv,13,$seed)
+dh = .03+.08*random(sh,13,$seed)
+side_v = blend(.5,(sqrt(ev*ev+qx/dv*(qx/dv))-1)*dv,smoothstep($chips*.22-random(sv,14,$seed),0,.001))
+side_h = blend(.5,(sqrt(eh*eh+qy/dh*(qy/dh))-1)*dh,smoothstep($chips*.22-random(sh,14,$seed),0,.001))
+side_d = min(side_v,side_h)
+ragged = (fractal(21,26,octaves=2)-.5)*.07+(fractal(22,90,octaves=4,roughness=.5)-.5)*.012
+chip_d = min(corner_d,side_d)+ragged
+chip = (1-smoothstep(chip_d,-.002,.002))*tile
+into = max(0-chip_d,0)
+
+flat_side = smoothstep(random(t.id*2+low+right*200,15,$seed),.5,.501)
+shallow = blend(flat_corner,flat_side,smoothstep(corner_d-side_d,0,.001))
+# Broken clay: tilted facets, a coarse grain and small pits, deeper toward the joint.
+bx = u()+(fractal(23,30,octaves=4)-.5)*.03
+by = v()+(fractal(24,30,octaves=4)-.5)*.03
+facet_a = sample(voronoi(25,27,output=facet),bx,by)-.5
+facet_b = sample(voronoi(26,64,output=facet),bx,by)-.5
+clay_n = fractal(27,40,octaves=7,roughness=.62)-.5
+cloud_c = fractal(48,20,octaves=5)
+pit_some = voronoi(28,120,output=shade)
+pit_zone = smoothstep(fractal(68,22,octaves=4),.42,.62)
+pit = (1-smoothstep(voronoi(28,120)+clay_n*.8+fine*.3,.04,.28))*smoothstep(pit_some+clay_n*.6,.86,.92)*pit_zone
+# Many tiny pores.
+pock = (1-smoothstep(voronoi(67,330)+fine*.3,.05,.3))*smoothstep(clay_n,-.12,.1)*pit_zone
+# Shell-shaped ledges that follow the outline of the break.
+beds = into*13+(fractal(30,16,octaves=5)-.5)*5
+ledge = floor(beds)+smoothstep(beds-floor(beds),.55,1)
+step_line = smoothstep(beds-floor(beds),.6,.8)*(1-smoothstep(beds-floor(beds),.9,1))
+crest = fractal(47,24,octaves=6,roughness=.55,style=ridged)-.5
+clay_h = .71-smoothstep(into,0,.13)*.12-clamp(ledge-into*13,-3,3)*.05-into*.5+facet_a*.34+facet_b*.15+clay_n*.17+crest*.1+fine*.06-pit*.07-pock*.05
+flake = sample(voronoi(63,34,output=border),bx,by)*.176
+flake_line = (1-smoothstep(flake,.001,.006))*smoothstep(cloud_c,.45,.6)
+under_h = .82-smoothstep(into,0,.1)*.07+(sample(voronoi(63,34,output=facet),bx,by)-.5)*.05+clay_n*.07-flake_line*.06
+lip_w = .005+(fractal(29,60,octaves=3)-.5)*.011
+lip = chip*(1-smoothstep(into-lip_w,-.002,.002))
+broken_h = min(blend(clay_h,under_h,shallow),glaze_top-.05)
+chipped_h = blend(broken_h,glaze_top-.05,lip)
+
+# ---- Cracks. Every tile has its own frame, so a crack ends at the joint.
+# One from a corner, more likely where that corner is broken.
+cr = floor(random(t.id,20,$seed)*2)
+cl = floor(random(t.id,21,$seed)*2)
+from_hurt = $chips*1.04-random(modulo(t.column+cr,6)+modulo(t.row+cl,6)*6,1,$seed)
+cx = .465+t.px*(1-2*cr)
+cy = .4831+t.py*(1-2*cl)
+cdx = .3+.7*random(t.id,22,$seed)
+cdy = .3+.7*random(t.id,23,$seed)
+cn = sqrt(cdx*cdx+cdy*cdy)
+ck = random(t.id,24,$seed)
+corner_crack = @TileCrack(preview=0,s=(cx*cdx+cy*cdy)/cn,t=(cy*cdx-cx*cdy)/cn,key=ck,length=.55+.6*random(t.id,25,$seed),width=.006+.003*ck)
+corner_on = smoothstep($cracks*(.12+.7*smoothstep(from_hurt,0,.001))-random(t.id,26,$seed),0,.01)
+# One from a side.
+es = floor(random(t.id,30,$seed)*4)
+upright = floor(es/2)
+flip = 1-2*modulo(es,2)
+place = (random(t.id,31,$seed)-.5)*.6
+ex = blend(.4831+t.py*flip,.465+t.px*flip,upright)
+ey = blend(t.px,t.py,upright)-place
+slant = (random(t.id,32,$seed)-.5)*1.1-place
+en = sqrt(1+slant*slant)
+ek = random(t.id,33,$seed)
+side_crack = @TileCrack(preview=0,s=(ex+ey*slant)/en,t=(ey-ex*slant)/en,key=ek,length=.35+.65*random(t.id,34,$seed),width=.005+.003*ek)
+side_on = smoothstep($cracks*.42-random(t.id,35,$seed),0,.01)
+# A round crack where a corner has not fallen yet.
+wait = (1-hit)*smoothstep($cracks*.22-random(corner,36,$seed),0,.01)
+arc_r = .2+.2*random(corner,37,$seed)
+arc_d = abs(sqrt(qx*qx+qy*qy*(.7+.7*random(corner,38,$seed)))-arc_r+ragged*1.3)
+arc = (1-smoothstep(arc_d,.0015,.0055))*wait
+whole = tile*(1-chip)
+broken_line = .72+.28*smoothstep(fractal(40,45,octaves=4),.38,.55)
+crack = clamp(max(corner_crack*corner_on,side_crack*side_on,arc*.8)*broken_line,0,1)*whole
+# The net in the glaze: each generation of cracks stops at the one before.
+nx = ox+(fractal(41,24,octaves=3,roughness=.45)-.5)*.017
+ny = oy+(fractal(42,24,octaves=3,roughness=.45)-.5)*.017
+net1 = sample(voronoi(43,20,18,output=border),nx,ny)*.31
+part1 = sample(voronoi(43,20,18,output=shade),nx,ny,nearest)
+nx2 = nx+part1*.61
+ny2 = ny+part1*.37
+net2 = sample(voronoi(44,38,34,output=border),nx2,ny2)*.165
+part2 = sample(voronoi(44,38,34,output=shade),nx2,ny2,nearest)
+net3 = sample(voronoi(45,72,output=border),nx2+part2*.43,ny2+part2*.71)*.083
+weak = sample(fractal(46,26,octaves=5),ox,oy) | auto_levels()
+net_own = random(t.id,39,$seed)
+net_t = clamp($crazing*2*net_own*net_own*1.15+($crazing-.5)*.7,0,1)
+net_a = (1-smoothstep(net1,.0005,.0034))*smoothstep(net_t+weak*.5,.4,.8)
+net_b = (1-smoothstep(net2,.0004,.0029))*smoothstep(net_t*1.1+weak*.7,.75,1.2)*.8
+net_c = (1-smoothstep(net3,.0003,.0025))*smoothstep(net_t+weak*.8,1.1,1.6)*.6
+net = max(net_a,net_b,net_c)*smoothstep($crazing,0,.1)*whole
+
+# ---- Stains. Ageing in upright washes, runs that start at a level joint or a chip.
+wash = sample(fractal(50,36,3,octaves=5,roughness=.45),ox,oy)*.68+sample(fractal(59,140,4,octaves=4),ox,oy)*.32 | auto_levels()
+cloud = sample(fractal(51,10,octaves=6,roughness=.42),ox,oy) | auto_levels()
+fine = fractal(52,150,octaves=4,roughness=.75)-.5
+aged = .15+.95*random(t.id,41,$seed)
+by_joint = 1-smoothstep(min(hx,hy)+(cloud-.5)*.08,0,.14)
+foot = smoothstep(t.py+(wash-.5)*.2+fine*.1,.33,.5)*(.3+.7*cloud)
+age = clamp((smoothstep(wash*.72+cloud*.4,.38,.92)*1.15+by_joint*(.2+.6*cloud)+foot*.5)*aged*(1+fine*.25)*$dirt*2.1,0,1)
+smear = smoothstep(cloud*.7+wash*.5+(random(t.id,42,$seed)-.5)*.45,.8,1.1)*$dirt*1.2
+level_joint = 1-smoothstep(hy,0,.003)
+source = max(level_joint,chip)
+run_grey = @Leaks(source=source,seed=$seed,length=.15,amount=$dirt,wander=0)
+run_g = clamp(run_grey*smoothstep(fractal(53,80,16,octaves=5,roughness=.6),.36,.62)*smoothstep($dirt,0,.2),0,1)
+# Rust comes in single thin lines.
+line_n = floor(u()*96)
+line_x = abs(u()*96-line_n-.5+(random(line_n,43,$seed)-.5)*.5)
+line_on = smoothstep($dirt*.18-random(line_n,t.row+44,$seed),0,.001)
+line_w = line_x+(fractal(57,40,18,octaves=4)-.5)*.3
+thread = smoothstep(.34-line_x,0,.02)*line_on
+run_r = extend(thread*max(level_joint*smoothstep(0-t.py,0,.01),chip*(1-shallow)),.13,90,linear,map=random(line_n,45,$seed))
+rust_n = fractal(54,110,46,octaves=5,roughness=.65)
+rusty = clamp(smoothstep(run_r*.75+(rust_n-.5)*1.4-line_w*2.3,-.1,.45)*smoothstep(run_r,.02,.25)*.9,0,1)
+rust_core = smoothstep(run_r*.55+(fractal(55,150,70,octaves=4,roughness=.6)-.5)*2.4-line_w*2.4,.08,.36)*smoothstep(run_r,.05,.25)*smoothstep(random(line_n,46,$seed),.15,.45)
+speck_own = voronoi(56,190,output=shade)
+speck_size = smoothstep(speck_own+(fractal(58,14,octaves=4)-.5)*.5,.86,1.15)*.2
+speck_a = smoothstep(speck_size-voronoi(56,190)+fine*.55,.02,.12)*smoothstep(speck_size,0,.02)
+border = (1-smoothstep(edge+grime*.02,.001,.016))*$dirt
+
+cem = @Plaster(seed=$seed,trowel=.2,pits=1,waves=.8,sand=1)
+crumb = fractal(8,70,octaves=6,roughness=.72)-.5
+patch = fractal($seed,9,octaves=5) | auto_levels()
+moss = @MossClumps(seed=$seed,clumps=1800,clump_size=.05,shoots=32000,shoot_size=.01,lush=.7)
+moss_on = smoothstep(patch*.7+moss.clump*.5+$dirt*.5,1.02,1.2)*smoothstep($dirt,0,.2)
+stretch = fractal(70,13,octaves=4) | auto_levels()
+sand = (fractal(61,260,octaves=3,roughness=.85)-.5)*.5+(.45-voronoi(62,300))*.35
+crumbs = (1-smoothstep(voronoi(65,150)+crumb*1.5+sand*.6,.16,.42))*smoothstep(voronoi(65,150,output=shade)+(patch-.5)*.5,.84,.9)
+void = max(smoothstep(fractal(64,95,octaves=5,roughness=.62),.53,.63),smoothstep(edge+crumb*.03,-.014,-.002)*.8)*(1-crumbs)
+cem_h = .22+(cem.height-.5)*.12+crumb*.36+sand*.22+(patch-.5)*.1-void*.15+crumbs*.09
+straw = splatter(stamp_keep(scatter_layout(66,5200,.012,.034,360,density=smoothstep(patch,.45,.75)),1-tile,above=.5),0,smoothstep(stroke(bezier("M.05 .5C.3 .3 .6 .75 .95 .45"),.05,end=.2),-.03,.01)|invert(),blend=max,vary=.4)*smoothstep(.03-min(hx,hy),0,.01)*smoothstep($dirt,0,.4)
+joint_h = clamp(cem_h+moss_on*moss.height*.26,.02,.62)
+
+out height = blend(joint_h,blend(glaze_h,chipped_h,chip),tile)+straw*(1-tile)*.12 | clamp(0,1)
+out normal = normal(height,$surface.scale,filter=sobel,aspect=$surface.aspect)
+out ao = occlusion(height,.012,$surface.scale,aspect=$surface.aspect)
+
+# ---- Color
+open_joint = smoothstep(hurt,0,.2)*(1-smoothstep(sqrt(hx*hx+hy*hy)+crumb*.2,.04,.26))
+cem_c = gradient_stops(stretch*.42+.1+open_joint*.42+crumb*1.25+sand*.6+grime*1.1-($dirt-.5)*.4+(cem.height-.55)*.3,.1,cement_dark,.45,cement_mid,.9,cement_light)
+cem_v = blend(blend(cem_c,cement_dark,void*.85),cement_light,crumbs*(.15+.45*stretch))
+joint_c = blend(cem_v,blend(moss_dark,moss_light,clamp(moss.tone*.6+moss.height*.6,0,1)),moss_on*.8)
+mortar_c = blend(cement_mid,cement_light,clamp(.55+crumb*1.6,0,1))
+clay_dirt = smoothstep(into+grime*.22+facet_a*.05+(random(corner,17,$seed)-.35)*.12,.02,.11)*smoothstep($dirt,0,.55)
+hollow = smoothstep((fractal(69,15,octaves=6,roughness=.55)-.5)*1.5+.2-min(qx,qy)*2.2-(clay_h-.62)*.9,.12,.42)*smoothstep(into,.02,.07)*smoothstep($dirt,-.2,.7)
+smear_on = smoothstep(random(cross,16,$seed)*.4+crumb*.7+grime*.5-min(qx,qy)*3.4,.2,.24)*chip*(1-shallow)
+clay_t = .56+facet_a*.42+facet_b*.26+clay_n*.6+crest*.2+fine*.6-pit*.4-pock*.25-step_line*.25
+clay_c = blend(gradient_stops(clay_t,.1,clay_dark,.5,clay_color,.95,clay_light),blend(gradient_stops(clay_t+grime*.3,0,clay_dark,.5,ochre_color,1,clay_light),cement_mid,clamp(grime*1.3+(patch-.5)*.5,0,.55)),clay_dirt*.8)
+under_t = clamp(.1+(1-smoothstep(into+clay_n*.06,.0,.07))*.45+grime*.7+clay_n*.5,0,.8)*smoothstep($dirt,-.4,.5)
+under_c = blend(blend(under_color,cement_mid,under_t),crack_color,flake_line*.6)
+rim_dirt = smoothstep(into-lip_w,-.001,.002)*(1-smoothstep(into-lip_w,.003,.014))*smoothstep(cloud_c+shallow*.16,.42,.6)*smoothstep($dirt,-.2,.5)
+broken_c = blend(blend(blend(blend(blend(clay_c,cement_dark,hollow*.72),under_c,shallow),mortar_c,smear_on*.75),crack_color,rim_dirt*.65),blend(glaze_color,clay_light,.25),lip*.85)
+glaze_p = gradient_stops(own+(cloud-.5)*.25,0,glaze_warm,.45,glaze_color,1,glaze_cool)
+stain_1 = blend(blend(glaze_p,age_color,age*.6),smear_color,max(smear*.6,foot*$dirt*.4))
+stain_2 = blend(stain_1,drip_color,max(run_g*.62,border*.6))
+stain_3 = blend(blend(stain_2,rust_color,rusty*.8),crack_color,rust_core*.8)
+glaze_c = blend(blend(stain_3,craze_color,net*(.45+.4*net_t)),crack_color,max(crack*.92,speck_a*.8))
+out base_color = blend(blend(joint_c,blend(glaze_c,broken_c,chip),tile),blend(moss_dark,straw_color,straw),smoothstep(straw,.1,.4)*.9)
+glaze_r = clamp(.3+cloud*.06+fine*.08+age*.16+smear*.2+run_g*.3+rusty*.35+border*.3+net*.15+crack*.5,.2,.9)
+out roughness = blend(.95,blend(glaze_r,.93,chip),tile)
+out metallic = 0
