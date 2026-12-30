@@ -16,16 +16,26 @@ crease_closed = srgb(70,37,10)
 crease_open = srgb(136,90,46)
 rubbed_color = srgb(150,102,56)
 
-h = @Hide(seed=$seed,stretch=$stretch)
+# Small upright pebbles between short creases; bands of skin are pulled open further.
+bendx = fractal($seed,16,octaves=4)-.5
+bendy = fractal($seed,17,octaves=4)-.5
+cell = voronoi($seed,150,64,jitter=.95,output=border) | warp(bendx,bendy,.012)
+strain = smoothstep(fractal($seed,7,4,octaves=6),.3,.8)*$stretch
+keep = smoothstep(fractal($seed,60,40,octaves=3),.25,.6)
+line = (1-smoothstep(cell/(.12+strain*.04),.1,1))*(.3+keep*.7)
+hair = fractal($seed,260,octaves=3,roughness=.8)-.5
+wrinkle = fractal($seed,110,70,octaves=4,roughness=.6,style=ridged)
+pores = 1-smoothstep(voronoi($seed,190,output=near),.05,.26)
+puff = smoothstep(cell,0,.5)
 wide = fractal($seed,3,octaves=7)-.5
 fine = fractal($seed,190,octaves=4,roughness=.75)-.5
-out height = h.height
+out height = .4+puff*.3-line*.2-pores*.05+hair*.07-wrinkle*.05+(fractal($seed,4,2,octaves=5)-.5)*.3 | clamp(0,1)
 out normal = normal(height,$surface.scale,filter=sobel)
 out ao = occlusion(height,.006,$surface.scale)
-hide = gradient_stops(.5+wide*.4*$color_variation+fine*.6-h.pores*.3,.1,hide_dark,.5,hide_mid,.9,hide_light)
+hide = gradient_stops(.5+wide*.4*$color_variation+fine*.6-pores*.2,.1,hide_dark,.5,hide_mid,.9,hide_light)
 # Pulled creases show the paler inside, closed ones hold dark wax.
-crease = blend(crease_closed,crease_open,.35+h.strain*.9)
-rubbed = blend(hide,rubbed_color,(1-h.line)*smoothstep(fractal($seed,7,octaves=8)+fine*.3,.5,.8)*$wear)
-out base_color = blend(rubbed,crease,h.line*(.4+h.strain*.25))
-out roughness = .74-$polish*.3+h.line*.14+fine*.2+wide*.12 | clamp(.05,1)
+crease = blend(crease_closed,crease_open,.35+strain*.9)
+rubbed = blend(hide,rubbed_color,(1-line)*smoothstep(fractal($seed,7,octaves=8)+fine*.3,.5,.8)*$wear)
+out base_color = blend(rubbed,crease,line*(.35+strain*.2))
+out roughness = .74-$polish*.3+line*.14+fine*.2+wide*.12 | clamp(.05,1)
 out metallic = 0

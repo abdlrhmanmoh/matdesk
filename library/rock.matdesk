@@ -1,0 +1,63 @@
+# Broken rock with flat faces and sharp ridges, from a massive block to thin beds that step in and out. crack is white in the splits, bed is a random value per layer, face a value per broken face.
+matdesk 1
+graph Rock(
+  seed: int = 12 "Which piece of rock",
+  scale: int 1..8 = 1 "Repeats the broken faces smaller; 1 for a close look at a cliff",
+  layers: int 1..64 = 9 "Beds down the tile",
+  layered: number 0..1 = .5 "0 for massive rock, 1 for bedded rock with ledges",
+  fracture: number 0..1 = .5 "Splits and broken corners",
+  erosion: number 0..1 = .35 "0 for fresh sharp breaks, 1 for worn round edges",
+  grain: number 0..1 = .5 "Roughness of the faces"
+)
+local Break(seed=1, long=.8)
+    # One broken corner: a few flat faces that meet in ridges, falling away to all sides.
+    x = u()-.5
+    y = (v()-.5)/$long
+    n = (fractal($seed,5,octaves=5,roughness=.5)-.5)*.05
+    out height = min(.62-(x*.8+y*.25)*1.1,.6+(x*.45-y*.9)*1.25,.66+(x*.35+y*.95)*1.2,.7+x*1.5-y*.2)+n | clamp(0,1)
+    out mask = 1-smoothstep(max(abs(x*.95+y*.3),abs(x*.3-y*.95)),.47,.5)
+end
+bendx = fractal($seed,3,octaves=8,roughness=.5)-.5
+bendy = fractal($seed,4,octaves=8,roughness=.5)-.5
+fine = fractal($seed,18,octaves=7,roughness=.6)-.5
+a = @Break(seed=1,long=.9)
+b = @Break(seed=2,long=.6)
+d = @Break(seed=3,long=.75)
+# Faces at three sizes, piled so that every meeting line is a hard ridge.
+big = splatter(scatter_layout($seed,42,.3,.62,360),0,a.height,a.mask,b.height,b.mask,d.height,d.mask,filter=area,blend=max,vary=.5)
+mid = splatter(scatter_layout($seed,420,.08,.22,360),0,b.height,b.mask,a.height,a.mask,d.height,d.mask,filter=area,blend=max,vary=.6)
+bit = splatter(scatter_layout($seed,4200,.02,.075,360),0,d.height,d.mask,b.height,b.mask,a.height,a.mask,filter=area,blend=max,vary=.7)
+x = (u()+bendx*.025+fine*.004)*$scale
+y = (v()+bendy*.025+fine*.004)*$scale
+f0 = auto_levels(sample(big,x,y))
+f1 = auto_levels(sample(mid,x+f0*.02,y-f0*.02))
+f2 = auto_levels(sample(bit,x-f1*.012,y+f1*.012))
+crag = f0*.66+f1*.26+f2*.08
+# Beds follow a slow fold and jump at the splits.
+fold = (fractal($seed,2,octaves=4,roughness=.4)-.5)*.1+(f0-.5)*.07+(f1-.5)*.02+fine*.006
+t = (v()+fold)*$layers
+row = modulo(floor(t),$layers)
+part = fract(t)
+hard = random(row,3,$seed)
+t2 = (v()+fold+bendx*.012)*$layers*5
+row2 = modulo(floor(t2),$layers*5)
+part2 = fract(t2)
+hard2 = random(row2,7,$seed)
+# Hard beds stand out with a sharp lip and a shadowed foot.
+lip = smoothstep(part,0,.06)*(1-smoothstep(part,.8,1)*.3)
+lip2 = smoothstep(part2,0,.12)*(1-smoothstep(part2,.5,1)*.6)
+# Some beds are thick and plain, others split into thin sheets.
+sheets = smoothstep(random(row,11,$seed),.45,.55)
+ledge = hard*lip*.8+hard2*lip2*.2*sheets
+bedded = crag*.5+ledge*.5
+c = @Cracks(seed=$seed,scale=2,width=.012,branches=.4,wobble=.8)
+split = c.mask*smoothstep(fractal($seed,5,octaves=5)+$fracture*.4,.68,.8)
+rough = (fractal($seed,60,octaves=6,roughness=.7)-.5)*$grain
+raw = blend(crag,bedded,$layered)+rough*.045+(f2-.5)*.08*$fracture
+# Weather rounds the ridges and leaves the faces.
+worn = blur(raw,.006)
+round = blend(raw,min(raw,worn+.01)+rough*.03,$erosion)
+out crack = split
+out bed = hard*.6+hard2*.4
+out face = f1
+out height = .12+round*.86-split*.14*(.3+$fracture) | clamp(0,1)

@@ -43,7 +43,7 @@ fired = gradient_stops(.5+(r.tone-.5)*2*$color_variation+clay*.22,0,brick_dark,.
 burnt = blend(fired,burnt_color,smoothstep(own+clay*.5,.72,.9)*.8)
 grained = blend(blend(burnt,dust_color,clamp(sand*.6+drag*.45,0,.5)),grime_color,clamp(crumb*-.8-drag*.4+sand*-.4,0,.5))
 flake = @Peeling(seed=$seed,scale=11,amount=.55,flake=.7)
-coat = (1-flake.bare)*smoothstep(random(s.id,13,$seed)+wide*.2-(1-$paint),0,.02)*r.mask
+coat = (1-flake.bare)*smoothstep(random(s.id,16,$seed)+wide*.2-(1-$paint),0,.02)*r.mask
 painted = blend(grained,blend(paint_dark,paint_light,sand+.5),coat*.8)
 mortar = gradient_stops(.5+crumb*.7+sand*.7,.1,mortar_dark,.5,mortar_mid,.9,mortar_light)
 lime = smoothstep(clay+crumb*.8+sand*.4+wide*.5+$smear*.5-smoothstep(s.edge,0,.3)*.12,.2,.55)

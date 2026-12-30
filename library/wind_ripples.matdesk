@@ -1,0 +1,37 @@
+# Sand combed by the wind: ripples that split and join, steeper on the sheltered side, over low dunes. crest is white on the ridges, grain is one value per sand grain.
+matdesk 1
+graph WindRipples(
+  seed: int = 4 "Which stretch of sand",
+  rows: int 6..96 = 20 "Ripples down the tile",
+  strength: number 0..1 = .6 "Height of the ripples; 0 for smooth sand",
+  steep: number 0..1 = .5 "How much steeper the sheltered side is",
+  wander: number 0..1 = .5 "How far ripples bend",
+  dunes: number 0..1 = .4 "Broad rise and fall below",
+  grain: number 0..1 = .5 "Visible sand grains"
+)
+local Comb(at:gray)
+    out shape = (sample(wave(1,0),at,0)-.5)*2
+end
+bend = (fractal($seed,2,octaves=5,roughness=.42)-.5)*$wander*2.6
+slip = (fractal($seed,3,octaves=5,roughness=.42)-.5)*$wander*2.6
+# Rows of nearly the same spacing and heading drift in and out of step: that is where ripples fork.
+k0 = @Comb(at=v()*$rows+bend+.1)
+k1 = @Comb(at=v()*$rows+u()+slip+.63)
+k2 = @Comb(at=v()*$rows-u()+bend+.27)
+k3 = @Comb(at=v()*($rows+1)+u()*2+slip+.81)
+k4 = @Comb(at=v()*($rows-1)-u()*2+bend+.44)
+k5 = @Comb(at=v()*($rows+2)-u()+bend+.05)
+k6 = @Comb(at=v()*($rows-2)+u()+slip+.92)
+k7 = @Comb(at=v()*($rows+2)+u()*3+slip+.35)
+k8 = @Comb(at=v()*($rows-2)-u()*3+bend+.58)
+sum = k0+k1*.9+k2*.9+k3*.75+k4*.75+k5*.55+k6*.55+k7*.45+k8*.45
+even = sum/(sqrt(blur(sum*sum,.03))*1.42+.25)
+# Grains climb the long side and drop off the crest.
+lean = sample(even,u(),v()+even*$steep*.17/$rows)
+ridge = clamp(lean*.5+.5,0,1)
+gust = .55+fractal($seed,4,octaves=5)*.8
+dune = fractal($seed,1,octaves=5,roughness=.35)-.5
+dust = fractal($seed,170,octaves=3,roughness=.9)-.5
+out crest = smoothstep(ridge,.5,.95)*$strength
+out grain = random(floor(u()*900),floor(v()*900),$seed)
+out height = .4+(power(ridge,1.25)-.45)*$strength*.42*gust+dune*$dunes*.8+dust*$grain*.09 | clamp(0,1)

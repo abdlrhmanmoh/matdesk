@@ -26,6 +26,6 @@ ecru = gradient_stops(dye,.1,filling_dark,.9,filling_pale)
 out height = d.height*.8+wide*.12+.1 | clamp(0,1)
 out normal = normal(height,$surface.scale,filter=sobel)
 out ao = occlusion(height,.004,$surface.scale)
-out base_color = blend(blend(ecru,indigo,d.warp),slub_color,d.slub)
+out base_color = blend(blend(ecru,indigo,d.warp),slub_color,d.slub*.4)
 out roughness = $roughness+(d.tone-.5)*.12 | clamp(0,1)
 out metallic = 0

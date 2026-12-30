@@ -1,0 +1,25 @@
+# Clay tiles in an empty house: dust lies on the flat and gathers in the joints. Needs quarry_tiles.matdesk beside it.
+matdesk 1
+graph DustyTiles(
+  seed: int = 15 "Dust layout",
+  amount: number 0..1 = .42 "How much dust has gathered",
+  breakup: number 0..1 = .5 "Uneven patches",
+  wiped: number 0..1 = .4 "Tracks where the dust was brushed away"
+)
+import "quarry_tiles.matdesk"
+surface(width=1.5,height=1.5,depth=.012)
+# Colors
+dust_pale = srgb(186,174,154)
+dust_dark = srgb(142,128,108)
+
+g = @QuarryTiles()
+s = @Settle(ground=g.height,seed=$seed,amount=$amount,breakup=$breakup,thickness=.08,hollows=1,grit=.9,softness=.9,scale=3,smoothing=.2,steepness=.02)
+track = @Smudges(seed=$seed,size=.4,amount=$wiped,streaks=.8)
+speck = fractal(3,200,octaves=3,roughness=.9)-.5
+film = clamp(s.mask*(1-track*.8*(1-s.deep))+speck*.35*s.mask,0,1)
+out height = blend(g.height,s.height,film)
+out normal = normal(height,$surface.scale,filter=sobel)
+out ao = g.ao
+out base_color = blend(g.base_color,blend(dust_dark,dust_pale,clamp(.6+speck,0,1)),film*.7)
+out roughness = blend(g.roughness,.95,film) | clamp(.05,1)
+out metallic = 0

@@ -1,0 +1,45 @@
+# Leaded window: hand-made colored panes with waves and bubbles, dull lead and shiny solder, soot along the strips.
+matdesk 1
+graph StainedGlass(
+  seed: int = 9 "Cut and colors of the panes",
+  columns: int 1..64 = 5 "Panes across",
+  rows: int 1..64 = 5 "Panes down",
+  uneven: number 0..1 = .85 "0 for a regular grid, 1 for freely cut panes",
+  lead_width: number .01...4 = .11 "Lead strip, in panes",
+  streaks: number 0..1 = .5 "Swirls of darker color inside a pane",
+  waves: number 0..1 = .6 "Unevenness of hand-made glass",
+  bubbles: int 0..4096 = 120 "Air bubbles",
+  soot: number 0..1 = .5 "Dirt along the lead"
+)
+surface(width=.8,height=.8,depth=.008)
+# Colors
+glass_red = srgb(196,30,34)
+glass_amber = srgb(240,160,30)
+glass_green = srgb(38,140,72)
+glass_blue = srgb(28,72,190)
+glass_violet = srgb(120,48,150)
+glass_clear = srgb(236,226,190)
+lead_dark = srgb(66,68,70)
+lead_light = srgb(112,114,115)
+solder_color = srgb(178,180,178)
+soot_color = srgb(34,28,22)
+
+p = @LeadedPanes(seed=$seed,columns=$columns,rows=$rows,uneven=$uneven,width=$lead_width)
+g = @CastGlass(seed=$seed,reeded=0,hammered=.25,dimples=30,waves=$waves,bubbles=$bubbles)
+swirl = fractal($seed,3,9,octaves=6,roughness=.5) | flow_warp(fractal(4,3,octaves=3)-.5,fractal(5,3,octaves=3)-.5,.2,8)
+pick = fract(p.id*7.13)
+one = blend(glass_red,glass_amber,smoothstep(pick,.18,.181))
+two = blend(one,glass_green,smoothstep(pick,.36,.361))
+three = blend(two,glass_blue,smoothstep(pick,.52,.521))
+four = blend(three,glass_violet,smoothstep(pick,.72,.721))
+hue = blend(four,glass_clear,smoothstep(pick,.84,.841))
+deep = blend(hue,blend(hue,rgb(0,0,0),.55),smoothstep(swirl,.35,.75)*$streaks)
+grit = fractal(7,120,octaves=5,roughness=.8)-.5
+sooty = (1-smoothstep(p.edge+grit*.25,.02,.22))*(1-p.lead)*$soot
+metal = blend(blend(lead_dark,lead_light,clamp(.5+grit,0,1)),solder_color,p.solder*.7)
+out height = blend(.18+(g.height-.3)*.3,p.height,p.lead) | clamp(0,1)
+out normal = normal(height,$surface.scale,filter=sobel)
+out ao = occlusion(height,.01,$surface.scale)
+out base_color = blend(blend(deep,soot_color,sooty*.85),metal,p.lead)
+out roughness = blend(.05+sooty*.7+g.bubble*.05,.55-p.solder*.2+grit*.25,p.lead) | clamp(.04,1)
+out metallic = p.lead
