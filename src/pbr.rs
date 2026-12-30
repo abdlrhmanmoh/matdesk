@@ -743,6 +743,17 @@ pub fn srgb_to_linear(x: f32) -> f32 {
 /// Linear preview of a plane, lit from the upper left. Reflections are those of a floor seen
 /// at an angle, the same for every texel, so that the picture of a tile still repeats.
 pub fn shade(base: [f32; 3], n: [f32; 3], ao: f32, roughness: f32, metallic: f32) -> [f32; 3] {
+    shade_glass(base, n, ao, roughness, metallic, None)
+}
+/// The same with a share of the diffuse light replaced by what lies behind.
+pub(crate) fn shade_glass(
+    base: [f32; 3],
+    n: [f32; 3],
+    ao: f32,
+    roughness: f32,
+    metallic: f32,
+    glass: Option<studio::Glass>,
+) -> [f32; 3] {
     let dot = |v: [f32; 3]| (v[0] * n[0] + v[1] * n[1] + v[2] * n[2]).clamp(0., 1.);
     let nl = dot([-0.6, 0.48, 0.64]);
     let r = roughness.clamp(0., 1.);
@@ -750,6 +761,12 @@ pub fn shade(base: [f32; 3], n: [f32; 3], ao: f32, roughness: f32, metallic: f32
     let a = ao.clamp(0., 1.);
     let base = base.map(|x| x.clamp(0., 1.));
     let [n, eye] = [n, studio::ABOVE].map(studio::lay);
-    let mirrored = studio::reflection(n, eye, base, r, m);
-    std::array::from_fn(|i| a * (base[i] * (1. - m) * (0.23 + 1.18 * nl) + mirrored[i]))
+    let straight = glass.map_or(0.04, |g| studio::mirror(g.ior));
+    let mirrored = studio::reflection(n, eye, base, r, m, straight);
+    let clear = glass.map_or(0., |g| g.clear);
+    std::array::from_fn(|i| {
+        let body = base[i] * (1. - m);
+        let through = glass.map_or(0., |g| clear * body * g.behind[i]);
+        a * (body * (1. - clear) * (0.23 + 1.18 * nl) + mirrored[i]) + through
+    })
 }

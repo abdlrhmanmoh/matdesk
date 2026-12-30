@@ -28,6 +28,8 @@ out metallic = 0
 
 - **Maps.** A material needs `out` lines named base_color, normal, ao, roughness, metallic and height. opacity, emissive and subsurface are optional.
 - **Recolor from outside.** The complete materials declare their colors as parameters, so `set` can change them: `{"brick_mid": "srgb(60,90,140)"}`.
+- **Maps.** A material needs `out` lines named base_color, normal, ao, roughness, metallic and height. opacity, emissive, subsurface and transmission are optional.
+- **Light through a material.** `opacity` cuts holes, as in leaves on a card or a wire mesh. `transmission` is glass, clear water and gems: white is clear, `base_color` tints it, `roughness` frosts it, and `surface(...,ior=1.33)` sets the refractive index, 1.5 for glass by default. `subsurface` is the glow of wax, skin, marble and leaves.
 - **Types.** gray, color, normal, region, path and layout do not mix by themselves. `+ - * /`, `min` and `max` work on gray. Use `blend` to mix colors by a mask and `gradient_stops` to color a gray field.
 - **Color.** `srgb(180,105,75)` takes the 0..255 values of a color picker. `rgb(.45,.14,.07)` is linear. Real surfaces rarely go below 0.02 or above 0.8 linear.
 - **Pipes.** `x | f(a)` is `f(x,a)`. A literal number works where a field is expected.
@@ -38,7 +40,7 @@ out metallic = 0
 - **Per piece variation.** `random(b.column,b.row,3)` gives each brick its own value. `region_random` does the same for flood-filled shapes.
 - **Repeated shapes.** Draw one shape, lay it out with `grid_layout`, `scatter_layout`, `ring_layout` or `curve_layout`, and stamp it with `splatter`. Vary the layout with `stamp_move`, `stamp_size`, `stamp_turn`, `stamp_keep`, `stamp_pick`, `stamp_order` and `stamp_level`, each with its own seed and map. `stamp_regions` or `stamp_tops` then give every piece its own color through `region_random` or `stamp_value`.
 - **Order of work.** Shape the height first. Derive normal, ao and wear masks from it, then color and roughness from the same masks, so that the maps agree.
-- **Depth** is what makes relief believable. Paint is 0.1 to 0.5 mm thick, rust and plaster 1 to 4 mm, brick joints 5 to 10 mm, cobbles 20 to 40 mm. `occlusion` is nearly white on shallow materials, and that is right.
+- **Depth** is what makes relief believable. Paint is 0.1 to 0.5 mm thick, rust and plaster 1 to 4 mm, brick joints 5 to 10 mm, cobbles 20 to 40 mm. The sphere shows the real depth; `displacement` in look exaggerates it and `detail` sharpens it, for the picture only. `occlusion` is nearly white on shallow materials, and that is right.
 - **Repetition.** With 2 or 3 periods one big shape dominates and the eye finds it in every tile. Use 4 or more for the largest shapes, and check `view=tiled`.
 - **Tiling.** Everything repeats by itself except turns other than 90 degrees, `scale` by anything but 1/2, 1/3 and so on, `crop`, `polar` and ramps of `u()` or `v()` that do not come round. A warning names the step that breaks it. Always fix it.
 - **Stretch.** Different periods per axis give directions: `fractal(5,60,2)` makes vertical streaks, `fractal(5,4,120)` brushed horizontal lines.

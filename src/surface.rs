@@ -33,20 +33,56 @@ impl Surface {
     }
 }
 
-/// The three values as written: literals or `$parameters`.
+/// What light passes through where a material has a `transmission` map.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Volume {
+    /// Refractive index: 1.33 for water, 1.5 for window glass, 2.4 for diamond.
+    pub ior: f64,
+    /// Meters of material behind the surface. Zero is a thin sheet.
+    pub thickness: f64,
+}
+impl Default for Volume {
+    fn default() -> Self {
+        Self {
+            ior: 1.5,
+            thickness: 0.,
+        }
+    }
+}
+
+/// The values as written: literals or `$parameters`.
 #[derive(Debug, Clone)]
 pub(crate) struct Declaration {
     pub line: usize,
     values: [String; 3],
+    /// `ior` and `thickness`, which can be left out.
+    volume: [Option<String>; 2],
 }
 
-const NAMES: [&str; 3] = ["width", "height", "depth"];
+const NAMES: [&str; 5] = ["width", "height", "depth", "ior", "thickness"];
+
+fn number(
+    name: &str,
+    text: &str,
+    params: &Params,
+    range: std::ops::RangeInclusive<f64>,
+    expected: &str,
+) -> Result<f64, String> {
+    let literal = match text.strip_prefix('$') {
+        Some(key) => params
+            .get(key)
+            .ok_or_else(|| format!("unknown parameter ${key}"))?,
+        None => text,
+    };
+    let value = literal.parse().ok().filter(|x| range.contains(x));
+    value.ok_or_else(|| format!("surface.{name}={literal}: expected {expected}"))
+}
 
 impl Declaration {
     /// Parse what stands between the parentheses.
     pub fn parse(line: usize, args: &str) -> Result<Self, String> {
         const EXPECTED: &str = "expected surface(width=1, height=1, depth=.01) in meters";
-        let mut values: [Option<String>; 3] = Default::default();
+        let mut values: [Option<String>; 5] = Default::default();
         for arg in args.split(',') {
             let (key, value) = arg.split_once('=').ok_or(EXPECTED)?;
             let i = NAMES
@@ -58,29 +94,37 @@ impl Declaration {
             }
         }
         match values {
-            [Some(w), Some(h), Some(d)] => Ok(Self {
+            [Some(w), Some(h), Some(d), ior, thickness] => Ok(Self {
                 line,
                 values: [w, h, d],
+                volume: [ior, thickness],
             }),
             _ => Err(EXPECTED.into()),
         }
     }
+    pub fn volume(&self, params: &Params) -> Result<Volume, String> {
+        let mut volume = Volume::default();
+        let [ior, thickness] = &self.volume;
+        if let Some(text) = ior {
+            volume.ior = number(
+                "ior",
+                text,
+                params,
+                1. ..=4.,
+                "a refractive index from 1 to 4",
+            )?;
+        }
+        if let Some(text) = thickness {
+            let meters = "meters from 0 to 1000000";
+            volume.thickness = number("thickness", text, params, 0. ..=1e6, meters)?;
+        }
+        Ok(volume)
+    }
     pub fn resolve(&self, params: &Params) -> Result<Surface, String> {
         let mut resolved = [0.; 3];
         for ((name, text), out) in NAMES.iter().zip(&self.values).zip(&mut resolved) {
-            let literal = match text.strip_prefix('$') {
-                Some(key) => params
-                    .get(key)
-                    .ok_or_else(|| format!("unknown parameter ${key}"))?,
-                None => text,
-            };
-            *out = literal
-                .parse()
-                .ok()
-                .filter(|x| (1e-6..=1e6).contains(x))
-                .ok_or_else(|| {
-                    format!("surface.{name}={literal}: expected meters from 0.000001 to 1000000")
-                })?;
+            let meters = "meters from 0.000001 to 1000000";
+            *out = number(name, text, params, 1e-6..=1e6, meters)?;
         }
         let [width, height, depth] = resolved;
         Ok(Surface {
@@ -91,10 +135,12 @@ impl Declaration {
     }
     /// Make `$surface.scale` and `$surface.aspect` available to the graph's own calls.
     pub fn extend(&self, params: &Params) -> Result<Params, Error> {
-        let surface = self.resolve(params).map_err(|message| Error::Syntax {
+        let wrong = |message| Error::Syntax {
             line: self.line,
             message,
-        })?;
+        };
+        let surface = self.resolve(params).map_err(wrong)?;
+        self.volume(params).map_err(wrong)?;
         let mut params = params.clone();
         for (key, value) in [
             ("surface.scale", surface.scale()),

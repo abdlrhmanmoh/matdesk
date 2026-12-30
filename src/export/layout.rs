@@ -48,6 +48,7 @@ impl Target {
             (Self::Unreal, "emissive") => "E",
             (Self::Unreal, "opacity") => "O",
             (Self::Unreal, "subsurface") => "SSS",
+            (Self::Unreal, "transmission") => "Transmission",
             (Self::Unity, "base_color") => "BaseMap",
             (Self::Unity, "normal") => "NormalMap",
             (Self::Unity, "mask") => "MaskMap",
@@ -505,13 +506,22 @@ impl Session {
                 "y_up"
             }
         ));
+        let clear = layout.files.iter().any(|f| f.role == "transmission");
         for (i, p) in self.parameters().iter().enumerate() {
             out.push_str(if i == 0 { "" } else { "," });
             json::string(&mut out, &p.name);
             out.push(':');
             json::string(&mut out, &p.default);
         }
-        out.push_str("},\"maps\":");
+        out.push('}');
+        if clear {
+            let glass = self.volume();
+            out.push_str(&format!(
+                ",\"transmission\":{{\"ior\":{},\"thickness\":{},\"tint\":\"base_color\"}}",
+                glass.ior, glass.thickness
+            ));
+        }
+        out.push_str(",\"maps\":");
         json::array(&mut out, &layout.files, |out, file| {
             let bits = depths.of_file(file, |name| self.graph().depth(name)).bits();
             out.push_str(&format!(

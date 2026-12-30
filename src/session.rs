@@ -178,6 +178,18 @@ impl Session {
     pub fn surface(&self) -> Option<crate::Surface> {
         self.definition.sized()
     }
+    /// What light passes through where the document has a `transmission` map.
+    pub fn volume(&self) -> crate::Volume {
+        self.definition.volume()
+    }
+    /// Relief as deep as the document says, for [`crate::inspect::Material`].
+    pub fn relief(&self) -> crate::inspect::Relief {
+        let mut relief = crate::inspect::Relief::default();
+        if let Some(surface) = self.surface() {
+            relief.depth = surface.scale();
+        }
+        relief
+    }
     pub(crate) fn definition(&self) -> &Definition {
         &self.definition
     }
