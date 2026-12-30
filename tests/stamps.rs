@@ -216,3 +216,55 @@ fn leaf_litter_renders_and_varies_by_leaf() {
     let leaves = s.evaluate(&["leaves"], 96, 73).unwrap();
     assert!(leaves.region("leaves").unwrap().count() > 100);
 }
+
+const PILE: &str = "l=scatter_layout(3,60,.2,.4,360); d=max(circle(.5,.5,.45)*-2,0); m=d | smoothstep(0,.02); k=d | smoothstep(0,.001);";
+
+#[test]
+fn piles_keep_the_highest_piece_and_sums_add_every_piece() {
+    let mut s = Session::default();
+    s.apply(PILE).unwrap();
+    s.apply(
+        "over=splatter(l,0,d,m); max=splatter(l,0,d,m,blend=max); add=splatter(l,0,d,m,blend=add);
+         plain=splatter(l,0,d,m,blend=over,vary=0); low=splatter(l,.4,d,m,blend=max)",
+    )
+    .unwrap();
+    let [over, max, add, plain, low] =
+        ["over", "max", "add", "plain", "low"].map(|n| gray(&mut s, n, 96, 64));
+    assert_eq!(over, plain);
+    for i in 0..over.len() {
+        assert!(over[i] <= max[i] + 1e-6 && max[i] <= add[i] + 1e-6);
+        assert!(low[i] >= 0.4 - 1e-6);
+    }
+    assert!(over.iter().zip(&max).any(|(a, b)| b - a > 0.2));
+}
+
+/// The region of a texel is the piece whose height the pile shows there.
+#[test]
+fn tops_name_the_piece_that_shows_through_a_pile() {
+    let mut s = Session::default();
+    s.apply(PILE).unwrap();
+    s.apply(
+        "id=stamp_tops(l,d,m,vary=.6)
+         flat=splatter(l,0,.9,k,blend=max,vary=.6); own=stamp_tops(l,.9,k,vary=.6)
+         level=region_stat(own,flat); shade=region_random(id,2)",
+    )
+    .unwrap();
+    let [flat, level, shade] = ["flat", "level", "shade"].map(|n| gray(&mut s, n, 96, 64));
+    // Flat pieces have one height each, apart from antialiased rims.
+    let inside = (0..flat.len()).filter(|&i| flat[i] > 0.);
+    let even = inside
+        .clone()
+        .filter(|&i| (level[i] - flat[i]).abs() < 0.06)
+        .count();
+    let count = inside.count();
+    assert!(even * 10 > count * 8, "{even} of {count}");
+    let mut levels: Vec<_> = level.iter().map(|x| (x * 1000.) as i32).collect();
+    levels.sort_unstable();
+    levels.dedup();
+    assert!(levels.len() > 12, "{}", levels.len());
+    // Every piece gets one shade, and there are many.
+    let mut shades: Vec<_> = shade.iter().map(|x| x.to_bits()).collect();
+    shades.sort_unstable();
+    shades.dedup();
+    assert!((12..=61).contains(&shades.len()), "{}", shades.len());
+}

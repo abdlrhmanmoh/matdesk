@@ -158,7 +158,9 @@ impl Node {
             Self::PatternProcessor { program, .. } => {
                 (Scatter, Never, 8 + 4 * program.len() as u64)
             }
-            Self::Splatter { .. } | Self::StampRegions { .. } => (Scatter, Never, 32),
+            Self::Splatter { .. } | Self::StampRegions { .. } | Self::StampTops { .. } => {
+                (Scatter, Never, 32)
+            }
         };
         Traits {
             family,

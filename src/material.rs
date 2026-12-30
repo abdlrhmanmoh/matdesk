@@ -124,8 +124,8 @@ impl Node {
             Polar { center, .. } | Cartesian { center, .. } => vec![center[0], center[1]],
             Tile { offset, .. } => vec![offset[0], offset[1]],
             Crop { origin, size, .. } => vec![origin[0], origin[1], size[0], size[1]],
-            Splatter { .. }
-            | StampRegions { .. }
+            Splatter { vary, .. } | StampTops { vary, .. } => vec![*vary],
+            StampRegions { .. }
             | GradientMap { .. }
             | Noise(_)
             | Vertical
@@ -359,6 +359,11 @@ impl Node {
                     .any(|&p| p == 0 || p > u32::MAX >> (octaves - 1)) =>
             {
                 "fractal needs 1..=16 octaves, positive u32 periods at every octave and roughness 0..=1"
+            }
+            Splatter { vary, .. } | StampTops { vary, .. }
+                if !UNIT_INTERVAL.contains(vary as f64) =>
+            {
+                "vary must be 0..=1"
             }
             Convexity {
                 radius,

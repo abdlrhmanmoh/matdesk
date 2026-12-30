@@ -218,6 +218,8 @@ mod tests {
             background: s(),
             patterns,
             filter: crate::StampFilter::Bilinear,
+            blend: crate::StampBlend::Over,
+            vary: 0.,
         };
         let shapes = [
             (Node::Constant(0.), vec![]),
