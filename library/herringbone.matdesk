@@ -1,0 +1,24 @@
+# Herringbone parquet or paving. turn is 1 on upright pieces. edge is the distance to the joint, px and py the position from the piece center, all in short sides.
+matdesk 1
+graph Herringbone(
+  repeats: int 1..32 = 2 "Pattern repeats per tile axis",
+  ratio: int 2..8 = 4 "Piece length divided by width",
+  joint: number 0...9 = .03 "Joint width in piece widths"
+)
+n = 2*$ratio*$repeats
+x = u()*n
+y = v()*n
+i = floor(x)
+j = floor(y)
+# Every cell of the fine grid belongs to one lying or one standing piece.
+d = modulo(i-j,2*$ratio)
+out turn = smoothstep(d-$ratio,-.5,-.4)
+back = 2*$ratio-1-d
+i0 = blend(i-d,i,turn)
+j0 = blend(j,j-back,turn)
+along = blend(x-i0,y-j0,turn)
+across = blend(y-j0,x-i0,turn)
+out id = modulo(i0,n)+modulo(j0,n)*n
+out px = along-$ratio*.5
+out py = across-.5
+out edge = min($ratio*.5-abs(px),.5-abs(py))-$joint*.5

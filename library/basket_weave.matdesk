@@ -1,0 +1,19 @@
+# Basket parquet: square blocks of strips in alternating directions. turn is 1 on upright strips. edge is the distance to the joint, px and py the position from the piece center, all in short sides.
+matdesk 1
+graph BasketWeave(
+  repeats: int 1..64 = 3 "Pairs of blocks per tile axis",
+  strips: int 1..12 = 4 "Strips in each block",
+  joint: number 0...9 = .04 "Joint width in strip widths"
+)
+x = u()*$repeats*2
+y = v()*$repeats*2
+i = floor(x)
+j = floor(y)
+out turn = modulo(i+j,2)
+along = blend(x-i,y-j,turn)
+across = blend(y-j,x-i,turn)*$strips
+strip = floor(across)
+out id = (j*$repeats*2+i)*$strips+strip
+out px = (along-.5)*$strips
+out py = across-strip-.5
+out edge = min(.5*$strips-abs(px),.5-abs(py))-$joint*.5

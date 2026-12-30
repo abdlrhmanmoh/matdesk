@@ -1,0 +1,22 @@
+# Honeycomb tiles. edge is the distance to the joint and px, py the position from the center, in tile widths.
+matdesk 1
+graph Hexagons(
+  columns: int 1..128 = 7 "Hexagons across",
+  pairs: int 1..128 = 4 "Pairs of rows; about .58 times the columns keeps them regular",
+  joint: number 0...9 = .05 "Joint width in tile widths"
+)
+x = u()*$columns
+y = v()*$pairs
+# Two offset grids of centers; the nearer one owns the texel.
+ax = x-floor(x)-.5
+ay = (y-floor(y)-.5)*1.7320508
+bx = x-floor(x+.5)
+by = (y-floor(y+.5))*1.7320508
+second = smoothstep(bx*bx+by*by-ax*ax-ay*ay,-.0000001,.0000001) | invert()
+out px = blend(ax,bx,second)
+out py = blend(ay,by,second)
+column = blend(floor(x),modulo(floor(x+.5),$columns),second)
+pair = blend(floor(y),modulo(floor(y+.5),$pairs),second)
+out id = (pair*2+second)*$columns+column
+reach = max(abs(px),abs(px)*.5+abs(py)*.8660254)
+out edge = .5-reach-$joint*.5
