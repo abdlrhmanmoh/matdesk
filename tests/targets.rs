@@ -8,7 +8,7 @@ use matdesk::{
 const TEXT: &str = "graph Panel(wear=.5)
 metal = 1-smoothstep(u(),.5,.5)
 out base_color = blend(rgb(.2,.4,.6),rgb(.9,.5,.25),metal)
-out normal = normal(u()*.1+v()*.2,1)
+out normal = normal_decode(rgb(.6,.7,.9))
 out ao = .75
 out roughness = .25+v()*.5
 out metallic = metal
