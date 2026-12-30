@@ -12,7 +12,13 @@ import tempfile
 import time
 from PIL import Image
 
-GRAPHS = {'wall': 'examples/brick_wall/compact.matdesk', 'trim': 'examples/curve_map.matdesk'}
+GRAPHS = {
+    'wall': 'examples/brick_wall/compact.matdesk',
+    'trim': 'examples/curve_map.matdesk',
+    'oak': 'examples/oak/planks.matdesk',
+    'marble': 'examples/marble/slab.matdesk',
+    'concrete': 'examples/concrete/panel.matdesk',
+}
 BIN = 'target/release/'
 RAW = ['graph', 'domain', 'threads', 'trial', 'phase', 'ns', 'hits', 'evaluated', 'cache_bytes', 'process_peak_kib']
 
@@ -95,7 +101,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('raw', type=Path, help='new file for individual samples')
     parser.add_argument('--domains', nargs='+', default=['384x256', '512x512', '1024x1024', '2048x2048'])
-    parser.add_argument('--graphs', nargs='+', choices=GRAPHS, default=list(GRAPHS))
+    parser.add_argument('--graphs', nargs='+', choices=GRAPHS, default=['wall', 'trim'])
     parser.add_argument('--workers', nargs='+', default=['default'])
     parser.add_argument('--trials', type=int, default=20)
     parser.add_argument('--edits', action='store_true', help='also measure wall dirt, joint and seed changes')

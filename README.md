@@ -19,6 +19,12 @@
   <a href="examples/layers.matdesk">Layered plates</a> ·
   <a href="examples/cobblestone.matdesk">Cobblestone</a>
 </p>
+<p align="center">
+  Phase 2 materials:
+  <a href="examples/oak/README.md">Oak planks</a> ·
+  <a href="examples/marble/README.md">White marble</a> ·
+  <a href="examples/concrete/README.md">Cracked concrete</a>
+</p>
 
 Matdesk is a **Rust library and command-line tool** for procedural materials. A `.matdesk` file connects typed operations into a graph. You can render any intermediate field, reuse a pattern across channels, or bake the whole material in one command. Everything runs locally on the CPU, without an editor, GPU or display server.
 

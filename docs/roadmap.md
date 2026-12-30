@@ -1,8 +1,10 @@
 # Matdesk roadmap
 
-**Next action:** Review and release [oak, marble and concrete](material-library.md). See the [Phase 2 sequence](#follow-up) and [task checklist](phase-2-backlog.md).
+**Next action:** Profile the released material recipes at larger domains and address a measured bottleneck (2D.2). See the [Phase 2 sequence](#follow-up) and [task checklist](phase-2-backlog.md).
 
 ## Available now
+
+- **2E.1 — [Released materials](material-library.md).** [Oak planks](../examples/oak/README.md), [white marble](../examples/marble/README.md) and [cracked concrete](../examples/concrete/README.md) expose editable controls, PBR maps, [recipe tests](../tests/recipes.rs) and preview-size [worker measurements](benchmarks.md#results-log).
 
 - **2B.2 — [Three-stop palettes](../examples/palettes.matdesk).** Compare linear and eased intervals without changing the native gradient operation.
 
@@ -71,7 +73,7 @@
 
 See the [material authoring gap review](node-gap-review.md) for baseline semantics. Preserve old graphs; measure progress by useful editable materials, not menu size.
 
-The [brick wall backlog](authoring-backlog.md) now has [working examples](authoring.md). Watch mode tracks transitive imports, bitmap bindings and reference images. AO and curvature support the same physical aspect as normals. [Visual checks](visual-regression.md) cover 21 output/domain combinations.
+The [brick wall backlog](authoring-backlog.md) now has [working examples](authoring.md). Watch mode tracks transitive imports, bitmap bindings and reference images. AO and curvature support the same physical aspect as normals. [Visual checks](visual-regression.md) cover 48 output/domain combinations, including the three released materials.
 
 ### Phase 2 plan
 
@@ -82,7 +84,7 @@ The letters identify workstreams, not execution order. **Planned** means a next 
 | 1 | Done | 2D · Performance | [Baseline timings and memory](benchmarks.md#results-log) before engine changes. |
 | 2 | Done | 2A · Procedural generation | Editable grain, vein and fracture prototypes. Erosion remains a separate proposal. |
 | 3 | Done | 2B · Color | Channel correction, editable palettes and linear color tests. |
-| 4 | Planned | 2E · First materials | Publish [oak, marble and concrete](material-library.md) as editable acceptance examples for 2A and 2B. |
+| 4 | Done | 2E · First materials | Released [oak, marble and concrete](material-library.md) as editable acceptance examples for 2A and 2B. |
 | 5 | Proposed | 2C · Placement | Test stable scatter IDs, weighted selection and instance controls on terrazzo and gravel. |
 | 6 | Proposed | 2D · Optimization | Profile the new examples and address a measured bottleneck. |
 | 7 | Proposed | 2E · Library expansion | Review and publish the remaining materials individually. |

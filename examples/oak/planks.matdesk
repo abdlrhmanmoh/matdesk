@@ -1,0 +1,29 @@
+# Oiled oak. Board edges and growth bands stay fixed when the stain changes.
+matdesk 1
+graph Oak(seed=71, rows=7, pieces=2, vertical=0, rings=14, knots=.74, gap=.014, stain=.32, polish=.55, aspect=1)
+import "../materials/oak_grain.matdesk"
+import "../materials/palette.matdesk"
+import "../materials/channel_levels.matdesk"
+
+wood = @OakGrain(seed=$seed,rows=$rows,pieces=$pieces,vertical=$vertical,rings=$rings,knots=$knots,gap=$gap)
+out board = wood.board
+out grain = wood.grain*.83+.106-wood.vessels*.13+noise(72,519,519)*.036 | clamp(0,1)
+out pores = wood.pores
+out knots = wood.knot
+out face = smoothstep(wood.edge,-.004,.007)
+bevel = smoothstep(wood.edge,-.005,.031)
+
+# Dark latewood and pores, lighter spring growth, near-black open joints.
+honey = grain | @Palette(shadow=srgb(73,38,19),middle=srgb(171,119,74),light=srgb(238,212,165),pivot=.49,ease=.3)
+smoked = honey | @ChannelLevels(red_gamma=.71,green_gamma=.76,blue_gamma=.83)
+finish = blend(honey,smoked,$stain)
+out base_color = blend(srgb(44,28,19),finish,face)
+
+# Small board-to-board elevation differences, narrow rolled shoulders.
+rise = .59+(wood.tone-.5)*.035
+texture = (grain-.5)*.045-pores*.043-knots*.028-wood.vessels*.009
+out height = blend(.19,rise+texture,bevel)
+out normal = normal(height,.009,filter=sobel,aspect=$aspect)
+out ao = ao(height,.014,aspect=$aspect)
+out roughness = blend(.91,.63+pores*.22+wood.latewood*.07-$polish*.36,face) | clamp(.15,1)
+out metallic = 0
