@@ -11,6 +11,7 @@ pub mod catalog;
 mod composite;
 mod constraints;
 pub mod discovery;
+mod drag;
 mod error;
 pub mod export;
 mod field;
@@ -51,8 +52,8 @@ pub use constraints::NumberRange;
 pub use error::{Error, ErrorReport, NodeError};
 pub use field::{Field, Filter as BitmapFilter, Noise, Pixels};
 pub use graph::{
-    BevelProfile, BevelSide, BinaryOp, Extremum, Graph, LayoutChange, Node, Run, StampBlend,
-    StampFilter, StampOrder, StampTest, StampValue, UnaryOp,
+    BevelProfile, BevelSide, BinaryOp, Extend, Extremum, Falloff, Graph, LayoutChange, Node, Run,
+    Smear, StampBlend, StampFilter, StampOrder, StampTest, StampValue, UnaryOp,
 };
 pub use organic::{FractalStyle, VoronoiOutput};
 pub use parallel::{DEFAULT_MAX_THREADS, EngineConfig};

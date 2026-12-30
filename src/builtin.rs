@@ -1,11 +1,11 @@
 //! Native operations: signature, documentation, example and constructor in one entry.
 use crate::catalog::{ArgInfo, ArgKind, Args, NodeInfo, Op, Parsed};
 use crate::constraints::{
-    AT_MOST_ONE, BLUR_SIGMA, BYTE, CELL_PERIODS, DEGREES, EDGE_WIDTH, FBM_OCTAVES, FLOW_STEPS,
-    GRID_COUNT, LINE_RADIUS, LINE_SAMPLES, NONNEGATIVE, POSITIVE, RELIEF_RADIUS, REPEATS,
-    RESAMPLE_CODES, RING_COUNT, SCATTER_COUNT, SIGNED_DEGREES, SLOPE_RADIUS, SLOPE_SAMPLES,
-    SLOPE_WARP_AMOUNT, STAMP_RESAMPLE_CODES, STAMP_SHIFT, STAMP_SIZE, STREAK_LENGTH, TWIST,
-    UNIT_INTERVAL, VARIANT_COUNT, WAVE_CYCLES,
+    AT_MOST_ONE, BLUR_SIGMA, BYTE, CELL_PERIODS, DEGREES, EDGE_WIDTH, EXTEND_LENGTH, FBM_OCTAVES,
+    FLOW_STEPS, GRID_COUNT, LINE_RADIUS, LINE_SAMPLES, NONNEGATIVE, POSITIVE, RELIEF_RADIUS,
+    REPEATS, RESAMPLE_CODES, RING_COUNT, SCATTER_COUNT, SIGNED_DEGREES, SLOPE_RADIUS,
+    SLOPE_SAMPLES, SLOPE_WARP_AMOUNT, STAMP_RESAMPLE_CODES, STAMP_SHIFT, STAMP_SIZE, STREAK_LENGTH,
+    TWIST, UNIT_INTERVAL, VARIANT_COUNT, WAVE_CYCLES,
 };
 use crate::{
     BevelProfile, BevelSide, Extremum, FractalStyle, LayoutChange, Node, Noise, StampBlend,
@@ -314,11 +314,27 @@ builtins! {
             amount: a.number(3)?,
             resample: resample(a)?,
         };
-    directional_blur(input:"gray",radius:"number"@(LINE_RADIUS),degrees:"number"@(DEGREES),samples:"integer"="8"@(LINE_SAMPLES),mode:[blur|min|max]="blur" / resample:[bilinear|nearest|bicubic]="bilinear"@(RESAMPLE_CODES)) -> "gray", "filter", "Blur both ways along a line; radius in shorter-side units, degrees clockwise from right (90 is down), samples per side plus center", "noise(7,4),.08,30,samples=6"
-        => |a| Node::DirectionalBlur {
-            input:a.field(0)?, radius:a.number(1)?, degrees:a.number(2)?, samples:a.u8(3)?,
-            extrema:match a.integer(4)? {0=>None,1=>Some(Extremum::Min),_=>Some(Extremum::Max)},
-            resample:resample(a)?,
+    directional_blur(input:"gray|color",radius:"number"@(LINE_RADIUS),degrees:"number"@(DEGREES),samples:"integer"="8"@(LINE_SAMPLES),mode:[blur|min|max]="blur" / resample:[bilinear|nearest|bicubic]="bilinear"@(RESAMPLE_CODES),way:[both|one]="both",map:"gray"="1") -> "gray|color", "filter", "Blur both ways along a line, or with way=one only ahead, like a wipe; radius in shorter-side units, degrees clockwise from right (90 is down), samples per side plus center. map from 0 to 1 is the share of the radius at each place", "noise(7,4),.08,30,samples=6"
+        => |a| {
+            let (input, radius, degrees, samples) = (a.field(0)?, a.number(1)?, a.number(2)?, a.u8(3)?);
+            let (one_way, map) = (a.option(1)? == 1, a.option_field(2));
+            let extrema = [None, Some(Extremum::Min), Some(Extremum::Max)][a.integer(4)? as usize];
+            if !one_way && map.is_none() {
+                Node::DirectionalBlur { input, radius, degrees, samples, extrema, resample: resample(a)? }
+            } else if extrema.is_some() {
+                return Err("way=one and map need mode=blur; extend pulls a shape one way".into());
+            } else {
+                Node::Smear { input, map, plan: crate::Smear { radius, degrees, samples, one_way }, resample: resample(a)? }
+            }
+        };
+    extend(input:"gray|color",length:"number"@(EXTEND_LENGTH),degrees:"number"="0"@(DEGREES),falloff:[none|linear|smooth]="none" / map:"gray"="1",mask:"gray"="1",output:[shape|distance]="shape") -> "gray|color", "filter", "Stretch what is bright one way by an exact length, at full strength or fading to nothing. length is in shorter-side units, degrees are clockwise from right, so 90 is down. Each place shows the strongest one behind it and keeps its gray or color. map is the share of the length that each part of the shape gets; outside mask the input counts as empty. output=distance gives the way travelled, from 0 on the shape to 1 at its end and beyond", "circle(.3,.5,.1)|smoothstep(-.004,.004)|invert(),.4,20,smooth"
+        => |a| Node::Extend {
+            input: a.field(0)?, map: a.option_field(0), mask: a.option_field(1),
+            plan: crate::Extend {
+                length: a.number(1)?, degrees: a.number(2)?,
+                falloff: [crate::Falloff::None, crate::Falloff::Linear, crate::Falloff::Smooth][a.integer(3)? as usize],
+                distance: a.option(2)? == 1,
+            },
         };
     flow_warp(input:"gray",x:"gray",y:"gray",amount:"number",steps:"integer"="4"@(FLOW_STEPS) / resample:[bilinear|nearest|bicubic]="bilinear"@(RESAMPLE_CODES)) -> "gray", "warp", "Follow signed XY velocity in UV for 1–32 steps; sample input once at the end", "gradient(),noise(7,4)-.5,noise(9,4)-.5,.15,steps=6"
         => |a| Node::FlowWarp {

@@ -13,6 +13,8 @@ pub(crate) enum Family {
     Stone,
     Organic,
     Relief,
+    /// Pulls gray or color along a line.
+    Drag,
     /// Reads flood fill regions as such. Everyone else gets their gray preview.
     Region,
     Adjust,
@@ -99,6 +101,9 @@ impl Node {
             Self::DirectionalBlur { samples: n, .. } | Self::FlowWarp { steps: n, .. } => {
                 (Material, Inputs, 4 + 8 * u64::from(*n))
             }
+
+            Self::Smear { plan, .. } => (Drag, Inputs, 4 + 8 * u64::from(plan.samples)),
+            Self::Extend { .. } => (Drag, Inputs, 48),
 
             Self::Fractal { octaves, .. } => (Organic, Never, 16 * u64::from(*octaves)),
             Self::Voronoi { .. } => (Organic, Never, 24),
