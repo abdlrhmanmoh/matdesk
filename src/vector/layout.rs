@@ -457,4 +457,15 @@ mod tests {
         let (one, two) = (draw("\u{645}\u{651}\u{64e}"), draw("\u{645}\u{64e}\u{651}"));
         assert_eq!(format!("{one:?}"), format!("{two:?}"));
     }
+
+    #[test]
+    fn kerned_letters_keep_touching() {
+        // The font pulls yeh far under feh; pushed the other way, the word would break.
+        let font = built_in("bold").unwrap();
+        let drawing = text("في", &font, Align::Center, 0., 1.).unwrap();
+        let across = |i: usize| drawing.pieces[i].outlines.iter().flatten().map(|p| p[0]);
+        let feh = across(0).fold(f32::INFINITY, f32::min);
+        let yeh = across(1).fold(f32::NEG_INFINITY, f32::max);
+        assert!(yeh > feh + 0.1, "{yeh} {feh}");
+    }
 }

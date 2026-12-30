@@ -314,7 +314,7 @@ impl<'a> Rules<'a> {
                 (false, 1) => single(part, &mut glyphs[i]).map(|()| i + 1),
                 (false, 2) => split(part, glyphs, i),
                 (false, 4) => self.ligate(lookup, part, glyphs, i),
-                (false, 8) => self.from_the_end(lookup, part, glyphs, i),
+                (false, 8) => self.backward(lookup, part, glyphs, i),
                 (true, 1) => {
                     let index = part.follow(2)?.covers(glyphs[i].id)?;
                     let format = part.u16(4)?;
@@ -521,21 +521,21 @@ impl<'a> Rules<'a> {
         let mut so_far = size;
         let name = self.ligatures.get() + 1;
         self.ligatures.set(name);
-        for k in i + 1..=found[found.len() - 1] {
-            let glyph = glyphs[k];
+        let last = found[found.len() - 1];
+        for (k, glyph) in glyphs.iter_mut().enumerate().take(last + 1).skip(i + 1) {
             if found.contains(&k) {
-                (group, size) = (glyph.ligature, own(&glyph));
+                (group, size) = (glyph.ligature, own(glyph));
                 so_far = so_far.saturating_add(size);
             } else if letters {
                 let part = if glyph.part == 0 { size } else { glyph.part };
-                glyphs[k].ligature = name;
-                glyphs[k].part = so_far - size + part.min(size);
+                glyph.ligature = name;
+                glyph.part = so_far - size + part.min(size);
             }
         }
         if letters {
             (glyphs[i].ligature, glyphs[i].letters, glyphs[i].part) = (name, so_far, 0);
             if group > 0 {
-                for glyph in &mut glyphs[found[found.len() - 1] + 1..] {
+                for glyph in &mut glyphs[last + 1..] {
                     if glyph.ligature != group || glyph.part == 0 {
                         break;
                     }
@@ -550,10 +550,10 @@ impl<'a> Rules<'a> {
         for &k in found[1..].iter().rev() {
             glyphs.remove(k);
         }
-        Some(found[found.len() - 1] + 2 - found.len())
+        Some(last + 2 - found.len())
     }
 
-    fn from_the_end(
+    fn backward(
         &self,
         lookup: &Lookup,
         part: Bytes,
@@ -644,7 +644,7 @@ impl<'a> Rules<'a> {
             } else {
                 (glyph.ligature > 0 && glyph.part == 0) || (other.ligature > 0 && other.part == 0)
             };
-            Some(base).filter(|_| together && self.kind(&other) == MARK)?
+            (together && self.kind(&other) == MARK).then_some(base)?
         } else {
             // Of a letter that was split, the first part carries the marks.
             (0..i).rev().find(|&k| {
