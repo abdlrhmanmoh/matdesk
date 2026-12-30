@@ -123,6 +123,9 @@ impl Node {
             | Node::Channel { .. }
             | Node::RgbChannels { .. }
             | Node::GradientMap { .. }
+            | Node::ColorAdjust { .. }
+            | Node::Equalize { .. }
+            | Node::MatchColor { .. }
             | Node::GradientStops { .. }
             | Node::Grayscale { .. }
             | Node::Blend { .. }

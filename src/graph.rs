@@ -364,6 +364,22 @@ pub enum Node {
         low: String,
         high: String,
     },
+    /// The share of the tile that is darker.
+    Equalize {
+        input: String,
+    },
+    /// Every control is a gray field, so that masks can steer it.
+    ColorAdjust {
+        input: String,
+        /// Hue, saturation, temperature, contrast and lightness.
+        by: [Option<String>; 5],
+    },
+    /// Colors of `to`, given out by the order of brightness.
+    MatchColor {
+        input: String,
+        to: String,
+        amount: Option<String>,
+    },
     Channel {
         input: String,
         component: u8,
@@ -1004,6 +1020,17 @@ macro_rules! visit_inputs {
                     }
                 }
             }
+            Node::ColorAdjust { input, by } => {
+                visit(input);
+                for key in by.into_iter().flatten() {
+                    visit(key);
+                }
+            }
+            Node::MatchColor { input, to, amount } => {
+                for key in [input, to].into_iter().chain(amount) {
+                    visit(key);
+                }
+            }
             Node::GradientMap {
                 low: a,
                 high: b,
@@ -1119,6 +1146,7 @@ macro_rules! visit_inputs {
             | Node::Remap { input, .. }
             | Node::Quantize { input, .. }
             | Node::AutoLevels { input }
+            | Node::Equalize { input }
             | Node::HistogramRange { input, .. }
             | Node::HistogramCompress { input, .. }
             | Node::HistogramBand { input, .. }
@@ -1704,6 +1732,7 @@ impl Graph {
             },
             Family::Drag => crate::drag::evaluate(node, run)?,
             Family::Region => crate::region::evaluate(node, run)?,
+            Family::Tint => crate::tint::evaluate(node, width, height, run)?,
             Family::Adjust => crate::adjust::evaluate(node, width, height, run)?,
             Family::Transform => crate::transform::evaluate(node, width, height, run)?,
             Family::Path => crate::path::evaluate(node, width, height, run)?,
