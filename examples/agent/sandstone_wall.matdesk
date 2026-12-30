@@ -1,0 +1,110 @@
+matdesk 1
+graph SandstoneWall(
+  seed: int = 13 "Bond and quarry cuts",
+  rows: int 2..16 = 6 "Courses in two metres",
+  blocks: int 2..10 = 3 "Stones per course",
+  loss: number 0..1 = .79 "Broken edges",
+  stain: number 0..1 = .51 "Weather under projecting stones",
+  ochre: color = srgb(172,119,58) "Ferruginous sandstone",
+  gold: color = srgb(209,170,96) "Golden beds",
+  buff: color = srgb(232,208,158) "Bleached buff",
+  silt: color = srgb(151,137,113) "Gray silt inclusions",
+  quartz: color = srgb(236,222,188) "Pale sand grains",
+  oxide: color = srgb(119,75,39) "Oxide seams",
+  soot: color = srgb(68,58,43) "Weathering",
+  sand: color = srgb(189,164,126) "Lime and sand",
+  fines: color = srgb(104,87,64) "Dark aggregate"
+)
+surface(width=2,height=2,depth=.044)
+
+# Ashlar. Measure in units of the short face.
+p = @Courses(seed=$seed,rows=$rows,columns=$blocks,joint=.039,uneven=.98,wander=.018,outline=.073,round=.038)
+block = p.id
+dx = p.px
+dy = p.py
+margin = p.edge
+age = random(block,21,$seed)
+tint = random(block,22,$seed)
+pitch = random(block,23,$seed)-.5
+setting = random(block,24,$seed)-.5
+# Break away wedges, then bruise the edges of the fracture.
+shale = fractal(84,16,21,roughness=.49)
+# Read the two adjacent edge distances from just inside the cut.
+side = max(margin,sample(margin,u(),v()-dy*.087))
+endcut = max(margin,sample(margin,u()-dx*.056,v()))
+corner = side*(.88+pitch*.59)+endcut*(.85+setting*.74)
+spall = sample(fractal(73,8,octaves=3),xq,yq)
+bite = max(0,.39*spall+.13*age-.101-corner+rag*.064+tooth*.015)*$loss
+snaps = voronoi(91,34,39,output=near)
+rag = fractal(283,66,roughness=.62)-.5
+tooth = fractal(77,167,roughness=.68)-.5
+decay = smoothstep(shale,.39,.73)*(.6+age*.65)
+scallop = max(0,.75-snaps+rag*.48)
+chips = $loss*decay*(scallop*.285+.018)
+edge = margin+rag*.024+tooth*.012-chips*.2-bite*.31
+rise = clamp(edge*38+.46,0,1)
+arris = clamp(.48+(margin-chips)*9+rag*.26,0,1)
+flake = clamp(1-bite*5.9,0,1)
+face = min(rise,.44+.56*arris,.24+.76*flake)
+cover = smoothstep(rise+grout*.35,.18,.56)
+
+# The bedding plane dips independently in every stone.
+xq = u()+random(block,26,$seed)
+yq = v()+random(block,27,$seed)
+swell = sample(fractal(7,4,6,octaves=4),xq,yq)-.5
+dip = yq+dx*pitch*.032+swell*.026+rag*.0015
+bed = sample(fractal(107,5,36,octaves=5),xq,dip)-.5
+band = sample(fractal(113,7,116,octaves=3),xq,dip+bed*.003)-.5
+threads = sample(fractal(102,15,310,octaves=2),xq,dip+bed*.003)-.5
+lamina = band*.68+threads*.53
+exposure = smoothstep(swell+shale*.42,.04,.36)
+iron = smoothstep(lamina+bed*.48,.117,.31)*exposure
+# Lenses where iron oxide binds a harder, rusty seam.
+ribbon = sample(fractal(103,4,72,octaves=3),xq,dip+bed*.002)
+lens = smoothstep(ribbon+tooth*.17,.655,.824)*smoothstep(bed-plane*.42,-.016,.24)
+# Low chisel planes, thin shelves, granular erosion.
+split = fractal(16,10,16,roughness=.55,style=ridged)-.5
+plane = fractal(19,7,11,roughness=.52)-.5
+rubble = fractal(41,40,59,roughness=.62,style=billow)
+silica = fractal(96,420,octaves=3,roughness=.78)-.5
+pores = smoothstep(fractal(286,232,289,roughness=.66)+rag*.26+bed*.25,.717,.83)*(.2+.64*decay)
+sandgrain = voronoi(565,861,output=shade)-.5
+flecks = smoothstep(sandgrain+silica*.46,.429,.553)
+grain = silica*.021+tooth*.018-pores*.027+sandgrain*.008
+# A few patches of the soft outer crust have scaled off.
+shell = fractal(78,13,26,roughness=.53)
+peel = shell+split*.23+rag*.24+bed*.24+tooth*.075
+broken = smoothstep(peel,.615,.72)*(.41+.59*age)
+peck = smoothstep(peel,.724,.81)
+gouge = broken*(.052-rag*.062)+peck*.055
+hewn = .647+setting*.21+dx*(age-.5)*.09+dy*pitch*.14+plane*.24+split*.099+rag*.042
+beds = bed*.086+lamina*.041-iron*.019+lens*.02
+rock = hewn+beds+(rubble-.19)*.049+grain-gouge
+
+# Sandy tuck pointing, bedded back from the blocks.
+grout = fractal(812,77,roughness=.68)-.5
+mix = fractal(193,300,octaves=4,roughness=.74)-.5
+grit = voronoi(74,462,output=shade)-.5
+mortar = .248+grout*.09+rag*.054+mix*.067+silica*.033+grit*.022
+out height = blend(mortar,rock,face)
+out normal = normal(height,$surface.scale,filter=sobel)
+out ao = occlusion(height,.035,$surface.scale)
+
+# Soiling carried down from the underside of the courses.
+lip = smoothstep(translate(face,0,.009)-face,.18,.77)
+flow = fractal(33,72,7,roughness=.59)
+ledge = translate(hewn,0,.016)
+run = smoothstep(ledge+flow*.47+plane*.33,.625,1.03)
+under = streak(lip*(.36+.79*run),.057)
+damp = fractal(142,22,11,roughness=.65)
+smoke = $stain*clamp(under*(.13+rag+plane+damp)+blur(under,.005)*.52,0,1)
+mudstone = smoothstep(damp+spall*.43-bed*.53+tooth*.32,.726,1.124)
+quarry = .53+(tint-.5)*.34+swell*.415+plane*.23+bed*.41+lamina*(.26+exposure*.49)+rag*.23+tooth*.19+silica*.44+sandgrain*.105
+stone = gradient_stops(quarry,.02,ochre,.48,gold,.95,buff)
+mineral = blend(stone,silt,mudstone*.44)
+patina = blend(mineral,oxide,clamp(iron*.31+pores*.46+lens*.4+broken*.14,0,1))
+fresh = blend(blend(patina,buff,(1-min(arris,flake))*.27),quartz,flecks*.29)
+cement = blend(fines,sand,clamp(.67+grout*.92+rag*.51+mix*1.1+silica*.53+grit*.62,0,1))
+out base_color = blend(blend(cement,fresh,cover),soot,smoke)
+out roughness = clamp(.79+rag*.15+silica*.21+pores*.09+(1-cover)*.093+smoke*.05-flecks*.12,.55,.99)
+out metallic = 0

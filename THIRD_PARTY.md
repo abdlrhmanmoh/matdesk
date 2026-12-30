@@ -8,6 +8,10 @@ The Material Maker definition inventory in docs/research/nodes.jsonl is derived 
 
 Two fonts are compiled into the program: Cairo Bold (The Cairo Project Authors) and Saira Stencil One (The Saira Stencil Project Authors), both reduced to the letters needed and under the SIL Open Font License 1.1. [Sources, changes and license texts](fonts/README.md); retain them with distributions.
 
+## Lettering in an example
+
+The words in [arabic_sign.matdesk](examples/agent/arabic_sign.matdesk) are outlines made with Noto Naskh Arabic Bold, with changed spacing, strokes and dots. Copyright 2022 The Noto Project Authors (https://github.com/notofonts/arabic), SIL Open Font License 1.1. The font itself is not part of this repository or of the program.
+
 ## Phase 1C
 
 The CLI (src/main.rs) and `image` (src/picture.rs) use the image-rs Developers' [png 0.18.1](https://crates.io/crates/png/0.18.1) unmodified. No upstream kernels or example assets were copied. See [MIT notices and package links](docs/png-notices.md) for all active third-party packages; retain them with distributions.

@@ -37,10 +37,10 @@ fn ratios(pixels: &[f32], [w, h]: [u32; 2]) -> [f32; 2] {
 }
 
 /// Names of the outputs that do not tile, with their worst ratio.
-fn seams(s: &mut Session, names: &[&str]) -> Vec<(String, f32)> {
+fn seams(s: &mut Session, names: &[&str], size: [u32; 2]) -> Vec<(String, f32)> {
     let mut out = Vec::new();
     for name in names {
-        let run = s.evaluate(&[*name], SIZE[0], SIZE[1]).unwrap();
+        let run = s.evaluate(&[*name], size[0], size[1]).unwrap();
         let channels: Vec<Vec<f32>> = if let Some(g) = run.get(name) {
             vec![g.pixels().to_vec()]
         } else {
@@ -51,7 +51,7 @@ fn seams(s: &mut Session, names: &[&str]) -> Vec<(String, f32)> {
         };
         let worst = channels
             .iter()
-            .flat_map(|c| ratios(c, SIZE))
+            .flat_map(|c| ratios(c, size))
             .fold(0., f32::max);
         out.push((name.to_string(), worst));
     }
@@ -97,7 +97,7 @@ fn bundled_graphs_tile_at_any_seed_and_count() {
                 .map(|p| format!("a.{p}"))
                 .collect();
             let ports: Vec<_> = ports.iter().map(String::as_str).collect();
-            for (port, worst) in seams(&mut s, &ports) {
+            for (port, worst) in seams(&mut s, &ports, SIZE) {
                 assert!(worst < 1.5, "@{}({args}).{port} {worst}", entry.name);
             }
         }
@@ -137,7 +137,12 @@ fn materials_tile() {
             continue;
         }
         checked += 1;
-        for (map, worst) in seams(&mut s, &maps) {
+        for (map, mut worst) in seams(&mut s, &maps, SIZE) {
+            if worst >= 1.5 {
+                // A joint on the border that is narrower than these pixels looks like a cut.
+                // Enough pixels resolve it, while a real cut stays one step wide at any size.
+                worst = seams(&mut s, &[&map], SIZE.map(|n| n * 6))[0].1;
+            }
             assert!(worst < 1.5, "{} {map} {worst}", path.display());
         }
     }
