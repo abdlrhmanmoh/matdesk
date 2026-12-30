@@ -1,6 +1,6 @@
 use matdesk::{
     Session, Surface,
-    export::{Depths, Format, Layout, Material, Request},
+    export::{Depths, Format, Layout, Material, Request, Target},
     inspect::{self, View},
 };
 
@@ -229,4 +229,49 @@ fn cli_writes_the_extra_maps_and_the_manifest() {
         assert!(manifest.contains(&format!("\"file\":\"{file}\"")), "{file}");
     }
     std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn glass_shows_what_lies_behind_it() {
+    let base = |surface: &str, extra: &str| {
+        let maps = MAPS.to_string();
+        open(&format!(
+            "graph A(seed=3,k=1.33)\nsurface(width=1,height=1,depth=.02{surface})\n{maps}\n{extra}"
+        ))
+    };
+    let flat = |s: &mut Session| {
+        let (maps, ior) = (s.maps(), s.volume().ior);
+        let run = s.evaluate_outputs(&maps, 32, 32).unwrap();
+        Material::new(&run).unwrap().with_ior(ior).preview().bytes
+    };
+    let solid = flat(&mut base("", ""));
+    assert_eq!(solid, flat(&mut base("", "out transmission=0")));
+    let mut clear = base(",ior=$k,thickness=.1", "out transmission=1");
+    assert_ne!(solid, flat(&mut clear));
+    assert_eq!(clear.volume().ior, 1.33);
+
+    let manifest = |s: &Session, target| {
+        let request = Request {
+            target,
+            ..Request::default()
+        };
+        let layout = Layout::new(&request, "Pane", &s.maps()).unwrap();
+        let stems: Vec<_> = layout.files.iter().map(|f| f.stem.clone()).collect();
+        (s.manifest(4, 4, &Depths::default(), &layout), stems)
+    };
+    let (text, _) = manifest(&clear, Target::Maps);
+    assert!(text.contains(r#""transmission":{"ior":1.33,"thickness":0.1,"tint":"base_color"}"#));
+    let (text, _) = manifest(&base(",ior=2", ""), Target::Maps);
+    assert!(!text.contains("transmission"));
+    let (_, stems) = manifest(&clear, Target::Unreal);
+    assert!(stems.contains(&"T_Pane_Transmission".into()));
+
+    for wrong in [",ior=.5", ",ior=9", ",thickness=-1", ",glass=1"] {
+        let text =
+            format!("graph A(seed=3,k=1)\nsurface(width=1,height=1,depth=.02{wrong})\n{MAPS}");
+        assert!(
+            Session::default().replace_inline(&text, &[]).is_err(),
+            "{wrong}"
+        );
+    }
 }

@@ -55,6 +55,8 @@
         "zoom": { "type": "number", "minimum": 1, "maximum": 16, "description": "Show a smaller part of a step or of view=flat at real detail. 4 shows a quarter of the width." },
         "center": { "type": "array", "items": { "type": "number", "minimum": 0, "maximum": 1 }, "minItems": 2, "maxItems": 2, "description": "Middle of the zoomed part as [x, y], 0 to 1 from the top left" },
         "size": { "type": "integer", "minimum": 128, "maximum": 1024, "description": "Largest side of the picture in pixels, 512 by default. Pictures with much fine detail come back smaller, and the answer says so." },
+        "displacement": { "type": "number", "minimum": 0, "maximum": 20, "description": "Relief of the 3D views: 1, the default, is the real depth of the material, 0 a smooth shape, 5 five times as deep. Maps never change." },
+        "detail": { "type": "number", "minimum": 0.25, "maximum": 4, "description": "Precision of that relief: 1 is quick, 2 to 4 for fine grooves" },
         "reference": { "type": "string", "description": "PNG inside the folder to show on the right of the picture" },
         "set": { "type": "object", "additionalProperties": { "type": ["number", "string"] }, "description": "Parameter values to try without changing the file; a color is text such as \"srgb(180,105,75)\"" }
       },

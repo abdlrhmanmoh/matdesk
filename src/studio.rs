@@ -70,16 +70,16 @@ fn surroundings(direction: V, roughness: f32) -> V {
     let blur = 0.012 + 1.1 * roughness * roughness;
     let height = direction[1];
     let floor = mix(
-        [0.13, 0.12, 0.11],
-        [0.3, 0.28, 0.26],
-        soft(height + 0.35, 0.35 + blur),
+        [0.3, 0.29, 0.28],
+        [0.56, 0.54, 0.52],
+        soft(height + 0.3, 0.3 + blur),
     );
     let sky = mix(
         [1.16, 1.2, 1.26],
         [0.5, 0.55, 0.64],
         soft(height - 0.9, 0.2 + blur),
     );
-    let mut light = mix(floor, sky, soft(height, 0.6 * blur));
+    let mut light = mix(floor, sky, soft(height, 0.22 + 0.6 * blur));
     for lamp in [WINDOW, STRIP] {
         let seen = lamp.seen(direction, blur);
         light = std::array::from_fn(|i| light[i] + seen * lamp.color[i]);
@@ -95,15 +95,60 @@ pub(crate) fn lay([x, y, z]: V) -> V {
 /// Towards the eye from such a floor, in the frame of the plane.
 pub(crate) const ABOVE: V = [0., -0.743, 0.669];
 
+/// Share of light that a surface of this refractive index mirrors straight on.
+pub(crate) fn mirror(ior: f32) -> f32 {
+    ((ior - 1.) / (ior + 1.)).powi(2)
+}
+
+/// A checkered board behind transparent things, `at` in units of eight fields.
+pub(crate) fn board(at: [f32; 2], roughness: f32) -> V {
+    use std::f32::consts::{PI, TAU};
+    let blur = 0.015 + 0.9 * roughness * roughness;
+    // One wave spans two fields. Blur softens the edges first, then the whole pattern.
+    let fade = (-2. * (PI * 4. * blur).powi(2) * 0.1).exp();
+    let wave = |x: f32| ((x * 4. * TAU).sin() / (0.1 + 12. * blur)).tanh();
+    let shade = 0.34 + 0.2 * fade * wave(at[0]) * wave(at[1]);
+    [shade, shade, shade * 1.03]
+}
+
+/// A see-through spot of a surface.
+#[derive(Clone, Copy)]
+pub(crate) struct Glass {
+    /// Share of light let through instead of scattered.
+    pub clear: f32,
+    pub ior: f32,
+    /// The board as seen there.
+    pub behind: V,
+}
+
+/// How far to the side the board shows through a surface, for a board one unit behind it.
+pub(crate) fn bend(normal: V, view: V, ior: f32) -> [f32; 2] {
+    let facing = dot(normal, view).clamp(0., 1.);
+    let ratio = 1. / ior;
+    let inside = (1. - ratio * ratio * (1. - facing * facing)).max(0.).sqrt();
+    let ray: V = std::array::from_fn(|i| (ratio * facing - inside) * normal[i] - ratio * view[i]);
+    // Measured against a ray that is not bent, so that flat glass shifts nothing.
+    let depth = ray[2].min(-0.15);
+    std::array::from_fn(|a| (view[a] / view[2] - ray[a] / depth).clamp(-1.5, 1.5))
+}
+
 /// Light mirrored to the viewer. `normal` and `view` are unit vectors, `view` pointing to
-/// the eye. Metals tint it, everything reflects more at a grazing angle.
-pub(crate) fn reflection(normal: V, view: V, base: V, roughness: f32, metallic: f32) -> V {
+/// the eye, `straight` the share mirrored straight on by anything but metal. Metals tint
+/// it, everything reflects more at a grazing angle.
+pub(crate) fn reflection(
+    normal: V,
+    view: V,
+    base: V,
+    roughness: f32,
+    metallic: f32,
+    straight: f32,
+) -> V {
     let facing = dot(normal, view).clamp(0., 1.);
     let mirrored = std::array::from_fn(|i| 2. * dot(normal, view) * normal[i] - view[i]);
     let light = surroundings(mirrored, roughness);
     let edge = (1. - facing).powi(5);
     std::array::from_fn(|i| {
-        let straight = 0.04 * (1. - metallic) + base[i] * metallic;
+        let straight = straight * (1. - metallic) + base[i] * metallic;
         let grazing = (1. - roughness).powi(2).max(straight);
         (straight + (grazing - straight) * edge) * light[i]
     })
@@ -143,10 +188,20 @@ mod tests {
         }
     }
     #[test]
+    fn glass_bends_the_board_and_frost_blurs_it() {
+        let front = [0., 0., 1.];
+        assert_eq!(bend(front, front, 1.5), [0.; 2]);
+        let tilted = [0.6, 0., 0.8];
+        assert!(bend(tilted, front, 1.5)[0] < -0.1);
+        assert!(bend(tilted, front, 1.)[0].abs() < 1e-5);
+        let contrast = |r| board([0.0625; 2], r)[0] - board([0.1875, 0.0625], r)[0];
+        assert!(contrast(0.) > 0.3 && contrast(1.) < 0.05);
+    }
+    #[test]
     fn metals_tint_and_edges_shine() {
-        let gold = reflection([0., 0., 1.], [0., 0., 1.], [1., 0.7, 0.3], 0.2, 1.);
+        let gold = reflection([0., 0., 1.], [0., 0., 1.], [1., 0.7, 0.3], 0.2, 1., 0.04);
         assert!(gold[0] > 2. * gold[2]);
-        let at = |n: V| reflection(n, [0., 0., 1.], [0.5; 3], 0.05, 0.)[1];
+        let at = |n: V| reflection(n, [0., 0., 1.], [0.5; 3], 0.05, 0., 0.04)[1];
         assert!(at([0., 0.95, 0.312]) > 4. * at([0., 0.3, 0.954]));
     }
 }

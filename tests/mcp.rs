@@ -356,6 +356,11 @@ fn a_material_is_written_changed_seen_and_exported() {
         (r#""set":{"levle":1}"#, "levle"),
         (r#""set":{"level":"1"}"#, "expected a number, or a color"),
         (r#""veiw":"quad""#, "unknown argument veiw"),
+        (
+            r#""view":"flat","displacement":2"#,
+            "displacement works with",
+        ),
+        (r#""view":"sphere","detail":9"#, "detail is 0.25..=4"),
         (r#""view":"quad","step":"h""#, "either"),
         (r#""center":[2,0]"#, "from 0 to 1"),
     ] {

@@ -28,6 +28,56 @@ fn repeat_and_displace() {
     assert_eq!(side.mapped(Z), X);
 }
 #[test]
+fn the_sphere_takes_the_shape_of_the_height_map() {
+    let mut session = Session::default();
+    session
+        .apply(
+            "height=histogram_scan(wave(4,0),.5,0);base_color=rgb(.5,.5,.5);ao=1;roughness=.6;
+             normal=normal(height,0);metallic=0",
+        )
+        .unwrap();
+    let run = session.evaluate(&MAPS, 256, 256).unwrap();
+    let outline = |scale: f64, detail: f64| {
+        let relief = Relief {
+            depth: 0.05,
+            scale,
+            detail,
+        };
+        let material = Material::new(&run).unwrap().with_relief(relief);
+        // From above: grooves run from pole to pole, so they notch the equator.
+        let camera = Camera {
+            yaw: 0.,
+            pitch: 90.,
+            zoom: 1.,
+        };
+        let image = material.render(View::Sphere, 200, camera).unwrap();
+        let far = |angle: f32| {
+            let (s, c) = angle.to_radians().sin_cos();
+            (0..100)
+                .rev()
+                .find(|&r| {
+                    let [x, y] = [c, s].map(|k| (100. + k * r as f32) as usize);
+                    image[3 * (y * 200 + x)] != 38
+                })
+                .unwrap()
+        };
+        (0..360).map(|a| far(a as f32)).collect::<Vec<i32>>()
+    };
+    let range = |o: &[i32]| o.iter().max().unwrap() - o.iter().min().unwrap();
+    assert!(range(&outline(0., 1.)) <= 1);
+    let real = outline(1., 1.);
+    // .05 of half the way around is .157 of the radius, 15 pixels.
+    assert!((13..=17).contains(&range(&real)), "{}", range(&real));
+    let notches = (0..360).filter(|&i| real[i] > 85 && real[(i + 1) % 360] <= 85);
+    assert_eq!(notches.count(), 8);
+    let close = outline(1., 3.);
+    let same = real
+        .iter()
+        .zip(&close)
+        .filter(|(a, b)| (**a - **b).abs() <= 1);
+    assert!(same.count() > 330);
+}
+#[test]
 fn near_wins_in_both_orders() {
     let mut session = Session::default();
     let run = run(&mut session);
