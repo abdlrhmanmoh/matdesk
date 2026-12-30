@@ -91,8 +91,8 @@ fn bad_sizes_name_their_line() {
         ),
         ("x=$surface.scale", "needs surface("),
         (
-            "surface(width=1,height=1,depth=1);x=$surface.depth",
-            "unknown $surface.depth",
+            "surface(width=1,height=1,depth=1);x=$surface.size",
+            "unknown $surface.size",
         ),
     ] {
         fails(&format!("graph A()\n{line}\nout a=1"), text);
@@ -273,5 +273,64 @@ fn glass_shows_what_lies_behind_it() {
             Session::default().replace_inline(&text, &[]).is_err(),
             "{wrong}"
         );
+    }
+}
+
+/// A material knows its own depth and size wherever it is called.
+#[test]
+fn a_called_material_brings_its_depth_and_size() {
+    let source = "graph Wall(k=.02)
+         surface(width=2,height=1,depth=.04)
+         local Tile(depth: number .001..1 = .01)
+         surface(width=.5,height=.5,depth=$depth)
+         out height=noise(1,4)
+         out tone=u()
+         end
+         local Flat()
+         out height=noise(2,4)
+         out relief=u()
+         end
+         a=@Tile(); b=@Tile(depth=$k); c=@Flat()
+         ra=a.relief; rb=b.relief*2; rc=c.relief
+         out ports=a.height*.25-a.relief
+         out numbers=$a.surface.depth*1000+$b.surface.depth*100+$a.surface.across+$a.surface.down*10+$surface.width*100
+         out many=tile(a.height,$a.surface.across,$a.surface.down)";
+    let mut s = open(source);
+    let names = [
+        "ports", "numbers", "many", "ra", "rb", "rc", "a.height", "b.height",
+    ];
+    let run = s.evaluate(&names, 32, 32).unwrap();
+    let at = |name: &str, i: usize| run.get(name).unwrap().pixels()[i];
+    for i in 0..1024 {
+        assert!(at("ports", i).abs() < 1e-6);
+        assert!((at("ra", i) - at("a.height", i) * 0.25).abs() < 1e-6);
+        assert!((at("rb", i) - at("b.height", i)).abs() < 1e-6);
+        // An output of that name is the material's own.
+        assert_eq!(at("rc", i), (i % 32) as f32 / 32. + 1. / 64.);
+        // 10 mm, 20 mm, four across, two down, two meters wide.
+        assert!((at("numbers", i) - (10. + 2. + 4. + 20. + 200.)).abs() < 1e-3);
+    }
+    let base = "graph W()\nlocal T()\nsurface(width=1,height=1,depth=.01)\nout height=u()\nend\nlocal N()\nout height=u()\nend\n";
+    let sized = base.replace("local T", "surface(width=1,height=1,depth=.02)\nlocal T");
+    for (text, message) in [
+        (
+            format!("{base}a=@T()\nout x=$a.surface.across"),
+            "needs surface(width=1",
+        ),
+        (
+            format!("{sized}a=@N()\nout x=$a.surface.depth"),
+            "states its surface",
+        ),
+        (
+            format!("{sized}out x=$a.surface.depth\na=@T()"),
+            "called before",
+        ),
+        (
+            format!("{sized}a=@T()\nout x=$a.surface.color"),
+            "unknown $a.surface.color",
+        ),
+        (format!("{sized}a=@N()\nout x=a.relief"), "a.relief"),
+    ] {
+        fails(&text, message);
     }
 }

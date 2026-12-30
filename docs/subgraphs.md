@@ -48,6 +48,24 @@ out height = noise($seed,$rows)*$joint + $lift*.01
 
 `surface(width=1.2,height=.8,depth=.01)` states the [real-world size](pbr.md#real-world-size) of one tile and gives the graph `$surface.scale` and `$surface.aspect`.
 
+### Materials inside a material
+
+A called material that states its surface brings its depth and size along:
+
+```text
+surface(width=3,height=3,depth=.03)
+wall = @OldBrick()
+render = @Render()
+brick = tile(wall.relief,$wall.surface.across,$wall.surface.down)
+```
+
+- `wall.relief` is `wall.height` in the depth of the calling graph. Height 1 of a wall 14 mm deep becomes .47 in a material 30 mm deep. Reliefs of several materials can then be compared and stacked as they are: `max(brick,plaster*left+.4)`.
+- `$wall.surface.across` and `$wall.surface.down` say how many tiles of it fit into this one, as whole numbers from 1. Pass them to `tile` for each map that you use, and choose sizes that divide.
+- `$wall.surface.depth`, `width`, `height`, `scale` and `aspect` are its own values, with the settings of this call.
+- Derive `normal` and `ao` anew from the combined height with `$surface.scale`.
+
+They count for the statements after the call, and only when the call stands alone on its line, as `wall = @OldBrick()`. An output that is itself called `relief` stays what it is. [Broken plaster](../examples/broken_plaster.matdesk) lays plaster over old bricks this way.
+
 ## File version
 
 A file may start with `matdesk 1`, the version of the language it was written for:

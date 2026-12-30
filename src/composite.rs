@@ -452,7 +452,7 @@ impl Definition {
             .as_ref()
             .map(|s| s.extend(params))
             .transpose()?;
-        let params = sized.as_ref().unwrap_or(params);
+        let mut params = sized.unwrap_or_else(|| params.clone());
         // Lines in the root document need no graph name.
         let graph: Option<Arc<str>> = (!scope.is_empty()).then(|| self.name.as_str().into());
         let mut seen: HashSet<_> = self
@@ -464,7 +464,17 @@ impl Definition {
             *budget = budget
                 .checked_sub(1)
                 .ok_or_else(|| err("expanded statement limit"))?;
-            let binding = lang::parse(s, *line, scope, params, self, graph.as_ref(), budget)?;
+            let mut sizes = Vec::new();
+            let binding = lang::parse(
+                (s, *line),
+                scope,
+                &params,
+                self,
+                graph.as_ref(),
+                budget,
+                &mut sizes,
+            )?;
+            params.extend(sizes);
             if !binding.1.iter().any(|s| *s.name == *binding.0)
                 && self
                     .outputs

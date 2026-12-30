@@ -51,6 +51,7 @@ out ao = ao(height,$surface.scale,aspect=$surface.aspect)
 
 - `width` and `height` are the size of the tile. `depth` is the distance from height 0 to height 1. Values are literals or header `$parameters`, from a micrometer up.
 - `$surface.scale` is depth divided by tile height, and `$surface.aspect` is width divided by height: exactly what `normal`, `ao` and `curvature` expect. Slopes then come out right for the stated size, and equal depths look alike across materials. They work wherever a literal does, also as an argument of a graph call.
+- `$surface.width`, `$surface.height` and `$surface.depth` are the values themselves, in meters.
 - Each graph sees only its own `surface`. Pass the scale to an imported graph that needs it. A patch keeps the size of the open document.
 - The size does not resize patterns. Seven board rows on a tile one meter high are boards of about 14 cm; change the count or the size until that is right.
 - For displacement in a renderer, scale the height map by `depth` with its zero at black. Map one tile to `width` by `height` of the surface.
