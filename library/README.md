@@ -35,7 +35,30 @@ Single-output instances work like ordinary fields. To use an edited copy immedia
 | [Spatter](spatter.matdesk) | `mask` | Drops from mist to splashes. |
 | [Rust](rust.matdesk) | `mask`, `bleed`, `tone`, `height` | From solid crust (`spots=0`) to blistered specks (`spots=1`), with stains that run down. Color it with `gradient_stops(r.tone,...)`. |
 
-EdgeWear, CavityDirt and Leaks need a field, given by name: `@EdgeWear(height=relief,depth=$surface.scale)`. [Painted steel](../examples/painted_steel.matdesk) uses most of these together.
+| [Tiles](tiles.matdesk) | `edge`, `id`, `px`, `py` | Straight or staggered grid. |
+| [Planks](planks.matdesk) | the same | Boards with random end joints; `upright=1` turns them. |
+| [Herringbone](herringbone.matdesk), [Chevron](chevron.matdesk), [BasketWeave](basket_weave.matdesk) | the same and `turn` | Parquet and paving. `turn` tells which way the grain runs. |
+| [Hexagons](hexagons.matdesk) | the same | Honeycomb tiles. |
+| [Setts](setts.matdesk) | the same | Uneven rounded stones, straight or with `arches`. |
+| [Shingles](shingles.matdesk) | `height` and the same | Slates, roof tiles or scales (`round=1`) that truly overlap. |
+| [PieceRelief](piece_relief.matdesk) | `height`, `mask`, `tone` | Turns any of these layouts into worn relief: bevel, seat, tilt and broken borders. |
+
+## Pieces
+
+Tiles, Planks, Herringbone, Chevron, BasketWeave, Hexagons, Setts, Shingles and Bricks lay out pieces the same way, so a material can swap one for another. `edge` is the distance to the joint, positive inside. `px` and `py` run from the center along and across the piece. All three are in short sides of a piece, so .1 means the same on every layout. `id` is a whole number per piece: `random(p.id,1,7)` gives each its own value, and a different number in the middle gives an unrelated one.
+
+```text
+p = @Herringbone(repeats=2,ratio=5)
+r = @PieceRelief(edge=p.edge,id=p.id,px=p.px,py=p.py,chips=.2)
+grain = sample(fractal(4,3,60),blend(u(),v(),p.turn)+random(p.id,2,7),blend(v(),u(),p.turn)+random(p.id,3,7))
+out height = r.height+(grain-.5)*.05
+```
+
+Let every piece read its own part of a texture by adding a random offset per piece, as `grain` does; otherwise the pattern runs across the joints. Set `aspect` on a surface that is not square. The [cobbled street](../examples/cobbled_street.matdesk) is a complete material on Setts.
+
+## Fields as inputs
+
+EdgeWear, CavityDirt, Leaks and PieceRelief need fields, given by name: `@EdgeWear(height=relief,depth=$surface.scale)`. [Painted steel](../examples/painted_steel.matdesk) uses most of these together.
 
 Except for Bricks layout data, outputs are Gray in [0,1]. White means more coverage or higher relief. Use integer seeds. For Dirt and Stains, `scale` is a positive integer cycle count (higher = smaller patches). Amount, grit, rim, breakup and fuzz run from 0 to 1. Each header [declares its limits](../docs/subgraphs.md#declared-parameters) and refuses values outside them; `--inspect Dirt` lists them. At small resolutions use fewer repeats to avoid aliasing. Fabric is a height pattern, not a complete cloth shader.
 
