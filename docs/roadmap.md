@@ -1,8 +1,10 @@
 # Matdesk roadmap
 
-**Next action:** Build [channel correction and palettes](phase-2-backlog.md#2b--color-authoring). See the [Phase 2 sequence](#follow-up) and [task checklist](phase-2-backlog.md).
+**Next action:** Build [reusable palettes](phase-2-backlog.md#2b--color-authoring). See the [Phase 2 sequence](#follow-up) and [task checklist](phase-2-backlog.md).
 
 ## Available now
+
+- **2B.1 — [Channel levels](adjust.md#per-channel-levels).** Independent black, white and gamma settings in an imported graph with linear RGB sockets.
 
 - **2A.3 — [Connected cracks](../examples/materials/fractures.matdesk).** Edit `width`, `depth` and `wear` independently. A four-connected contact test prunes disconnected hairlines; small branches may disappear on coarse grids.
 
@@ -77,7 +79,7 @@ The letters identify workstreams, not execution order. **Planned** means a next 
 |---|---|---|---|
 | 1 | Done | 2D · Performance | [Baseline timings and memory](benchmarks.md#results-log) before engine changes. |
 | 2 | Done | 2A · Procedural generation | Editable grain, vein and fracture prototypes. Erosion remains a separate proposal. |
-| 3 | Planned | 2B · Color | Add per-channel correction and editable palettes; check linear color handling. |
+| 3 | In progress | 2B · Color | Add per-channel correction and editable palettes; check linear color handling. |
 | 4 | Planned | 2E · First materials | Publish [oak, marble and concrete](material-library.md) as editable acceptance examples for 2A and 2B. |
 | 5 | Proposed | 2C · Placement | Test stable scatter IDs, weighted selection and instance controls on terrazzo and gravel. |
 | 6 | Proposed | 2D · Optimization | Profile the new examples and address a measured bottleneck. |

@@ -18,7 +18,7 @@ For each task, inspect the current implementation and tests, try an editable gra
 
 ## 2B · Color authoring
 
-- [ ] **2B.1 — Channel correction (planned).** Prototype `channel` → `levels` or `curve` → `rgb_channels` as a reusable graph. An identity setting must preserve linear RGB. Editing red must leave green, blue and unrelated relief outputs unchanged.
+- [x] **2B.1 — Channel correction.** [Reusable graph and example](adjust.md#per-channel-levels) preserve out-of-range residuals. [Tests](../tests/grading.rs) cover neutral settings, channel isolation and reuse of height and normals.
 - [ ] **2B.2 — Palettes (planned).** Test reusable palettes and gradient interpolation on the first three materials. Compare stop colors at endpoints and midpoints, and verify that sRGB byte values are decoded only once. Preserve existing gradient defaults.
 - [ ] **2B.3 — Color controls (proposed).** Evaluate hue, saturation, lightness, brightness, contrast, color balance and temperature. Specify working space, units, neutral settings, gamut behavior and treatment of gray before settling signatures. Include neutral and out-of-range tests.
 - [ ] **2B.4 — Reference matching (proposed).** Compare a deterministic palette or statistics transfer with manual controls. Accept only explicitly bound reference images as graph inputs; `--compare` stays display-only. Verify repeatability and define behavior for a constant reference.
