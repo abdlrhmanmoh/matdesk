@@ -94,6 +94,14 @@ Use [`Graph`](examples/preview.rs) to build a material in Rust or [`Session`](ex
 - **Diagnostics:** `--error-format json` writes a structured error to stderr. Rust callers can use `error.report()`.
 - **API reference:** run `cargo doc --open --no-deps` or read about [incremental evaluation](docs/incremental.md) and [CLI options](docs/cookbook.md#cli-options-and-errors).
 
+## Standalone Linux package
+
+```sh
+sh scripts/package-linux.sh
+```
+
+This builds `target/package/matdesk-<version>-linux-<arch>/` (run `./matdesk` from that folder; `examples/` and `library/` sit beside it), a `.tar.gz` archive, and — when `appimagetool` is on `PATH` or `APPIMAGETOOL` names it — a `.AppImage`. The bundle includes the release binary, examples, library graphs and documentation.
+
 ## Contributing
 
 Read the [contributor guide](AGENTS.md), [current capabilities](docs/roadmap.md) and [design decisions](docs/decisions.md). Before submitting changes, run:
