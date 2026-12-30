@@ -1,6 +1,6 @@
 //! How the engine treats each operation. One exhaustive table: a new `Node` variant does
 //! not compile until it says who computes it, when one texel is enough and what it costs.
-use crate::{BinaryOp, Node, Run};
+use crate::{BinaryOp, Depth, Node, Run};
 
 /// Which kernel module computes a node.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -16,6 +16,7 @@ pub(crate) enum Family {
     /// Reads flood fill regions as such. Everyone else gets their gray preview.
     Region,
     Adjust,
+    Precision,
     Transform,
     Path,
     Scatter,
@@ -52,7 +53,12 @@ impl Node {
         let (family, uniform, cost) = match self {
             Self::Input(_) => (Source, Never, 1),
             Self::Bitmap(_) => (Source, Never, 8),
-            Self::Copy(_) | Self::Socket(..) => (Source, Inputs, 1),
+            Self::Copy(_)
+            | Self::Socket(..)
+            | Self::Precision {
+                depth: Depth::Full, ..
+            } => (Source, Inputs, 1),
+            Self::Precision { .. } => (Precision, Inputs, 1),
 
             Self::Constant(_) => (Scalar, Always, 1),
             Self::Gradient | Self::Vertical => (Scalar, Never, 1),
@@ -170,7 +176,11 @@ impl Node {
     }
     /// Whether region inputs arrive as such rather than as their gray preview.
     pub(crate) fn takes_regions(&self) -> bool {
-        matches!(self.traits().family, Family::Region | Family::Source)
+        // A depth on a region is refused, which takes seeing that it is one.
+        matches!(
+            self.traits().family,
+            Family::Region | Family::Source | Family::Precision
+        )
     }
     /// One-texel inputs, if this node can be evaluated once for the whole domain.
     pub(crate) fn texels<'a>(&'a self, run: &Run) -> Option<Run<'a>> {

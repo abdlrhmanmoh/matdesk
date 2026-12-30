@@ -84,6 +84,15 @@ impl Entry {
             .chain(&self.options)
             .filter_map(|input| Some((input.name, input.range?)))
     }
+    /// Whether the call takes `bits=8|16|32`, the depth of its result. Everything does that
+    /// returns one gray, color or normal field.
+    pub fn takes_bits(&self) -> bool {
+        let kind = self.output.rsplit(':').next().unwrap_or_default();
+        !self.output.contains(", ")
+            && kind
+                .split('|')
+                .all(|k| ["gray", "color", "normal"].contains(&k))
+    }
     /// Text printed by `--inspect`: signature, summary, constraints and example.
     pub fn documentation(&self) -> String {
         use std::fmt::Write as _;
@@ -105,6 +114,9 @@ impl Entry {
         }
         for input in self.inputs.iter().filter(|i| !i.description.is_empty()) {
             writeln!(out, "  {}: {}", input.name, input.description).expect("string write");
+        }
+        if self.takes_bits() {
+            out.push_str("Also takes bits=8, 16 or 32, the depth of the result; 32 by default.\n");
         }
         writeln!(out, "{}", self.example).expect("string write");
         out
@@ -140,7 +152,11 @@ impl Entry {
                 parameter::write_json(out, i.name, Some(i.kind), i.range, i.default, i.description);
             });
         }
-        out.push_str(&format!(",\"min_repeat\":{}", self.min_repeat));
+        out.push_str(&format!(
+            ",\"min_repeat\":{},\"takes_bits\":{}",
+            self.min_repeat,
+            self.takes_bits()
+        ));
         for (key, value) in [("rules", self.rules), ("example", &self.example)] {
             out.push_str(&format!(",\"{key}\":"));
             json::string(&mut out, value);
