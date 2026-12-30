@@ -13,6 +13,8 @@ pub(crate) enum Family {
     Stone,
     Organic,
     Shape,
+    /// Words, SVG files and pictures.
+    Drawing,
     Relief,
     /// Pulls gray or color along a line.
     Drag,
@@ -106,6 +108,10 @@ impl Node {
             Self::Smear { plan, .. } => (Drag, Inputs, 4 + 8 * u64::from(plan.samples)),
             Self::Extend { .. } => (Drag, Inputs, 48),
 
+            Self::Drawn { .. } | Self::Picture { .. } | Self::FillPath { .. } => {
+                (Drawing, Never, 24)
+            }
+            Self::DrawnPath { .. } => (Drawing, Never, 1),
             Self::Shape(_) | Self::Cube(_) => (Shape, Never, 8),
 
             Self::Fractal { octaves, .. } => (Organic, Never, 16 * u64::from(*octaves)),

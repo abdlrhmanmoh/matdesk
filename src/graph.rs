@@ -534,6 +534,26 @@ pub enum Node {
         seed: u64,
     },
     Shape(crate::Shape),
+    /// Words or shapes of an SVG file.
+    Drawn {
+        drawing: Arc<crate::Drawing>,
+        place: crate::Placement,
+        output: crate::DrawingOutput,
+    },
+    /// Curve `index` of a drawing, counted from 1.
+    DrawnPath {
+        drawing: Arc<crate::Drawing>,
+        index: u32,
+        place: crate::Placement,
+    },
+    FillPath {
+        path: String,
+    },
+    Picture {
+        picture: Arc<crate::Picture>,
+        place: crate::Placement,
+        plan: crate::PictureUse,
+    },
     Cube(crate::Cube),
     Circle {
         center: [f32; 2],
@@ -792,6 +812,9 @@ macro_rules! visit_inputs {
             | Node::Wave { .. }
             | Node::Cells { .. }
             | Node::Shape(_)
+            | Node::Drawn { .. }
+            | Node::DrawnPath { .. }
+            | Node::Picture { .. }
             | Node::Cube(_)
             | Node::Circle { .. }
             | Node::RoundedBox { .. }
@@ -993,6 +1016,7 @@ macro_rules! visit_inputs {
             Node::PixelProcessor { input, .. }
             | Node::PatternProcessor { input, .. }
             | Node::Stroke { path: input, .. }
+            | Node::FillPath { path: input }
             | Node::CurveLayout { path: input, .. }
             | Node::Channel { input, .. }
             | Node::NormalEncode { input, .. }
@@ -1448,6 +1472,20 @@ impl Graph {
             );
             warnings.push(stage.warning("clipped", message));
         }
+        if let Node::Drawn { drawing, .. } | Node::DrawnPath { drawing, .. } = stage.node.as_ref()
+            && stage.written_here()
+        {
+            let notes = drawing.notes().iter();
+            warnings.extend(notes.map(|note| stage.warning("drawing", note.clone())));
+        }
+        if let Node::Picture { picture, plan, .. } = stage.node.as_ref()
+            && plan.output == crate::PictureOutput::Alpha
+            && !picture.has_alpha()
+            && stage.written_here()
+        {
+            let message = "the picture has no transparent parts, so this is its whole rectangle";
+            warnings.push(stage.warning("drawing", message.into()));
+        }
         let Some(what) = value.blank() else { return };
         let inherited = stage.node.inputs().any(|input| blank.contains(input));
         if !stage.written_here() {
@@ -1543,6 +1581,7 @@ impl Graph {
                 Node::Cube(cube) => cube.render(width, height)?,
                 _ => unreachable!("not a shape"),
             }),
+            Family::Drawing => crate::vector::evaluate(node, width, height, run)?,
             Family::Organic => Value::Gray(node.organic(width, height)?),
             Family::Stone => match node {
                 Node::NearestSource { mask, source } => {

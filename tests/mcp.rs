@@ -354,7 +354,7 @@ fn a_material_is_written_changed_seen_and_exported() {
         (r#""zoom":3"#, "zoom works with"),
         (r#""size":5000"#, "128 to 1024"),
         (r#""set":{"levle":1}"#, "levle"),
-        (r#""set":{"level":"1"}"#, "expected a number, or a color"),
+        (r#""set":{"level":"1"}"#, "expected finite number for level"),
         (r#""veiw":"quad""#, "unknown argument veiw"),
         (
             r#""view":"flat","displacement":2"#,
@@ -367,6 +367,27 @@ fn a_material_is_written_changed_seen_and_exported() {
         let answer = c.bad("look", &format!(r#"{{"path":"set/plain.matdesk",{look}}}"#));
         assert!(answer.contains(reason), "{look}: {answer}");
     }
+
+    // Files of the folder and words from outside.
+    fs::write(
+        work.join("sign.svg"),
+        "<svg viewBox='0 0 1 1'><circle r='.2'/></svg>",
+    )
+    .unwrap();
+    fs::write(dir.join("out.svg"), "<svg/>").unwrap();
+    let sign = r#"{"path":"sign.matdesk","source":"graph S(words: text = \"A\")\nout a = max(text($words),svg(\"sign.svg\"))"}"#;
+    c.good("write_graph", sign);
+    let look = |words: &str| {
+        format!(r#"{{"path":"sign.matdesk","step":"a","set":{{"words":"{words}"}}}}"#)
+    };
+    let pictures = ["A", "47", "B \\\"C\\\"\\nD", "f(x)"].map(|w| c.good("look", &look(w)));
+    assert!((1..4).all(|i| pictures[i] != pictures[0]));
+    let answer = c.bad(
+        "write_graph",
+        r#"{"path":"b.matdesk","source":"a = svg(\"../out.svg\")"}"#,
+    );
+    assert!(answer.contains("no such file"), "{answer}");
+    fs::remove_file(work.join("sign.matdesk")).unwrap();
 
     let header = |file: &str| fs::read(work.join("exports").join(file)).unwrap()[16..26].to_vec();
     let export = r#"{"path":"set/plain.matdesk","size":64,"height":32}"#;

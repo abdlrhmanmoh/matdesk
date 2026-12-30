@@ -1,6 +1,6 @@
 # Bitmap inputs and linear data export
 
-Supply explicit PNG snapshots to required `gray` and `color` inputs. The graph never opens a file. Try a round trip using the [layered material](../examples/layers.matdesk) and the [bitmap surface](../examples/bitmap.matdesk):
+Supply explicit PNG snapshots to required `gray` and `color` inputs. To name a picture in the graph itself, with its opacity and a place on the tile, use [`image`](drawing.md) instead. Try a round trip using the [layered material](../examples/layers.matdesk) and the [bitmap surface](../examples/bitmap.matdesk):
 
 ```sh
 cargo build --release

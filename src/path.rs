@@ -62,6 +62,22 @@ impl PathData {
         }
         path
     }
+    /// A line through all points, or nothing if they are all the same.
+    pub(crate) fn through(closed: bool, points: Vec<Point>) -> Option<Self> {
+        let mut path = Self {
+            vertices: vec![*points.first()?],
+            lengths: vec![0.],
+            closed,
+        };
+        points[1..].iter().for_each(|&p| path.push(p));
+        if closed {
+            path.push(points[0]);
+        }
+        (path.vertices.len() > 1).then_some(path)
+    }
+    pub(crate) fn fill(&self, w: u32, h: u32) -> Result<Field, Error> {
+        crate::vector::inside(&self.vertices, w, h)
+    }
     fn push(&mut self, p: Point) {
         let last = self.vertices.len() - 1;
         let [x, y] = sub(p, self.vertices[last]);

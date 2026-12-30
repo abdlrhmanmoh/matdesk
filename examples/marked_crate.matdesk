@@ -1,0 +1,50 @@
+# Lid of a steel crate: words and signs sprayed through a stencil, and a cast name plate.
+# Try --set 'words=EXPEDITION\nNORTH 7' or --set 'words=حمولة ثقيلة' for Arabic.
+matdesk 1
+graph MarkedCrate(
+  words: text = "HANDLE\nWITH CARE" "Sprayed on the lid; \n starts a new line",
+  number: text = "MD-4471" "Cast into the plate",
+  seed: int = 9 "Placement of the damage",
+  wear: number 0..1 = .45 "How much of the marking has rubbed off",
+  paint_loss: number 0..1 = .16 "Paint chipped down to the steel",
+  coat: color = srgb(74,84,58) "Paint of the lid",
+  ink: color = srgb(214,206,180) "Paint of the marking"
+)
+surface(width=1,height=1,depth=.006)
+# The marking: letters in the middle, signs from an SVG file below them.
+sprayed = max(text($words,.12,stencil,y=.36,width=.74),svg("art/handling.svg",.5,.5,.63))
+flakes = fractal($seed,28,octaves=5,roughness=.7) | auto_levels()
+broad = fractal(3,4,octaves=4) | auto_levels()
+rub = flakes*.65+broad*.35
+thin = smoothstep(rub-$wear*.72,-.05,.12)
+# Spray creeps a little under the stencil.
+mist = blur(sprayed,.004)*.35 | max(sprayed)
+mark = mist*thin
+
+# A plate with raised letters and rim, held by two rivets.
+plate = shape(square,.3,width=1.7,height=.36,y=.87)
+rim = plate-shape(square,.3,width=1.64,height=.3,y=.87)
+raised = max(rim,text($number,.055,y=.87))
+rivets = max(shape(disc,.026,dome,x=.268,y=.87),shape(disc,.026,dome,x=.732,y=.87))
+relief = max(bevel(raised,.0035,profile=round)*.5,rivets*.9)
+
+lid = @Peeling(seed=$seed,scale=5,amount=$paint_loss,curl=.5)
+cuts = @Scratches(seed=$seed,deep=.45)
+grime = @Grime(seed=$seed,amount=.45,scale=3)
+rust = @Rust(seed=$seed,scale=5,amount=.7)
+bare = max(lid.bare,smoothstep(cuts,.45,.7))*(1-plate)
+rusty = bare*smoothstep(rust.height+rust.tone*-.25,-.12,.2)
+
+out height = blend(.3+lid.height*.3+mark*.012-cuts*.03+rust.height*rusty*.2,.62+relief*.36,plate) | clamp(0,1)
+out normal = normal(height,$surface.scale,filter=sobel)
+out ao = occlusion(height,.02,$surface.scale)
+old = fractal(21,5,octaves=7)-.5
+painted = blend(coat,srgb(38,44,30),clamp(old*.9+.2,0,.6))
+marked = blend(painted,ink,mark*(1-bare)*.94)
+metal = blend(srgb(128,126,120),gradient_stops(rust.tone,.15,srgb(44,27,21),.5,srgb(92,49,30),.9,srgb(134,78,42)),rusty)
+lid_color = blend(marked,metal,bare)
+brass = blend(srgb(92,74,44),srgb(188,156,96),relief*.9+.1)
+worn = blend(lid_color,brass,plate)
+out base_color = blend(worn,srgb(38,34,27),grime*blend(.55,.8-relief*.7,plate))
+out metallic = max(bare*(1-rusty),plate*.95)
+out roughness = blend(blend(.56+old*.2+mark*.12+grime*.2,.4+rusty*.45,bare),.38+(1-relief)*.22+grime*.2,plate) | clamp(.05,1)
