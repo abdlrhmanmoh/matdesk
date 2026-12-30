@@ -42,9 +42,29 @@ Each timed session starts empty, loads defaults and evaluates all targets twice.
 
 ## Results log
 
-No Phase 2 measurements recorded yet. For each run provide date, revision and dirty state, CPU, RAM, OS, compiler, build flags, cache budget, graph parameters and timing boundaries. Link the raw data or reproducible command. Use one row per case:
+### 2D.1 · Wall and trim baseline
 
-| Graph and targets | Domain | Workers | Case | Trials | Median ms | p95 ms | Peak RSS MiB | Hits / evaluated | Cache MiB |
-|---|---|---|---|---|---|---|---|---|---|
+Measured 2026-12-30 (UTC host clock), engine and recipes at `a5671de` with the then-uncommitted harness published as `d1c4794`. Linux 7.4 x86-64, Ryzen 9 5950X (16 cores / 32 hardware threads), 62 GiB available system RAM, rustc 1.100.1, standard release profile, 512 MiB per session cache. Default limit: 8 workers. Graph defaults, six PBR targets, driver commands above. The [raw trial rows](measurements/materials-raw.csv) and [full summaries](measurements/materials.csv) include the 384×256 and 512² worker sweeps. The existing [microbenchmark run](measurements/microbenchmark.txt) is a different workload.
 
-Use `n/a` for unavailable metrics, not zero. Record failures, memory limits and output differences alongside successful runs. Choose [2D.2](phase-2-backlog.md#2d--performance) only after identifying a repeatable bottleneck.
+Selected default-worker results, median / p95 in milliseconds (20 trials):
+
+| Graph | Size | Cold | Warm | Fresh export | Session peak MiB | Export peak MiB |
+|---|---|---:|---:|---:|---:|---:|
+| Wall | 512² | 115.39 / 116.92 | .097 / .102 | 153.87 / 155.02 | 145.5 | 148.0 |
+| Trim | 512² | 105.88 / 108.80 | .019 / .021 | 144.35 / 146.96 | 39.6 | 41.2 |
+| Wall | 2048² | 1204.62 / 1232.95 | .088 / .099 | 1684.48 / 1719.83 | 755.6 | 676.2 |
+| Trim | 2048² | 1109.99 / 1122.53 | .025 / .026 | 1560.70 / 1577.60 | 563.8 | 548.3 |
+
+At 512², one to eight workers reduced median cold time from 218.02 to 115.39 ms for the wall but only 133.32 to 105.88 ms for trim. Profile the trim path stages before assuming that adding workers helps. At 2048², both warm requests resolved all six targets without evaluating nodes. This does not imply that the entire intermediate graph fits in cache.
+
+Wall edits at 512² with eight workers, including reload:
+
+| Override | Median / p95 ms | Hits / evaluated | Outputs changed in verification |
+|---|---:|---:|---|
+| `dirt=0` | 3.49 / 3.65 | 11 / 5 | base color, roughness |
+| `joint=.14` | 25.91 / 27.43 | 29 / 41 | all except metallic |
+| `seed=419` | 73.60 / 77.57 | 57 / 111 | all except metallic |
+
+The 4096² stress check exposed a cache limit. The five non-uniform targets alone need 576 MiB (two RGB and three gray f32 fields), more than the 512 MiB default. The unchanged wall request evaluated 186 names and trim evaluated 23. A larger configured budget is worth measuring before changing eviction policy. The CSV's single-sample rows are observations only; their median and p95 columns have no statistical meaning.
+
+Worker comparisons and edit timings were limited to preview sizes to keep the run bounded. The larger domains use the default limit and unedited recipes. These local results are comparison points, not speed targets.

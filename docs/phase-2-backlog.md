@@ -1,12 +1,12 @@
 # Phase 2 task checklist
 
-Start with **2D.1**, then follow the [roadmap order](roadmap.md#follow-up). The [first authoring backlog](authoring-backlog.md) is historical. Unchecked tasks below are not shipped features. Names and signatures are proposals, not parser syntax or API commitments.
+The [2D.1 baseline](benchmarks.md#results-log) is recorded. Follow the [roadmap order](roadmap.md#follow-up). The [first authoring backlog](authoring-backlog.md) is historical. Unchecked tasks below are not shipped features. Names and signatures are proposals, not parser syntax or API commitments.
 
 For each task, inspect the current implementation and tests, try an editable graph first, and record any new contract in [decisions](decisions.md). Check a box only when its acceptance criteria are met. Link the example, test or measurement and move shipped capabilities into [Available now](roadmap.md#available-now).
 
 ## 2D · Performance
 
-- [ ] **2D.1 — Establish a baseline (planned).** Run the existing microbenchmark, then extend coverage to real materials using the [benchmark protocol](benchmarks.md). Record cold, warm and edit costs, cache behavior, worker scaling and peak memory. Publish reproducible observations, including skipped or failed cases, before changing kernels.
+- [x] **2D.1 — Establish a baseline.** [Measurements and raw samples](benchmarks.md#results-log) cover the microbenchmark, wall and trim. The 4096² trials are stress checks, not distributions.
 - [ ] **2D.2 — Optimize a measured bottleneck (proposed).** After the first materials land, profile the slowest or most memory-intensive stage. Consider pointwise fusion, releasing intermediates after their last reader or reusing scratch buffers. Compare against the same workload and machine. Report timing and memory tradeoffs, verify cache invalidation and preserve named intermediate inspection. Do not merge a change solely on an isolated speedup if material renders regress.
 
 ## 2A · Procedural generation
