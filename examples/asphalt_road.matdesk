@@ -4,9 +4,20 @@ graph AsphaltRoad(
   seed: int = 23 "Placement of the stones",
   polish: number 0..1 = .4 "Stones rubbed pale by tires",
   cracks: number 0..1 = .6 "Depth and dirt of the cracks",
-  scale: int 1..8 = 1 "Cracked plates per tile axis"
+  scale: int 1..8 = 1 "Cracked plates per tile axis",
+  brightness: number 0..1 = .5 "Fresh dark tar or old gray",
+  roughness: number 0..1 = .88 "Overall roughness"
 )
 surface(width=1.5,height=1.5,depth=.008)
+# Colors
+tar_dark = srgb(60,62,60)
+tar_light = srgb(90,91,88)
+stone_dark = srgb(70,72,72)
+stone_mid = srgb(98,100,98)
+stone_light = srgb(132,132,128)
+stone_pale = srgb(182,180,172)
+crack_color = srgb(24,25,24)
+
 g = @Gravel(seed=$seed,count=8192,size=.034,angular=.8,uneven=.5)
 a = @Aggregate(seed=$seed,count=8000,size=.02,sand=.7,angular=1)
 chips = tile(a.mask,2,2)
@@ -21,10 +32,10 @@ bed = g.height*.45+domes*.2+tar*.3
 out height = bed*.75+wide*.2-split*.55 | clamp(0,1)
 out normal = normal(height,$surface.scale,filter=sobel)
 out ao = occlusion(height,.01,$surface.scale)
-black = blend(srgb(60,62,60),srgb(90,91,88),clamp(tar*1.2-.25+(wide-.5)*.35,0,1))
-stone = gradient_stops(tone,0,srgb(70,72,72),.5,srgb(98,100,98),.8,srgb(132,132,128),1,srgb(182,180,172))
+black = blend(tar_dark,tar_light,clamp(tar*1.2-.25+(wide-.5)*.35+($brightness-.5)*1.2,0,1))
+stone = gradient_stops(tone,0,stone_dark,.5,stone_mid,.8,stone_light,1,stone_pale)
 rubbed = chips*(.3+$polish)*smoothstep(bed+wide*.3,.42,.7) | clamp(0,1)
 road = blend(black,stone,rubbed)
-out base_color = blend(road,srgb(24,25,24),max(split*.9,(1-ao)*.45))
-out roughness = .88-rubbed*.16+(tar-.5)*.14 | clamp(0,1)
+out base_color = blend(road,crack_color,max(split*.9,(1-ao)*.45))
+out roughness = $roughness-rubbed*.16+(tar-.5)*.14 | clamp(0,1)
 out metallic = 0
