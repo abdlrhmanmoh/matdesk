@@ -120,9 +120,13 @@ impl Node {
             | Self::AdvancedBevel { .. }
             | Self::NearestSource { .. } => (Stone, Inputs, 16),
 
-            Self::RegionRandom { .. } => (Region, Never, 1),
+            Self::RegionRandom { .. } | Self::RegionColor { .. } => (Region, Never, 1),
             Self::RegionArea { .. } | Self::RegionStat { .. } => (Region, Never, 4),
-            Self::RegionGradient { .. } | Self::RegionMap { .. } => (Region, Never, 16),
+            Self::RegionGradient { .. }
+            | Self::RegionMap { .. }
+            | Self::RegionTilt { .. }
+            | Self::RegionLaid { .. }
+            | Self::RegionValue { .. } => (Region, Never, 16),
 
             Self::Binary {
                 op: BinaryOp::Power,

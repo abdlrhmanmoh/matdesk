@@ -1,0 +1,34 @@
+# Broken slate slabs in mortar: each one has its own color, tilt and grain direction.
+matdesk 1
+graph CrazyPaving(
+  seed: int = 4 "Which slabs",
+  stone: color = srgb(104,112,116) "Middle color of the slate",
+  colors: number 0..1 = .22 "How far the colors of the slabs spread",
+  tilt: number 0..1 = .5 "How unevenly the slabs lie",
+  joint: number 0.02..0.2 = .075 "Width of the joints"
+)
+surface(width=1.6,height=1.6,depth=.035)
+edge = cells($seed,4,4,.95) | warp(fractal(31,7,octaves=5)-.5,fractal(32,7,octaves=5)-.5,.035)
+slabs = flood_fill(histogram_scan(edge,$joint,0))
+# One sheet of layered slate, cut into pieces that keep its scale and turn it about.
+layers = fractal(9,3,14,octaves=7,roughness=.55) | auto_levels()
+splits = fractal(2,2,5,octaves=5,style=ridged) | auto_levels()
+grain = region_map(slabs,layers,fit=tile,random_turn=360,random_shift=1,seed=$seed)
+steps = region_map(slabs,quantize(splits,5),fit=tile,random_turn=360,random_shift=1,seed=21)
+# Slabs rise by the same slope whatever their size, so that wide ones stand out more.
+lie = region_gradient(slabs,random=360,fit=even,slope=$tilt,seed=$seed)
+level = region_random(slabs,22)
+rim = smoothstep(edge-$joint,0,.07)
+top = .5 + .3*(lie-.5) + .1*level + .1*grain + .09*steps
+sand = fractal(5,120,octaves=3,roughness=.8)
+bed = .3 + .05*sand + .06*fractal(6,8)
+out height = max(bed,top*rim)
+on = smoothstep(top*rim-bed,0,.03)
+tone = region_color(slabs,$seed,color=stone,hue=.12,saturation=$colors,brightness=$colors)
+rust = region_map(slabs,smoothstep(splits,.35,.9),fit=tile,random_shift=1,seed=23)*smoothstep(region_random(slabs,8),.4,.9)
+slate = blend(blend(tone,srgb(52,57,62),(1-grain)*.45),srgb(136,98,66),rust*.55)
+out base_color = blend(blend(srgb(120,110,96),srgb(168,158,142),sand),slate,on)
+out normal = normal(height,$surface.scale,filter=sobel)
+out ao = occlusion(height,.03,$surface.scale)
+out roughness = blend(.95,.48+.28*grain+.1*rust,on)
+out metallic = 0

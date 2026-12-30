@@ -34,7 +34,9 @@ mod relief;
 pub(crate) use pbr::srgb_byte;
 pub use pbr::{Kind, RgbField, linear_to_srgb, shade, srgb_to_linear};
 pub use precision::Depth;
-pub use region::{RegionStatistic, Regions};
+pub use region::{
+    RegionColors, RegionFit, RegionLay, RegionNumber, RegionStatistic, RegionSteer, Regions,
+};
 mod scatter;
 mod seam;
 mod session;

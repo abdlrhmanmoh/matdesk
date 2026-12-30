@@ -1,5 +1,10 @@
 //! Connected foreground components and an identity that survives a change of resolution.
-use crate::{Error, Field, Node, Run, field::random, stone::neighbors};
+use crate::{
+    Error, Field, Node, RgbField, Run, StampFilter,
+    field::{Filter, random},
+    pbr::Value,
+    stone::neighbors,
+};
 use std::{cmp::Reverse, collections::HashMap};
 
 /// Center grid per axis.
@@ -7,12 +12,91 @@ const GRID: u64 = 64;
 /// Irrational offset, so that centers on simple fractions of a tile avoid cell edges.
 const PHASE: f64 = 0.381_966;
 
-/// Reduction of a gray field over each connected component.
+/// One value of a field for each region.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RegionStatistic {
     Mean,
     Min,
     Max,
+    /// What the field shows at the middle of the region.
+    Middle,
+}
+
+/// A number of each region.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RegionNumber {
+    /// Middle of its area, as a share of the tile.
+    X,
+    Y,
+    /// Sides of its box, as shares of the tile.
+    Width,
+    Height,
+    /// 1, 2, 3... from the top left down.
+    Index,
+    /// The same from 0 to 1.
+    Order,
+}
+
+/// Direction of the ramp across each region.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct RegionSteer {
+    pub degrees: f32,
+    /// Each region turns within a range of this many degrees.
+    pub random: f32,
+    /// Turn where the map is 1.
+    pub map_degrees: f32,
+    /// The same rise per distance everywhere, instead of 0 to 1 across every region.
+    pub even: bool,
+    pub seed: u64,
+}
+
+/// Spread of random colors around one.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct RegionColors {
+    /// Share of the color circle.
+    pub hue: f32,
+    pub saturation: f32,
+    pub brightness: f32,
+    pub seed: u64,
+}
+
+/// What the pattern of a region is sized by.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RegionLay {
+    /// Stretched to the box.
+    Box,
+    /// In its own proportions, as wide as the longer side of the box.
+    Cover,
+    /// At the size it has on the tile.
+    Tile,
+}
+
+/// How patterns are laid on regions.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct RegionFit {
+    pub filter: StampFilter,
+    pub fit: RegionLay,
+    pub random_turn: f32,
+    pub random_scale: f32,
+    pub random_shift: f32,
+    /// Mirror half of the regions left to right, and top to bottom.
+    pub flip: [bool; 2],
+    /// Up to this share of the brightness is taken away.
+    pub vary: f32,
+    pub seed: u64,
+}
+
+impl RegionFit {
+    pub(crate) const PLAIN: Self = Self {
+        filter: StampFilter::Bilinear,
+        fit: RegionLay::Box,
+        random_turn: 0.,
+        random_scale: 0.,
+        random_shift: 0.,
+        flip: [false; 2],
+        vary: 0.,
+        seed: 0,
+    };
 }
 
 /// Labeled areas of a tile: four-connected components of a mask, or visible stamps.
@@ -21,6 +105,8 @@ pub struct Regions {
     dims: [u32; 2],
     labels: Vec<u32>,
     keys: Vec<u64>,
+    /// Whether texels that touch at a corner only are neighbors.
+    diagonal: bool,
 }
 
 impl Regions {
@@ -60,10 +146,15 @@ impl Regions {
                 keys.len() as u32
             });
         }
-        Self { dims, labels, keys }
+        Self {
+            dims,
+            labels,
+            keys,
+            diagonal: false,
+        }
     }
 
-    pub(crate) fn fill(mask: &Field) -> Result<Self, Error> {
+    pub(crate) fn fill(mask: &Field, diagonal: bool) -> Result<Self, Error> {
         let dims = mask.dimensions();
         let [w, h] = dims.map(|n| n as usize);
         let a = mask.pixels().to_slice();
@@ -95,7 +186,15 @@ impl Regions {
                     [tx, ty - i32::from(y == 0)],
                     [tx, ty + i32::from(y + 1 == h)],
                 ];
-                for (j, tile) in neighbors(i, w, a.len()).into_iter().zip(next) {
+                let steps = neighbors(i, w, a.len()).into_iter().zip(next);
+                let corners = steps.clone().skip(2).flat_map(|(j, [_, ty])| {
+                    let [left, right, ..] = neighbors(j, w, a.len());
+                    [
+                        (left, [tx - i32::from(x == 0), ty]),
+                        (right, [tx + i32::from(x + 1 == w), ty]),
+                    ]
+                });
+                for (j, tile) in steps.chain(corners.take(if diagonal { 4 } else { 0 })) {
                     if a[j] <= 0.5 {
                         continue;
                     }
@@ -132,14 +231,25 @@ impl Regions {
             keys[i] = *rank << 32 | cell;
             *rank += 1;
         }
-        Ok(Self { dims, labels, keys })
+        Ok(Self {
+            dims,
+            labels,
+            keys,
+            diagonal,
+        })
     }
 }
 
-pub(crate) fn evaluate(node: &Node, run: &Run) -> Result<Field, Error> {
+/// A field from one or three channels per texel.
+fn color([w, h]: [u32; 2], out: Vec<[f32; 3]>) -> Result<Value, Error> {
+    Ok(Value::Color(RgbField::generate(w, h, |i| out[i])?))
+}
+
+pub(crate) fn evaluate(node: &Node, run: &Run) -> Result<Value, Error> {
     let region = |key: &str| run.region(key).unwrap();
     let gray = |key: &str| run.get(key).unwrap();
-    match node {
+    let map = |key: &Option<String>| key.as_deref().map(gray);
+    let field = match node {
         Node::RegionRandom { input, seed } => region(input).shade(*seed),
         Node::ReadStamps {
             layout,
@@ -151,14 +261,118 @@ pub(crate) fn evaluate(node: &Node, run: &Run) -> Result<Field, Error> {
             input,
             source,
             mode,
-        } => region(input).stat(gray(source), *mode),
-        Node::RegionGradient { input, degrees } => region(input).gradient(*degrees),
-        Node::RegionMap { input, pattern, .. } => region(input).map(gray(pattern), node.filter()),
+        } => {
+            let regions = region(input);
+            match (run.get(source), mode) {
+                (Some(field), RegionStatistic::Middle) => {
+                    regions.gray(regions.middles(|u, v| Ok([field.sample(u, v)?]))?)
+                }
+                (Some(field), _) => regions.stat(field, *mode),
+                (None, _) => {
+                    let picture = run.color(source).unwrap();
+                    let out = if *mode == RegionStatistic::Middle {
+                        regions.middles(|u, v| picture.sample(u, v))?
+                    } else {
+                        let pixels = picture.pixels();
+                        regions.mean_color(|i| pixels[i])?
+                    };
+                    return color(regions.dims, out);
+                }
+            }
+        }
+        Node::RegionGradient { input, degrees } => {
+            let regions = region(input);
+            if regions.diagonal {
+                let steer = RegionSteer {
+                    degrees: *degrees,
+                    random: 0.,
+                    map_degrees: 0.,
+                    even: false,
+                    seed: 0,
+                };
+                regions.tilt(&steer, None, None)
+            } else {
+                regions.gradient(*degrees)
+            }
+        }
+        Node::RegionMap { input, pattern, .. } => {
+            let regions = region(input);
+            match run.get(pattern) {
+                Some(field) if !regions.diagonal => regions.map(field, node.filter()),
+                Some(field) => {
+                    let read = |_, u, v| Ok([field.sample_with(u, v, node.filter())?]);
+                    let sources = [(field.pixels(), None)];
+                    regions.gray(regions.fit(
+                        &RegionFit::PLAIN,
+                        [None; 6],
+                        &sources,
+                        read,
+                        |x| [x],
+                    )?)
+                }
+                None => {
+                    let picture = run.color(pattern).unwrap();
+                    let read = |_, u, v| picture.sample_with(u, v, node.filter());
+                    let sources = [(picture.pixels(), None)];
+                    let out = regions.fit(&RegionFit::PLAIN, [None; 6], &sources, read, |c| c)?;
+                    return color(regions.dims, out);
+                }
+            }
+        }
+        Node::RegionTilt {
+            input,
+            map: turn,
+            slope,
+            steer,
+        } => region(input).tilt(steer, map(turn), map(slope)),
+        Node::RegionValue { input, what } => region(input).number(*what),
+        Node::RegionColor {
+            input,
+            color: base,
+            plan,
+        } => {
+            let regions = region(input);
+            let base = base.as_ref().map(|key| run.color(key).unwrap().pixels());
+            let clay = BASE.map(crate::srgb_byte);
+            let base = |i: usize| base.as_ref().map_or(clay, |p| p[i]);
+            return color(regions.dims, regions.colors(plan, base)?);
+        }
+        Node::RegionLaid {
+            input,
+            patterns,
+            maps,
+            plan,
+        } => {
+            let regions = region(input);
+            let maps = std::array::from_fn(|i| map(&maps[i]));
+            let filter = match plan.filter {
+                StampFilter::Nearest => Filter::Nearest,
+                StampFilter::Bicubic => Filter::Bicubic,
+                _ => Filter::Bilinear,
+            };
+            if run.get(&patterns[0]).is_some() {
+                let fields: Vec<_> = patterns.iter().map(|p| gray(p)).collect();
+                let sources: Vec<_> = fields.iter().map(|f| (f.pixels(), None)).collect();
+                let read = |i: usize, u, v| Ok([fields[i].sample_with(u, v, filter)?]);
+                regions.gray(regions.fit(plan, maps, &sources, read, |x| [x])?)
+            } else {
+                let fields: Vec<_> = patterns.iter().map(|p| run.color(p).unwrap()).collect();
+                let sources: Vec<_> = fields.iter().map(|f| (f.pixels(), None)).collect();
+                let read = |i: usize, u, v| fields[i].sample_with(u, v, filter);
+                let out = regions.fit(plan, maps, &sources, read, |c| c)?;
+                return color(regions.dims, out);
+            }
+        }
         _ => unreachable!("not a region operation"),
-    }
+    };
+    field.map(Value::Gray)
 }
 
+/// Clay, as good a middle for random colors as any.
+const BASE: [u8; 3] = [180, 105, 75];
+
 mod measure;
+mod place;
 
 #[cfg(test)]
 mod tests;

@@ -64,6 +64,7 @@ impl NodeInfo {
             "levels" => "black < white",
             "fbm" | "gradient_noise" => "periods fit u32 at every octave",
             "splatter" => "1..=16 pattern/mask variants",
+            "region_map" => "1..=16 patterns, all gray or all color",
             "stamp_tops" => "1..=16 pattern/mask variants, the same as in splatter",
             "stamp_regions" => "1..=16 masks, the same as in splatter",
             _ => "",
@@ -134,6 +135,13 @@ pub(crate) struct Args {
 impl Args {
     pub fn optional_field(&self, i: usize) -> Option<String> {
         match self.values.get(i) {
+            Some(Some(Value::Field(value))) => Some(value.clone()),
+            _ => None,
+        }
+    }
+    /// A name-only field; `None` keeps what its default says.
+    pub fn option_field(&self, i: usize) -> Option<String> {
+        match self.options.get(i) {
             Some(Some(Value::Field(value))) => Some(value.clone()),
             _ => None,
         }

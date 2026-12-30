@@ -42,6 +42,7 @@ impl Regions {
                 Mean => *acc + x,
                 Min => acc.min(x),
                 Max => acc.max(x),
+                Middle => unreachable!("read at one place"),
             };
             *n += 1;
         }
