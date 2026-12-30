@@ -29,11 +29,12 @@ cargo run -- examples/sources.matdesk height 384 256 target/sources.png
 |---|---|
 | `near`, `second` | Distance to the nearest and second nearest point, in cells |
 | `gap` | Their difference: zero on borders, a cheap crack or pebble mask |
+| `border` | Exact distance to the border, for joints and cracks of even width |
 | `smooth` | Nearest distance with rounded creases, for soft dents and bubbles |
 | `shade` | One value per cell in [0,1), the same at every size |
 | `facet` | A randomly tilted plane per cell, for crystals, crushed foil and hammered metal |
 
-More values per cell come from the shade: `random(shade*1048576,0,7)`. For the exact distance to the border use `cells`; its cells differ from those of `voronoi`.
+More values per cell come from the shade: `random(shade*1048576,0,7)`. `cells` also measures the border, but over other cells.
 
 ```text
 rock = fractal(4,5,style=ridged)

@@ -23,6 +23,8 @@ pub enum VoronoiOutput {
     Second,
     /// Second minus nearest: zero on borders.
     Gap,
+    /// Exact distance to the border between the two cells around a texel.
+    Border,
     /// Nearest distance with rounded creases instead of sharp borders.
     Smooth,
     /// One random value per cell in [0,1).
@@ -189,7 +191,7 @@ fn voronoi(
         let y = ((i / w as usize) as f64 + 0.5) * ny / f64::from(h);
         let (col, row) = (x.floor() as i64, y.floor() as i64);
         let (mut near, mut second) = (f64::INFINITY, f64::INFINITY);
-        let (mut bits, mut offset) = (0, [0.; 2]);
+        let (mut bits, mut offset, mut cell) = (0, [0.; 2], (0, 0));
         let mut soft = 0.;
         // Points two cells away can still be second nearest, never those beyond.
         for b in row - 2..=row + 2 {
@@ -202,6 +204,7 @@ fn voronoi(
                 if d < near {
                     second = near;
                     (near, bits, offset) = (d, site, [dx, dy]);
+                    cell = (a, b);
                 } else if d < second {
                     second = d;
                 }
@@ -210,11 +213,29 @@ fn voronoi(
                 }
             }
         }
+        let border = || {
+            // Half planes between the owner and every point around it.
+            let mut edge = f64::INFINITY;
+            for b in cell.1 - 2..=cell.1 + 2 {
+                let key = b.rem_euclid(i64::from(periods[1])) as u64;
+                for a in cell.0 - 2..=cell.0 + 2 {
+                    let site = hash(seed, a.rem_euclid(i64::from(periods[0])) as u64, key);
+                    let dx = x - a as f64 - 0.5 - (draw(site, 0) - 0.5) * jitter;
+                    let dy = y - b as f64 - 0.5 - (draw(site, 1) - 0.5) * jitter;
+                    let apart = (dx - offset[0]).hypot(dy - offset[1]);
+                    if apart > 0. {
+                        edge = edge.min((dx * dx + dy * dy - near) / (2. * apart));
+                    }
+                }
+            }
+            edge.max(0.)
+        };
         let shade = || ((bits >> 32) as u32 >> 8) as f64 / f64::from(1 << 24);
         (match output {
             VoronoiOutput::Near => near.sqrt(),
             VoronoiOutput::Second => second.sqrt(),
             VoronoiOutput::Gap => second.sqrt() - near.sqrt(),
+            VoronoiOutput::Border => border(),
             VoronoiOutput::Smooth => soft.powf(-1. / 6.),
             VoronoiOutput::Shade => shade(),
             VoronoiOutput::Facet => {

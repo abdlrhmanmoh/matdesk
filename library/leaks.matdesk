@@ -1,0 +1,19 @@
+# Drips that start on a source mask and run down the tile. White = stained. Length in tile fractions.
+matdesk 1
+graph Leaks(
+  source:gray,
+  seed: int = 8 "Which spots leak and how far",
+  length: number .001..1 = .4 "Longest run",
+  amount: number 0..1 = .5 "How many spots leak",
+  wander: number 0..1 = .35 "Sideways drift"
+)
+# Narrow columns of flow, each with its own strength.
+columns = fractal($seed,58,3,octaves=3,roughness=.6)
+spring = columns-(.72-$amount*.42) | smoothstep(0,.3)
+starts = clamp(source,0,1)*spring
+run = streak(starts,$length)
+drift = (fractal($seed,7,3,octaves=4)-.5)*$wander
+bent = warp(run,drift,0,.12)
+# Water leaves tide marks: denser at the rims, thin threads inside.
+threads = fractal($seed,120,4,octaves=3)
+out mask = bent*(.55+threads*.8) | smoothstep(.02,.9)

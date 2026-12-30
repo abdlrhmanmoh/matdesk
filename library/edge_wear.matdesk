@@ -1,0 +1,18 @@
+# Worn, chipped edges of a height map. White = bare edge; flat ground stays black. Width in tile heights, depth as the surface scale.
+matdesk 1
+graph EdgeWear(
+  height:gray,
+  seed: int = 12 "Where the wear breaks up",
+  width: number .0005...25 = .012 "Width of the worn band in tile heights",
+  depth: number 0..10 = .03 "Relief in tile heights; pass $surface.scale",
+  amount: number 0..1 = .5 "Coverage, from a few chips to every edge",
+  breakup: number 0..1 = .6 "How patchy and chipped the band is",
+  aspect: number .01..100 = 1 "Tile width divided by height"
+)
+bend = convexity(height,$width,$depth,$aspect)
+edge = (bend-.5)*2 | clamp(0,1)
+# Whole stretches escape wear, and small chips bite into the rest.
+stretches = fractal($seed,5,octaves=5)-.5
+chips = fractal($seed,43,octaves=5,roughness=.6)-.5
+reach = edge*(1+(stretches*2.6+chips*2.8)*$breakup)
+out mask = reach-(1-$amount)*.72 | smoothstep(0,.16)
