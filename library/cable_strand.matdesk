@@ -1,0 +1,45 @@
+# Coordinates along one strand of a cable or plait, so that anything laid on them turns and packs with it. across is the distance from its center line, shift how far down its nearest place lies, rise 1 where it passes over and -1 where it passes under. x and y are in one unit, 0 in the middle of the cable; q counts crossings down the tile, one more for the second strand of a rope, two and four thirds for the others of a plait.
+matdesk 1
+graph CableStrand(
+  x:gray,
+  y:gray,
+  q:gray,
+  span: gray = 12 "Length of one crossing, in the unit of x",
+  reach: gray = 1.5 "How far the strand swings to each side",
+  smooth: number 0..1 = .85 "0 runs straight and crosses at once, 1 curves all the way",
+  braid: int 0..1 = 0 "1 for a plait: over and under twice per swing"
+)
+local Strand(x:gray, y:gray, q:gray, span:gray, reach:gray, smooth=1, braid=0)
+    # Center line and height at phase q, and the slope of the line. span is one phase in stitch widths.
+    n = floor(q)
+    g = q-n-.5
+    way = 1-modulo(n,2)*2
+    # Sine of a half turn, as a series: exact to four digits.
+    h = g*3.14159265
+    h2 = h*h
+    sin = h*(1-h2/6*(1-h2/20*(1-h2/42)))
+    cos = 1-h2/2*(1-h2/12*(1-h2/30*(1-h2/56)))
+    # The quick crossing keeps to the middle third.
+    k = clamp(g*2.3+.5,0,1)
+    quick = k*k*(3-2*k)*2-1
+    quick_slope = 6*k*(1-k)*2*2.3
+    rope = way*blend(quick,sin,$smooth)
+    rope_slope = way*blend(quick_slope,cos*3.14159265,$smooth)
+    # A plait swings at the same speed, and passes over and under twice per swing.
+    plait = way*sin
+    plait_slope = way*cos*3.14159265
+    lie = blend(rope,plait,$braid)*reach
+    out slope = blend(rope_slope,plait_slope,$braid)*reach/span
+    out center = lie
+    out rise = blend(way*cos,2*sin*cos*-1,$braid)
+end
+# Step from the point to its nearest place on the center line, twice.
+a = @Strand(x=x,y=y,q=q,span=span,reach=reach,smooth=$smooth,braid=$braid)
+d1 = (x-a.center)*a.slope/(1+a.slope*a.slope)
+b = @Strand(x=x,y=y,q=q+d1/span,span=span,reach=reach,smooth=$smooth,braid=$braid)
+d2 = d1+((x-b.center)*b.slope-d1)/(1+b.slope*b.slope)
+c = @Strand(x=x,y=y,q=q+d2/span,span=span,reach=reach,smooth=$smooth,braid=$braid)
+lean = sqrt(1+c.slope*c.slope)
+out across = ((x-c.center)+d2*c.slope)/lean
+out shift = d2
+out rise = c.rise

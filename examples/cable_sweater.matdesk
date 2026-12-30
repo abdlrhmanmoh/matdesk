@@ -1,0 +1,33 @@
+# Cream wool sweater with cables: stitches that follow the crossing strands, flat ribs, purl gutters and loose hairs.
+matdesk 1
+graph CableSweater(
+  seed: int = 7 "Yarn variation",
+  cables: int 1..32 = 3 "Cables across the tile",
+  crossings: int 1..64 = 4 "Crossings down the tile",
+  courses: int 4..48 = 12 "Rows of stitches from one crossing to the next",
+  strand: int 1..8 = 3 "Stitches across one strand",
+  braid: int 0..1 = 0 "0 twists two strands into a rope, 1 plaits three",
+  rib: int 0..24 = 5 "Knit stitches between two cables",
+  smooth: number 0..1 = .6 "0 lets the strands cross at once, 1 curves them all the way",
+  lift: number 0..1 = .65 "How far the front strand rises",
+  uneven: number 0..1 = .4 "Hand tension",
+  fuzz: number 0..1 = .7 "Loose hairs",
+  color_variation: number 0..1 = .4 "Difference between stitches and fibers",
+  yarn_color: color = srgb(230,223,208) "Yarn",
+  gap_color: color = srgb(188,166,130) "Yarn deep in the gaps, where light turns warm"
+)
+surface(width=.17,height=.17,depth=.009)
+k = @CableKnit(seed=$seed,cables=$cables,crossings=$crossings,courses=$courses,strand=$strand,braid=$braid,rib=$rib,smooth=$smooth,lift=$lift,uneven=$uneven,fuzz=$fuzz)
+heather = fractal($seed,60,octaves=5,roughness=.65)-.5
+out height = k.height
+full = normal(height,$surface.scale,filter=sobel,aspect=$surface.aspect)
+# Wool scatters light, so its relief looks softer than that of a hard surface.
+out normal = normal_mix(normal(0,1),full,.7)
+out ao = occlusion(height,.035,$surface.scale,aspect=$surface.aspect)
+# Light that gets into the gaps between the yarns comes back warmer.
+deep = max(smoothstep(1-ao,.2,.75),(1-smoothstep(k.holes,.02,.38))*.8)
+shade = clamp(.5+((k.fiber-.5)*.9+(k.tone-.5)*.35+heather*.5)*$color_variation*1.6,0,1)
+dyed = blend(blend(yarn_color,rgb(0,0,0),.1),blend(yarn_color,rgb(1,1,1),.12),shade)
+out base_color = blend(blend(dyed,gap_color,deep*.85),yarn_color,k.hairs*.55)
+out roughness = .88+(k.fiber-.5)*.12+k.hairs*.05 | clamp(.05,1)
+out metallic = 0

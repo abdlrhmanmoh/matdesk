@@ -26,7 +26,9 @@ const HELP: &str = "Usage: matdesk [OPTIONS] COMMAND
   FILE --pbr WIDTH HEIGHT DIR
   FILE --steps SIZE [OUTPUT.png] [--json]  Show and check every step
   FILE --view VIEW WIDTH [HEIGHT] OUTPUT.png [YAW PITCH ZOOM]
-    VIEW: sphere, cube, plane, tiled or quad; omit camera for quad
+    VIEW: sphere, cube, plane, tiled or quad; omit camera for quad.
+    flat is the lit tile straight on, without camera; from WIDTH alone it keeps the
+    proportions of surface(width=,height=)
   --mcp FOLDER                     Serve agents over stdio, inside one folder
 
 Options:
@@ -340,17 +342,26 @@ fn inspect(file: &str, args: &[String], opts: &Options, workspace: &mut Workspac
         return Err("expected VIEW WIDTH [HEIGHT] OUTPUT.png".into());
     };
     let (height, path, options) = match rest {
-        [height, path, tail @ ..] if tail.is_empty() || tail.len() == 3 => (height, path, tail),
-        [path, tail @ ..] => (width, path, tail),
+        [height, path, tail @ ..] if tail.is_empty() || tail.len() == 3 => {
+            (Some(height), path, tail)
+        }
+        [path, tail @ ..] => (None, path, tail),
         _ => return Err("expected output path".into()),
     };
+    if name == "flat" {
+        if !options.is_empty() {
+            return Err("flat looks straight at the tile and takes no YAW PITCH ZOOM".into());
+        }
+        return flat(file, [Some(width), height], path, opts, workspace);
+    }
+    let height = height.unwrap_or(width);
     let view = match name.as_str() {
         "sphere" => View::Sphere,
         "cube" => View::Cube,
         "plane" => View::Plane,
         "tiled" => View::Tiled,
         "quad" => View::Quad,
-        _ => return Err("expected sphere|cube|plane|tiled|quad".into()),
+        _ => return Err("expected flat|sphere|cube|plane|tiled|quad".into()),
     };
     let camera = match options {
         [] => view.camera(),
@@ -383,6 +394,44 @@ fn inspect(file: &str, args: &[String], opts: &Options, workspace: &mut Workspac
         png(p, [w, h], ColorType::Rgb, BitDepth::Eight, pixels)
     })?;
     println!("{name} {w}x{h} -> {path} (render {elapsed:.2?})");
+    Ok(())
+}
+/// The lit tile seen straight on, as large as asked and in its real proportions.
+fn flat(
+    file: &str,
+    size: [Option<&String>; 2],
+    path: &str,
+    opts: &Options,
+    workspace: &mut Workspace,
+) -> Result<()> {
+    if opts.displace.is_some() || opts.detail.is_some() {
+        return Err("--displace and --detail change 3D views, not flat".into());
+    }
+    let number = |side: Option<&String>| side.map(|n| n.parse::<u32>()).transpose();
+    let width = number(size[0])?.unwrap_or(0);
+    let height = number(size[1])?;
+    let session = load(file, opts, workspace, Some(path))?;
+    let aspect = session.surface().map_or(1., |surface| surface.aspect());
+    let height = height.unwrap_or(((f64::from(width) / aspect).round() as u32).max(1));
+    if ![width, height].iter().all(|n| (1..=8192).contains(n)) {
+        return Err(format!("flat is 1..=8192 pixels per side, not {width}x{height}").into());
+    }
+    let maps = session.maps();
+    let seams = session.seams(&maps);
+    let ior = session.volume().ior;
+    let run = session.evaluate_outputs(&maps, width, height)?;
+    warn(&run, &seams, opts);
+    let image = export::Material::new(&run)?.with_ior(ior).preview();
+    iteration::publish(path, opts, |p| {
+        png(
+            p,
+            image.dimensions,
+            ColorType::Rgb,
+            BitDepth::Eight,
+            image.bytes,
+        )
+    })?;
+    println!("flat {width}x{height} -> {path}");
     Ok(())
 }
 fn steps(file: &str, args: &[String], opts: &Options, workspace: &mut Workspace) -> Result<()> {

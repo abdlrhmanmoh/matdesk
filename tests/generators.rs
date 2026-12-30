@@ -30,6 +30,7 @@ fn generator_defaults_are_repeatable_bounded_and_nonconstant() {
         ("plaster", "height"),
         ("cloth", "height"),
         ("knit", "height"),
+        ("cable_knit", "height"),
         ("corrugated", "height"),
         ("tread_plate", "height"),
         ("wire_mesh", "height"),

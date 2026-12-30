@@ -49,7 +49,7 @@
         "view": {
           "type": "string",
           "enum": ["quad", "sphere", "cube", "flat", "tiled", "steps", "source"],
-          "description": "quad shows sphere, cube, a tilted plane and the tile repeated, and is the default. flat shows the lit tile straight on. steps shows every step on one sheet. source returns the text of the graph."
+          "description": "quad shows sphere, cube, a tilted plane and the tile repeated, and is the default. flat shows the lit tile straight on, in its real proportions. steps shows every step on one sheet. source returns the text of the graph."
         },
         "step": { "type": "string", "description": "Name of one step to show instead of a view, such as height, base_color or a mask" },
         "zoom": { "type": "number", "minimum": 1, "maximum": 16, "description": "Show a smaller part of a step or of view=flat at real detail. 4 shows a quarter of the width." },

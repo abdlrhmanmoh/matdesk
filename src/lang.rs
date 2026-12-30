@@ -261,7 +261,8 @@ impl<'a> Parser<'a> {
             .starts_with(|c: char| c.is_ascii_digit() || matches!(c, '.' | '-' | '+' | '$'))
         {
             let n = self.number()?;
-            self.emit(Node::Constant(n), at, None)
+            // Remember that a parameter gave the number.
+            self.emit(Node::Constant(n), at, at.starts_with('$').then_some("$"))
         } else {
             let name = self.name()?;
             if self.eat("(") {

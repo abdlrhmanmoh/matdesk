@@ -39,6 +39,10 @@ fn surfaces_are_bounded_and_tile() {
         "@Cloth(repeats=5,over=3,under=1)",
         "@Cloth(repeats=4,over=4,under=1,step=2)",
         "@Knit(columns=9,rows=13)",
+        "@CableKnit()",
+        "@CableKnit(braid=1,cables=2,crossings=2,mirror=1)",
+        "@CableKnit(strand=1,rib=0,gutter=2,smooth=0,lift=1,turn=1,crossings=3)",
+        "@KnitCord(line=path(0,1,0,.5,.3,.3,.7,.7,1,.5))",
         "@Perforated()",
         "@Perforated(slot=3,columns=5,rows=12,size=.8)",
         "@TreadPlate(repeats=5)",
@@ -155,6 +159,7 @@ fn surface_materials_render_every_map() {
         "washed_concrete",
         "stone_chippings",
         "blue_denim",
+        "cable_sweater",
         "saddle_leather",
         "barn_wood",
         "tin_roof",
@@ -274,4 +279,33 @@ fn ripples_are_steeper_on_the_sheltered_side() {
         }
     }
     assert!(rise.abs_diff(fall) > 256 * 256 / 12, "{rise} {fall}");
+}
+
+/// A smooth cable swings all along; a quick one keeps its strands upright between crossings.
+#[test]
+fn cables_curve_or_run_straight() {
+    let coordinates = |smooth: &str| {
+        plane(
+            &format!("s=@CableStrand(x=(u()-.5)*8,y=v()*24,q=v()*2,smooth={smooth})"),
+            "s.across",
+            N,
+        )
+    };
+    // How far the center line moves over the first sixth of a crossing.
+    let center = |f: &[f32], y: usize| {
+        let row = &f[y * N..(y + 1) * N];
+        (0..N)
+            .min_by(|&a, &b| row[a].abs().total_cmp(&row[b].abs()))
+            .unwrap() as f32
+    };
+    let (curve, straight) = (coordinates("1"), coordinates("0"));
+    let moved = |f: &[f32]| (center(f, N / 2 + 1) - center(f, N / 2 + N / 12)).abs();
+    assert!(
+        moved(&curve) > moved(&straight) + 1.,
+        "{} {}",
+        moved(&curve),
+        moved(&straight)
+    );
+    // Both strands swing to the same two places.
+    assert!((center(&curve, 1) - center(&straight, 1)).abs() < 3.);
 }
