@@ -30,6 +30,7 @@ const HELP: &str = "Usage: matdesk [OPTIONS] COMMAND
     flat is the lit tile straight on, without camera; from WIDTH alone it keeps the
     proportions of surface(width=,height=)
   --mcp FOLDER                     Serve agents over stdio, inside one folder
+  --version                        Show the version
 
 Options:
   --set NAME=VALUE                 Override a root parameter (repeatable)
@@ -494,6 +495,10 @@ fn export(
 fn render(args: &[String], opts: &Options, workspace: &mut Workspace) -> Result<()> {
     if args == ["--help"] || args == ["-h"] {
         println!("{HELP}");
+        return Ok(());
+    }
+    if args == ["--version"] || args == ["-V"] {
+        println!("matdesk {}", env!("CARGO_PKG_VERSION"));
         return Ok(());
     }
     if opts.crop.is_some() && opts.compare.is_none() {

@@ -119,6 +119,8 @@ fn cli_overrides_views_and_cropped_comparison() {
         String::from_utf8(o.stdout).unwrap()
     };
     assert!(ok(&["--help"]).contains("--set NAME=VALUE"));
+    let version = format!("matdesk {}\n", env!("CARGO_PKG_VERSION"));
+    assert_eq!(ok(&["--version"]), version);
     fs::write(dir.join("a.matdesk"),"graph A(p=.2,q=.3)\nout height=$p+$q\nout base_color=rgb_channels(height,0,0)\nout normal=normal(height,1)\nout ao=1\nout metallic=0\nout roughness=.5").unwrap();
     ok(&[
         "a.matdesk",
