@@ -125,6 +125,10 @@ Placement uses an editable multi-output generator and ordinary gray coordinates.
 - The sphere of the preview is displaced per pixel instead of by a mesh, so a control for its density trades time for precision and never shows edges. Depth comes from `surface`, not from a preview setting; exaggeration is a view option and leaves the files alone.
 - `transmission` is a map like `opacity`, `ior` and `thickness` are numbers of the whole material and stand with its size in `surface`. The tint is `base_color`, as renderers have it, not another map.
 
+## Materials inside materials
+
+- The depth ratio of a called material is applied where `.relief` is written, not to its `height`, so that graphs which mix heights by eye keep their look. Tiles are repeated by an explicit `tile`, since only the author knows which maps are used.
+
 ## Regions as a whole
 
 - Region tools that place something work on whole pieces, joined across edges and gaps, in one pass (`src/region/place.rs`). The two older ones keep their per-part frames without a setting, because saved materials rely on them.
