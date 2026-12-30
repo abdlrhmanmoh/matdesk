@@ -2,7 +2,7 @@
 use matdesk::{
     Depth, Session,
     discovery::{Entry, Origin, nodes},
-    export::{self, Depths, Format, Material},
+    export::{self, Depths, Format, Layout, Material, Request},
 };
 
 /// The documented call with `bits=` added.
@@ -261,7 +261,8 @@ fn the_choice_at_export_wins_over_the_graph() {
     .unwrap();
     let maps = s.maps();
     let formats = |s: &mut Session, depths: Depths| {
-        let manifest = s.manifest(8, 8, &depths);
+        let layout = Layout::new(&Request::default(), "x", &s.maps()).unwrap();
+        let manifest = s.manifest(8, 8, &depths, &layout);
         let run = s.evaluate_outputs(&maps, 8, 8).unwrap();
         let images: Vec<_> = Material::new(&run)
             .unwrap()

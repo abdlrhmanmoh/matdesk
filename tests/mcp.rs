@@ -406,6 +406,49 @@ fn a_material_is_written_changed_seen_and_exported() {
         c.bad("export_maps", r#"{"path":"a.matdesk"}"#)
             .contains("not a complete material")
     );
+    // Packed channels, with the masks of an unfinished graph too.
+    let answer = c.good(
+        "export_maps",
+        r#"{"path":"set/plain.matdesk","size":16,"pack":"orm"}"#,
+    );
+    assert!(
+        answer.contains("orm.png (8-bit)")
+            && answer.contains("orm.png: R ao, G roughness, B metallic")
+    );
+    let answer = c.good(
+        "export_maps",
+        r#"{"path":"a.matdesk","size":16,"pack":{"m":["a",0.5,"ao"]}}"#,
+    );
+    assert!(
+        answer.contains("m: ao is missing, so its channel is 1"),
+        "{answer}"
+    );
+    assert!(
+        c.bad(
+            "export_maps",
+            r#"{"path":"a.matdesk","size":16,"pack":"orm"}"#
+        )
+        .contains("none of the steps to pack")
+    );
+    fs::remove_dir_all(work.join("exports/set-plain-009")).unwrap();
+    let answer = c.good(
+        "export_maps",
+        r#"{"path":"set/plain.matdesk","size":16,"target":"unreal"}"#,
+    );
+    for part in [
+        "T_Plain_ORM.png (8-bit)",
+        "DirectX (green down)",
+        "every map except T_Plain_BC and preview",
+    ] {
+        assert!(answer.contains(part), "{answer}");
+    }
+    assert!(
+        c.bad("export_maps", r#"{"path":"a.matdesk","target":"unity"}"#)
+            .contains("a complete material")
+    );
+    let made = answer.split("exports/").nth(1).unwrap();
+    fs::remove_dir_all(work.join("exports").join(&made[..13])).unwrap();
+    fs::remove_dir_all(work.join("exports/a-001")).unwrap();
     let listed = c.good("look", "{}");
     assert!(
         listed.contains(r"a.matdesk\nexports/set-plain-002/\nexports/set-plain-007/"),

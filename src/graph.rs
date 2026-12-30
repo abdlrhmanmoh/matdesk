@@ -1016,6 +1016,10 @@ impl Graph {
         self.nodes.push(stage);
         Ok(())
     }
+    /// Whether a step of this name exists.
+    pub fn contains(&self, name: &str) -> bool {
+        self.indices.contains_key(name)
+    }
     pub(crate) fn position(&self, name: &str) -> Option<usize> {
         self.indices.get(name).copied()
     }
