@@ -56,13 +56,14 @@ pub(crate) struct Definition {
     body: Vec<(usize, String)>,
     outputs: Vec<String>,
 }
-#[derive(Default)]
-struct Loader {
+struct Loader<'a> {
+    observe: &'a mut dyn FnMut(&Path),
     active: Vec<PathBuf>,
     loaded: HashMap<PathBuf, Arc<Definition>>,
 }
-impl Loader {
+impl Loader<'_> {
     fn file(&mut self, path: &Path) -> Result<Arc<Definition>, Error> {
+        (self.observe)(path);
         let io = |e| err(format!("{}: {e}", path.display()));
         let key = path.canonicalize().map_err(io)?;
         if let Some(def) = self.loaded.get(&key) {
@@ -143,8 +144,13 @@ fn statements(source: &str) -> Vec<(usize, String)> {
 }
 
 impl Definition {
-    pub fn load(path: &Path) -> Result<Arc<Self>, Error> {
-        Loader::default().file(path)
+    pub fn load(path: &Path, observe: &mut dyn FnMut(&Path)) -> Result<Arc<Self>, Error> {
+        Loader {
+            observe,
+            active: Vec::new(),
+            loaded: HashMap::new(),
+        }
+        .file(path)
     }
     pub fn inline(source: &str) -> Result<Self, Error> {
         Self::parse(source, None)

@@ -57,6 +57,6 @@
 
 See the [material authoring gap review](node-gap-review.md) for baseline semantics. Preserve old graphs; measure progress by useful editable materials, not menu size.
 
-The [brick wall backlog](authoring-backlog.md) now has [working examples](authoring.md). Potential follow-ups: watch imported dependencies, evaluate physical aspect for AO and curvature, and extend [visual baselines](visual-regression.md) beyond height.
+The [brick wall backlog](authoring-backlog.md) now has [working examples](authoring.md). Watch mode tracks transitive imports, bitmap bindings and reference images. AO and curvature support the same physical aspect as normals. [Visual checks](visual-regression.md) cover 21 output/domain combinations.
 
 Deferred research direction, not a current commitment: a compact CPU-only stdio MCP server over sessions (eval, inspect, tx, export), project-relative access and optional contact sheets, as proposed in the [research design](research/design.md). MCP remains deferred; see [decisions](decisions.md#research-snapshots-and-mcp). Track visual regressions on non-square, 512 and 2048 renders. Defer mesh workflows, HDRI and volumes. The [research inventory](research/inventory.md) is not the shipped catalog.

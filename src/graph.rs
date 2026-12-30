@@ -147,6 +147,12 @@ pub enum Node {
         input: String,
         scale: f32,
     },
+    AspectRelief {
+        input: String,
+        scale: f32,
+        aspect: f32,
+        ao: bool,
+    },
     Ao {
         input: String,
         scale: f32,
@@ -620,6 +626,7 @@ macro_rules! visit_inputs {
             | Node::SobelNormal { input, .. }
             | Node::AspectNormal { input, .. }
             | Node::Normal { input, .. }
+            | Node::AspectRelief { input, .. }
             | Node::Ao { input, .. }
             | Node::Curvature { input, .. }
             | Node::Levels { input, .. }
@@ -1084,8 +1091,14 @@ impl Graph {
                 Field::generate(width, height, |i| color[i][*component as usize])?
             }
             Node::Ao { input, scale } | Node::Curvature { input, scale } => {
-                crate::pbr::relief(gray(input), *scale, matches!(node, Node::Ao { .. }))?
+                crate::pbr::relief(gray(input), *scale, 1., matches!(node, Node::Ao { .. }))?
             }
+            Node::AspectRelief {
+                input,
+                scale,
+                aspect,
+                ao,
+            } => crate::pbr::relief(gray(input), *scale, *aspect, *ao)?,
             Node::Cells { .. }
             | Node::Distance { .. }
             | Node::Bevel { .. }

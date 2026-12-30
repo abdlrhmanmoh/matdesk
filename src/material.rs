@@ -21,7 +21,9 @@ impl Node {
             ScatterLayout {
                 min, max, degrees, ..
             } => vec![*min, *max, *degrees],
-            AspectNormal { scale, aspect, .. } => vec![*scale, *aspect],
+            AspectRelief { scale, aspect, .. } | AspectNormal { scale, aspect, .. } => {
+                vec![*scale, *aspect]
+            }
             Rgb([r, g, b]) => vec![*r, *g, *b],
             SobelNormal { scale, .. }
             | Normal { scale, .. }
@@ -300,7 +302,9 @@ impl Node {
             {
                 "scatter_layout: count <= 65536, 0 < min <= max <= 1, degrees 0..360, count * max² <= 64"
             }
-            AspectNormal { scale, aspect, .. } if scale < 0. || aspect <= 0. => {
+            AspectRelief { scale, aspect, .. } | AspectNormal { scale, aspect, .. }
+                if scale < 0. || aspect <= 0. =>
+            {
                 "expected nonnegative scale and positive aspect"
             }
             Channel { component, .. } if component > 2 => "channel component must be 0..=2",

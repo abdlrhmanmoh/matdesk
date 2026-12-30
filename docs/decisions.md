@@ -15,9 +15,9 @@ This file records decisions that are not already fixed by the research snapshots
 
 ## Authoring additions
 
-Version 1 gains additive syntax and operations. Division and unary field negation lower to existing math. Local graphs use typed sockets and explicit outputs, not lexical captures. Root overrides retain numeric spelling and compile together before bitmap binding. Only explicit `--watch` keeps a CLI session alive; poll the root file, retain cached fields across reloads, and publish single PNGs by rename only after success. Stdin, discovery and multi-file exports stay one-shot. Comparisons are display-only.
+Version 1 gains additive syntax and operations. Division and unary field negation lower to existing math. Local graphs use typed sockets and explicit outputs, not lexical captures. Root overrides retain numeric spelling and compile together before bitmap binding. Only explicit `--watch` keeps a CLI session alive; poll the root file, transitive imports, bitmap bindings and reference image, retain cached fields across reloads, and publish single PNGs by rename only after success. Stdin, discovery and multi-file exports stay one-shot. Comparisons are display-only.
 
-Placement uses an editable multi-output generator and ordinary gray coordinates. Random keys are pairs of floored signed 32-bit indices (wrap before hashing). Absolute sampling shares transform filters. Gradient noise is separate from value noise. Normal aspect means physical width / height, with scale relative to height; default 1 preserves existing results. AO and curvature retain their square-tile neighborhoods; anisotropic distances would need independent calibration.
+Placement uses an editable multi-output generator and ordinary gray coordinates. Random keys are pairs of floored signed 32-bit indices (wrap before hashing). Absolute sampling shares transform filters. Gradient noise is separate from value noise. Normal aspect means physical width / height, with scale relative to height; default 1 preserves existing results. AO and curvature accept the same optional physical aspect. AO uses physical distances for both tap selection and elevation slopes; curvature scales the X second derivative by inverse aspect squared.
 
 ## Errors and CLI
 
@@ -35,7 +35,7 @@ Placement uses an editable multi-output generator and ordinary gray coordinates.
   - `node`, `call`, `graph`, `line`: location fields carried by the error, when known. `line` is one-based and counts in `graph` when present; failures set through the Rust API can omit it.
   - `file`: deepest file path named by an `Error::File` wrapper, when loading from disk.
   - Unknown optional values are JSON `null`. Strings are JSON-escaped; the serializer is hand-written in `src/error.rs` so the crate keeps its single dependency.
-- **Batch processing:** there is no batch or multi-file CLI mode and no continue-on-error semantics. One-shot invocations stop on the first error. After a successful first render, `--watch` instead reports one diagnostic per failed reload and waits for the next root save. Callers that need many files use a shell loop, separate invocations or one Rust `Session`. If batch mode is added later, its partial-output and exit-status contract must be documented as a new decision rather than inferred.
+- **Batch processing:** there is no batch or multi-file CLI mode and no continue-on-error semantics. One-shot invocations stop on the first error. After a successful first render, `--watch` instead reports one diagnostic per failed reload and waits for the next watched change. Callers that need many files use a shell loop, separate invocations or one Rust `Session`. If batch mode is added later, its partial-output and exit-status contract must be documented as a new decision rather than inferred.
 
 ## Threads and worker panics
 

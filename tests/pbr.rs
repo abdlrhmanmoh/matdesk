@@ -81,6 +81,30 @@ fn wrapped_stencils_match_tiled_interior() {
     }
 }
 #[test]
+fn relief_matches_two_physical_tiles_side_by_side() {
+    let mut s = Session::default();
+    // Split the X coordinate into two exact repeats without resampling.
+    s.apply("h=fract(u()*2)*v(); a=ao(h,.02,aspect=2); c=curvature(h,.00003,aspect=2)")
+        .unwrap();
+    let wide = s.evaluate(&["a", "c"], 256, 128).unwrap();
+    let [ao, curvature] = ["a", "c"].map(|key| wide.get(key).unwrap().pixels().to_vec());
+    s.apply("h=u()*v(); a=ao(h,.02); c=curvature(h,.00003)")
+        .unwrap();
+    let square = s.evaluate(&["a", "c"], 128, 128).unwrap();
+    for (key, wide) in [("a", ao), ("c", curvature)] {
+        let tile = square.get(key).unwrap().pixels();
+        for (i, value) in wide.into_iter().enumerate() {
+            close(value, tile[i / 256 * 128 + i % 128]);
+        }
+    }
+    for invalid in ["a=ao(h,1,0)", "c=curvature(h,1,-1)"] {
+        assert!(s.apply(invalid).is_err());
+    }
+    s.apply("a=ao(h,.02,aspect=.00001); c=curvature(h,.00003,aspect=.00001)")
+        .unwrap();
+    s.evaluate(&["a", "c"], 1, 7).unwrap();
+}
+#[test]
 fn palette_edit_is_selective() {
     let mut s = Session::default();
     s.apply(include_str!("../examples/cobblestone.matdesk"))

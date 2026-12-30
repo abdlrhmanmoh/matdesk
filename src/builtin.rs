@@ -262,15 +262,15 @@ builtins! {
         => |a| Node::NormalDecode {input:a.field(0)?,flip_y:a.integer(1)?!=0};
     normal_combine(base:"normal",detail:"normal") -> "normal", "pbr", "Rotate detail from flat +Z to the base tangent normal", "normal(gradient(),.2),normal(noise(7,4),.03)"
         => |a| Node::NormalCombine {base:a.field(0)?,detail:a.field(1)?};
-    ao(input:"gray",scale:"number"@(NONNEGATIVE)) -> "gray", "pbr", "Ambient visibility; scale in tile widths per height unit", "noise(7,4),.02"
-        => |a| Node::Ao {
-            input: a.field(0)?,
-            scale: a.number(1)?,
+    ao(input:"gray",scale:"number"@(NONNEGATIVE),aspect:"number"="1"@(POSITIVE)) -> "gray", "pbr", "Ambient visibility; scale in tile heights, aspect is physical width/height", "noise(7,4),.02,aspect=1.5"
+        => |a| {
+            let (input,scale,aspect)=(a.field(0)?,a.number(1)?,a.number(2)?);
+            if aspect==1. {Node::Ao{input,scale}} else {Node::AspectRelief{input,scale,aspect,ao:true}}
         };
-    curvature(input:"gray",scale:"number"@(NONNEGATIVE)) -> "gray", "pbr", "Highlight ridges using scaled UV Laplacian", "noise(7,4),.001"
-        => |a| Node::Curvature {
-            input: a.field(0)?,
-            scale: a.number(1)?,
+    curvature(input:"gray",scale:"number"@(NONNEGATIVE),aspect:"number"="1"@(POSITIVE)) -> "gray", "pbr", "Highlight ridges by physical Laplacian; aspect is physical width/height", "noise(7,4),.001,aspect=1.5"
+        => |a| {
+            let (input,scale,aspect)=(a.field(0)?,a.number(1)?,a.number(2)?);
+            if aspect==1. {Node::Curvature{input,scale}} else {Node::AspectRelief{input,scale,aspect,ao:false}}
         };
     grid_layout(columns:"integer"@(GRID_COUNT),rows:"integer"@(GRID_COUNT),seed:"integer"="0",stagger:"number"="0"@(UNIT_INTERVAL),jitter:"number"="0"@(UNIT_INTERVAL),scale:"number"="1"@(UNIT_INTERVAL),degrees:"number"="0"@(DEGREES),density:"gray"="1",size_map:"gray"="1",rotation_map:"gray"="1") -> "layout", "scatter", "Row-major grid; stagger odd rows in cells, jitter within cells, clockwise rotation in cell space; maps sampled at centers", "6,4,stagger=.5,scale=.9"
         => |a| Node::GridLayout {

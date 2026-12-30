@@ -1,28 +1,62 @@
-//! Display-only comparisons and root-file watching. Never publish a partial frame.
+//! Display-only comparisons and dependency watching. Never publish a partial frame.
 use crate::{Options, Result, Session, diagnostic, png, render};
 use ::png::{BitDepth, ColorType, Decoder, Transformations};
-use std::{fs, io::BufReader, path::Path, time::Duration};
+use std::{
+    collections::BTreeMap,
+    fs,
+    io::BufReader,
+    path::{Path, PathBuf},
+    time::{Duration, SystemTime},
+};
+
+#[derive(Default)]
+pub struct Workspace {
+    pub session: Session,
+    pub files: WatchList,
+}
+
+#[derive(Default)]
+pub struct WatchList(BTreeMap<PathBuf, Option<(SystemTime, u64)>>);
+
+fn stamp(path: &Path) -> Option<(SystemTime, u64)> {
+    let meta = fs::metadata(path).ok()?;
+    Some((meta.modified().ok()?, meta.len()))
+}
+impl WatchList {
+    pub fn clear(&mut self) {
+        self.0.clear()
+    }
+    pub fn track(&mut self, path: &Path) {
+        self.0.entry(path.to_owned()).or_insert_with(|| stamp(path));
+    }
+    pub fn contains(&self, path: &Path) -> bool {
+        self.0.contains_key(path)
+            || path.canonicalize().is_ok_and(|output| {
+                self.0
+                    .keys()
+                    .any(|input| input.canonicalize().is_ok_and(|p| p == output))
+            })
+    }
+    fn changed(&self) -> bool {
+        self.0.iter().any(|(path, before)| stamp(path) != *before)
+    }
+}
 
 pub fn execute(args: &[String], opts: &Options) -> Result<()> {
-    let mut session = Session::default();
-    if !opts.watch {
-        return render(args, opts, &mut session);
+    let mut workspace = Workspace::default();
+    if opts.watch && args.first().is_none_or(|s| s == "-" || s.starts_with("--")) {
+        return Err("--watch requires a graph file".into());
     }
-    let file = args
-        .first()
-        .filter(|s| *s != "-" && !s.starts_with("--"))
-        .ok_or("--watch requires a graph file")?;
-    let stamp = || fs::metadata(file).and_then(|m| m.modified()).ok();
-    let mut last = stamp();
-    render(args, opts, &mut session)?;
+    render(args, opts, &mut workspace)?;
+    if !opts.watch {
+        return Ok(());
+    }
     loop {
         std::thread::sleep(Duration::from_millis(250));
-        let next = stamp();
-        if next != last {
-            last = next;
-            if let Err(error) = render(args, opts, &mut session) {
-                diagnostic(error, opts.error_format)
-            }
+        if workspace.files.changed()
+            && let Err(error) = render(args, opts, &mut workspace)
+        {
+            diagnostic(error, opts.error_format)
         }
     }
 }
@@ -46,6 +80,54 @@ pub fn publish(path: &str, opts: &Options, write: impl FnOnce(&Path) -> Result<(
         let _ = fs::remove_file(tmp);
     }
     result
+}
+
+#[test]
+fn nested_import_changes_and_missing_files_trigger_retries() {
+    let dir = std::env::temp_dir().join(format!("matdesk-watch-{}", std::process::id()));
+    fs::create_dir_all(&dir).unwrap();
+    let root = dir.join("root.matdesk");
+    let child = dir.join("child.matdesk");
+    let leaf = dir.join("leaf.matdesk");
+    let output = dir.join("out.png");
+    fs::write(&root, "import \"child.matdesk\"; value=@Child()").unwrap();
+    fs::write(
+        &child,
+        "graph Child(); import \"leaf.matdesk\"; out v=@Leaf()",
+    )
+    .unwrap();
+    fs::write(&leaf, "graph Leaf(); out v=0").unwrap();
+    let (opts, args, error) = crate::parse_options(vec![
+        "--watch".into(),
+        root.display().to_string(),
+        "value".into(),
+        "9".into(),
+        "5".into(),
+        output.display().to_string(),
+    ]);
+    assert!(error.is_none());
+    let mut workspace = Workspace::default();
+    render(&args, &opts, &mut workspace).unwrap();
+    let original = fs::read(&output).unwrap();
+    let mut overwrite = args.clone();
+    *overwrite.last_mut().unwrap() = leaf.display().to_string();
+    assert!(render(&overwrite, &opts, &mut workspace).is_err());
+    assert!(!workspace.files.changed());
+    fs::remove_file(&leaf).unwrap();
+    assert!(workspace.files.changed());
+    assert!(render(&args, &opts, &mut workspace).is_err());
+    assert!(!workspace.files.changed());
+    assert_eq!(fs::read(&output).unwrap(), original);
+    fs::write(&leaf, "graph Leaf(); out v=1").unwrap();
+    assert!(workspace.files.changed());
+    render(&args, &opts, &mut workspace).unwrap();
+    assert_ne!(fs::read(&output).unwrap(), original);
+    fs::write(&child, "graph Child(); out v=.5").unwrap();
+    assert!(workspace.files.changed());
+    render(&args, &opts, &mut workspace).unwrap();
+    fs::remove_file(&leaf).unwrap();
+    assert!(!workspace.files.changed());
+    fs::remove_dir_all(dir).unwrap();
 }
 
 struct Image {

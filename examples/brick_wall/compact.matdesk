@@ -30,7 +30,7 @@ face = .68+smoothstep(edge,-.02,.25)*.08+(seat-.5)*.08+cloud
 mortar = .24+gradient_noise(82,126,126,3)*.1
 out height = blend(mortar,face,smoothstep(edge,-.03,.045))+crumb*.4+sand*.6 | clamp(0,1)
 out normal = normal(height,.0095,filter=sobel,aspect=$aspect)
-out ao = ao(height,.0095)
+out ao = ao(height,.0095,aspect=$aspect)
 out dirt = smoothstep(pick,.75,.98)*smoothstep(brick.py+cloud,-.2,.5)*$dirt
 fired = gradient_map(tone+cloud+crumb,srgb(127,72,56),srgb(186,128,95))
 clean = blend(srgb(183,174,158),fired,clay)

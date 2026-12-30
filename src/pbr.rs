@@ -582,17 +582,26 @@ fn neighbors(p: &[f32], dims: [u32; 2], i: usize, dx: usize, dy: usize) -> [f64;
     ]
     .map(|j| p[j] as f64)
 }
-pub(crate) fn relief(f: &Field, scale: f32, ao: bool) -> Result<Field, Error> {
+pub(crate) fn relief(f: &Field, scale: f32, aspect: f32, ao: bool) -> Result<Field, Error> {
     let [w, h] = f.dimensions();
     let p = &f.pixels().to_slice();
     let s = scale as f64;
-    let steps = [128, 64, 32, 16].map(|div| ((w / div).max(1) as usize, (h / div).max(1) as usize));
+    // Horizontal texels per physical tile height. Don't count a wrapped
+    // obstacle in the opposite direction on a very narrow tile.
+    let density_x = f64::from(w) / f64::from(aspect);
+    let steps = [128, 64, 32, 16].map(|div| {
+        let dx = (density_x / f64::from(div)) as u32;
+        (
+            dx.clamp(1, (w / 2).max(1)) as usize,
+            (h / div).max(1) as usize,
+        )
+    });
     Field::parallel(w, h, |i| {
         let c = p[i] as f64;
         if !ao {
             let [l, r, u, d] = neighbors(p, [w, h], i, 1, 1);
             return (0.5
-                + s * ((2. * c - l - r) * (w as f64).powi(2)
+                + s * ((2. * c - l - r) * density_x.powi(2)
                     + (2. * c - u - d) * (h as f64).powi(2)))
             .clamp(0., 1.) as f32;
         }
@@ -600,7 +609,7 @@ pub(crate) fn relief(f: &Field, scale: f32, ao: bool) -> Result<Field, Error> {
         for (dx, dy) in steps {
             for (j, z) in neighbors(p, [w, h], i, dx, dy).into_iter().enumerate() {
                 let rate = if j < 2 {
-                    w as f64 / dx as f64
+                    density_x / dx as f64
                 } else {
                     h as f64 / dy as f64
                 };
