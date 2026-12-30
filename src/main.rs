@@ -42,6 +42,8 @@ Options:
   --gloss                          Glossiness in place of roughness
   --pack orm                       Also save ao, roughness and metallic as red, green and
                                    blue of one file; NAME=A,B,C[,D] for others
+  --displace N                     Relief in 3D views: 1 is the real depth, 0 none, up to 20
+  --detail N                       Precision of that relief: 1 is quick, up to 4
   --watch                          Re-render one PNG on dependency changes
   --threads N                      Worker count (1..256)
   --error-format text|json         Diagnostic format
@@ -68,6 +70,9 @@ struct Options {
     normal16: bool,
     depths: Depths,
     request: export::Request,
+    /// Displacement and detail of 3D views.
+    displace: Option<f64>,
+    detail: Option<f64>,
 }
 
 fn parse_threads(value: &str) -> std::result::Result<usize, String> {
@@ -102,6 +107,8 @@ fn parse_options(raw: Vec<String>) -> (Options, Vec<String>, Option<String>) {
         normal16: false,
         depths: Depths::default(),
         request: export::Request::default(),
+        displace: None,
+        detail: None,
     };
     let mut args = Vec::with_capacity(raw.len());
     let mut error = None;
@@ -186,6 +193,18 @@ fn parse_options(raw: Vec<String>) -> (Options, Vec<String>, Option<String>) {
             } else {
                 set_error(&mut error, "--set expects NAME=VALUE".into())
             }
+        } else if matches!(arg, "--displace" | "--detail") {
+            let range = match arg {
+                "--displace" => Relief::SCALE,
+                _ => Relief::DETAIL,
+            };
+            let value = raw.get(i + 1).and_then(|v| v.parse().ok());
+            match value.filter(|x| range.contains(*x)) {
+                Some(x) if arg == "--displace" => options.displace = Some(x),
+                Some(x) => options.detail = Some(x),
+                None => set_error(&mut error, format!("{arg} expects a number, {range}")),
+            }
+            i += 1;
         } else if arg == "--bitmap" {
             let [name, mode, filter, path, ..] = &raw[i + 1..] else {
                 set_error(&mut error, "--bitmap expects NAME MODE FILTER FILE".into());
@@ -315,7 +334,7 @@ fn write(path: &Path, image: Image) -> Result<()> {
 fn usage<T>(result: std::result::Result<T, matdesk::Error>) -> Result<T> {
     result.map_err(|e| e.to_string().into())
 }
-use matdesk::inspect::{Camera, Material, View};
+use matdesk::inspect::{Camera, Material, Relief, View};
 fn inspect(file: &str, args: &[String], opts: &Options, workspace: &mut Workspace) -> Result<()> {
     let [name, width, rest @ ..] = args else {
         return Err("expected VIEW WIDTH [HEIGHT] OUTPUT.png".into());
@@ -349,9 +368,13 @@ fn inspect(file: &str, args: &[String], opts: &Options, workspace: &mut Workspac
     let session = load(file, opts, workspace, Some(path))?;
     let maps = session.maps();
     let seams = session.seams(&maps);
+    let ior = session.volume().ior;
+    let mut relief = session.relief();
+    relief.scale = opts.displace.unwrap_or(relief.scale);
+    relief.detail = opts.detail.unwrap_or(relief.detail);
     let run = session.evaluate_outputs(&maps, dims[0], dims[1])?;
     warn(&run, &seams, opts);
-    let mat = Material::new(&run)?;
+    let mat = Material::new(&run)?.with_ior(ior).with_relief(relief);
     let start = std::time::Instant::now();
     let pixels = mat.render_rect(view, dims, camera)?;
     let elapsed = start.elapsed();
@@ -402,11 +425,11 @@ fn export(
     run: &Run,
     layout: &export::Layout,
     size: [u32; 2],
-    manifest: &str,
+    (manifest, ior): (&str, f64),
     dir: &Path,
     opts: &Options,
 ) -> Result<()> {
-    let material = usage(export::Material::new(run))?;
+    let material = usage(export::Material::new(run))?.with_ior(ior);
     fs::create_dir_all(dir)?;
     for file in &layout.files {
         let (image, notes) = file.image(run, Some(&material), size, &opts.depths)?;
@@ -553,9 +576,17 @@ fn render(args: &[String], opts: &Options, workspace: &mut Workspace) -> Result<
                 targets.push(source);
             }
         }
+        let ior = session.volume().ior;
         let run = session.evaluate_outputs(&targets, w, h)?;
         warn(&run, &seams, opts);
-        export(&run, &layout, [w, h], &manifest, Path::new(path), opts)?
+        export(
+            &run,
+            &layout,
+            [w, h],
+            (&manifest, ior),
+            Path::new(path),
+            opts,
+        )?
     } else {
         let seams = session.seams(&[target]);
         let run = session.evaluate_outputs(&[target], w, h)?;
