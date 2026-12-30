@@ -8,7 +8,7 @@ time target/release/matdesk examples/cobblestone.matdesk --pbr 768 768 target/pb
 target/release/matdesk examples/cobblestone.matdesk wear 512 320 target/wear.png
 ```
 
-The first render evaluates six named targets together and writes those names plus `preview.png` to the directory. It creates directories and replaces same-name files; writes are not atomic. Use a fresh destination if previous results matter. `-` still reads stdin. Single-node renders write scalar gray8 as before (even `height`), RGB as sRGB8 and normals as RGB8 data.
+The first render evaluates six named targets together and writes those names plus `preview.png` and [`material.json`](#files-for-an-importer) to the directory. It creates directories and replaces same-name files; writes are not atomic. Use a fresh destination if previous results matter. `-` still reads stdin. Single-node renders write scalar gray8 as before (even `height`), RGB as sRGB8 and normals as RGB8 data.
 
 |Required graph binding|PNG interpretation|
 |---|---|
@@ -17,7 +17,39 @@ The first render evaluates six named targets together and writes those names plu
 |`ao`, `roughness`, `metallic`|linear gray8; white means unoccluded, rough, metallic respectively|
 |`height`|linear gray16, 0 low to 1 high, no physical units embedded|
 
+Three more maps are written when the graph declares them as outputs. A plain binding of the same name stays internal.
+
+|Optional `out`|PNG interpretation|
+|---|---|
+|`opacity`|linear gray8, white is solid|
+|`emissive`|RGB8, sRGB transfer from linear color; set the strength in the renderer|
+|`subsurface`|linear gray8, white lets the most light through|
+
+`preview.png` and the 3D views add the glow and show cutouts over a neutral gray. See the [leaf card](../examples/leaf_card.matdesk).
+
 All channels clamp to [0,1] and round at output. Choose sRGB on import for base color and preview only; don't rely on PNG metadata. The preview uses the floating maps, not quantized files.
+
+## Real-world size
+
+State the size of one tile and the depth of its relief in meters, on a line of its own:
+
+```text
+surface(width=1.2,height=.8,depth=.01)
+out normal = normal(height,$surface.scale,aspect=$surface.aspect)
+out ao = ao(height,$surface.scale,aspect=$surface.aspect)
+```
+
+- `width` and `height` are the size of the tile. `depth` is the distance from height 0 to height 1. Values are literals or header `$parameters`, from a micrometer up.
+- `$surface.scale` is depth divided by tile height, and `$surface.aspect` is width divided by height: exactly what `normal`, `ao` and `curvature` expect. Slopes then come out right for the stated size, and equal depths look alike across materials. They work wherever a literal does, also as an argument of a graph call.
+- Each graph sees only its own `surface`. Pass the scale to an imported graph that needs it. A patch keeps the size of the open document.
+- The size does not resize patterns. Seven board rows on a tile one meter high are boards of about 14 cm; change the count or the size until that is right.
+- For displacement in a renderer, scale the height map by `depth` with its zero at black. Map one tile to `width` by `height` of the surface.
+
+The line is optional and changes nothing by itself. `--interface` and `Session::surface` report it.
+
+## Files for an importer
+
+`material.json` describes an export so that a script need not guess: graph name, pixel size, `surface` in meters or `null`, normal convention, parameter values as written, and for each map its file, `srgb` or `linear` color and bit depth. It holds no paths outside the directory. Rust callers get the same text from `Session::manifest` and the list of maps from `Session::maps`.
 
 ## Nodes and edits
 

@@ -12,6 +12,7 @@ graph Oak(
   polish: number 0..1 = .55 "Higher is glossier",
   aspect: number .01..100 = 1 "Physical width divided by height"
 )
+surface(width=$aspect,height=1,depth=.009)
 import "../materials/oak_grain.matdesk"
 import "../materials/palette.matdesk"
 import "../materials/channel_levels.matdesk"
@@ -34,7 +35,7 @@ out base_color = blend(srgb(44,28,19),finish,face)
 rise = .59+(wood.tone-.5)*.035
 texture = (grain-.5)*.045-pores*.043-knots*.028-wood.vessels*.009
 out height = blend(.19,rise+texture,bevel)
-out normal = normal(height,.009,filter=sobel,aspect=$aspect)
-out ao = ao(height,.014,aspect=$aspect)
+out normal = normal(height,$surface.scale,filter=sobel,aspect=$surface.aspect)
+out ao = ao(height,.014,aspect=$surface.aspect)
 out roughness = blend(.91,.63+pores*.22+wood.latewood*.07-$polish*.36,face) | clamp(.15,1)
 out metallic = 0

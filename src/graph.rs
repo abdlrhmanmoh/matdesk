@@ -791,6 +791,9 @@ impl<'a> Run<'a> {
             hits: 0,
         }
     }
+    pub(crate) fn contains(&self, name: &str) -> bool {
+        self.fields.contains_key(name)
+    }
     pub fn get(&self, name: &str) -> Option<&Field> {
         self.fields.get(name)?.gray()
     }

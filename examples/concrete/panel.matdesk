@@ -9,6 +9,7 @@ graph Concrete(
   dust: number 0..1 = .6 "Pale residue, color only",
   aspect: number .01..100 = 1 "Physical width divided by height"
 )
+surface(width=$aspect,height=1,depth=.014)
 import "../materials/fractures.matdesk"
 import "../materials/palette.matdesk"
 
@@ -32,7 +33,7 @@ cement = tone | @Palette(shadow=srgb(63,62,58),middle=srgb(145,142,134),light=sr
 finish = blend(cement,srgb(207,192,163),network.shoulder*$dust*.71)
 out base_color = blend(finish,srgb(45,39,33),max(network.primary,branches*.69))
 out height = network.height+cast*.085+grit*.044+fine*.022-pits*.046+aggregate*.026 | clamp(0,1)
-out normal = normal(height,.014,filter=sobel,aspect=$aspect)
-out ao = ao(height,.021,aspect=$aspect)
+out normal = normal(height,$surface.scale,filter=sobel,aspect=$surface.aspect)
+out ao = ao(height,.021,aspect=$surface.aspect)
 out roughness = .8+crack*.12+grit*.095-aggregate*.1 | clamp(0,1)
 out metallic = 0

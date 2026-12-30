@@ -1,0 +1,22 @@
+# Cut-out leaves for a foliage card, with opacity and light shining through.
+graph LeafCard(
+  seed: int = 9 "Leaf placement",
+  count: int 1..200 = 26 "Leaves before overlap",
+  green: number 0..1 = .42 "Green of the lit parts"
+)
+# A card 40 cm wide. Leaves lie within 6 mm of each other.
+surface(width=.4,height=.4,depth=.006)
+import "leaves/leaf.matdesk"
+leaf = @Leaf(seed=35,green=$green,bend=1.1)
+fall = scatter_layout($seed,$count,.2,.42,360)
+leaves = stamp_regions(fall,leaf.mask,filter=area)
+shade = region_random(leaves,5)
+
+out opacity = splatter(fall,0,1,leaf.mask,filter=area)
+out base_color = splatter(fall,leaf.base_color,leaf.base_color,leaf.mask,filter=area) | blend(rgb(.02,.03,.01),shade*.5)
+out subsurface = opacity*(.35+shade*.3)
+out height = splatter(fall,0,leaf.height*.6+.3,leaf.mask,filter=area)
+out normal = normal(height,$surface.scale,aspect=$surface.aspect)
+out ao = ao(height,$surface.scale,aspect=$surface.aspect)
+out roughness = splatter(fall,.7,leaf.roughness,leaf.mask,filter=area)
+out metallic = 0

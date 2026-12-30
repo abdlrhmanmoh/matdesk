@@ -221,7 +221,7 @@ fn write(path: &Path, image: Image) -> Result<()> {
 fn usage<T>(result: std::result::Result<T, matdesk::Error>) -> Result<T> {
     result.map_err(|e| e.to_string().into())
 }
-use matdesk::inspect::{Camera, MAPS, Material, View};
+use matdesk::inspect::{Camera, Material, View};
 fn inspect(file: &str, args: &[String], opts: &Options, workspace: &mut Workspace) -> Result<()> {
     let [name, width, rest @ ..] = args else {
         return Err("expected VIEW WIDTH [HEIGHT] OUTPUT.png".into());
@@ -253,7 +253,8 @@ fn inspect(file: &str, args: &[String], opts: &Options, workspace: &mut Workspac
         return Err("panel dimensions must be 1..=4096".into());
     }
     let session = load(file, opts, workspace, Some(path))?;
-    let run = session.evaluate_outputs(&MAPS, dims[0], dims[1])?;
+    let maps = session.maps();
+    let run = session.evaluate_outputs(&maps, dims[0], dims[1])?;
     let mat = Material::new(&run)?;
     let start = std::time::Instant::now();
     let pixels = mat.render_rect(view, dims, camera)?;
@@ -265,12 +266,13 @@ fn inspect(file: &str, args: &[String], opts: &Options, workspace: &mut Workspac
     println!("{name} {w}x{h} -> {path} (render {elapsed:.2?})");
     Ok(())
 }
-fn export(run: &Run, dir: &Path) -> Result<()> {
+fn export(run: &Run, manifest: &str, dir: &Path) -> Result<()> {
     let material = usage(export::Material::new(run))?;
     fs::create_dir_all(dir)?;
     for (name, image) in material.images() {
         write(&dir.join(format!("{name}.png")), image)?;
     }
+    fs::write(dir.join("material.json"), manifest)?;
     Ok(())
 }
 fn render(args: &[String], opts: &Options, workspace: &mut Workspace) -> Result<()> {
@@ -328,6 +330,12 @@ fn render(args: &[String], opts: &Options, workspace: &mut Workspace) -> Result<
             return Ok(());
         }
         println!("{}", session.interface());
+        if let Some(s) = session.surface() {
+            println!(
+                "  surface: {} x {} m, {} m deep",
+                s.width, s.height, s.depth
+            );
+        }
         for p in session.parameters().iter().filter(|p| p.kind.is_some()) {
             let line = format!("  {}: {}  {}", p.name, p.accepts(), p.description);
             println!("{}", line.trim_end());
@@ -360,7 +368,9 @@ fn render(args: &[String], opts: &Options, workspace: &mut Workspace) -> Result<
     }
     let session = load(file, opts, workspace, Some(path))?;
     if target == "--pbr" {
-        export(&session.evaluate_outputs(&MAPS, w, h)?, Path::new(path))?
+        let (maps, manifest) = (session.maps(), session.manifest(w, h));
+        let run = session.evaluate_outputs(&maps, w, h)?;
+        export(&run, &manifest, Path::new(path))?
     } else {
         let run = session.evaluate_outputs(&[target], w, h)?;
         iteration::publish(path, opts, |p| {
