@@ -248,8 +248,8 @@ fn centripetal([a, b, c, d]: [Point; 4], t: f64) -> Point {
     })
 }
 
-pub(crate) fn evaluate(node: &Node, w: u32, h: u32, run: &Run) -> Result<Option<Value>, Error> {
-    Ok(Some(match node {
+pub(crate) fn evaluate(node: &Node, w: u32, h: u32, run: &Run) -> Result<Value, Error> {
+    Ok(match node {
         Node::Path {
             closed,
             smooth,
@@ -278,8 +278,8 @@ pub(crate) fn evaluate(node: &Node, w: u32, h: u32, run: &Run) -> Result<Option<
             }
         }
         Node::Stroke { path, width } => Value::Gray(run.path(path).stroke(*width, w, h)?),
-        _ => return Ok(None),
-    }))
+        _ => unreachable!("not a path operation"),
+    })
 }
 
 #[cfg(test)]
