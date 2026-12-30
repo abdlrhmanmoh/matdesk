@@ -1,0 +1,110 @@
+# Aran cables: strands of knit that cross over each other, with stitches that follow the strands, ribs between them and purl gutters beside them. Stitches per repeat: strands*strand + rib + 2*gutter. over is white on the strand in front, purl in the gutters, relief is the form without stitches.
+matdesk 1
+graph CableKnit(
+  seed: int = 7 "Yarn variation",
+  cables: int 1..32 = 3 "Cables across the tile",
+  crossings: int 1..64 = 4 "Crossings down the tile",
+  courses: int 4..48 = 13 "Rows of stitches from one crossing to the next",
+  strand: int 1..8 = 3 "Stitches across one strand",
+  braid: int 0..1 = 0 "0 twists two strands into a rope, 1 plaits three",
+  rib: int 0..24 = 5 "Knit stitches between two cables",
+  gutter: number .3..6 = .4 "Purl gutter on each side of a cable, in stitch widths; the fabric pulls it narrow",
+  smooth: number 0..1 = .6 "0 lets the strands run straight and cross at once, 1 curves them all the way",
+  lift: number 0..1 = .65 "How far the front strand rises over the back one",
+  round: number 0..1 = .65 "Roundness of strands and ribs",
+  mirror: int 0..1 = 0 "1 crosses every second cable the other way",
+  turn: int 0..1 = 0 "Crossing direction: 0 to the lower right, 1 to the lower left",
+  uneven: number 0..1 = .4 "Hand tension: stitches and rows that wander",
+  stitch: number 0..1 = .5 "Relief of the stitches against the strands",
+  plies: number 0..1 = .5 "Relief of the twisted yarn",
+  fuzz: number 0..1 = .5 "Loose hairs",
+  gauge: number .5..1.3 = .82 "Height of a course in stitch widths"
+)
+strands = 2+$braid
+wide = strands*$strand
+repeat = wide+$rib+2*$gutter
+rows = $crossings*$courses
+wx = fractal($seed,9,octaves=4,roughness=.55)-.5
+wy = fractal($seed,8,7,octaves=4,roughness=.55)-.5
+cell = u()*$cables
+px = fract(cell)*repeat+wx*$uneven*.5
+row = v()*rows+wy*$uneven*.9
+flip = 1-2*abs($turn-modulo(floor(cell),2)*$mirror)
+x = (px-$gutter-wide*.5)*flip
+span = $courses*$gauge
+y = row*$gauge
+# A plait needs three swings that follow each other, a rope two.
+q = row/$courses
+# After one crossing the strands have only traded places, so start each crossing afresh.
+sweep = blend(fract(q),fract(q)*2/3,$braid)
+reach = blend($strand*.46+0*u(),$strand*.92,$braid)
+long = blend(span+0*u(),span*1.5,$braid)
+s0 = @CableStrand(x=x,y=y,q=sweep,span=long,reach=reach,smooth=$smooth,braid=$braid)
+s1 = @CableStrand(x=x,y=y,q=blend(sweep+1,sweep+2/3,$braid),span=long,reach=reach,smooth=$smooth,braid=$braid)
+s2 = @CableStrand(x=x,y=y,q=sweep+4/3,span=long,reach=reach,smooth=$smooth,braid=$braid)
+half = $strand*.5
+local Form(across:gray, rise:gray, half:gray, lift=.5, round=.5)
+    # The strand in front spreads, the one behind is squeezed.
+    r = across/(half*(1.13+rise*.2))
+    out edge = 1-abs(r)
+    dome = clamp(1-r*r,0,1)
+    bow = blend(dome,sqrt(dome),.5)
+    out height = .12+bow*(.1+$round*.42)+rise*$lift*.42
+    out inside = smoothstep(edge,0,.1)
+end
+f0 = @Form(across=s0.across,rise=s0.rise,half=half,lift=$lift,round=$round)
+f1 = @Form(across=s1.across,rise=s1.rise,half=half,lift=$lift,round=$round)
+f2 = @Form(across=s2.across,rise=s2.rise,half=half,lift=$lift,round=$round)
+k0 = @KnitStitches(across=s0.across/(1+s0.rise*.16)+half,along=(y+s0.shift)/$gauge,columns=u()*0+$strand,rows=u()*0+rows,seed=$seed,plies=$plies,uneven=$uneven)
+k1 = @KnitStitches(across=s1.across/(1+s1.rise*.16)+half,along=(y+s1.shift)/$gauge,columns=u()*0+$strand,rows=u()*0+rows,seed=$seed,plies=$plies,uneven=$uneven)
+k2 = @KnitStitches(across=s2.across/(1+s2.rise*.16)+half,along=(y+s2.shift)/$gauge,columns=u()*0+$strand,rows=u()*0+rows,seed=$seed,plies=$plies,uneven=$uneven)
+amp = .03+$stitch*.18
+h0 = (f0.height+k0.height*amp)*f0.inside
+h1 = (f1.height+k1.height*amp)*f1.inside
+h2 = (f2.height+k2.height*amp)*f2.inside*$braid
+# Flat ribs between the cables.
+rx = px-2*$gutter-wide
+rb = clamp(rx,0,1)*clamp($rib-rx,0,1)
+side = min(rx,$rib-rx)
+rib_on = smoothstep(side,-.08,.12)
+swell = sqrt(clamp(1-power(1-clamp(side/1.4,0,1),2),0,1))
+kr = @KnitStitches(across=rx,along=row,columns=u()*0+$rib,rows=u()*0+rows,seed=$seed,plies=$plies,uneven=$uneven)
+hr = (.19+swell*(.06+$round*.12)+kr.height*amp)*rib_on
+# Purl bumps: short arcs that lie across the gutter and climb its banks.
+gx = min(abs(px-$gutter*.5),min(abs(px-$gutter*1.5-wide),abs(px-repeat-$gutter*.5)))
+bank = min(gx,.9)
+gr = row+.45*bank*bank+wx*.6
+gf = fract(gr)-.5
+gi = random(modulo(floor(gr),rows),floor(cell),$seed)-.5
+bump = sqrt(clamp(1-gf*gf*(6.5+gi*2)-gx*gx*.55,0,1))
+back = sqrt(clamp(1-power(abs(gf)-.5,2)*14-gx*gx*.6,0,1))
+# Purl loops round off in the middle and sink beside the strands.
+hp = max(bump*.13,back*.05)+.02-smoothstep(gx,.2,1.1)*.02
+# Strands, ribs and gutters knit into one relief.
+ropes = max(h0,h1,h2)
+all = max(ropes,hr,hp)
+t0 = smoothstep(h0-all,-.014,-.002)*smoothstep(h0,0,.02)
+t1 = smoothstep(h1-all,-.014,-.002)*smoothstep(h1,0,.02)
+t2 = smoothstep(h2-all,-.014,-.002)*smoothstep(h2,0,.02)*$braid
+tr = smoothstep(hr-all,-.014,-.002)*smoothstep(hr,0,.02)
+# Where two meet at one height both count alike, so no strand has a rank and the tile closes at any number of crossings.
+tp = smoothstep(hp-all,-.014,-.002)
+sum = max(t0+t1+t2+tr+tp,.001)
+comb = fractal($seed,30,120,octaves=4,roughness=.65)
+pick_tone = (k0.tone*t0+k1.tone*t1+k2.tone*t2+kr.tone*tr+(gi+.5)*tp)/sum
+pick_fiber = (k0.fiber*t0+k1.fiber*t1+k2.fiber*t2+kr.fiber*tr+comb*tp)/sum
+local Hair()
+    line = bezier("M.06 .44C.3 .62 .45 .34 .64 .46C.76 .52 .84 .6 .94 .54")
+    out mask = 1-smoothstep(stroke(line,.02,end=.3),-.008,.012)
+end
+hair = @Hair()
+loose = splatter(scatter_layout($seed,34000,.014,.04,360),0,hair.mask,filter=area,blend=max,vary=.6)
+down = fractal($seed,420,octaves=3,roughness=.75)-.5
+out over = max(t0*smoothstep(s0.rise,0,.25),t1*smoothstep(s1.rise,0,.25),t2*smoothstep(s2.rise,0,.25))
+out holes = (k0.height*t0+k1.height*t1+k2.height*t2+kr.height*tr+bump*tp)/sum
+out purl = 1-max(t0,t1,t2,tr)
+out tone = pick_tone
+out fiber = pick_fiber
+out hairs = loose*$fuzz
+out relief = max(f0.height*f0.inside,f1.height*f1.inside,f2.height*f2.inside*$braid,(.19+swell*(.06+$round*.12))*rib_on,.08)
+out height = blend(blur(all,.0005),blur(all,.0017),$fuzz)+(blur(loose,.0006)*.02+down*.012)*$fuzz | clamp(0,1)
