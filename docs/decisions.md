@@ -154,6 +154,6 @@ Placement uses an editable multi-output generator and ordinary gray coordinates.
 ## Discovery and verification
 
 - Bitmap inputs are supplied by the CLI or Rust caller as [explicit snapshots](raster.md). Files that a graph names itself are read by [`image`, `svg` and `text`](drawing.md). Resampling and decoded sample values are part of node identity. Binding paths are not. Linear RGB8 data packing is opt-in; ordinary Color PNG output retains the sRGB transfer.
-- Discovery is compiled from descriptors: 85 built-in DSL calls, 39 catalog calls and 71 editable bundled graphs, 195 entries total. `src/bundled.rs` registers bundled graphs; file-local imports override them at load time and are intentionally not indexed.
+- Discovery is compiled from descriptors: 86 built-in DSL calls, 39 catalog calls and 74 editable bundled graphs, 199 entries total. `src/bundled.rs` registers bundled graphs; file-local imports override them at load time and are intentionally not indexed.
 - The standard checks are `cargo fmt --check`, `cargo test --all-targets` and `cargo clippy --all-targets -- -D warnings`, run locally; no hosted CI workflow is configured.
 - [Releases](releasing.md) are made by one local script, for the same reason: it builds a static Linux program from `main`, tries the unpacked zip, and publishes only after the uploaded file came back unchanged. The file name has no version, so one link always leads to the latest.

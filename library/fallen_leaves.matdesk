@@ -1,0 +1,44 @@
+# Dry leaves on the ground, one over the other, each curled in its own way. order grows from the lowest leaf to the top one, tone, kind and age are random values per leaf, edge is 1 at the rim and spots are the brown marks of decay.
+matdesk 1
+graph FallenLeaves(
+  seed: int = 5 "Placement",
+  count: int 16..8192 = 400 "Leaves at most in each of the two layers",
+  size: number .04...6 = .26 "Largest leaf, as a share of the tile",
+  first: int 0..2 = 0 "Shape of the first kind of leaf: 0 oval, 1 oak, 2 maple",
+  second: int 0..2 = 1 "Shape of the second kind",
+  third: int 0..2 = 2 "Shape of the third kind",
+  curl: number 0..1 = .5 "0 for flat, wet leaves, 1 for crisp, curled ones",
+  bare: number 0..1 = 0 "Bare ground between the leaves"
+)
+oval = fill(path(1,1,.5,.05,.599,.127,.657,.199,.698,.26,.723,.333,.734,.393,.732,.466,.719,.527,.694,.599,.66,.66,.617,.733,.566,.793,.5,.87,.435,.793,.385,.727,.343,.66,.31,.593,.286,.527,.272,.46,.271,.393,.282,.327,.306,.26,.346,.193,.403,.127))
+oak = fill(path(1,1,.5,.055,.55,.07,.615,.126,.6,.17,.555,.206,.63,.25,.71,.271,.725,.31,.67,.351,.585,.38,.66,.426,.765,.43,.785,.491,.71,.52,.59,.556,.63,.6,.7,.631,.695,.675,.62,.696,.555,.72,.57,.781,.53,.82,.5,.85,.471,.82,.431,.775,.446,.72,.382,.69,.309,.675,.304,.625,.373,.6,.412,.55,.294,.52,.221,.485,.24,.43,.343,.42,.417,.38,.333,.345,.279,.31,.294,.265,.373,.25,.446,.2,.402,.17,.387,.12,.451,.07))
+maple = fill(path(1,0,.5,.05,.545,.142,.565,.195,.623,.201,.583,.269,.605,.337,.606,.433,.675,.369,.745,.283,.828,.283,.929,.3,.865,.364,.882,.422,.784,.438,.73,.538,.781,.59,.858,.622,.92,.667,.847,.703,.817,.751,.69,.722,.613,.773,.516,.718,.488,.718,.391,.773,.314,.722,.187,.751,.157,.703,.084,.667,.146,.622,.223,.59,.274,.538,.22,.438,.122,.422,.139,.364,.075,.3,.176,.283,.259,.283,.329,.369,.398,.433,.399,.337,.421,.269,.381,.201,.439,.195,.459,.142))
+one = blend(blend(oval,oak,smoothstep($first,.4,.6)),maple,smoothstep($first,1.4,1.6))
+two = blend(blend(oval,oak,smoothstep($second,.4,.6)),maple,smoothstep($second,1.4,1.6))
+three = blend(blend(oval,oak,smoothstep($third,.4,.6)),maple,smoothstep($third,1.4,1.6))
+a = @LeafBlade(outline=one,seed=1,palmate=smoothstep($first,1.4,1.6),veins=13,curl=$curl)
+b = @LeafBlade(outline=two,seed=2,palmate=smoothstep($second,1.4,1.6),veins=9,steep=.65,curl=$curl)
+c = @LeafBlade(outline=three,seed=3,palmate=smoothstep($third,1.4,1.6),veins=11,curl=$curl*.8)
+low = packed_layout($seed,$count,$size*.45,$size,360,-.6+$bare*.5,small=.3,tight=.3)
+top = packed_layout($seed+1,$count,$size*.4,$size,360,-.42+$bare*1.2,small=.4,tight=.2)
+low_id = stamp_regions(low,a.mask,b.mask,c.mask,resample=area)
+top_id = stamp_regions(top,a.mask,b.mask,c.mask,resample=area)
+low_h = splatter(low,0,a.height,a.mask,b.height,b.mask,c.height,c.mask,resample=area)
+top_h = splatter(top,0,a.height,a.mask,b.height,b.mask,c.height,c.mask,resample=area)
+low_m = splatter(low,0,1,a.mask,1,b.mask,1,c.mask,resample=area)
+over = splatter(top,0,1,a.mask,1,b.mask,1,c.mask,resample=area)
+low_o = stamp_value(low,low_id,what=order)
+top_o = stamp_value(top,top_id,what=order)
+ground = fractal($seed+9,24,octaves=7,roughness=.62)
+out mask = max(low_m,over)
+out order = blend(low_o*.5,.5+top_o*.5,over)
+out height = blend(blend(ground*.14,.05+low_o*.14+low_h*.5,low_m),.2+top_o*.14+top_h*.6,over)
+out vein = blend(splatter(low,0,a.vein,a.mask,b.vein,b.mask,c.vein,c.mask,resample=area),splatter(top,0,a.vein,a.mask,b.vein,b.mask,c.vein,c.mask,resample=area),over)
+out net = blend(splatter(low,0,a.net,a.mask,b.net,b.mask,c.net,c.mask,resample=area),splatter(top,0,a.net,a.mask,b.net,b.mask,c.net,c.mask,resample=area),over)
+out edge = blend(splatter(low,0,a.edge,a.mask,b.edge,b.mask,c.edge,c.mask,resample=area),splatter(top,0,a.edge,a.mask,b.edge,b.mask,c.edge,c.mask,resample=area),over)
+out tone = blend(region_random(low_id,3),region_random(top_id,3),over)
+out kind = blend(region_random(low_id,4),region_random(top_id,4),over)
+years = blend(region_random(low_id,5),region_random(top_id,5),over)
+blot = fractal($seed+7,22,octaves=6,roughness=.55)
+out age = years
+out spots = smoothstep(blot+years*.3,.68,.76)*max(low_m,over)

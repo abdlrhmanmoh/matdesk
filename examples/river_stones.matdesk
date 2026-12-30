@@ -1,0 +1,43 @@
+# River stones: smooth, worn stones of many sizes lying side by side, some with pale bands, on wet sand.
+matdesk 1
+graph RiverStones(
+  seed: int = 4 "Placement of the stones",
+  count: int 16..16384 = 1600 "Stones at most; those that find no room are left out",
+  size: number .02...3 = .13 "Largest stone, as a share of the tile",
+  mixed: number 0..1 = .55 "0 for stones of all sizes alike, 1 for few large ones among many small",
+  crowded: number 0..1 = .5 "How far stones push over each other",
+  flat: number 0..1 = .45 "0 for round stones, 1 for flat ones",
+  worn: number 0..1 = .75 "0 for lumpy stones, 1 for polished ones",
+  bands: number 0..1 = .7 "Strength of the pale bands",
+  warm: number 0..1 = .36 "Share of brown stones",
+  dust: number 0..1 = .3 "Dry silt low on the stones",
+  wet: number 0..1 = 0 "Damp, darker and shiny",
+  roughness: number 0..1 = .6 "Overall roughness",
+  grey_dark: color = srgb(66,67,69) "Grey stone, dark",
+  grey_mid: color = srgb(108,107,104) "Grey stone, mid",
+  grey_light: color = srgb(182,178,168) "Grey stone, light",
+  brown_dark: color = srgb(88,68,55) "Brown stone, dark",
+  brown_mid: color = srgb(136,112,91) "Brown stone, mid",
+  brown_light: color = srgb(184,160,134) "Brown stone, light",
+  band_color: color = srgb(206,200,190) "Pale bands",
+  sand_color: color = srgb(74,65,54) "Sand between the stones",
+  dust_color: color = srgb(140,130,114) "Dry silt"
+)
+surface(width=.5,height=.5,depth=.03)
+p = @RiverPebbles(seed=$seed,count=$count,size=$size,mixed=$mixed,crowded=$crowded,flat=$flat,worn=$worn)
+mottle = fractal(3,30,octaves=6,roughness=.6)-.5
+freckle = smoothstep(fractal(12,120,octaves=4,roughness=.6),.6,.72)
+out height = p.height
+out normal = normal(height,$surface.scale,filter=sobel)
+out ao = occlusion(height,.05,$surface.scale)
+shade = p.tone+mottle*.24+(p.grain-.5)*.3-freckle*fract(p.tone*7)*.22
+grey = gradient_stops(shade,0,grey_dark,.45,grey_mid,1,grey_light)
+brown = gradient_stops(shade,0,brown_dark,.45,brown_mid,1,brown_light)
+rock = blend(grey,brown,smoothstep(p.kind-(1-$warm),-.01,.03))
+banded = blend(rock,band_color,p.vein*$bands)
+low = 1-smoothstep(height,.12,.45)
+silt = clamp(low*.8+mottle*.8,0,1)*$dust
+dry = blend(blend(sand_color,dust_color,p.grain*.35),blend(banded,dust_color,silt*.7),p.mask)
+out base_color = blend(dry,srgb(24,21,17),$wet*.5)
+out roughness = $roughness+mottle*.16+(p.grain-.5)*.1+(1-p.mask)*.25+silt*.2-$wet*.42 | clamp(.05,1)
+out metallic = 0

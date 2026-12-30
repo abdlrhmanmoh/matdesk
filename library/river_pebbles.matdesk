@@ -1,0 +1,52 @@
+# Smooth, water-worn stones that lie side by side: large ones, small ones in their gaps and a deeper layer below. tone and kind are random values per stone, vein is white in the pale bands that some carry, edge grows from the rim of a stone to its middle.
+matdesk 1
+graph RiverPebbles(
+  seed: int = 4 "Placement",
+  count: int 16..16384 = 1600 "Stones at most; those that find no room are left out",
+  size: number .02...3 = .13 "Largest stone, as a share of the tile",
+  mixed: number 0..1 = .55 "0 for stones of all sizes alike, 1 for few large ones among many small",
+  crowded: number 0..1 = .5 "How far stones push over each other",
+  flat: number 0..1 = .45 "0 for round stones, 1 for flat skipping stones",
+  worn: number 0..1 = .75 "0 for lumpy stones, 1 for polished ones"
+)
+local Stone(seed=1, long=.8, flat=.4, worn=.7)
+    x = (u()-.5)*2.06
+    y = (v()-.5)*2.06/$long
+    bend = (fractal($seed,2,octaves=2,roughness=.35)-.5)*(.62-$worn*.2)
+    lump = (fractal($seed+7,4,octaves=5,roughness=.42)-.5)*(1-$worn)*.55
+    r = power(power(abs(x+y*.12),2.25)+power(abs(y),2.25),.4444)+bend+lump*.5+.03
+    out mask = 1-smoothstep(r,.95,.985)
+    round = power(clamp(1-power(clamp(r/.985,0,1),2.1),0,1),.5-$flat*.18)
+    out height = (round*(1-bend*.8)+lump*.5*round)*(1-(1-$long)*.25)*.8 | clamp(0,1)
+end
+a = @Stone(seed=1,long=.93,flat=$flat,worn=$worn)
+b = @Stone(seed=2,long=.8,flat=$flat,worn=$worn)
+c = @Stone(seed=3,long=.7,flat=$flat,worn=$worn)
+d = @Stone(seed=4,long=.62,flat=$flat,worn=$worn)
+top = packed_layout($seed,$count,$size*.16,$size,360,.02-$crowded*.34,small=$mixed,tight=.8)
+low = packed_layout($seed+1,$count,$size*.12,$size*.55,360,-.12-$crowded*.2,small=.4,tight=.6)
+# Small stones are lower than large ones, so their height goes with their size.
+top_l = stamp_level(top,1,by=size)
+low_l = stamp_level(low,.62,by=size)
+raised = splatter(top_l,0,a.height*.72+.28,a.mask,b.height*.72+.28,b.mask,c.height*.72+.28,c.mask,d.height*.72+.28,d.mask,resample=area,blend=max)
+sunk = splatter(low_l,0,a.height*.72+.28,a.mask,b.height*.72+.28,b.mask,c.height*.72+.28,c.mask,d.height*.72+.28,d.mask,resample=area,blend=max)
+over = smoothstep(raised-sunk,-.002,.002)
+top_id = stamp_tops(top_l,a.height*.72+.28,a.mask,b.height*.72+.28,b.mask,c.height*.72+.28,c.mask,d.height*.72+.28,d.mask,resample=area)
+low_id = stamp_tops(low_l,a.height*.72+.28,a.mask,b.height*.72+.28,b.mask,c.height*.72+.28,c.mask,d.height*.72+.28,d.mask,resample=area)
+stones = max(raised,sunk)
+# Pale bands run through some stones in one direction and stop at the rim. Each of four pieces of mineral has its own.
+local_wave = (fractal($seed+3,3,octaves=5,roughness=.45)-.5)*.2
+gap = smoothstep(fractal($seed+5,4,octaves=3),.28,.45)
+one = (1-smoothstep(abs(v()-.5+local_wave),.006,.022))*gap
+broad = 1-smoothstep(abs(v()-.42-local_wave),.05,.075)
+many = smoothstep(fractal($seed+6,1,14,octaves=4,roughness=.5),.52,.58)*.6
+none = u()*0
+top_vein = region_map(top_id,none,none,none,one,none,broad,max(one,many),none,none,fit=box,random_turn=360,random_shift=.25,seed=$seed)
+grit = fractal($seed+9,90,octaves=5,roughness=.62)-.5
+bed = fractal($seed+11,60,octaves=6,roughness=.62)
+out mask = smoothstep(stones,.02,.06)
+out height = max(stones,bed*.07)
+out tone = blend(region_random(low_id,5),region_random(top_id,5),over)
+out kind = blend(region_random(low_id,8),region_random(top_id,8),over)
+out vein = top_vein*over
+out grain = grit+.5

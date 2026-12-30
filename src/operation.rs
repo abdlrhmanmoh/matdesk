@@ -181,6 +181,7 @@ impl Node {
 
             Self::ScatterLayout { .. } | Self::CurveLayout { .. } => (Scatter, Never, 1),
             Self::GridLayout { .. } | Self::AdjustLayout { .. } => (Scatter, Never, 8),
+            Self::PackedLayout { .. } => (Scatter, Never, 64),
             Self::RingLayout { .. } => (Scatter, Never, 1),
             Self::ReadStamps { .. } => (Region, Never, 4),
             Self::PatternProcessor { program, .. } => {

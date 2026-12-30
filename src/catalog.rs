@@ -64,6 +64,7 @@ impl NodeInfo {
             "path" => "2..=64 points; not all equal",
             "curve_layout" => "no stamp is larger than max; count * max² <= 256; from < to",
             "scatter_layout" => "no stamp is larger than max; count * max² <= 256",
+            "packed_layout" => "no stamp is larger than max; those that find no room are left out",
             "ring_layout" => "rings * count * size² <= 256",
             "rounded_box" => "radius <= half the shorter side",
             "levels" => "black < white",

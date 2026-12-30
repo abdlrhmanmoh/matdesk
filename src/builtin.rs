@@ -3,11 +3,11 @@ use crate::asset::Asset;
 use crate::catalog::{ArgInfo, ArgKind, Args, NodeInfo, Op, Parsed};
 use crate::constraints::{
     AT_MOST_ONE, BLUR_SIGMA, BYTE, CELL_PERIODS, CUBE_TILT, DEGREES, EDGE_WIDTH, EXTEND_LENGTH,
-    FBM_OCTAVES, FLOW_STEPS, GRID_COUNT, LINE_RADIUS, LINE_SAMPLES, NONNEGATIVE, POSITIVE,
-    RELIEF_RADIUS, REPEATS, RESAMPLE_CODES, RING_COUNT, SCATTER_COUNT, SHAPE_HOLLOW, SHAPE_INNER,
-    SHAPE_SIDES, SHAPE_SIZE, SIGNED_DEGREES, SLOPE_RADIUS, SLOPE_SAMPLES, SLOPE_WARP_AMOUNT,
-    STAMP_RESAMPLE_CODES, STAMP_SHIFT, STAMP_SIZE, STREAK_LENGTH, TEXT_LEADING, TEXT_SPACING,
-    TWIST, UNIT_INTERVAL, VARIANT_COUNT, WAVE_CYCLES,
+    FBM_OCTAVES, FLOW_STEPS, GRID_COUNT, LINE_RADIUS, LINE_SAMPLES, NONNEGATIVE, PACKED_GAP,
+    POSITIVE, RELIEF_RADIUS, REPEATS, RESAMPLE_CODES, RING_COUNT, SCATTER_COUNT, SHAPE_HOLLOW,
+    SHAPE_INNER, SHAPE_SIDES, SHAPE_SIZE, SIGNED_DEGREES, SLOPE_RADIUS, SLOPE_SAMPLES,
+    SLOPE_WARP_AMOUNT, STAMP_RESAMPLE_CODES, STAMP_SHIFT, STAMP_SIZE, STREAK_LENGTH, TEXT_LEADING,
+    TEXT_SPACING, TWIST, UNIT_INTERVAL, VARIANT_COUNT, WAVE_CYCLES,
 };
 use crate::vector::{
     layout::{self, Align},
@@ -532,6 +532,12 @@ builtins! {
             max: a.number(3)?,
             degrees: a.number(4)?,
             density: a.optional_field(5),
+        };
+    packed_layout(seed:"integer",count:"integer"@(SCATTER_COUNT),min:"number"@(POSITIVE),max:"number"@(AT_MOST_ONE),degrees:"number"="360"@(DEGREES),gap:"number"="0"@(PACKED_GAP),density:"gray"="1",size_map:"gray"="1",small:"number"="0.5"@(UNIT_INTERVAL),tight:"number"="0.5"@(UNIT_INTERVAL)) -> "layout", "scatter", "Random stamps that do not cover each other: large ones first, small ones in the gaps, also across the border of the tile. Each counts as a disc as wide as its side. gap is the free space as a share of their size, below 0 they overlap by that much; small is the share of small ones, tight=1 seeks the closest fit, density and size_map say where stamps go and how large they get", "7,400,.03,.2"
+        => |a| Node::PackedLayout {
+            seed: a.integer(0)?, count: a.u32(1)?, min: a.number(2)?, max: a.number(3)?, degrees: a.number(4)?,
+            gap: a.number(5)?, density: a.optional_field(6), size_map: a.optional_field(7),
+            small: a.number(8)?, tight: a.number(9)?,
         };
     ring_layout(rings:"integer"@(REPEATS),count:"integer"@(RING_COUNT),size:"number"@(AT_MOST_ONE),inner:"number"="0.15"@(UNIT_INTERVAL),outer:"number"="0.4"@(UNIT_INTERVAL),even:"number"="0"@(UNIT_INTERVAL),stagger:"number"="0"@(UNIT_INTERVAL),spiral:"number"="0"@(UNIT_INTERVAL),twist:"number"="0"@(TWIST),start:"number"="0"@(SIGNED_DEGREES),arc:"number"="360"@(DEGREES),facing:[out|up]="out",seed:"integer"="0") -> "layout", "scatter", "Stamps on rings around the middle; count is that of the outer ring, even=1 thins the inner ones to match, spiral=1 joins the rings, twist turns the outer ones, degrees clockwise from the top", "3,16,.1,even=1"
         => |a| Node::RingLayout {
