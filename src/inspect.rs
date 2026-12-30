@@ -1,6 +1,5 @@
 //! Orthographic CPU inspection of an evaluated PBR run.
 use crate::{Error, Pixels, Run, linear_to_srgb, studio};
-use std::f32::consts::{PI, TAU};
 
 pub const MAPS: [&str; 6] = [
     "base_color",
@@ -35,6 +34,31 @@ impl View {
     }
 }
 
+/// How the height map shapes a view. Never changes a map.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Relief {
+    /// Distance from height 0 to height 1, as a share of the height of a tile.
+    pub depth: f64,
+    /// 1 shows the depth as it is, 0 leaves the shape smooth, more exaggerates it.
+    pub scale: f64,
+    /// 1 is quick. 2 looks twice as closely, for fine relief or a final picture.
+    pub detail: f64,
+}
+impl Default for Relief {
+    fn default() -> Self {
+        Self {
+            depth: 0.022,
+            scale: 1.,
+            detail: 1.,
+        }
+    }
+}
+impl Relief {
+    pub const SCALE: crate::NumberRange = crate::NumberRange::between(0., 20.);
+    pub const DETAIL: crate::NumberRange = crate::NumberRange::between(0.25, 4.);
+}
+
+mod globe;
 #[cfg(test)]
 mod tests;
 
@@ -57,6 +81,8 @@ fn unit(a: V) -> V {
 const X: V = [1., 0., 0.];
 const Y: V = [0., 1., 0.];
 const Z: V = [0., 0., 1.];
+/// Direction of the window, the main light.
+const KEY: V = [-0.6, 0.64, 0.48];
 
 // Four wrapped taps, shared by all channels. UV zero is the tile boundary.
 struct Taps {
@@ -102,6 +128,9 @@ pub struct Material<'a> {
     height: Pixels<'a, f32>,
     opacity: Option<Pixels<'a, f32>>,
     emissive: Option<Pixels<'a, V>>,
+    transmission: Option<Pixels<'a, f32>>,
+    ior: f32,
+    relief: Relief,
 }
 impl<'a> Material<'a> {
     pub fn new(run: &'a Run) -> Result<Self, Error> {
@@ -126,7 +155,23 @@ impl<'a> Material<'a> {
             height: scalar("height")?,
             opacity: run.get("opacity").map(|f| f.pixels()),
             emissive: run.color("emissive").map(|f| f.pixels()),
+            transmission: run.get("transmission").map(|f| f.pixels()),
+            ior: 1.5,
+            relief: Relief::default(),
         })
+    }
+    pub fn with_relief(mut self, relief: Relief) -> Self {
+        self.relief = relief;
+        self
+    }
+    /// Shown depth in tile heights.
+    fn rise(&self) -> f32 {
+        (self.relief.depth * self.relief.scale).clamp(0., 0.3) as f32
+    }
+    /// Refractive index where `transmission` lets light through; 1.5 is window glass.
+    pub fn with_ior(mut self, ior: f64) -> Self {
+        self.ior = ior as f32;
+        self
     }
     /// Row-major sRGB8. Quad uses four size-square panels with preset cameras.
     pub fn render(&self, view: View, size: u32, camera: Camera) -> Result<Vec<u8>, Error> {
@@ -159,6 +204,12 @@ impl<'a> Material<'a> {
             return Ok(out);
         }
         let Camera { yaw, pitch, zoom } = camera;
+        if !Relief::SCALE.contains(self.relief.scale)
+            || !Relief::DETAIL.contains(self.relief.detail)
+            || !(self.relief.depth.is_finite() && self.relief.depth >= 0.)
+        {
+            return Err(Error::InvalidParameter("relief"));
+        }
         if !yaw.is_finite() || !pitch.is_finite() || !(0.01..=20.).contains(&zoom) {
             return Err(Error::InvalidParameter("camera"));
         }
@@ -182,6 +233,7 @@ impl<'a> Material<'a> {
                     let scale = half * zoom * 0.94;
                     v.p = [w as f32 * 0.5 + x * scale, h as f32 * 0.5 - y * scale, z];
                     // The eye is close enough for flat ground to mirror more than one spot.
+                    v.at = [0.5 * x, 0.5 * y];
                     v.lying = lying;
                     v.eye = if lying {
                         add(studio::ABOVE, [-0.15 * x, -0.15 * y, 0.])
@@ -196,20 +248,8 @@ impl<'a> Material<'a> {
             patches.push((steps + 1, patch));
         };
         match view {
-            View::Sphere => grid(96, &|u, v| {
-                let (s, c) = ((u - 0.5) * TAU).sin_cos();
-                let (y, r) = ((0.5 - v) * PI).sin_cos();
-                let n = [s * r, y, c * r];
-                Vertex {
-                    p: n,
-                    n,
-                    t: [c, 0., -s],
-                    eye: Z,
-                    lying: false,
-                    u: 2. * u,
-                    v,
-                }
-            }),
+            // Traced below, one ray per pixel.
+            View::Sphere => {}
             View::Cube => {
                 for (n, t) in [
                     (Z, X),
@@ -229,6 +269,8 @@ impl<'a> Material<'a> {
                             t,
                             eye: Z,
                             lying: false,
+                            at: [0.; 2],
+                            pace: [0.5; 2],
                             u,
                             v,
                         }
@@ -237,7 +279,8 @@ impl<'a> Material<'a> {
             }
             View::Plane | View::Tiled => {
                 let repeats = if view == View::Plane { 1. } else { 3. };
-                grid(size.clamp(32, 384) as usize, &|u, v| {
+                let fine = f64::from(size.clamp(32, 384)) * self.relief.detail;
+                grid((fine as usize).max(32), &|u, v| {
                     let mut point = self.plane(u, v, repeats);
                     point.p[0] *= w as f32 / size as f32;
                     point.p[1] *= h as f32 / size as f32;
@@ -248,7 +291,19 @@ impl<'a> Material<'a> {
         }
         let width = w as usize;
         let mut rgb = vec![38; 3 * width * h as usize];
+        let half = size as f32;
         crate::parallel::rows(&mut rgb, 3 * width, 3 * 8192, |top, rgb| {
+            if self.transmission.is_some() {
+                for (i, texel) in rgb.as_chunks_mut::<3>().0.iter_mut().enumerate() {
+                    let x = (i % width) as f32 + 0.5 - w as f32 * 0.5;
+                    let y = h as f32 * 0.5 - (top + i / width) as f32 - 0.5;
+                    let board = studio::board([x / half, y / half], 0.);
+                    *texel = board.map(|c| (255. * linear_to_srgb(c)).round() as u8);
+                }
+            }
+            if view == View::Sphere {
+                self.globe([w, h], camera, top, rgb);
+            }
             self.draw(&patches, Frame::new(width, top, rgb));
             Ok(())
         })?;
@@ -270,14 +325,45 @@ impl<'a> Material<'a> {
         let h = Taps::new(self.dims, u * repeats, v * repeats).scalar(self.height);
         // The map already encodes the height slope; use the undisplaced basis.
         Vertex {
-            p: [2. * u - 1., 1. - 2. * v, (h - 0.5) * 0.044 / repeats],
+            p: [
+                2. * u - 1.,
+                1. - 2. * v,
+                (h - 0.5) * 2. * self.rise() / repeats,
+            ],
             n: Z,
             t: X,
             eye: Z,
             lying: false,
+            at: [0.; 2],
+            pace: [0.5 * repeats; 2],
             u: u * repeats,
             v: v * repeats,
         }
+    }
+    /// Share of the window that the relief next to a spot of this height leaves in sight.
+    fn reached(&self, v: &Vertex, height: f32) -> f32 {
+        // Length of a tile where the spot lies turns the depth into units of the scene.
+        let depth = self.rise() / v.pace[1];
+        let n = unit(v.n);
+        let climb = dot(KEY, n);
+        if depth <= 1e-4 || climb <= 0.02 {
+            return 1.;
+        }
+        let t = unit(add(v.t, mul(n, -dot(v.t, n))));
+        let along = [dot(KEY, t) * v.pace[0], -dot(KEY, cross(n, t)) * v.pace[1]];
+        // Above height 1 nothing is in the way.
+        let far = ((1. - height) * depth / climb).min(0.3);
+        let steps = (10. * self.relief.detail).ceil().max(4.) as usize;
+        let mut hidden = 0_f32;
+        for i in 1..=steps {
+            // Closer together near the spot, where the shadow is sharp.
+            let way = (i as f32 / steps as f32).powi(2) * far;
+            let taps = Taps::new(self.dims, v.u + along[0] * way, v.v + along[1] * way);
+            let above = (taps.scalar(self.height) - height) * depth - climb * way;
+            // The window is wide, so its edge blurs with distance.
+            hidden = hidden.max(above / (0.35 * way + 0.03 * depth));
+        }
+        1. - 0.85 * hidden.clamp(0., 1.)
     }
     fn shade(&self, v: Vertex) -> [u8; 3] {
         let taps = Taps::new(self.dims, v.u, v.v);
@@ -289,18 +375,32 @@ impl<'a> Material<'a> {
         let glow = self.emissive.map_or([0.; 3], |f| taps.rgb(f));
         let cover = self.opacity.map_or(1., |f| taps.scalar(f));
         // Soft light from the window and the strip of the studio, which shiny surfaces mirror.
-        let key = dot(n, [-0.6, 0.64, 0.48]).max(0.);
+        let key = dot(n, KEY).max(0.);
+        let key = key * self.reached(&v, taps.scalar(self.height));
         let rim = dot(n, [0.85, 0.48, -0.21]).max(0.);
         let [facing, eye] = match v.lying {
             true => [n, unit(v.eye)].map(studio::lay),
             false => [n, unit(v.eye)],
         };
         let tint = base.map(|c| c.clamp(0., 1.));
-        let mirrored = studio::reflection(facing, eye, tint, rough, metal);
+        let clear = self.transmission.map_or(0., |f| taps.scalar(f)) * (1. - metal);
+        let behind = if clear > 0. {
+            let eye = if v.lying { Z } else { eye };
+            let shift = studio::bend(n, eye, self.ior);
+            studio::board([0, 1].map(|a| v.at[a] + 0.45 * shift[a]), rough)
+        } else {
+            [0.; 3]
+        };
+        let straight = match self.transmission {
+            Some(_) => studio::mirror(self.ior),
+            None => 0.04,
+        };
+        let mirrored = studio::reflection(facing, eye, tint, rough, metal, straight);
         std::array::from_fn(|i| {
             let c = base[i].clamp(0., 1.);
             let diffuse = c * (1. - metal) * (0.28 + 1.25 * key + [0.35, 0.46, 0.63][i] * rim);
-            let shown = crate::export::show((diffuse + mirrored[i]) * ao, glow[i], cover);
+            let lit = (diffuse * (1. - clear) + mirrored[i]) * ao + clear * c * behind[i];
+            let shown = crate::export::show(lit, glow[i], cover);
             (255. * linear_to_srgb(shown.clamp(0., 1.))).round() as u8
         })
     }
@@ -314,6 +414,10 @@ struct Vertex {
     eye: V,
     /// Mirrors the studio from its floor.
     lying: bool,
+    /// Place in the picture, for the board behind glass.
+    at: [f32; 2],
+    /// Tiles passed per unit of length along the tangent and up the tile.
+    pace: [f32; 2],
     u: f32,
     v: f32,
 }
@@ -378,6 +482,8 @@ impl<'a> Frame<'a> {
                     t: blend(a.t, b.t, c.t),
                     eye: blend(a.eye, b.eye, c.eye),
                     lying: a.lying,
+                    pace: a.pace,
+                    at: std::array::from_fn(|i| dot(w, [a.at[i], b.at[i], c.at[i]])),
                     u: dot(w, [a.u, b.u, c.u]),
                     v: dot(w, [a.v, b.v, c.v]),
                 });

@@ -1,0 +1,28 @@
+# A window with raindrops: a clear pane with a frosted field, seen through and bent by the drops.
+matdesk 1
+graph WetWindow(
+  tint: color = srgb(214,236,228) "Color of the glass",
+  frost: number 0..1 = .5 "Roughness of the frosted field; .02 leaves the pane clear",
+  drops: int 0..400 = 90 "Raindrops",
+  seed: int = 4 "Places of the drops"
+)
+surface(width=.4,height=.4,depth=.004,ior=1.5,thickness=.006)
+# A clear band runs along the border of every tile.
+border = max(abs(u()-.5),abs(v()-.5))
+matte = smoothstep(.43-border,0,.004)
+# A drop is half a ball: t runs from its middle to its edge.
+t = clamp((circle(.5,.5,.42)+.42)/.42,0,1)
+dome = sqrt(1-t*t)
+round = smoothstep(dome,.02,.2)
+fall = scatter_layout($seed,$drops,.02,.09,0) | stamp_size(y=1.2,random_y=.2,seed=$seed) | stamp_order(by=size)
+wet = splatter(fall,0,1,round,resample=area)
+rise = splatter(fall,0,dome,round,resample=area,blend=max)
+wave = fractal(12,4) | auto_levels()
+grain = fractal(8,180,octaves=2,roughness=.6)
+out height = .3 + wave*.03 + grain*matte*.03*(1-wet) + rise*.45
+out normal = normal(height,$surface.scale,filter=sobel)
+out ao = 1
+out base_color = tint
+out roughness = blend(.02,blend(.02,$frost,matte),1-wet)
+out metallic = 0
+out transmission = 1

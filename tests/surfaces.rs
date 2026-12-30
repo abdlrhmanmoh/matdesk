@@ -146,6 +146,7 @@ fn surface_materials_render_every_map() {
         "reeded_glass",
         "stained_glass",
         "dirty_glass",
+        "wet_window",
         "wet_asphalt",
         "washed_concrete",
         "stone_chippings",
