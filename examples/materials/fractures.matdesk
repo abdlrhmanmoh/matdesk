@@ -1,0 +1,33 @@
+# Wrapped shrinkage cracks. Width in primary cell units; depth and wear scale relief only.
+matdesk 1
+graph Fractures(seed=93, width=.016, depth=.27, wear=.7)
+
+# A shared, multiscale displacement field kinks the two networks together.
+broad = gradient_noise(41,5,6,3)-.5
+curl = gradient_noise(42,7,5,3)-.5
+stone = fbm(45,32,32,4)-.5
+gravel = gradient_noise(46,72,72,3)-.5
+x = u()+broad*.086+stone*.034+gravel*.008
+y = v()+curl*.091+gravel*.018-stone*.007
+line = sample(cells($seed,3,3,.96),x,y)
+small = sample(cells(52,9,9,.9),x,y)
+
+# Keep only hairline components touching a primary crack, including contacts
+# across the tile seams. Thin details may drop out on a coarse preview grid.
+w = max(.001,$width)*clamp(1+stone*.95+curl*.53,.38,1.65)
+out primary = 1-smoothstep(line/w,.23,1.36)
+side = (1-smoothstep(small/w,.32,1.86))*(1-smoothstep(line,.036,.145))
+parts = flood_fill(side)
+touches = region_stat(parts,primary,max)
+out branches = side*smoothstep(touches,.5,.50001)
+out crack = max(primary,branches)
+
+# Broken arrises sit beside the fissure rather than in its dark center.
+bank = 1-smoothstep(line/w,.9,3.7)
+spall = smoothstep(stone+gravel*.67,.08,.32)
+out chips = bank*(1-primary)*spall*clamp($wear,0,1)
+out shoulder = max(bank*.34,branches*.23)+chips*.42 | clamp(0,1)
+out cut = $depth*max(primary,branches*.52,shoulder)
+# Flat witness surface for inspecting the cut before adding aggregate.
+out height = .7-cut
+out normal = normal(height,.014,filter=sobel)
