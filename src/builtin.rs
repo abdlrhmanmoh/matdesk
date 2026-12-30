@@ -1,21 +1,32 @@
 //! Native operations: signature, documentation, example and constructor in one entry.
+use crate::asset::Asset;
 use crate::catalog::{ArgInfo, ArgKind, Args, NodeInfo, Op, Parsed};
 use crate::constraints::{
     AT_MOST_ONE, BLUR_SIGMA, BYTE, CELL_PERIODS, CUBE_TILT, DEGREES, EDGE_WIDTH, EXTEND_LENGTH,
     FBM_OCTAVES, FLOW_STEPS, GRID_COUNT, LINE_RADIUS, LINE_SAMPLES, NONNEGATIVE, POSITIVE,
     RELIEF_RADIUS, REPEATS, RESAMPLE_CODES, RING_COUNT, SCATTER_COUNT, SHAPE_HOLLOW, SHAPE_INNER,
     SHAPE_SIDES, SHAPE_SIZE, SIGNED_DEGREES, SLOPE_RADIUS, SLOPE_SAMPLES, SLOPE_WARP_AMOUNT,
-    STAMP_RESAMPLE_CODES, STAMP_SHIFT, STAMP_SIZE, STREAK_LENGTH, TWIST, UNIT_INTERVAL,
-    VARIANT_COUNT, WAVE_CYCLES,
+    STAMP_RESAMPLE_CODES, STAMP_SHIFT, STAMP_SIZE, STREAK_LENGTH, TEXT_LEADING, TEXT_SPACING,
+    TWIST, UNIT_INTERVAL, VARIANT_COUNT, WAVE_CYCLES,
+};
+use crate::vector::{
+    layout::{self, Align},
+    svg::{self, Fit},
 };
 use crate::{
-    BevelProfile, BevelSide, Extremum, FractalStyle, LayoutChange, Node, Noise, StampBlend,
-    StampFilter, StampOrder, StampTest, StampValue, VoronoiOutput,
+    BevelProfile, BevelSide, Drawing, DrawingOutput, Extremum, FractalStyle, LayoutChange, Node,
+    Noise, PictureFit, PictureOutput, PictureUse, Placement, StampBlend, StampFilter, StampOrder,
+    StampTest, StampValue, VoronoiOutput,
 };
+use std::sync::Arc;
 
 macro_rules! builtins {
     (@kind "integer") => { ArgKind::Integer };
     (@kind "number") => { ArgKind::Number };
+    (@kind "text") => { ArgKind::Text };
+    (@kind "font") => { ArgKind::File };
+    (@kind "svg") => { ArgKind::File };
+    (@kind "png") => { ArgKind::File };
     (@kind [$($choice:tt)*]) => { ArgKind::Integer };
     (@kind $field:literal) => { ArgKind::Field };
     (@accepts [$first:ident $(| $rest:ident)*]) => {
@@ -72,6 +83,27 @@ fn stamp_filter(a: &Args) -> Parsed<StampFilter> {
 /// The filter of an operation that takes it by name only, as its first setting.
 fn resample(a: &Args) -> Parsed<u8> {
     u8::try_from(a.option(0)?).map_err(|_| "resample must be 0..=2".into())
+}
+/// Where a drawing or picture goes: `x, y, degrees` from argument `at` on, and the settings
+/// `across, down, shift, aspect`.
+fn placement(a: &Args, size: f32, at: usize, width: f32) -> Parsed<Placement> {
+    let count = |i| u32::try_from(a.option(i)?).map_err(|_| "too many copies".to_owned());
+    Ok(Placement {
+        size,
+        width,
+        center: [a.number(at)?, a.number(at + 1)?],
+        degrees: a.number(at + 2)?,
+        aspect: a.option_number(3)?,
+        copies: [count(0)?, count(1)?],
+        shift: a.option_number(2)?,
+    })
+}
+fn drawing(a: &Args, fit: usize) -> Parsed<Arc<Drawing>> {
+    let fit = [Fit::Page, Fit::Drawing][a.integer(fit)? as usize];
+    match a.file(0)? {
+        Asset::Drawing(text) => Ok(Arc::new(svg::parse(text, fit)?)),
+        _ => Err("expected an SVG file".into()),
+    }
 }
 
 builtins! {
@@ -149,6 +181,67 @@ builtins! {
                 output: [Shade, Mask, Face, U, V, Height][a.integer(13)? as usize],
             })
         };
+    text(words:"text",size:"number"=".2"@(SHAPE_SIZE),font:"font"="bold",align:[center|left|right]="center",x:"number"=".5",y:"number"=".5",degrees:"number"="0"@(SIGNED_DEGREES),spacing:"number"="0"@(TEXT_SPACING),leading:"number"="1"@(TEXT_LEADING),width:"number"=".9"@(NONNEGATIVE) / across:"integer"="1"@(REPEATS),down:"integer"="1"@(REPEATS),shift:"number"="0"@(UNIT_INTERVAL),aspect:"number"="1"@(POSITIVE),output:[mask|id]="mask") -> "gray", "drawing", "Words, white on black with clean edges, ready as a mask or stamp. size is the height of a capital letter in tile heights; words that would be wider than width, a share of the tile, shrink to fit, and width=0 lets them run on around the tile. x and y are the middle of the block, or its left or right edge with align; \\n starts a new line, spacing opens the letters and leading the lines, both relative to their size. font is bold (Latin and Arabic, letters joined, right to left), stencil (Latin) or a \"name.ttf\" next to the graph. across and down repeat the words over the tile, shift moves every second row like brickwork, aspect is the width of the tile over its height. output=id gives every letter a gray of its own", "\"A1\",.4,stencil"
+        => |a| {
+            let Asset::Font(font) = a.file(2)? else {
+                return Err("expected a font".into());
+            };
+            let align = [Align::Center, Align::Left, Align::Right][a.integer(3)? as usize];
+            let (spacing, leading) = (f64::from(a.number(7)?), f64::from(a.number(8)?));
+            let ranges = [(TEXT_SPACING, spacing), (TEXT_LEADING, leading)];
+            if ranges.iter().any(|(range, x)| !range.contains(*x)) {
+                return Err("text: spacing -.5..=4, leading .2..=8".into());
+            }
+            let drawing = layout::text(a.text(0)?, font, align, spacing, leading)?;
+            let place = placement(a, a.number(1)?, 4, a.number(9)?)?;
+            Node::Drawn {
+                drawing: Arc::new(drawing), place,
+                output: [DrawingOutput::Mask, DrawingOutput::Id][a.option(4)? as usize],
+            }
+        };
+    svg(file:"svg",size:"number"=".9"@(SHAPE_SIZE),x:"number"=".5",y:"number"=".5",degrees:"number"="0"@(SIGNED_DEGREES),fit:[page|drawing]="page",output:[mask|paint|id]="mask" / across:"integer"="1"@(REPEATS),down:"integer"="1"@(REPEATS),shift:"number"="0"@(UNIT_INTERVAL),aspect:"number"="1"@(POSITIVE)) -> "gray|color", "drawing", "Shapes of an SVG file next to the graph, or of markup written in place, sharp at every size. size is the longer side of its page in tile heights, or of the shapes themselves with fit=drawing. output=mask is white wherever something is painted, whatever its color; paint is its colors, to blend over a material with that mask; id gives every shape a gray of its own. Fills, strokes, dashes, groups, transforms and style sheets are read; text, filters and links to other files are left out with a warning. The rest is as in text", "\"<svg viewBox='0 0 4 2'><path d='M0 2 2 0 4 2z' fill='gold'/><circle cx='2' cy='1.4' r='.4'/></svg>\",.8"
+        => |a| Node::Drawn {
+            drawing: drawing(a, 5)?, place: placement(a, a.number(1)?, 2, 0.)?,
+            output: [DrawingOutput::Mask, DrawingOutput::Color, DrawingOutput::Id][a.integer(6)? as usize],
+        };
+    image(file:"png"="board",size:"number"="1"@(SHAPE_SIZE),x:"number"=".5",y:"number"=".5",degrees:"number"="0"@(SIGNED_DEGREES),fit:[whole|stretch]="whole",output:[paint|value|alpha]="paint" / across:"integer"="1"@(REPEATS),down:"integer"="1"@(REPEATS),shift:"number"="0"@(UNIT_INTERVAL),aspect:"number"="1"@(POSITIVE),values:[auto|srgb|linear]="auto",resample:[area|nearest]="area") -> "gray|color", "drawing", "PNG picture next to the graph, put on the tile like a sticker. size is its longer side in tile heights, and fit=stretch bends it to the shape of the tile, so 1 fills it. output=paint is its colors, to blend over a material with output=alpha, its opacity; value is its brightness on black, as stored, for heights and masks. Copies that touch on all sides, such as size=.25,across=4,down=4, go on into each other without a joint. values=auto reads color as sRGB and value as plain numbers; resample=nearest keeps texels as blocks. Without a file it shows a test board", "board,.8,output=alpha"
+        => |a| {
+            let Asset::Picture(picture) = a.file(0)? else {
+                return Err("expected a PNG file".into());
+            };
+            let output = [PictureOutput::Color, PictureOutput::Value, PictureOutput::Alpha][a.integer(6)? as usize];
+            Node::Picture {
+                picture: picture.clone(), place: placement(a, a.number(1)?, 2, 0.)?,
+                plan: PictureUse {
+                    fit: [PictureFit::Whole, PictureFit::Stretch][a.integer(5)? as usize],
+                    output,
+                    srgb: match a.option(4)? { 0 => output == PictureOutput::Color, n => n == 1 },
+                    nearest: a.option(5)? == 1,
+                },
+            }
+        };
+    svg_path(file:"svg",index:"integer"="1"@(POSITIVE),size:"number"=".9"@(SHAPE_SIZE),x:"number"=".5",y:"number"=".5",degrees:"number"="0"@(SIGNED_DEGREES),fit:[page|drawing]="page",aspect:"number"="1"@(POSITIVE)) -> "path", "path", "One curve of an SVG file, for stroke, curve_layout and curve_map: index counts them from 1 in the order of the file. Placed as in svg, so both lie on each other", "\"<svg viewBox='0 0 4 2'><path d='M0 2C1-2 3 4 4 0'/></svg>\""
+        => |a| {
+            let drawing = drawing(a, 6)?;
+            let index = a.u32(1)?;
+            if index as usize > drawing.lines().len() {
+                return Err(format!("index {index}: the drawing has {} curves", drawing.lines().len()));
+            }
+            Node::DrawnPath {
+                drawing, index,
+                place: Placement {
+                    size: a.number(2)?, width: 0., center: [a.number(3)?, a.number(4)?],
+                    degrees: a.number(5)?, aspect: a.number(7)?, copies: [1; 2], shift: 0.,
+                },
+            }
+        };
+    bezier(data:"text") -> "path", "path", "Curve with handles, written like the d of an SVG path in tile coordinates: M x y starts, C takes two handles and a point, S one handle and a point, Q, T, A, L, H and V work too, lowercase is relative, Z closes it", "\"M.1 .7C.2 .2 .4 .2 .5 .5S.8 .8 .9 .3\""
+        => |a| Node::DrawnPath {
+            drawing: Arc::new(Drawing::curve(a.text(0)?)?), index: 1,
+            place: Placement { size: 1., width: 0., center: [0.; 2], degrees: 0., aspect: 1., copies: [1; 2], shift: 0. },
+        };
+    fill(path:"path") -> "gray", "path", "White inside a path, black outside, with a clean edge; an open path is closed by a straight line. A path may cross the border of the tile and goes on at the other side", "path(1,1,.2,.3,.8,.2,.7,.8,.3,.7)"
+        => |a| Node::FillPath { path: a.field(0)? };
     circle(x:"number",y:"number",radius:"number"@(POSITIVE)) -> "gray", "shape", "Signed UV distance to disc; negative inside", ".5,.5,.3"
         => |a| Node::Circle {
             center: [a.number(0)?, a.number(1)?],

@@ -1,5 +1,6 @@
+use crate::asset::{self, Asset, AssetKind, Quotes};
 use crate::catalog::{ArgInfo, ArgKind, Args, NodeInfo, Parsed, Value};
-use crate::{Depth, Error, Node};
+use crate::{Depth, Error, Node, Picture, vector};
 
 use crate::composite::{Definition, Params};
 use crate::graph::{Origin, Stage};
@@ -329,13 +330,17 @@ impl<'a> Parser<'a> {
         }
         Ok(lhs)
     }
-    // Calls contain no string literals. Only a delimiter at this level ends a value.
+    // Only a delimiter at this level and outside quotes ends a value.
     fn argument(&mut self) -> Parsed<&'a str> {
         self.rest = self.rest.trim_start();
         let mut nesting = 0usize;
+        let mut quotes = Quotes::default();
         let end = self
             .rest
             .find(|c| {
+                if quotes.next(c) {
+                    return false;
+                }
                 match c {
                     ',' | ')' if nesting == 0 => return true,
                     '(' => nesting += 1,
@@ -382,6 +387,12 @@ impl<'a> Parser<'a> {
                 } else if let Some(value) = params.get_mut(key) {
                     let literal = if self.eat("$") {
                         self.parameter()?
+                    } else if child
+                        .parameters
+                        .iter()
+                        .any(|p| p.name == key && p.is_text())
+                    {
+                        self.argument()?.trim_end()
                     } else {
                         let start = self.rest;
                         self.number()?;
@@ -628,7 +639,70 @@ impl<'a> Parser<'a> {
             ArgKind::Field => Value::Field(self.expr(0, depth)?),
             ArgKind::Number => Value::Number(self.number()?),
             ArgKind::Integer => Value::Integer(self.choice(name, arg)?),
+            ArgKind::Text => Value::Text(self.literal()?),
+            ArgKind::File => Value::File(self.file(arg)?),
         })
+    }
+    /// Quoted text, or a parameter that holds some.
+    fn literal(&mut self) -> Parsed<String> {
+        if self.eat("$") {
+            let value = self.parameter()?;
+            let text = asset::unquote(value).map(|(text, _)| text);
+            return text.ok_or_else(|| "expected a parameter declared as text".into());
+        }
+        self.rest = self.rest.trim_start();
+        let (text, rest) = asset::unquote(self.rest).ok_or("expected text in quotes")?;
+        self.rest = rest;
+        Ok(text)
+    }
+    /// A file of the graph's folder, something built in, or markup written in place.
+    fn file(&mut self, arg: &ArgInfo) -> Parsed<Asset> {
+        self.rest = self.rest.trim_start();
+        let kind = match arg.accepts {
+            "font" => AssetKind::Font,
+            "svg" => AssetKind::Drawing,
+            _ => AssetKind::Picture,
+        };
+        if !self.rest.starts_with('"') {
+            if self.eat("$") {
+                return Err("a file is named where it is used, not by a parameter".into());
+            }
+            let name = self.name()?;
+            return match kind {
+                AssetKind::Font => vector::layout::built_in(name).map(Asset::Font),
+                AssetKind::Picture => (name == "board").then(|| Asset::Picture(Picture::board())),
+                AssetKind::Drawing => None,
+            }
+            .ok_or_else(|| match kind {
+                AssetKind::Font => {
+                    let known = vector::layout::FONTS.join(", ");
+                    format!("no font {name}; there are {known} and files such as \"name.ttf\"")
+                }
+                _ => format!(
+                    "write the name of the file in quotes, such as \"{name}.{}\"",
+                    arg.accepts
+                ),
+            });
+        }
+        let name = self.literal()?;
+        if kind == AssetKind::Drawing && name.trim_start().starts_with('<') {
+            return Ok(Asset::Drawing(name.into()));
+        }
+        if AssetKind::of(&name) != Some(kind) {
+            let ending = match kind {
+                AssetKind::Font => ".ttf",
+                AssetKind::Drawing => ".svg",
+                AssetKind::Picture => ".png",
+            };
+            return Err(format!("{name}: expected a {ending} file"));
+        }
+        match self.definition.files.get(&name) {
+            Some(Ok(asset)) => Ok(asset.clone()),
+            Some(Err(message)) => Err(format!("{name}: {message}")),
+            None => Err(format!(
+                "{name}: files need a graph that is loaded from a folder"
+            )),
+        }
     }
     fn bind(&mut self, name: &str, info: &NodeInfo, first: usize) -> Parsed<Bound<'a>> {
         let (fixed, repeat) = (info.args, info.repeat);

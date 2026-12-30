@@ -1,6 +1,7 @@
 //! Headless procedural material primitives.
 
 mod adjust;
+mod asset;
 mod bitmap;
 mod processor;
 pub use processor::Instruction;
@@ -29,6 +30,7 @@ mod parallel;
 mod parameter;
 mod path;
 mod pbr;
+mod picture;
 mod precision;
 mod region;
 mod relief;
@@ -47,6 +49,7 @@ mod stone;
 mod studio;
 mod surface;
 mod transform;
+mod vector;
 pub use bitmap::Bitmap;
 pub use catalog::{ArgInfo, ArgKind, NodeInfo, catalog, describe_node};
 pub use constraints::NumberRange;
@@ -59,10 +62,12 @@ pub use graph::{
 pub use organic::{FractalStyle, VoronoiOutput};
 pub use parallel::{DEFAULT_MAX_THREADS, EngineConfig};
 pub use parameter::{Parameter, ParameterKind};
+pub use picture::{Picture, PictureFit, PictureOutput, PictureUse};
 pub use session::{Edit, Session};
 pub use shape::{Cube, CubeOutput, Outline, Shape, Top};
 pub use steps::{Step, Steps, Warning};
 pub use surface::{Surface, Volume};
+pub use vector::{Drawing, DrawingOutput, Placement};
 
 /// Newest `.matdesk` language version. Text without a `matdesk N` header means version 1.
 ///

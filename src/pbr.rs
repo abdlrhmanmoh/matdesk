@@ -211,6 +211,16 @@ impl RgbField {
             data: pointwise(n, colors, grays, finite, at)?,
         })
     }
+    /// Finished texels, checked like generated ones.
+    pub(crate) fn collected(w: u32, h: u32, data: Vec<[f32; 3]>) -> Result<Self, Error> {
+        if Self::texels(w, h)? != data.len() {
+            return Err(Error::WrongLength);
+        }
+        if !data.as_flattened().iter().all(|x| x.is_finite()) {
+            return Err(Error::NonFinite);
+        }
+        Ok(Self { dims: [w, h], data })
+    }
     fn texels(w: u32, h: u32) -> Result<usize, Error> {
         (w as usize)
             .checked_mul(h as usize)
@@ -242,7 +252,17 @@ impl Node {
             Self::PixelProcessor { .. } | Self::PatternProcessor { .. } => {
                 Err(Error::InvalidParameter("processor expects gray input"))
             }
-            Self::Path { .. } => Ok(Path),
+            Self::Path { .. } | Self::DrawnPath { .. } => Ok(Path),
+            Self::FillPath { path } if k(path) == Path => Ok(Gray),
+            Self::FillPath { .. } => Err(Error::InvalidParameter("fill expects a path")),
+            Self::Drawn { output, .. } => Ok(match output {
+                crate::DrawingOutput::Color => Color,
+                _ => Gray,
+            }),
+            Self::Picture { plan, .. } => Ok(match plan.output {
+                crate::PictureOutput::Color => Color,
+                _ => Gray,
+            }),
             Self::CurveMap { path, pattern, .. } => match (k(path), k(pattern)) {
                 (Path, kind @ (Gray | Color)) => Ok(kind),
                 _ => Err(Error::InvalidParameter(

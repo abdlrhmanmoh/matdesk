@@ -1,6 +1,6 @@
 # Shapes
 
-`shape` and `cube` draw white on black with clean edges, ready as stamps, masks and height. `circle` and `rounded_box` give [signed distances](grayscale.md) instead.
+`shape` and `cube` draw white on black with clean edges, ready as stamps, masks and height. `circle` and `rounded_box` give [signed distances](grayscale.md) instead. Words and shapes from a file come with [`text` and `svg`](drawing.md).
 
 ```text
 star = shape(star,.8,slope,sides=6,inner=.4)

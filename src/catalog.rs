@@ -4,7 +4,7 @@ use crate::constraints::{
     AT_MOST_ONE, BLEND_MODES, CURVE_LAYOUT_COUNT, MIRROR_AXES, NONNEGATIVE, PATH_COORDS, POSITIVE,
     QUANTIZE_STEPS, REPEATS, RESAMPLE_CODES, SKEW_AXES, UNIT_INTERVAL,
 };
-use crate::{BinaryOp, Node, UnaryOp};
+use crate::{BinaryOp, Node, UnaryOp, asset::Asset};
 use std::sync::LazyLock;
 
 pub use crate::constraints::NumberRange;
@@ -14,6 +14,10 @@ pub enum ArgKind {
     Field,
     Number,
     Integer,
+    /// Words in quotes, or a parameter of type text.
+    Text,
+    /// The name of a file in quotes, or something built in.
+    File,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -121,6 +125,8 @@ pub(crate) enum Value {
     Field(String),
     Number(f32),
     Integer(u64),
+    Text(String),
+    File(Asset),
 }
 
 /// Values in signature order. Only omitted optional fields are `None`.
@@ -149,6 +155,18 @@ impl Args {
     pub fn field(&self, i: usize) -> Parsed<String> {
         self.optional_field(i)
             .ok_or_else(|| format!("expected field argument {}", i + 1))
+    }
+    pub fn text(&self, i: usize) -> Parsed<&str> {
+        match self.values.get(i) {
+            Some(Some(Value::Text(value))) => Ok(value),
+            _ => Err(format!("expected text argument {}", i + 1)),
+        }
+    }
+    pub fn file(&self, i: usize) -> Parsed<&Asset> {
+        match self.values.get(i) {
+            Some(Some(Value::File(asset))) => Ok(asset),
+            _ => Err("expected a file".into()),
+        }
     }
     pub fn number(&self, i: usize) -> Parsed<f32> {
         match self.values.get(i) {

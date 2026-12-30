@@ -83,6 +83,16 @@ impl Node {
             } => vec![*position, *width],
             Constant(x) => vec![*x],
             Clamp { min, max, .. } => vec![*min, *max],
+            Drawn { place, .. } | DrawnPath { place, .. } | Picture { place, .. } => [
+                place.size,
+                place.width,
+                place.degrees,
+                place.aspect,
+                place.shift,
+            ]
+            .into_iter()
+            .chain(place.center)
+            .collect(),
             Shape(s) => [s.size, s.degrees, s.inner, s.hollow, s.soft]
                 .into_iter()
                 .chain(s.stretch)
@@ -203,6 +213,7 @@ impl Node {
             | Grayscale { .. }
             | Mirror { .. }
             | Symmetry { .. }
+            | FillPath { .. }
             | BlendMode { .. } => vec![],
         }
     }
@@ -580,6 +591,17 @@ impl Node {
                     || !DEGREES.contains(plan.degrees as f64) =>
             {
                 "extend: length 0..=2, degrees 0..=360"
+            }
+            DrawnPath { index: 0, .. } => "curves are counted from 1",
+            Drawn { place: p, .. } | DrawnPath { place: p, .. } | Picture { place: p, .. }
+                if !crate::constraints::SHAPE_SIZE.contains(p.size as f64)
+                    || !NONNEGATIVE.contains(p.width as f64)
+                    || !SIGNED_DEGREES.contains(p.degrees as f64)
+                    || !POSITIVE.contains(p.aspect as f64)
+                    || !UNIT_INTERVAL.contains(p.shift as f64)
+                    || p.copies.iter().any(|&n| !REPEATS.contains(n as f64)) =>
+            {
+                "size .001..=16, width 0 or more, degrees -360..=360, aspect above 0, shift 0..=1, across and down 1..=64"
             }
             Shape(s)
                 if ![s.size, s.stretch[0], s.stretch[1]]

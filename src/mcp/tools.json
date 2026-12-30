@@ -58,7 +58,7 @@
         "displacement": { "type": "number", "minimum": 0, "maximum": 20, "description": "Relief of the 3D views: 1, the default, is the real depth of the material, 0 a smooth shape, 5 five times as deep. Maps never change." },
         "detail": { "type": "number", "minimum": 0.25, "maximum": 4, "description": "Precision of that relief: 1 is quick, 2 to 4 for fine grooves" },
         "reference": { "type": "string", "description": "PNG inside the folder to show on the right of the picture" },
-        "set": { "type": "object", "additionalProperties": { "type": ["number", "string"] }, "description": "Parameter values to try without changing the file; a color is text such as \"srgb(180,105,75)\"" }
+        "set": { "type": "object", "additionalProperties": { "type": ["number", "string"] }, "description": "Parameter values to try without changing the file; a color is text such as \"srgb(180,105,75)\", and words for a text parameter need no quotes of their own" }
       },
       "additionalProperties": false
     },

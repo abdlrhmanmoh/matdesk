@@ -53,7 +53,7 @@ Placement uses an editable multi-output generator and ordinary gray coordinates.
 
 ## Export
 
-- `matdesk::export` turns a finished `Run` into quantized samples (`Image`: dimensions, `Gray8`, `Gray16` or `Rgb8`, tightly packed bytes). It owns the display transfer, normal mapping, clamping, the six-map check, file stems and the flat preview, so every front end produces the same files. PNG encoding, paths and directories stay with the caller, and the library keeps no image codec.
+- `matdesk::export` turns a finished `Run` into quantized samples (`Image`: dimensions, `Gray8`, `Gray16` or `Rgb8`, tightly packed bytes). It owns the display transfer, normal mapping, clamping, the six-map check, file stems and the flat preview, so every front end produces the same files. PNG encoding, paths and directories stay with the caller, and the library encodes no images. It decodes the PNG files that a graph names, with the `png` crate that the program already used.
 - `export::Material::new` checks the maps before a caller writes anything. `images()` quantizes one map at a time to bound memory.
 
 - `opacity`, `emissive` and `subsurface` join the six required maps only as declared outputs, so an internal binding with one of these names is never exported by surprise.
@@ -118,7 +118,7 @@ Placement uses an editable multi-output generator and ordinary gray coordinates.
 - Warnings are hints, never errors: a control at zero may switch a layer off on purpose. They go to stderr, so stdout and exit codes stay as they were.
 - Constants and what follows from them alone are stored as one value. A full plane that holds one value everywhere therefore came from inputs that vary, which is exactly the mistake worth reporting, at no extra cost.
 - Steps of called graphs are judged by their ports only. A shared graph may switch off parts of itself.
-- Captions use a small built-in bitmap font. The library stays free of image, font and file dependencies.
+- Captions use a small built-in bitmap font. They need no font file.
 
 - Previews reflect a computed studio instead of two lights. With lights alone wet and metallic areas came out black, which invites correcting maps that are right. The lobe of each roughness is blurred in closed form: no samples, no noise, no image file. It changes previews only.
 
@@ -128,6 +128,14 @@ Placement uses an editable multi-output generator and ordinary gray coordinates.
 ## Materials inside materials
 
 - The depth ratio of a called material is applied where `.relief` is written, not to its `height`, so that graphs which mix heights by eye keep their look. Tiles are repeated by an explicit `tile`, since only the author knows which maps are used.
+
+## Drawings and words
+
+- Files are resolved while a graph loads, by the loader that also resolves imports: one place decides what may be read, and `--watch` sees every file. A file name is always a literal. A shared graph that takes a picture declares a gray or color input instead, so that its caller's folder counts.
+- No system fonts. A graph must give the same picture on every machine, so two small fonts are part of the program and others lie next to the graph.
+- Fonts, SVG and text layout are read by code of our own to keep the single dependency. It covers TrueType outlines, joined Arabic, ligatures, marks and kerning, and the parts of SVG that drawing programs write for flat art; the rest is named in a warning, never dropped silently. PostScript outlines, contextual font rules, clipping and gradients would be the next steps.
+- Curves become lines once, fine enough for 8K tiles, and are filled exactly along each of 16 lines per texel. Everything is painted on a torus, so no word can be cut at the border.
+- Words are a parameter type of their own rather than a string for everything: only `text` reads it.
 
 ## Regions as a whole
 
@@ -143,6 +151,6 @@ Placement uses an editable multi-output generator and ordinary gray coordinates.
 
 ## Discovery and verification
 
-- Bitmap files are supplied by the CLI or Rust caller as [explicit snapshots](raster.md), not opened from a graph expression. Resampling and decoded sample values are part of node identity. Binding paths are not. Linear RGB8 data packing is opt-in; ordinary Color PNG output retains the sRGB transfer.
-- Discovery is compiled from descriptors: 76 built-in DSL calls, 39 catalog calls and 60 editable bundled graphs, 175 entries total. `src/bundled.rs` registers bundled graphs; file-local imports override them at load time and are intentionally not indexed.
+- Bitmap inputs are supplied by the CLI or Rust caller as [explicit snapshots](raster.md). Files that a graph names itself are read by [`image`, `svg` and `text`](drawing.md). Resampling and decoded sample values are part of node identity. Binding paths are not. Linear RGB8 data packing is opt-in; ordinary Color PNG output retains the sRGB transfer.
+- Discovery is compiled from descriptors: 82 built-in DSL calls, 39 catalog calls and 60 editable bundled graphs, 181 entries total. `src/bundled.rs` registers bundled graphs; file-local imports override them at load time and are intentionally not indexed.
 - The standard checks are `cargo fmt --check`, `cargo test --all-targets` and `cargo clippy --all-targets -- -D warnings`, run locally; no hosted CI workflow is configured.
