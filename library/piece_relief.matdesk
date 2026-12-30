@@ -1,0 +1,33 @@
+# Turns any piece layout into worn relief. Feed edge, id, px and py of Tiles, Planks, Bricks, Setts and the like.
+matdesk 1
+graph PieceRelief(
+  edge:gray, id:gray, px:gray, py:gray,
+  seed: int = 3 "Differences between pieces",
+  bevel: number .001..2 = .08 "Width of the rounded border in short sides",
+  dome: number 0..1 = .15 "How much the middle bulges",
+  level: number 0..1 = .3 "Height differences between pieces",
+  tilt: number 0..1 = .3 "Pieces that lean",
+  chips: number 0..1 = .35 "Broken borders",
+  joint: number 0..1 = .35 "Depth of the joint",
+  bites: int 1..256 = 15 "Broken spots per tile axis; raise it with smaller pieces"
+)
+own = random(id,1,$seed)
+leanx = random(id,2,$seed)-.5
+leany = random(id,3,$seed)-.5
+age = random(id,4,$seed)
+out tone = random(id,5,$seed)
+# Fine crumbling everywhere, larger bites on the older pieces only.
+crumb = fractal(7,38,octaves=5,roughness=.6)-.5
+bite = fractal(9,$bites,octaves=4,roughness=.4)
+hit = smoothstep(bite,.52,.8)*(.2+age*age*1.1)
+worn = edge-(crumb*.16+hit*.42)*$chips
+out mask = smoothstep(worn,-.012,.012)
+t = clamp(worn/$bevel,0,1)
+shoulder = sqrt(t*(2-t))
+swell = clamp(worn*1.6,0,1)
+crown = (1-(1-swell)*(1-swell))*$dome
+seat = ((own-.5)*.32*$level+(leanx*px+leany*py)*.3*$tilt)
+top = .72+seat+crown*.2+crumb*.03*$chips
+floor_level = .72-$joint*.7
+sand = (fractal(11,60,octaves=5,roughness=.7)-.5)*.08
+out height = blend(floor_level+sand,floor_level+(top-floor_level)*(.35+.65*shoulder),mask) | clamp(0,1)

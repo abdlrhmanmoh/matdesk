@@ -70,6 +70,42 @@ pub(crate) static GENERATORS: LazyLock<Vec<Generator>> = LazyLock::new(|| {
             "generator/weathering",
             include_str!("../library/rust.matdesk"),
         ),
+        (
+            "generator/placement",
+            include_str!("../library/tiles.matdesk"),
+        ),
+        (
+            "generator/placement",
+            include_str!("../library/planks.matdesk"),
+        ),
+        (
+            "generator/placement",
+            include_str!("../library/herringbone.matdesk"),
+        ),
+        (
+            "generator/placement",
+            include_str!("../library/chevron.matdesk"),
+        ),
+        (
+            "generator/placement",
+            include_str!("../library/basket_weave.matdesk"),
+        ),
+        (
+            "generator/placement",
+            include_str!("../library/hexagons.matdesk"),
+        ),
+        (
+            "generator/placement",
+            include_str!("../library/setts.matdesk"),
+        ),
+        (
+            "generator/placement",
+            include_str!("../library/shingles.matdesk"),
+        ),
+        (
+            "generator/placement",
+            include_str!("../library/piece_relief.matdesk"),
+        ),
         ("generator/noise", include_str!("../library/ridges.matdesk")),
         ("generator/shape", include_str!("../library/studs.matdesk")),
         (
