@@ -33,9 +33,15 @@ What is left out or read differently comes back as a warning next to the picture
 - `x` and `y` are the middle of the block, or its left or right edge with `align`.
 - `output=id` gives each letter its own gray, for `region_random` and the like through `flood_fill`, or for a letter that has dropped off.
 
-No font of the computer is ever used, so the same graph gives the same picture everywhere. `bold` and `stencil` are [inside the program](../fonts/README.md); any other font is a `.ttf` in the folder. Fonts with PostScript outlines, mostly `.otf`, and packed web fonts are not read.
+Any TrueType font works: copy its `.ttf` next to the graph and write its file name in quotes.
 
-Arabic runs from right to left with joined letters, lam-alef and vowel marks, also mixed with Latin and numbers in one line. The rules for direction cover signs and labels, not every case of the Unicode standard: parentheses around mixed text deserve a look. Fonts that join their letters with contextual rules, as elaborate calligraphic ones do, lose that part. Scripts that reorder letters, such as Devanagari, are not laid out.
+```text
+name = text("شارع النيل",.2,"naskh.ttf")
+```
+
+`bold` and `stencil` are [inside the program](../fonts/README.md). Fonts installed on the computer are not looked up by name, so the same folder gives the same picture everywhere. Fonts with PostScript outlines, mostly `.otf`, collections (`.ttc`) and packed web fonts are not read. A variable font is drawn at its standard weight and width; copy a separate bold file for bold.
+
+Arabic runs from right to left with joined letters, lam-alef and vowel marks, also mixed with Latin and numbers in one line. The rules for direction cover signs and labels, not every case of the Unicode standard: parentheses around mixed text deserve a look. Letters, dots and vowels follow the rules of the font itself, from plain Kufi to Ruqaa and Nastaliq, where words slope and letters change with their neighbors. Scripts that reorder letters, such as Devanagari, are not laid out.
 
 Words can be a parameter, and then come from outside:
 
