@@ -47,13 +47,17 @@ pub enum BevelProfile {
     Convex,
 }
 
-/// How stamps read patterns that they shrink.
+/// How stamps read their patterns and masks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StampFilter {
     /// Four nearest source texels. Fine detail aliases on small stamps.
     Bilinear,
     /// Average of the source under each texel, with the pattern weighted by its mask.
     Area,
+    /// One source texel, unmixed. Labels and hard masks keep their exact values.
+    Nearest,
+    /// Sixteen nearest source texels, sharper than bilinear. Can overshoot.
+    Bicubic,
 }
 
 /// How a stamp meets what is already there.
@@ -76,6 +80,7 @@ pub enum Node {
         input: String,
         seed: u64,
         program: Vec<(crate::Instruction, f32)>,
+        resample: u8,
     },
     PatternProcessor {
         input: String,
@@ -301,6 +306,7 @@ pub enum Node {
         input: String,
         guide: String,
         amount: f32,
+        resample: u8,
     },
     SlopeExtrema {
         input: String,
@@ -308,12 +314,14 @@ pub enum Node {
         radius: f32,
         samples: u8,
         mode: Extremum,
+        resample: u8,
     },
     SlopeBlur {
         input: String,
         guide: String,
         radius: f32,
         samples: u8,
+        resample: u8,
     },
     HistogramScan {
         input: String,
@@ -338,6 +346,7 @@ pub enum Node {
     RegionMap {
         input: String,
         pattern: String,
+        resample: u8,
     },
     RegionRandom {
         input: String,
@@ -388,6 +397,7 @@ pub enum Node {
         x: String,
         y: String,
         amount: f32,
+        resample: u8,
     },
     DirectionalBlur {
         input: String,
@@ -395,6 +405,7 @@ pub enum Node {
         degrees: f32,
         samples: u8,
         extrema: Option<Extremum>,
+        resample: u8,
     },
     FlowWarp {
         input: String,
@@ -402,12 +413,14 @@ pub enum Node {
         y: String,
         amount: f32,
         steps: u8,
+        resample: u8,
     },
     DirectionalWarp {
         input: String,
         map: String,
         amount: f32,
         degrees: f32,
+        resample: u8,
     },
     Copy(String),
     /// Symbolic field for type-checking a standalone definition.
@@ -703,6 +716,7 @@ macro_rules! visit_inputs {
             | Node::RegionMap {
                 input: a,
                 pattern: b,
+                ..
             }
             | Node::NearestSource { mask: a, source: b }
             | Node::NormalCombine { base: a, detail: b }
@@ -1281,7 +1295,11 @@ fn scalar(node: &Node, width: u32, height: u32, run: &Run) -> Result<Value, Erro
             input,
             seed,
             program,
-        } => crate::processor::pixels(gray(input), width, height, *seed, program)?,
+            ..
+        } => {
+            let filter = node.filter();
+            crate::processor::pixels(gray(input), width, height, *seed, program, filter)?
+        }
         Node::Channel { input, component } => {
             let color = run.color(input).unwrap().pixels();
             Field::generate(width, height, |i| color[i][*component as usize])?
