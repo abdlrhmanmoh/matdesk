@@ -44,6 +44,21 @@ mean_height = region_stat(pieces,height)
 
 Give each leaf, stone or tile its own color, roughness or tilt with `region_random`, using a different seed for each property. A piece owns a texel where its mask is above one half and no later piece does the same. Its identity is its place in the layout, not its position in the picture: it survives a higher `count`, thinning by `density`, another resolution and being partly covered. It changes with the order of a grid when `columns` or `rows` change. `region_gradient` and `region_map` follow the visible fragment, so for coordinates across a whole stamp splat `u()` or `v()` instead. See [leaf litter](../examples/leaf_litter.matdesk).
 
+## Piles that cut into each other
+
+By default a later stamp covers an earlier one, which suits leaves and paper. Stones, bark chips and scales are heights: where two meet, the higher one shows. Give these options by name, next to `filter`.
+
+- `blend=max` keeps the higher value, so pieces cut into each other along natural lines. `blend=add` sums them, for lumps and stacked dust. The default is `blend=over`.
+- `vary=.5` takes up to half of each stamp's brightness away at random. With heights this sinks some pieces below others; use .3 to .6 for gravel, where equal heights look printed.
+- `stamp_tops(layout,pattern[,mask...],filter=,vary=)` returns the piece that shows at each place as a [region](regions.md). Give it the same heights, masks, filter and `vary` as the `splatter` with `blend=max`, then color each stone with `region_random`.
+
+```text
+bed = scatter_layout(4,900,.05,.13,360)
+height = splatter(bed,0,stone.height,stone.mask,filter=area,blend=max,vary=.5)
+pieces = stamp_tops(bed,stone.height,stone.mask,filter=area,vary=.5)
+tint = region_random(pieces,3)
+```
+
 ## Ordered grids
 
 `grid_layout(columns,rows,seed=0,stagger=0,jitter=0,scale=1,degrees=0,density=1,size_map=1,rotation_map=1)` produces a reusable layout for the same `splatter` passes. See the [staggered bond and mapped marks](../examples/grid.matdesk).
