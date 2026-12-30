@@ -247,19 +247,60 @@ builtins! {
                 }
             }
         };
-    flood_fill(input:"gray") -> "region", "region", "Label connected foreground (> .5); gray inputs read a random preview shade per region", "noise(7,4)"
-        => |a| Node::FloodFill { input: a.field(0)? };
+    flood_fill(input:"gray" / diagonal:[off|on]="off") -> "region", "region", "Label connected foreground (> .5), one region per piece, also across the edges of the tile; diagonal=on joins pieces that touch at a corner. Gray inputs read a random preview shade per region", "noise(7,4)"
+        => |a| Node::FloodFill { input: a.field(0)?, diagonal: a.option(0)? == 1 };
     region_area(input:"region") -> "gray", "region", "Component area as a fraction of the whole tile; background zero", "flood_fill(noise(7,4))"
         => |a| Node::RegionArea { input:a.field(0)? };
-    region_stat(input:"region",source:"gray",mode:[mean|min|max]="mean") -> "gray", "region", "Reduce a gray source per component; background zero", "flood_fill(noise(7,4)),gradient(),mode=max"
+    region_stat(input:"region",source:"gray|color",mode:[mean|min|max|middle]="mean") -> "gray|color", "region", "One value of a picture per region: its mean, least or most there, or what it shows at the middle of the region; background zero. Colors take mean and middle", "flood_fill(noise(7,4)),gradient(),mode=max"
         => |a| Node::RegionStat {
             input:a.field(0)?, source:a.field(1)?,
-            mode:match a.integer(2)? {0=>crate::RegionStatistic::Mean,1=>crate::RegionStatistic::Min,_=>crate::RegionStatistic::Max}
+            mode:match a.integer(2)? {0=>crate::RegionStatistic::Mean,1=>crate::RegionStatistic::Min,2=>crate::RegionStatistic::Max,_=>crate::RegionStatistic::Middle}
         };
-    region_gradient(input:"region",degrees:"number"="0"@(DEGREES)) -> "gray", "region", "Local bounding-box ramp; clockwise from right, 0 for U and 90 for V", "flood_fill(noise(7,4)),45"
-        => |a| Node::RegionGradient {input:a.field(0)?,degrees:a.number(1)?};
-    region_map(input:"region",pattern:"gray" / resample:[bilinear|nearest|bicubic]="bilinear"@(RESAMPLE_CODES)) -> "gray", "region", "Fit a gray pattern to each component box; the pattern wraps", "flood_fill(noise(7,4)),wave(2,1)"
-        => |a| Node::RegionMap {input:a.field(0)?, pattern:a.field(1)?, resample:resample(a)?};
+    region_value(input:"region",what:[x|y|width|height|index|order]="x") -> "gray", "region", "A number of each region: x and y of its middle and the width and height of its box as shares of the tile, its index 1, 2, 3... in reading order, or that order from 0 to 1; background zero", "flood_fill(noise(7,4)),what=width"
+        => |a| {
+            use crate::RegionNumber::*;
+            Node::RegionValue {
+                input: a.field(0)?,
+                what: [X, Y, Width, Height, Index, Order][a.integer(1)? as usize],
+            }
+        };
+    region_color(input:"region",seed:"integer",color:"color"="srgb(180,105,75)",hue:"number"="1"@(UNIT_INTERVAL),saturation:"number"=".3"@(UNIT_INTERVAL),brightness:"number"=".3"@(UNIT_INTERVAL)) -> "color", "region", "Random color per region around one color, or the mean of a picture there: hue is the share of the color circle to draw from, saturation and brightness go up or down by up to that share; background black", "flood_fill(noise(7,4)),12,hue=.1"
+        => |a| Node::RegionColor {
+            input: a.field(0)?, color: a.optional_field(2),
+            plan: crate::RegionColors { seed: a.integer(1)?, hue: a.number(3)?, saturation: a.number(4)?, brightness: a.number(5)? },
+        };
+    region_gradient(input:"region",degrees:"number"="0"@(DEGREES) / random:"number"="0"@(DEGREES),map:"gray"="0",map_degrees:"number"="360"@(SIGNED_DEGREES),slope:"gray"="1",fit:[box|even]="box",seed:"integer"="0") -> "gray", "region", "Ramp across each region; clockwise from right, 0 for U and 90 for V. Each region turns within a random range of degrees and by map_degrees times map; slope is a number or a map that flattens the ramp to .5 at 0. fit=box runs from 0 to 1 across every region, even rises the same per distance on all of them. Maps count by their mean on the region", "flood_fill(noise(7,4)),45"
+        => |a| {
+            let (input, degrees) = (a.field(0)?, a.number(1)?);
+            let (map, slope) = (a.option_field(1), a.option_field(3));
+            let (random, even) = (a.option_number(0)?, a.option(4)? == 1);
+            if random == 0. && map.is_none() && slope.is_none() && !even {
+                Node::RegionGradient { input, degrees }
+            } else {
+                Node::RegionTilt {
+                    input, map, slope,
+                    steer: crate::RegionSteer { degrees, random, map_degrees: a.option_number(2)?, even, seed: a.option(5)? },
+                }
+            }
+        };
+    region_map(input:"region"; pattern:"gray|color" / resample:[bilinear|nearest|bicubic|area]="bilinear"@(STAMP_RESAMPLE_CODES),fit:[box|cover|tile]="box",turn:"gray"="0",random_turn:"number"="0"@(DEGREES),scale:"gray"="1",random_scale:"number"="0"@(UNIT_INTERVAL),shift_x:"gray"="0",shift_y:"gray"="0",random_shift:"number"="0"@(UNIT_INTERVAL),flip:[off|x|y|both]="off",pick:"gray"="0",vary:"number"="0"@(UNIT_INTERVAL),lift:"gray"="0",seed:"integer"="0") -> "gray|color", "region", "Lay a pattern on each region: stretched to its box, covering it in its own proportions, or at the size it has on the tile. turn is in degrees, scale a factor, shift a share of the pattern, lift is added; each is a number or a map that counts by its mean on the region, so region_random works. The random settings add a range of their own; vary takes up to that share of the brightness away and flip mirrors half of them. Of several patterns each region gets a random one, or the one that the map pick says from 0 to 1. The pattern wraps; resample=area keeps shrunken patterns clean", "flood_fill(noise(7,4)),wave(2,1)"
+        => |a| {
+            use crate::RegionLay::*;
+            let input = a.field(0)?;
+            let mut patterns = a.repeat.iter().map(|p| p.field(0)).collect::<Parsed<Vec<_>>>()?;
+            let plan = crate::RegionFit {
+                filter: stamp_filter(a)?, fit: [Box, Cover, Tile][a.option(1)? as usize],
+                random_turn: a.option_number(3)?, random_scale: a.option_number(5)?, random_shift: a.option_number(8)?,
+                flip: [a.option(9)? % 2 == 1, a.option(9)? >= 2], vary: a.option_number(11)?, seed: a.option(13)?,
+            };
+            let maps = [2, 4, 6, 7, 10, 12].map(|i| a.option_field(i));
+            let plain = crate::RegionFit { filter: StampFilter::Bilinear, seed: 0, ..plan } == crate::RegionFit::PLAIN;
+            if plain && patterns.len() == 1 && maps.iter().all(Option::is_none) && plan.filter != StampFilter::Area {
+                Node::RegionMap { input, pattern: patterns.remove(0), resample: resample(a)? }
+            } else {
+                Node::RegionLaid { input, patterns, maps: maps.into(), plan }
+            }
+        };
     region_random(input:"region",seed:"integer") -> "gray", "region", "Random shade per flood_fill region, keyed by its center so it survives resolution changes", "flood_fill(noise(7,4)),12"
         => |a| Node::RegionRandom {
             input: a.field(0)?,
