@@ -300,6 +300,10 @@ const fn variadic(mut op: Op) -> Op {
     op.info.repeat = EXTRA;
     op
 }
+const fn with_options(mut op: Op, options: &'static [ArgInfo]) -> Op {
+    op.info.options = options;
+    op
+}
 pub(crate) static OPS: &[Op] = &[
     info(
         "sample",
@@ -515,19 +519,23 @@ pub(crate) static OPS: &[Op] = &[
             })
         },
     ),
-    info(
-        "quantize",
-        "adjust",
-        "clamp to [0,1] and snap to steps evenly spaced levels",
-        "gray",
-        &[field("input"), with_range(integer("steps"), QUANTIZE_STEPS)],
-        "gradient(),5",
-        |a| {
-            Ok(Node::Quantize {
-                input: a.field(0)?,
-                steps: a.u32(1)?,
-            })
-        },
+    with_options(
+        info(
+            "quantize",
+            "adjust",
+            "clamp to [0,1] and snap to steps evenly spaced levels, for terraces and posters; soft is the share of each step that its edge takes, 0 hard and 1 one smooth wave after the other. Colors snap per channel, in steps that look even",
+            "gray|color",
+            &[image("input"), with_range(integer("steps"), QUANTIZE_STEPS)],
+            "gradient(),5",
+            |a| {
+                Ok(Node::Quantize {
+                    input: a.field(0)?,
+                    steps: a.u32(1)?,
+                    soft: a.option_number(0)?,
+                })
+            },
+        ),
+        &[with_range(number_default("soft", "0"), UNIT_INTERVAL)],
     ),
     info(
         "auto_levels",

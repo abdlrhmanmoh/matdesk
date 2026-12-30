@@ -537,3 +537,47 @@ fn catalog_metadata_and_cli_discovery() {
         assert!(all.contains(&format!("{name}(")), "{name}");
     }
 }
+
+#[test]
+fn quantize_takes_soft_edges_and_colors() {
+    let mut s = session(
+        "g=gradient(); hard=quantize(g,5); soft=quantize(g,5,soft=.4); whole=quantize(g,5,soft=1)
+         c=rgb_channels(g,g*0,1-g); snapped=quantize(c,3); eased=quantize(c,3,soft=.5)",
+    );
+    let names = ["g", "hard", "soft", "whole", "snapped", "eased"];
+    let run = s.evaluate(&names, 1000, 1).unwrap();
+    let [g, hard, soft, whole] =
+        ["g", "hard", "soft", "whole"].map(|n| run.get(n).unwrap().pixels());
+    let mut last = 0.;
+    for i in 0..1000 {
+        let place = (g[i] * 4.).fract();
+        if (place - 0.5).abs() > 0.2 {
+            close(soft[i], hard[i]);
+        }
+        assert!((soft[i] - hard[i]).abs() < 0.126 && soft[i] >= last && soft[i] - last < 0.004);
+        assert!((whole[i] - g[i]).abs() < 0.025);
+        last = soft[i];
+    }
+    // Three even steps of the shade that is seen.
+    let middle = matdesk::srgb_to_linear(0.5);
+    let snapped = run.color("snapped").unwrap().pixels();
+    for (x, rgb) in g.iter().zip(snapped.iter()) {
+        assert!(rgb[0] == 0. || (rgb[0] - middle).abs() < 1e-6 || (rgb[0] - 1.).abs() < 1e-6);
+        assert_eq!(rgb[0] > 0.9, matdesk::linear_to_srgb(*x) >= 0.75);
+        assert_eq!(rgb[1], 0.);
+    }
+    let eased = run.color("eased").unwrap().pixels();
+    assert!(
+        eased
+            .iter()
+            .zip(eased.iter().skip(1))
+            .all(|(a, b)| (a[0] - b[0]).abs() < 0.03)
+    );
+    for bad in [
+        "quantize(g,5,soft=2)",
+        "quantize(g,5,soft=-1)",
+        "quantize(flood_fill(g),1)",
+    ] {
+        assert!(s.apply(&format!("x={bad}")).is_err(), "{bad}");
+    }
+}

@@ -61,6 +61,7 @@ impl Node {
             } => vec![*length, *degrees],
             HeightMask { contrast, .. } => vec![*contrast],
             RegionGradient { degrees, .. } => vec![*degrees],
+            Quantize { soft, .. } => vec![*soft],
             RegionTilt { steer: s, .. } => vec![s.degrees, s.random, s.map_degrees],
             RegionColor { plan: p, .. } => vec![p.hue, p.saturation, p.brightness],
             RegionLaid { plan: p, .. } => {
@@ -82,6 +83,17 @@ impl Node {
             } => vec![*position, *width],
             Constant(x) => vec![*x],
             Clamp { min, max, .. } => vec![*min, *max],
+            Shape(s) => [s.size, s.degrees, s.inner, s.hollow, s.soft]
+                .into_iter()
+                .chain(s.stretch)
+                .chain(s.center)
+                .collect(),
+            Cube(c) => [c.degrees, c.tilt, c.size, c.bevel, c.roll]
+                .into_iter()
+                .chain(c.center)
+                .chain(c.shades)
+                .chain(c.ramps)
+                .collect(),
             Circle {
                 center: [x, y],
                 radius: r,
@@ -182,7 +194,6 @@ impl Node {
             | Multiply(..)
             | Unary { .. }
             | Binary { .. }
-            | Quantize { .. }
             | AutoLevels { .. }
             | NormalEncode { .. }
             | NormalDecode { .. }
@@ -229,6 +240,7 @@ impl Node {
             Quantize { steps, .. } if !QUANTIZE_STEPS.contains(steps as f64) => {
                 "quantize steps 2..=1024"
             }
+            Quantize { soft, .. } if !UNIT_INTERVAL.contains(soft as f64) => "quantize soft 0..=1",
             RegionGradient { degrees, .. } if !DEGREES.contains(degrees as f64) => {
                 "region gradient degrees must be in 0..=360"
             }
@@ -568,6 +580,29 @@ impl Node {
                     || !DEGREES.contains(plan.degrees as f64) =>
             {
                 "extend: length 0..=2, degrees 0..=360"
+            }
+            Shape(s)
+                if ![s.size, s.stretch[0], s.stretch[1]]
+                    .iter()
+                    .all(|&x| crate::constraints::SHAPE_SIZE.contains(x as f64))
+                    || !SIGNED_DEGREES.contains(s.degrees as f64)
+                    || (1..3).contains(&s.sides)
+                    || !crate::constraints::SHAPE_SIDES.contains(s.sides as f64)
+                    || !crate::constraints::SHAPE_INNER.contains(s.inner as f64)
+                    || !crate::constraints::SHAPE_HOLLOW.contains(s.hollow as f64)
+                    || !UNIT_INTERVAL.contains(s.soft as f64) =>
+            {
+                "shape: size, width and height .001..=16, degrees -360..=360, sides 3..=64, inner .02..=1, hollow 0...99, soft 0..=1"
+            }
+            Cube(c)
+                if !crate::constraints::SHAPE_SIZE.contains(c.size as f64)
+                    || ![c.degrees, c.roll]
+                        .iter()
+                        .all(|&d| SIGNED_DEGREES.contains(d as f64))
+                    || !crate::constraints::CUBE_TILT.contains(c.tilt as f64)
+                    || !UNIT_INTERVAL.contains(c.bevel as f64) =>
+            {
+                "cube: size .001..=16, degrees and roll -360..=360, tilt -90..=90, bevel 0..=1"
             }
             FlowWarp { steps, .. } if !crate::constraints::FLOW_STEPS.contains(steps as f64) => {
                 "flow_warp steps 1..=32"

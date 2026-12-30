@@ -533,6 +533,8 @@ pub enum Node {
         input: String,
         seed: u64,
     },
+    Shape(crate::Shape),
+    Cube(crate::Cube),
     Circle {
         center: [f32; 2],
         radius: f32,
@@ -661,6 +663,8 @@ pub enum Node {
     Quantize {
         input: String,
         steps: u32,
+        /// Share of a step over which its edge rises.
+        soft: f32,
     },
     AutoLevels {
         input: String,
@@ -787,6 +791,8 @@ macro_rules! visit_inputs {
             | Node::Gradient
             | Node::Wave { .. }
             | Node::Cells { .. }
+            | Node::Shape(_)
+            | Node::Cube(_)
             | Node::Circle { .. }
             | Node::RoundedBox { .. }
             | Node::Fbm { .. }
@@ -1532,6 +1538,11 @@ impl Graph {
             }
             Family::Material => Value::Gray(node.material(width, height, gray)?),
             Family::Relief => Value::Gray(node.relief(gray)?),
+            Family::Shape => Value::Gray(match node {
+                Node::Shape(shape) => shape.render(width, height)?,
+                Node::Cube(cube) => cube.render(width, height)?,
+                _ => unreachable!("not a shape"),
+            }),
             Family::Organic => Value::Gray(node.organic(width, height)?),
             Family::Stone => match node {
                 Node::NearestSource { mask, source } => {

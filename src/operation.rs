@@ -12,6 +12,7 @@ pub(crate) enum Family {
     Material,
     Stone,
     Organic,
+    Shape,
     Relief,
     /// Pulls gray or color along a line.
     Drag,
@@ -104,6 +105,8 @@ impl Node {
 
             Self::Smear { plan, .. } => (Drag, Inputs, 4 + 8 * u64::from(plan.samples)),
             Self::Extend { .. } => (Drag, Inputs, 48),
+
+            Self::Shape(_) | Self::Cube(_) => (Shape, Never, 8),
 
             Self::Fractal { octaves, .. } => (Organic, Never, 16 * u64::from(*octaves)),
             Self::Voronoi { .. } => (Organic, Never, 24),
