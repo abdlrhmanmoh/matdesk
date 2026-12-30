@@ -240,6 +240,7 @@ impl Session {
         if has_maps {
             targets.extend(maps.iter().filter(|m| !names.iter().any(|n| n == *m)));
         }
+        let ior = self.volume().ior;
         let run = self.evaluate_outputs(&targets, width, height)?;
         warnings.extend(run.warnings().iter().cloned());
         let mut pictures = Vec::new();
@@ -265,6 +266,7 @@ impl Session {
         if has_maps && let Ok(material) = export::Material::new(&run) {
             pictures.extend(
                 material
+                    .with_ior(ior)
                     .images()
                     .filter(|(name, _)| *name == "preview")
                     .map(|(name, image)| (name.into(), image)),

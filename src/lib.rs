@@ -57,7 +57,7 @@ pub use parallel::{DEFAULT_MAX_THREADS, EngineConfig};
 pub use parameter::{Parameter, ParameterKind};
 pub use session::{Edit, Session};
 pub use steps::{Step, Steps, Warning};
-pub use surface::Surface;
+pub use surface::{Surface, Volume};
 
 /// Newest `.matdesk` language version. Text without a `matdesk N` header means version 1.
 ///

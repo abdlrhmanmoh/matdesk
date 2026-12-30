@@ -2,9 +2,9 @@
 //! state: every call reads them again, so the person can edit them at any time.
 use crate::{Options, Result, encode, iteration::Image as Picture, write};
 use matdesk::{
-    Depth, ErrorReport, Session, discovery,
+    Depth, ErrorReport, NumberRange, Session, discovery,
     export::{self, Depths, Format, Image, Layout, Pack, Request, Target},
-    inspect::{MAPS, Material, View},
+    inspect::{MAPS, Material, Relief, View},
 };
 use png::{BitDepth, ColorType, Compression};
 use std::{
@@ -481,6 +481,18 @@ impl Server {
         if zoom > 1. && step.is_none() && view != "flat" {
             return Err("zoom works with step or with view=flat".into());
         }
+        let round = step.is_none() && matches!(view, "quad" | "sphere" | "cube" | "tiled");
+        let relief = |name: &str, range: NumberRange| -> Result<Option<f64>> {
+            match args.number(name)? {
+                Some(_) if !round => {
+                    Err(format!("{name} works with view=quad, sphere, cube or tiled").into())
+                }
+                Some(x) if !range.contains(x) => Err(format!("{name} is {range}").into()),
+                x => Ok(x),
+            }
+        };
+        let displacement = relief("displacement", Relief::SCALE)?;
+        let detail = relief("detail", Relief::DETAIL)?;
         let center = args.center()?;
         let size = args.size("size", 128, 1024)?.unwrap_or(512);
         let mut session = self.load(path, &args.set()?)?;
@@ -532,9 +544,14 @@ impl Server {
             // A curved surface needs more detail than its panel has pixels.
             let texels = if shape.is_none() { fine } else { 2 * size };
             let maps = session.maps();
+            let ior = session.volume().ior;
+            let mut relief = session.relief();
+            relief.scale = displacement.unwrap_or(relief.scale);
+            relief.detail = detail.unwrap_or(relief.detail);
             let run = session.evaluate_outputs(&maps, texels, texels)?;
             if let Some((kind, panel)) = shape {
-                let bytes = Material::new(&run)?.render_rect(kind, [panel; 2], kind.camera())?;
+                let material = Material::new(&run)?.with_ior(ior).with_relief(relief);
+                let bytes = material.render_rect(kind, [panel; 2], kind.camera())?;
                 let side = if kind == View::Quad { 2 * panel } else { panel };
                 Image {
                     dimensions: [side; 2],
@@ -542,7 +559,11 @@ impl Server {
                     bytes,
                 }
             } else {
-                crop(export::Material::new(&run)?.preview(), cut, center)
+                crop(
+                    export::Material::new(&run)?.with_ior(ior).preview(),
+                    cut,
+                    center,
+                )
             }
         };
         if zoom > 1. {
@@ -637,11 +658,12 @@ impl Server {
         if targets.is_empty() {
             return Err("the graph has none of the steps to pack".into());
         }
+        let ior = session.volume().ior;
         let run = session.evaluate_outputs(&targets, width, height)?;
         // Every image is ready to compute before anything is written.
         let material = match maps.is_empty() {
             true => None,
-            false => Some(export::Material::new(&run)?),
+            false => Some(export::Material::new(&run)?.with_ior(ior)),
         };
         let mut notes = String::new();
         let steps_only = extra.iter().map(|step| {
@@ -971,7 +993,7 @@ fn edit(mut text: String, edits: &Value) -> Result<String> {
 }
 
 /// Complete materials an agent can start from, as name and text.
-const MATERIALS: [(&str, &str); 32] = [
+const MATERIALS: [(&str, &str); 33] = [
     (
         "brick_wall",
         include_str!("../examples/brick_wall/wall.matdesk"),
@@ -1079,6 +1101,7 @@ const MATERIALS: [(&str, &str); 32] = [
         "wet_cobbles",
         include_str!("../examples/wet_cobbles.matdesk"),
     ),
+    ("wet_window", include_str!("../examples/wet_window.matdesk")),
 ];
 
 /// The comment that opens every one of them.

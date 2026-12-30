@@ -497,6 +497,12 @@ impl Definition {
     pub fn sized(&self) -> Option<Surface> {
         self.surface.as_ref()?.resolve(&self.defaults).ok()
     }
+    pub fn volume(&self) -> crate::Volume {
+        let declared = self.surface.as_ref();
+        declared
+            .and_then(|s| s.volume(&self.defaults).ok())
+            .unwrap_or_default()
+    }
     /// Refuse a literal outside the declared type or range of a parameter.
     pub fn check(&self, key: &str, value: &str) -> Result<(), Error> {
         match self.parameters.iter().find(|p| p.name == key) {
