@@ -541,6 +541,40 @@ impl Node {
             Self::BlendMode { .. } => Err(Error::InvalidParameter(
                 "blend_mode expects matching gray or color inputs and a gray mask",
             )),
+            Self::Smear { input, map, .. }
+                if matches!(k(input), Gray | Color)
+                    && map.as_ref().is_none_or(|m| k(m) == Gray) =>
+            {
+                Ok(k(input))
+            }
+            Self::DirectionalBlur {
+                input,
+                extrema: None,
+                ..
+            } if k(input) == Color => Ok(Color),
+            Self::Smear { .. } | Self::DirectionalBlur { .. }
+                if k(self.inputs().next().unwrap()) != Gray =>
+            {
+                Err(Error::InvalidParameter(
+                    "directional_blur expects a gray or color input and a gray map; min and max need a gray one",
+                ))
+            }
+            Self::Smear { .. } => Err(Error::InvalidParameter(
+                "directional_blur expects a gray map",
+            )),
+            Self::Extend {
+                input,
+                map,
+                mask,
+                plan,
+            } if matches!(k(input), Gray | Color)
+                && [map, mask].into_iter().flatten().all(|m| k(m) == Gray) =>
+            {
+                Ok(if plan.distance { Gray } else { k(input) })
+            }
+            Self::Extend { .. } => Err(Error::InvalidParameter(
+                "extend expects a gray or color input, and gray maps",
+            )),
             Self::Constant(_)
             | Self::Gradient
             | Self::Vertical
@@ -640,6 +674,24 @@ impl Node {
                     let t = m.clamp(0., 1.) as f64;
                     std::array::from_fn(|j| (a[j] as f64 * (1. - t) + b[j] as f64 * t) as f32)
                 })?
+            }
+            Self::DirectionalBlur {
+                input,
+                radius,
+                degrees,
+                samples,
+                ..
+            } => {
+                let picture = run.color(input).unwrap();
+                let plan = crate::Smear {
+                    radius: *radius,
+                    degrees: *degrees,
+                    samples: *samples,
+                    one_way: false,
+                };
+                let read = |u, v| picture.sample_with(u, v, self.filter());
+                let out = crate::drag::smear(picture.dims, read, None, &plan)?;
+                RgbField::generate(picture.dims[0], picture.dims[1], |i| out[i])?
             }
             Self::RgbChannels { red, green, blue } => {
                 let channels = [red, green, blue].map(|s| run.get(s).unwrap().pixels());

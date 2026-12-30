@@ -47,6 +47,33 @@ pub enum BevelProfile {
     Convex,
 }
 
+/// How the strength of an extended shape drops on its way.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Falloff {
+    None,
+    Linear,
+    Smooth,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Extend {
+    /// In shorter-side units.
+    pub length: f32,
+    pub degrees: f32,
+    pub falloff: Falloff,
+    /// Give the way travelled, 0 to 1, instead of the shape.
+    pub distance: bool,
+}
+
+/// A directional blur beyond the plain one.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Smear {
+    pub radius: f32,
+    pub degrees: f32,
+    pub samples: u8,
+    pub one_way: bool,
+}
+
 /// How stamps read their patterns and masks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StampFilter {
@@ -553,6 +580,19 @@ pub enum Node {
         amount: f32,
         resample: u8,
     },
+    /// `DirectionalBlur` one way, by a map, or both.
+    Smear {
+        input: String,
+        map: Option<String>,
+        plan: Smear,
+        resample: u8,
+    },
+    Extend {
+        input: String,
+        map: Option<String>,
+        mask: Option<String>,
+        plan: Extend,
+    },
     DirectionalBlur {
         input: String,
         radius: f32,
@@ -832,6 +872,20 @@ macro_rules! visit_inputs {
             } => {
                 visit(input);
                 for key in [map, slope].into_iter().flatten() {
+                    visit(key);
+                }
+            }
+            Node::Smear { input, map, .. } => {
+                visit(input);
+                if let Some(map) = map {
+                    visit(map);
+                }
+            }
+            Node::Extend {
+                input, map, mask, ..
+            } => {
+                visit(input);
+                for key in [map, mask].into_iter().flatten() {
                     visit(key);
                 }
             }
@@ -1485,6 +1539,7 @@ impl Graph {
                 }
                 _ => Value::Gray(node.stone(width, height, gray)?),
             },
+            Family::Drag => crate::drag::evaluate(node, run)?,
             Family::Region => crate::region::evaluate(node, run)?,
             Family::Adjust => crate::adjust::evaluate(node, width, height, run)?,
             Family::Transform => crate::transform::evaluate(node, width, height, run)?,

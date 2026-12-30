@@ -115,6 +115,7 @@ pub(crate) const LINE_SAMPLES: NumberRange = NumberRange::between(1., 32.);
 pub(crate) const FLOW_STEPS: NumberRange = NumberRange::between(1., 32.);
 pub(crate) const SLOPE_RADIUS: NumberRange = NumberRange::between(0., 0.25);
 pub(crate) const RELIEF_RADIUS: NumberRange = NumberRange::between(0.0001, 0.25);
+pub(crate) const EXTEND_LENGTH: NumberRange = NumberRange::between(0., 2.);
 pub(crate) const STREAK_LENGTH: NumberRange = NumberRange::between(0.0001, 1.);
 pub(crate) const EDGE_WIDTH: NumberRange = NumberRange::between(1., 32.);
 pub(crate) const SLOPE_SAMPLES: NumberRange = NumberRange::between(1., 32.);
