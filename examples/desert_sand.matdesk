@@ -1,0 +1,35 @@
+# Dry sand combed by the wind, with coarse dark grains gathered in the troughs.
+matdesk 1
+graph DesertSand(
+  seed: int = 4 "Which stretch of sand",
+  ripples: int 6..96 = 24 "Ripples down the tile",
+  strength: number 0..1 = .6 "Height of the ripples; 0 for smooth sand",
+  steep: number 0..1 = .5 "How much steeper the sheltered side is",
+  wander: number 0..1 = .5 "How far ripples bend",
+  coarse: number 0..1 = .5 "Dark heavy grains in the troughs",
+  damp: number 0..1 = 0 "Darker, wetter sand",
+  roughness: number 0..1 = .75 "Overall roughness"
+)
+surface(width=1.5,height=1.5,depth=.05)
+# Colors
+sand_dark = srgb(150,112,72)
+sand_mid = srgb(190,150,104)
+sand_light = srgb(218,184,138)
+grain_dark = srgb(92,68,48)
+grain_pale = srgb(236,216,184)
+
+s = @WindRipples(seed=$seed,rows=$ripples,strength=$strength,steep=$steep,wander=$wander)
+clouds = fractal(4,2,octaves=7,roughness=.5)-.5
+sift = fractal(3,60,octaves=6,roughness=.75)-.5
+out height = s.height
+out normal = normal(height,$surface.scale,filter=sobel)
+out ao = occlusion(height,.02,$surface.scale)
+tone = .5+(s.crest-.4)*.3+clouds*.35+sift*.35+(s.grain-.5)*.35
+fine = gradient_stops(clamp(tone,0,1),0,sand_dark,.5,sand_mid,1,sand_light)
+low = 1-smoothstep(s.crest+sift*.4,.02,.35)
+heavy = smoothstep(s.grain+low*$coarse*.35,.95,1)
+pale = smoothstep(fract(s.grain*37.3),.975,.99)
+dry = blend(blend(fine,grain_dark,heavy*.65),grain_pale,pale*.6)
+out base_color = blend(dry,rgb(0,0,0),$damp*.5)
+out roughness = $roughness+.2+(s.grain-.5)*.12-$damp*.35 | clamp(.05,1)
+out metallic = 0

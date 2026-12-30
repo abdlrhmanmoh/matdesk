@@ -1,0 +1,31 @@
+# Relief of patterned glass: reeded, hammered or hand-made with waves and trapped bubbles. bubble is white where air is trapped, height is the glass face.
+matdesk 1
+graph CastGlass(
+  seed: int = 5 "Which sheet of glass",
+  ribs: int 1..256 = 16 "Reeds across the tile",
+  reeded: number 0..1 = 1 "Depth of the reeds; 0 for a plain sheet",
+  flat: number 0..1 = .15 "Flat gap between round reeds",
+  hammered: number 0..1 = 0 "Round dimples all over",
+  dimples: int 2..256 = 22 "Dimples per tile axis",
+  waves: number 0..1 = .3 "Slow unevenness of old, hand-made glass",
+  bubbles: int 0..4096 = 0 "Air bubbles"
+)
+local Bubble()
+    x = u()-.5
+    y = v()-.5
+    r = sqrt(x*x*1.6+y*y)*2
+    out mask = 1-smoothstep(r,.75,.95)
+    out height = sqrt(clamp(1-r*r,0,1))
+end
+slow = fractal($seed,3,octaves=3,roughness=.35)-.5
+x = u()+slow*.012*$waves
+off = abs(fract(x*$ribs)-.5)*2
+near = clamp(off/(1-$flat*.5),0,1)
+reed = sqrt(clamp(1-near*near,0,1))
+# Dimples meet in soft ridges.
+dent = smoothstep(voronoi($seed,$dimples,jitter=.8,output=smooth),-.25,.85)
+bend = fractal($seed,7,octaves=3,roughness=.4)-.5
+b = @Bubble()
+air = splatter(scatter_layout($seed,$bubbles,.003,.02,30),0,b.height,b.mask,filter=area)
+out bubble = air
+out height = .3+reed*$reeded*.5+(dent-.4)*$hammered*.5+(slow*.35+bend*.12)*$waves+air*.05 | clamp(0,1)

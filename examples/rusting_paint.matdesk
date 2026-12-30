@@ -22,7 +22,7 @@ rust_mid = srgb(166,96,18)
 rust_dark = srgb(124,66,16)
 rust_core = srgb(78,44,20)
 
-r = @RustBloom(seed=$seed,amount=$rust,drip=.75,size=$size,halo=.75)
+r = @RustBloom(seed=$seed,amount=$rust,drip=.75,size=$size,halo=.75,scale=9)
 wide = fractal(3,3,octaves=6)-.5
 fine = fractal(5,220,octaves=3,roughness=.8)-.5
 # Runs start at the larger spots only. Each lane down the sheet takes its own share,
@@ -30,12 +30,15 @@ fine = fractal(5,220,octaves=3,roughness=.8)-.5
 heavy = smoothstep(blur(r.mask,.006),.25,.7)
 lanes = fractal($seed,46,3,octaves=5,roughness=.55)
 spring = heavy*smoothstep(lanes,.4,.62)
-long = streak(spring,$length)*.8
+reach = smoothstep(fractal($seed,31,2,octaves=4),.35,.65)
+long = streak(spring*reach,$length)*.95
 half = streak(heavy*smoothstep(lanes,.36,.66),.12)*.6
 near = streak(heavy,.03)*.5
 threads = fractal(8,150,2,octaves=3,roughness=.6)
-pour = blur(long*(.35+threads*1.2)+half*(.5+threads)+near,.0035)
-stain = clamp(warp(pour,wide,0,.02),0,1)*$runs
+# Narrow threads next to broad sheets of water.
+pour = max(long*(.2+threads*1.5),half*(.35+threads*1.2))*.75+blur(long*.3+half*.3+near,.004)
+sway = fractal(14,9,4,octaves=4)-.5
+stain = clamp(warp(pour,sway+wide*.5,0,.022),0,1)*$runs
 paint = gradient_stops(.5+wide*.6+fine*.15,.1,paint_dark,.45,paint_mid,.85,paint_light)
 washed = streak(fractal(12,40,4,octaves=5)-.15,.25)
 dusty = blend(paint,srgb(160,152,130),clamp(washed*.9-.2,0,1)*$dirt)
