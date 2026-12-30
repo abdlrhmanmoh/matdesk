@@ -114,6 +114,12 @@ fn surface_materials_render_every_map() {
         "denim",
         "worn_leather",
         "tin_roof",
+        "old_brick",
+        "quarry_tiles",
+        "terrazzo_tiles",
+        "asphalt_road",
+        "limestone_paving",
+        "weathered_boards",
     ] {
         let mut s = Session::default();
         s.load(format!("examples/{name}.matdesk")).unwrap();

@@ -1,0 +1,26 @@
+# Polished terrazzo. Raise size and lower count for large Venetian chips.
+matdesk 1
+graph TerrazzoTiles(
+  seed: int = 17 "Placement of the chips",
+  tiles: int 1..32 = 4 "Tiles per axis",
+  count: int 50..8192 = 8000 "Chips per quarter tile",
+  size: number .01...08 = .026 "Largest chip",
+  polish: number 0..1 = .8 "Shine"
+)
+surface(width=1,height=1,depth=.0008)
+t = @Tiles(columns=$tiles,rows=$tiles,joint=.006)
+a = @Aggregate(seed=$seed,count=$count,size=$size,sand=.9,angular=1)
+chips = tile(a.mask,2,2)
+tone = tile(a.tone,2,2)
+speckle = fractal(3,220,octaves=3,roughness=.85)
+wide = fractal(4,3,octaves=6)-.5
+chip = gradient_stops(tone,0,srgb(98,60,42),.3,srgb(130,84,60),.55,srgb(150,112,86),.75,srgb(182,156,130),.9,srgb(214,196,176),1,srgb(92,66,56))
+binder = blend(srgb(124,90,70),srgb(158,126,102),speckle)
+joint = 1-smoothstep(t.edge,-.001,.003)
+out base_color = blend(blend(binder,blend(chip,binder,(speckle-.3)*.4),chips),srgb(92,66,52),joint*.8)
+wipe = @Smudges(seed=$seed,amount=.4)
+out height = .6+chips*.05+(random(t.id,1,$seed)-.5)*.12+wide*.2+(speckle-.5)*.04-joint*.35
+out normal = normal(height,$surface.scale,filter=sobel)
+out ao = 1-joint*.3
+out roughness = .62-$polish*.5+(1-chips)*.07+wipe*.1+joint*.4+(speckle-.5)*.06 | clamp(.04,1)
+out metallic = 0
