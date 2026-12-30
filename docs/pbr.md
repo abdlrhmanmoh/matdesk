@@ -92,6 +92,41 @@ The first of these that applies decides for each file:
 
 Use 16 for normals and roughness of polished, wet or lacquered surfaces, where 8-bit steps show as blotches in reflections, and for any map or mask that will be graded or baked again. Files grow several times: the normal map of the oak planks goes from 2.4 MB to 15.5 MB at 2048 x 2048. A finer file does not bring back what a step has lost. The preview always has 8 bits. `--normal16` is the same as `--bits normal=16`. There is no 32-bit file format, since PNG has none.
 
+## Files for an engine
+
+Without further options an export has one file per map under the map's own name, with green up in the normal map. That is what Blender and most renderers want. `--target` writes what another program reads:
+
+```sh
+target/release/matdesk examples/marble/slab.matdesk --target unreal --pbr 2048 2048 target/marble
+```
+
+|`--target`|Files|Normal|
+|---|---|---|
+|`blender`|One per map, the default|OpenGL|
+|`gltf`|`X_baseColor`, `X_normal`, `X_occlusionRoughnessMetallic`|OpenGL|
+|`godot`|`X_albedo`, `X_normal`, `X_orm`|OpenGL|
+|`unreal`|`T_X_BC`, `T_X_N`, `T_X_ORM`|DirectX|
+|`unity`|`X_BaseMap`, `X_NormalMap`, `X_MaskMap`|OpenGL|
+|`specgloss`|`X_diffuse`, `X_specular`, `X_glossiness`, `X_normal`, `X_ao`|OpenGL|
+
+`X` is the name in the graph header, or else that of the file. Height and optional maps follow under names of the same kind, and `material.json` lists every file with its role, color space, depth and channels.
+
+- **ORM** holds ao in red, roughness in green and metallic in blue, without a color curve. Turn sRGB off for it in the engine, as for every file marked `linear`.
+- **Unity's mask map** holds metallic in red, ao in green, .5 in blue (the mask of a detail map, neutral) and smoothness, 1 - roughness, in alpha. HDRP takes it as its mask map. In URP and the built-in pipeline assign it to both Metallic and Occlusion, with smoothness from the metallic alpha.
+- **Opacity** goes into the alpha of the color for glTF, Godot and Unity. The others get a file.
+- **Specular and glossiness** are converted: diffuse is `base_color*(1-metallic)`, specular is `.04*(1-metallic)+base_color*metallic`, both saved as sRGB, and glossiness is `1-roughness`.
+- **DirectX** normals differ in green only, which is one minus the OpenGL value.
+
+For a program that is not listed: `--normals directx`, `--gloss` for glossiness in place of roughness, and `--pack NAME=A,B,C` or `A,B,C,D` for any mix of channels from gray maps, steps, `1-step` and numbers. `--pack orm` is short for `orm=ao,roughness,metallic`. Packed files come on top of the others.
+
+```sh
+target/release/matdesk FILE --normals directx --pack mrs=metallic,ao,0,1-roughness --bits mrs=16 --pbr 2048 2048 OUT
+```
+
+Packed files have 8 bits unless `--bits` names them by role, such as `orm`, `mask` or the name of the pack. Where a graph has no ao, opacity or metallic, a pack fills in 1, 1 and 0 and says so.
+
+The layouts follow the public documentation of [glTF](https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html#materials), [Unity](https://docs.unity3d.com/Packages/com.unity.render-pipelines.high-definition@17.0/manual/Mask-Map-and-Detail-Map.html), [Godot](https://docs.godotengine.org/en/stable/tutorials/3d/standard_material_3d.html) and [Unreal](https://dev.epicgames.com/documentation/en-us/unreal-engine/using-texture-masks-in-unreal-engine). File names are common habits, not requirements.
+
 ## Files for an importer
 
 `material.json` describes an export so that a script need not guess: graph name, pixel size, `surface` in meters or `null`, normal convention, parameter values as written, and for each map its file, `srgb` or `linear` color and actual bit depth. It holds no paths outside the directory. Rust callers get the same text from `Session::manifest` and the list of maps from `Session::maps`.

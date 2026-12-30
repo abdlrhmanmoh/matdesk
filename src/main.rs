@@ -36,6 +36,12 @@ Options:
   --crop X Y WIDTH HEIGHT          Compare matching windows
   --bits 8|16                      Bit depth of saved files; NAME=16 for one map
   --normal16                       Same as --bits normal=16
+  --target ENGINE                  With --pbr: the files and names of blender (default),
+                                   gltf, godot, unreal, unity or specgloss
+  --normals opengl|directx         Green of the normal map up or down
+  --gloss                          Glossiness in place of roughness
+  --pack orm                       Also save ao, roughness and metallic as red, green and
+                                   blue of one file; NAME=A,B,C[,D] for others
   --watch                          Re-render one PNG on dependency changes
   --threads N                      Worker count (1..256)
   --error-format text|json         Diagnostic format
@@ -61,6 +67,7 @@ struct Options {
     error_format: ErrorFormat,
     normal16: bool,
     depths: Depths,
+    request: export::Request,
 }
 
 fn parse_threads(value: &str) -> std::result::Result<usize, String> {
@@ -94,6 +101,7 @@ fn parse_options(raw: Vec<String>) -> (Options, Vec<String>, Option<String>) {
         error_format: ErrorFormat::Text,
         normal16: false,
         depths: Depths::default(),
+        request: export::Request::default(),
     };
     let mut args = Vec::with_capacity(raw.len());
     let mut error = None;
@@ -118,6 +126,32 @@ fn parse_options(raw: Vec<String>) -> (Options, Vec<String>, Option<String>) {
                 _ => set_error(&mut error, "invalid crop".into()),
             }
             i += 4;
+        } else if arg == "--gloss" {
+            options.request.glossiness = true
+        } else if ["--pack", "--target", "--normals"].contains(&arg) {
+            i += 1;
+            let request = &mut options.request;
+            let value = raw.get(i).map_or("", String::as_str);
+            let done = match arg {
+                "--pack" => export::Pack::parse(value).map(|pack| request.packs.push(pack)),
+                "--target" => match export::Target::parse(value) {
+                    Some(target) => {
+                        request.target = target;
+                        Ok(())
+                    }
+                    None => Err(format!("one of {}", export::Target::NAMES.join(", "))),
+                },
+                _ => match value {
+                    "opengl" | "directx" => {
+                        request.normals_down = Some(value == "directx");
+                        Ok(())
+                    }
+                    _ => Err("opengl or directx".into()),
+                },
+            };
+            if let Err(message) = done {
+                set_error(&mut error, format!("{arg} {value}: {message}"));
+            }
         } else if arg == "--bits" {
             let Some(value) = raw.get(i + 1) else {
                 set_error(&mut error, "--bits requires a value".into());
@@ -272,6 +306,8 @@ fn write(path: &Path, image: Image) -> Result<()> {
         Format::Gray16 => (ColorType::Grayscale, BitDepth::Sixteen),
         Format::Rgb8 => (ColorType::Rgb, BitDepth::Eight),
         Format::Rgb16 => (ColorType::Rgb, BitDepth::Sixteen),
+        Format::Rgba8 => (ColorType::Rgba, BitDepth::Eight),
+        Format::Rgba16 => (ColorType::Rgba, BitDepth::Sixteen),
     };
     png(path, image.dimensions, color, depth, image.bytes)
 }
@@ -362,12 +398,24 @@ fn warn(run: &Run, seams: &[matdesk::Warning], opts: &Options) {
         }
     }
 }
-fn export(run: &Run, manifest: &str, dir: &Path, opts: &Options) -> Result<()> {
-    let material = usage(export::Material::new(run))?.with_depths(opts.depths.clone());
+fn export(
+    run: &Run,
+    layout: &export::Layout,
+    size: [u32; 2],
+    manifest: &str,
+    dir: &Path,
+    opts: &Options,
+) -> Result<()> {
+    let material = usage(export::Material::new(run))?;
     fs::create_dir_all(dir)?;
-    for (name, image) in material.images() {
-        write(&dir.join(format!("{name}.png")), image)?;
+    for file in &layout.files {
+        let (image, notes) = file.image(run, Some(&material), size, &opts.depths)?;
+        write(&dir.join(format!("{}.png", file.stem)), image)?;
+        for note in notes {
+            println!("{note}");
+        }
     }
+    write(&dir.join("preview.png"), material.preview())?;
     fs::write(dir.join("material.json"), manifest)?;
     Ok(())
 }
@@ -468,6 +516,9 @@ fn render(args: &[String], opts: &Options, workspace: &mut Workspace) -> Result<
     if !(1..=8192).contains(&w) || !(1..=8192).contains(&h) {
         return Err("dimensions must be 1..=8192".into());
     }
+    if target != "--pbr" && opts.request != export::Request::default() {
+        return Err("--target, --normals, --gloss and --pack belong to --pbr".into());
+    }
     if target == "--pbr" && (opts.watch || opts.compare.is_some()) {
         return Err("--pbr requires a one-shot export".into());
     }
@@ -485,19 +536,26 @@ fn render(args: &[String], opts: &Options, workspace: &mut Workspace) -> Result<
     }
     let session = load(file, opts, workspace, Some(path))?;
     if target == "--pbr" {
-        let (maps, manifest) = (session.maps(), session.manifest(w, h, &opts.depths));
-        if let Some(name) = opts
-            .depths
-            .named
-            .keys()
-            .find(|n| !maps.contains(&n.as_str()))
-        {
-            return Err(format!("--bits {name}: expected one of {}", maps.join(", ")).into());
+        let maps = session.maps();
+        let stem = Path::new(file).file_stem().and_then(|s| s.to_str());
+        let name = session.name().or(stem.filter(|s| *s != "-"));
+        let layout = export::Layout::new(&opts.request, name.unwrap_or("material"), &maps)?;
+        let manifest = session.manifest(w, h, &opts.depths, &layout);
+        let roles: Vec<_> = layout.files.iter().map(|f| f.role.as_str()).collect();
+        let mut named = opts.depths.named.keys();
+        if let Some(name) = named.find(|n| !roles.contains(&n.as_str())) {
+            return Err(format!("--bits {name}: expected one of {}", roles.join(", ")).into());
         }
         let seams = session.seams(&maps);
-        let run = session.evaluate_outputs(&maps, w, h)?;
+        let mut targets = maps;
+        for source in opts.request.packs.iter().flat_map(|p| p.sources()) {
+            if session.graph().contains(source) && !targets.contains(&source) {
+                targets.push(source);
+            }
+        }
+        let run = session.evaluate_outputs(&targets, w, h)?;
         warn(&run, &seams, opts);
-        export(&run, &manifest, Path::new(path), opts)?
+        export(&run, &layout, [w, h], &manifest, Path::new(path), opts)?
     } else {
         let seams = session.seams(&[target]);
         let run = session.evaluate_outputs(&[target], w, h)?;

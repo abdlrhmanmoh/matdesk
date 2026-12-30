@@ -1,11 +1,11 @@
 //! Finished runs quantized for image files. Encoding and file access belong to the caller,
 //! so every front end writes the same samples.
-use crate::{
-    Depth, Error, Pixels, RgbField, Run, Session, Surface, inspect::MAPS, json, linear_to_srgb,
-    shade,
-};
+use crate::{Depth, Error, Pixels, RgbField, Run, Session, inspect::MAPS, linear_to_srgb, shade};
 
 use std::collections::BTreeMap;
+
+mod layout;
+pub use layout::{File, Layout, Pack, Request, Target};
 
 /// Maps a graph may add to the six in [`MAPS`] by declaring an `out` of that name.
 pub const OPTIONAL_MAPS: [&str; 3] = ["opacity", "emissive", "subsurface"];
@@ -18,9 +18,12 @@ pub enum Format {
     Rgb8,
     /// Big-endian, as PNG stores it.
     Rgb16,
+    Rgba8,
+    /// Big-endian, as PNG stores it.
+    Rgba16,
 }
 
-/// Tightly packed row-major samples, with no alpha channel.
+/// Tightly packed row-major samples.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Image {
     pub dimensions: [u32; 2],
@@ -52,24 +55,19 @@ impl Depths {
     }
 }
 
-/// Samples at a depth of 8 or 16 bits.
-fn store(
+/// Samples in 0..1 at a depth of 8 or 16 bits.
+fn encode(
     dimensions: [u32; 2],
-    rgb: bool,
+    channels: usize,
     depth: Depth,
     samples: impl Iterator<Item = f32>,
 ) -> Image {
-    let deep = depth.in_file() == Depth::Sixteen;
     let levels = samples.map(|x| depth.level(x));
+    let format = Format::of(channels, depth);
     Image {
         dimensions,
-        format: match (rgb, deep) {
-            (false, false) => Format::Gray8,
-            (false, true) => Format::Gray16,
-            (true, false) => Format::Rgb8,
-            (true, true) => Format::Rgb16,
-        },
-        bytes: if deep {
+        format,
+        bytes: if format.bits() == 16 {
             levels.flat_map(u16::to_be_bytes).collect()
         } else {
             levels.map(|v| v as u8).collect()
@@ -80,11 +78,11 @@ fn byte(x: f32) -> u8 {
     Depth::Eight.level(x) as u8
 }
 fn gray(dimensions: [u32; 2], pixels: Pixels<f32>, depth: Depth) -> Image {
-    store(dimensions, false, depth, pixels.iter().copied())
+    encode(dimensions, 1, depth, pixels.iter().copied())
 }
-fn rgb(field: &RgbField, depth: Depth, encode: impl Fn(f32) -> f32) -> Image {
-    let samples = field.pixels().iter().flatten().map(|x| encode(*x));
-    store(field.dimensions(), true, depth, samples)
+fn rgb(field: &RgbField, depth: Depth, curve: impl Fn(f32) -> f32) -> Image {
+    let samples = field.pixels().iter().flatten().map(|x| curve(*x));
+    encode(field.dimensions(), 3, depth, samples)
 }
 fn signed(x: f32) -> f32 {
     0.5 + 0.5 * x
@@ -192,7 +190,12 @@ impl<'a> Material<'a> {
             .map(|name| (name, self.image(name)))
     }
     fn image(&self, name: &str) -> Image {
-        let depth = self.depths.of(name, self.own.get(name).copied());
+        match name {
+            "preview" => self.preview(),
+            name => self.map(name, self.depths.of(name, self.own.get(name).copied())),
+        }
+    }
+    fn map(&self, name: &str, depth: Depth) -> Image {
         let gray = |pixels| gray(self.base.dimensions(), pixels, depth);
         match name {
             "base_color" => rgb(self.base, depth, linear_to_srgb),
@@ -204,7 +207,7 @@ impl<'a> Material<'a> {
             "opacity" => gray(self.opacity.expect("listed map")),
             "emissive" => rgb(self.emissive.expect("listed map"), depth, linear_to_srgb),
             "subsurface" => gray(self.subsurface.expect("listed map")),
-            _ => self.preview(),
+            _ => unreachable!("not a map"),
         }
     }
     /// The tile seen straight on under one light.
@@ -254,36 +257,5 @@ impl Session {
             .into_iter()
             .filter(|name| outputs.iter().any(|out| out == name));
         MAPS.into_iter().chain(extra).collect()
-    }
-    /// What an importer needs to know about an export: `material.json` next to the maps.
-    pub fn manifest(&self, width: u32, height: u32, depths: &Depths) -> String {
-        let definition = self.definition();
-        let mut out = String::from("{\"format\":1,\"name\":");
-        json::optional(
-            &mut out,
-            definition.named().then_some(definition.name.as_str()),
-        );
-        out.push_str(&format!(",\"pixels\":[{width},{height}],\"surface\":"));
-        Surface::write_json(self.surface(), &mut out);
-        out.push_str(",\"normal\":\"y_up\",\"parameters\":{");
-        for (i, p) in self.parameters().iter().enumerate() {
-            out.push_str(if i == 0 { "" } else { "," });
-            json::string(&mut out, &p.name);
-            out.push(':');
-            json::string(&mut out, &p.default);
-        }
-        out.push_str("},\"maps\":");
-        json::array(&mut out, self.maps(), |out, name| {
-            let color = match name {
-                "base_color" | "emissive" => "srgb",
-                _ => "linear",
-            };
-            let bits = depths.of(name, self.graph().depth(name)).bits();
-            out.push_str(&format!(
-                "\n{{\"name\":\"{name}\",\"file\":\"{name}.png\",\"color\":\"{color}\",\"bits\":{bits}}}"
-            ));
-        });
-        out.push_str("}\n");
-        out
     }
 }
