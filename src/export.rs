@@ -13,6 +13,8 @@ pub enum Format {
     /// Big-endian, as PNG stores it.
     Gray16,
     Rgb8,
+    /// Big-endian, as PNG stores it.
+    Rgb16,
 }
 
 /// Tightly packed row-major samples, with no alpha channel.
@@ -44,8 +46,30 @@ fn rgb8(field: &RgbField, encode: impl Fn(f32) -> f32) -> Image {
             .collect(),
     }
 }
+fn deep(x: f32) -> [u8; 2] {
+    ((x.clamp(0., 1.) * 65535.).round() as u16).to_be_bytes()
+}
 fn normal8(field: &RgbField) -> Image {
     rgb8(field, |x| 0.5 + 0.5 * x)
+}
+fn deep_normal(field: &RgbField) -> Image {
+    Image {
+        dimensions: field.dimensions(),
+        format: Format::Rgb16,
+        bytes: field
+            .pixels()
+            .iter()
+            .flatten()
+            .flat_map(|x| deep(0.5 + 0.5 * x))
+            .collect(),
+    }
+}
+/// A normal with 16 bits per channel. Smooth relief needs them: under a sharp highlight
+/// the steps of an 8-bit normal show as blotches.
+pub fn normal16(run: &Run, name: &str) -> Result<Image, Error> {
+    run.normal(name)
+        .map(deep_normal)
+        .ok_or(Error::InvalidParameter("expected tangent normal"))
 }
 
 /// One evaluated field as it should look: gray as is, linear color with the sRGB
@@ -85,6 +109,7 @@ pub struct Material<'a> {
     opacity: Option<Pixels<'a, f32>>,
     emissive: Option<&'a RgbField>,
     subsurface: Option<Pixels<'a, f32>>,
+    normal16: bool,
 }
 impl<'a> Material<'a> {
     /// Checks every map, so a caller can refuse a bad material before writing anything.
@@ -118,7 +143,13 @@ impl<'a> Material<'a> {
             roughness: scalar("roughness", "expected scalar roughness")?,
             metallic: scalar("metallic", "expected scalar metallic")?,
             height: scalar("height", "expected scalar height")?,
+            normal16: false,
         })
+    }
+    /// Write the normal map with 16 bits per channel instead of 8.
+    pub fn with_normal16(mut self, on: bool) -> Self {
+        self.normal16 = on;
+        self
     }
     /// File stems and samples, quantized one at a time to bound memory.
     pub fn images(&self) -> impl Iterator<Item = (&'static str, Image)> + '_ {
@@ -137,6 +168,7 @@ impl<'a> Material<'a> {
         let gray = |pixels| gray8(self.base.dimensions(), pixels);
         match name {
             "base_color" => rgb8(self.base, linear_to_srgb),
+            "normal" if self.normal16 => deep_normal(self.normal),
             "normal" => normal8(self.normal),
             "ao" => gray(self.ao),
             "roughness" => gray(self.roughness),
@@ -144,11 +176,7 @@ impl<'a> Material<'a> {
             "height" => Image {
                 dimensions: self.base.dimensions(),
                 format: Format::Gray16,
-                bytes: self
-                    .height
-                    .iter()
-                    .flat_map(|x| ((x.clamp(0., 1.) * 65535.).round() as u16).to_be_bytes())
-                    .collect(),
+                bytes: self.height.iter().flat_map(|x| deep(*x)).collect(),
             },
             "opacity" => gray(self.opacity.expect("listed map")),
             "emissive" => rgb8(self.emissive.expect("listed map"), linear_to_srgb),
@@ -204,7 +232,7 @@ impl Session {
         MAPS.into_iter().chain(extra).collect()
     }
     /// What an importer needs to know about an export: `material.json` next to the maps.
-    pub fn manifest(&self, width: u32, height: u32) -> String {
+    pub fn manifest(&self, width: u32, height: u32, normal16: bool) -> String {
         let definition = self.definition();
         let mut out = String::from("{\"format\":1,\"name\":");
         json::optional(
@@ -225,6 +253,7 @@ impl Session {
             let (color, bits) = match name {
                 "base_color" | "emissive" => ("srgb", 8),
                 "height" => ("linear", 16),
+                "normal" if normal16 => ("linear", 16),
                 _ => ("linear", 8),
             };
             out.push_str(&format!(

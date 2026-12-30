@@ -49,6 +49,7 @@ Placement uses an editable multi-output generator and ordinary gray coordinates.
 - `export::Material::new` checks the maps before a caller writes anything. `images()` quantizes one map at a time to bound memory.
 
 - `opacity`, `emissive` and `subsurface` join the six required maps only as declared outputs, so an internal binding with one of these names is never exported by surprise.
+- Normal maps keep 8 bits unless `--normal16` or `Material::with_normal16` asks for 16, so existing exports stay byte for byte the same.
 - `--pbr` also writes `material.json` (`"format":1`). New fields may be added; existing ones keep their meaning.
 
 ## Tile size
