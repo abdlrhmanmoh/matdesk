@@ -99,6 +99,6 @@ cargo clippy --all-targets -- -D warnings
 
 ## License
 
-Unless otherwise noted, Matdesk's original code, documentation and procedural graphs are available under either the [MIT License](LICENSE-MIT) or the [Apache License, Version 2.0](LICENSE-APACHE), at your choice.
+Matdesk's original code, documentation and procedural graphs are licensed under the [MIT License](LICENSE).
 
 Third-party material retains its own licensing terms. See [credits and notices](THIRD_PARTY.md).
