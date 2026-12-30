@@ -179,7 +179,7 @@ impl RgbField {
         h: u32,
         colors: [Pixels<[f32; 3]>; M],
         grays: [Pixels<f32>; N],
-        at: impl Fn([[f32; 3]; M], [f32; N]) -> [f32; 3],
+        at: impl Fn([[f32; 3]; M], [f32; N]) -> [f32; 3] + Sync,
     ) -> Result<Self, Error> {
         let n = Self::texels(w, h)?;
         let finite = |p: &[f32; 3]| p.iter().all(|x| x.is_finite());

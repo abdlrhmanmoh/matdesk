@@ -7,7 +7,7 @@ For each task, inspect the current implementation and tests, try an editable gra
 ## 2D · Performance
 
 - [x] **2D.1 — Establish a baseline.** [Measurements and raw samples](benchmarks.md#results-log) cover the microbenchmark, wall and trim. The 4096² trials are stress checks, not distributions.
-- [ ] **2D.2 — Optimize a measured bottleneck (proposed).** After the first materials land, profile the slowest or most memory-intensive stage. Consider pointwise fusion, releasing intermediates after their last reader or reusing scratch buffers. Compare against the same workload and machine. Report timing and memory tradeoffs, verify cache invalidation and preserve named intermediate inspection. Do not merge a change solely on an isolated speedup if material renders regress.
+- [x] **2D.2 — Optimize a measured bottleneck.** Profiling oak, marble and concrete at 1024² and 2048² showed serial full-plane pointwise arithmetic dominated cold evaluation while expensive kernels already used workers. [`Field::pointwise`](../src/field.rs) now shares the scoped row workers at 512² pixels and above when more than one worker is configured; smaller planes and one-worker runs keep the serial block loop. [Measurements](benchmarks.md#2d2--parallel-pointwise-arithmetic) compare the same host and workload before and after, verify unchanged cache counts and pixels, and report unchanged peak memory. [Decision](decisions.md#pointwise-evaluation).
 
 ## 2A · Procedural generation
 

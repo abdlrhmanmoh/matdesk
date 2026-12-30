@@ -63,6 +63,11 @@ fn worker_limit() -> usize {
     configured_workers().unwrap_or(*DEFAULT_WORKERS).max(1)
 }
 
+/// The configured worker limit, including the calling thread.
+pub(crate) fn workers() -> usize {
+    worker_limit()
+}
+
 /// Split whole rows among at most the configured worker limit, at least `grain`
 /// elements each. `run` receives the first row index and the rows to fill.
 pub(crate) fn rows<T: Send>(

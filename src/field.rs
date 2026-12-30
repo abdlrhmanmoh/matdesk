@@ -107,7 +107,29 @@ impl<T: Copy + PartialEq, S: AsRef<[T]>> PartialEq<S> for Pixels<'_, T> {
 
 /// Fill one plane from the same texel of every input. Inputs are read as plain blocks,
 /// repeating uniform values, so mixing the two costs nothing per texel.
-pub(crate) fn pointwise<A: Copy, B: Copy, T, const M: usize, const N: usize>(
+pub(crate) fn pointwise<
+    A: Copy + Sync,
+    B: Copy + Sync,
+    T: Copy + Default + Send,
+    const M: usize,
+    const N: usize,
+>(
+    len: usize,
+    a: [Pixels<A>; M],
+    b: [Pixels<B>; N],
+    finite: impl Fn(&T) -> bool + Sync,
+    at: impl Fn([A; M], [B; N]) -> T + Sync,
+) -> Result<Vec<T>, Error> {
+    /// Spawning workers costs more than serial arithmetic below this size.
+    const PARALLEL_MIN: usize = 512 * 512;
+    if len >= PARALLEL_MIN && crate::parallel::workers() > 1 {
+        pointwise_parallel(len, a, b, finite, at)
+    } else {
+        pointwise_serial(len, a, b, finite, at)
+    }
+}
+
+fn pointwise_serial<A: Copy, B: Copy, T, const M: usize, const N: usize>(
     len: usize,
     a: [Pixels<A>; M],
     b: [Pixels<B>; N],
@@ -129,6 +151,44 @@ pub(crate) fn pointwise<A: Copy, B: Copy, T, const M: usize, const N: usize>(
             return Err(Error::NonFinite);
         }
     }
+    Ok(out)
+}
+
+fn pointwise_parallel<
+    A: Copy + Sync,
+    B: Copy + Sync,
+    T: Copy + Default + Send,
+    const M: usize,
+    const N: usize,
+>(
+    len: usize,
+    a: [Pixels<A>; M],
+    b: [Pixels<B>; N],
+    finite: impl Fn(&T) -> bool + Sync,
+    at: impl Fn([A; M], [B; N]) -> T + Sync,
+) -> Result<Vec<T>, Error> {
+    const BLOCK: usize = 1024;
+    let mut out = Vec::new();
+    out.try_reserve_exact(len)
+        .map_err(|_| Error::InvalidExtent)?;
+    out.resize(len, T::default());
+    let repeat_a = a.map(|p| p.repeat(BLOCK.min(len)));
+    let repeat_b = b.map(|p| p.repeat(BLOCK.min(len)));
+    crate::parallel::rows(&mut out, 1, 1, |start, chunk| {
+        for offset in (0..chunk.len()).step_by(BLOCK) {
+            let n = BLOCK.min(chunk.len() - offset);
+            let base = start + offset;
+            let a: [&[A]; M] = std::array::from_fn(|k| a[k].block(base, n, &repeat_a[k]));
+            let b: [&[B]; N] = std::array::from_fn(|k| b[k].block(base, n, &repeat_b[k]));
+            for i in 0..n {
+                chunk[offset + i] = at(a.map(|x| x[i]), b.map(|x| x[i]));
+            }
+            if !chunk[offset..offset + n].iter().all(&finite) {
+                return Err(Error::NonFinite);
+            }
+        }
+        Ok(())
+    })?;
     Ok(out)
 }
 
@@ -204,7 +264,7 @@ impl Field {
         width: u32,
         height: u32,
         inputs: [Pixels<f32>; N],
-        at: impl Fn([f32; N]) -> f32,
+        at: impl Fn([f32; N]) -> f32 + Sync,
     ) -> Result<Self, Error> {
         let (dims, len) = layout(width, height)?;
         let none: [Pixels<f32>; 0] = [];
@@ -378,5 +438,33 @@ impl Noise {
             )
             .expect("finite texel centers")
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::EngineConfig;
+
+    #[test]
+    fn parallel_pointwise_matches_serial_and_reports_non_finite() {
+        let (width, height) = (512, 512);
+        let field = Field::generate(width, height, |i| i as f32 * 0.25).unwrap();
+        let run = |threads| {
+            EngineConfig::new(threads)
+                .run(|| Field::pointwise(width, height, [field.pixels()], |[a]| a * 2. + 1.))
+                .unwrap()
+        };
+        let one = run(1);
+        let many = run(4);
+        assert_eq!(one, many);
+        let bad = EngineConfig::new(4)
+            .run(|| {
+                Field::pointwise(width, height, [field.pixels()], |[a]| {
+                    if a == 1234. { f32::NAN } else { a }
+                })
+            })
+            .unwrap_err();
+        assert_eq!(bad, Error::NonFinite);
     }
 }
