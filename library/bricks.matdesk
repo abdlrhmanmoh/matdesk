@@ -1,6 +1,15 @@
 # Alternating masonry courses; local distances, joint and bow in course heights, slip and stagger in brick widths.
 matdesk 1
-graph Bricks(columns=7,alternate=14,rows=24,seed=418,stagger=.5,slip=.14,joint=.2,bow=0)
+graph Bricks(
+  columns: int 1..1024 = 7 "Bricks in even courses",
+  alternate: int 1..1024 = 14 "Bricks in odd courses; equal to columns for a plain bond",
+  rows: int 1..1024 = 24 "Courses per tile; even counts alternate across the seam",
+  seed: int = 418 "Joint variation",
+  stagger: number 0..1 = .5 "Offset of odd courses in brick widths",
+  slip: number 0...9 = .14 "Random joint movement in brick widths",
+  joint: number 0..1 = .2 "Joint width in course heights",
+  bow: number 0..4 = 0 "Vertical waviness in course heights"
+)
 
 out edge = min(ex,ey)
 n = clamp(round($rows),1,1024)

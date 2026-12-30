@@ -40,6 +40,14 @@ impl NumberRange {
             max: Some((max, true)),
         }
     }
+    /// Lower limit and whether it is itself allowed.
+    pub const fn min(&self) -> Option<(f64, bool)> {
+        self.min
+    }
+    /// Upper limit and whether it is itself allowed.
+    pub const fn max(&self) -> Option<(f64, bool)> {
+        self.max
+    }
     pub fn contains(&self, value: f64) -> bool {
         let above = match self.min {
             Some((min, true)) => value >= min,

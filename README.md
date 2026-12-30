@@ -73,7 +73,7 @@ target/release/matdesk --inspect Fabric
 target/release/matdesk examples/worn_canvas.matdesk --interface
 ```
 
-`--nodes` searches names and categories. `--inspect` shows a call's types, defaults, ranges and an example. `--interface` lists the inputs and outputs of a graph file.
+`--nodes` searches names and categories. `--inspect` shows a call's types, defaults, ranges and an example. `--interface` lists the inputs, [parameters](docs/subgraphs.md#declared-parameters) and outputs of a graph file. Both accept `--json`.
 
 | Task | Guide | Editable graph |
 | --- | --- | --- |

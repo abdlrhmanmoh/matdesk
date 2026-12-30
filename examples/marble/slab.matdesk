@@ -1,6 +1,15 @@
 # Honed white marble. Mineral color and surface relief are independent.
 matdesk 1
-graph Marble(seed=47,width=.014,bend=.23,branches=.65,pigment=.88,relief=.38,polish=.65,aspect=1)
+graph Marble(
+  seed: int = 47 "Vein distortion and fine cells",
+  width: number .0001..1 = .014 "Vein width; .008 to .025 looks natural",
+  bend: number 0..1 = .23 "Vein displacement; .08 to .35 looks natural",
+  branches: number 0..1 = .65 "Strength of secondary veins",
+  pigment: number 0..1 = .88 "Vein color, color only",
+  relief: number 0..1 = .38 "Etched depth of the veins",
+  polish: number 0..1 = .65 "Higher is glossier",
+  aspect: number .01..100 = 1 "Physical width divided by height"
+)
 import "../materials/mineral_veins.matdesk"
 import "../materials/palette.matdesk"
 

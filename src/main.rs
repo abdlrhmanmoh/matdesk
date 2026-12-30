@@ -18,8 +18,8 @@ mod iteration;
 use iteration::Workspace;
 const HELP: &str = "Usage: matdesk [OPTIONS] COMMAND
   --nodes [FILTER]                 List operations and graphs
-  --inspect NAME                   Show a signature and example
-  FILE --interface                 Show graph inputs and outputs
+  --inspect NAME [--json]          Show a signature and example
+  FILE --interface [--json]        Show graph inputs, parameters and outputs
   FILE [--data] NODE WIDTH HEIGHT OUTPUT.png
   FILE --pbr WIDTH HEIGHT DIR
   FILE --view VIEW WIDTH [HEIGHT] OUTPUT.png [YAW PITCH ZOOM]
@@ -302,18 +302,36 @@ fn render(args: &[String], opts: &Options, workspace: &mut Workspace) -> Result<
         return Ok(());
     }
     if args.first().map(String::as_str) == Some("--inspect") {
-        let [_, name] = args else {
-            return Err("usage: matdesk --inspect NAME".into());
+        let (name, json) = match args {
+            [_, name] => (name, false),
+            [_, name, flag] if flag == "--json" => (name, true),
+            _ => return Err("usage: matdesk --inspect NAME [--json]".into()),
         };
         let entry = matdesk::discovery::inspect(name)
             .ok_or_else(|| format!("unknown node {name}; try --nodes"))?;
-        print!("{}", entry.documentation());
+        if json {
+            println!("{}", entry.to_json());
+        } else {
+            print!("{}", entry.documentation());
+        }
         return Ok(());
     }
-    if let [file, flag] = args
+    if let [file, flag, json @ ..] = args
         && flag == "--interface"
     {
-        println!("{}", load(file, opts, workspace, None)?.interface());
+        if !matches!(json, [] | [_]) || json.first().is_some_and(|s| s != "--json") {
+            return Err("usage: matdesk FILE --interface [--json]".into());
+        }
+        let session = load(file, opts, workspace, None)?;
+        if !json.is_empty() {
+            println!("{}", session.interface_json());
+            return Ok(());
+        }
+        println!("{}", session.interface());
+        for p in session.parameters().iter().filter(|p| p.kind.is_some()) {
+            let line = format!("  {}: {}  {}", p.name, p.accepts(), p.description);
+            println!("{}", line.trim_end());
+        }
         return Ok(());
     }
     if let [file, flag, rest @ ..] = args

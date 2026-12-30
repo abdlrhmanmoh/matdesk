@@ -1,6 +1,10 @@
 # Plain weave. Each repeat contains two crossings per axis. Repeats 1..64; fuzz 0..1 suggested.
 matdesk 1
-graph Fabric(seed=61, repeats=16, fuzz=.12)
+graph Fabric(
+  seed: int = 61 "Fiber variation",
+  repeats: int 1..64 = 16 "Two-thread repeats per tile axis",
+  fuzz: number 0..1 = .12 "Fiber grain on the threads"
+)
 x = gradient()
 y = x | rotate(90)
 warp = x*2 | fract() | histogram_select(.5,1) | smoothstep(.025,.88)

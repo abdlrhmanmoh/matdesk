@@ -1,6 +1,6 @@
 //! File-local graph definitions lowered to ordinary session nodes, not runtime kernels.
 use crate::graph::{Origin, Stage};
-use crate::{Error, Kind, Node, lang, lang::Batch};
+use crate::{Error, Kind, Node, Parameter, json, lang, lang::Batch, parameter};
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
     fs,
@@ -52,9 +52,19 @@ pub(crate) struct Definition {
     pub name: String,
     pub inputs: Vec<(String, Kind)>,
     pub defaults: Params,
+    /// Declarations behind `defaults`, in header order.
+    pub parameters: Vec<Parameter>,
     pub imports: BTreeMap<String, Arc<Definition>>,
     body: Vec<(usize, String)>,
     outputs: Vec<String>,
+}
+/// Header arguments. Commas inside a quoted description do not separate.
+fn arguments(text: &str) -> impl Iterator<Item = &str> {
+    let mut quoted = false;
+    text.split(move |c| {
+        quoted ^= c == '"';
+        c == ',' && !quoted
+    })
 }
 struct Loader<'a> {
     observe: &'a mut dyn FnMut(&Path),
@@ -193,30 +203,35 @@ impl Definition {
         if args.trim().is_empty() {
             return Ok(());
         }
-        for arg in args.split(',') {
-            let (key, value) = arg
-                .split_once([':', '='])
+        for arg in arguments(args) {
+            let split = arg
+                .find([':', '='])
                 .ok_or_else(|| err("expected input:type or key=value"))?;
-            let key = ident(key.trim())?;
+            let (key, value) = (ident(arg[..split].trim())?, arg[split + 1..].trim());
             if !seen.insert(key) {
                 return Err(Error::Duplicate(key.into()));
             }
-            let value = value.trim();
-            if arg.contains(':') {
+            let typed = arg[split..].starts_with(':');
+            // A field type stands alone; a parameter always carries its default.
+            if typed && !value.contains('=') {
                 let kind = match value {
                     "gray" => Kind::Gray,
                     "color" => Kind::Color,
                     "normal" => Kind::Normal,
                     "path" => Kind::Path,
                     "region" => Kind::Region,
+                    _ if value.starts_with("int") || value.starts_with("number") => {
+                        return Err(err(format!(
+                            "expected a default for {key}, e.g. {key}: number = 1"
+                        )));
+                    }
                     _ => return Err(err(format!("unknown field type {value}"))),
                 };
                 self.inputs.push((key.into(), kind));
             } else {
-                if !value.parse::<f32>().is_ok_and(f32::is_finite) {
-                    return Err(err(format!("expected finite number for {key}")));
-                }
-                self.defaults.insert(key.into(), value.into());
+                let parameter = Parameter::parse(key, typed, value).map_err(err)?;
+                self.defaults.insert(key.into(), parameter.default.clone());
+                self.parameters.push(parameter);
             }
         }
         Ok(())
@@ -387,6 +402,62 @@ impl Definition {
             batch.push(binding);
         }
         Ok(batch)
+    }
+    /// Refuse a literal outside the declared type or range of a parameter.
+    pub fn check(&self, key: &str, value: &str) -> Result<(), Error> {
+        match self.parameters.iter().find(|p| p.name == key) {
+            Some(parameter) => parameter.check(value),
+            None => Ok(()),
+        }
+    }
+    /// Override one default, keeping its spelling: integers can exceed f32 precision.
+    pub fn set(&mut self, key: &str, value: &str) -> Result<(), Error> {
+        let parameter = self
+            .parameters
+            .iter_mut()
+            .find(|p| p.name == key)
+            .ok_or_else(|| err(format!("unknown parameter {key}")))?;
+        if !parameter::finite(value) {
+            return Err(err(format!("expected finite number for {key}")));
+        }
+        parameter.check(value)?;
+        parameter.default = value.into();
+        self.defaults.insert(key.into(), value.into());
+        Ok(())
+    }
+    /// One JSON object with a fixed field order. Undeclared types are null.
+    pub fn interface_json(&self, graph: &crate::Graph) -> String {
+        let port = |out: &mut String, name: &str, kind: Kind| {
+            out.push_str("{\"name\":");
+            json::string(out, name);
+            out.push_str(",\"type\":");
+            json::string(out, &format!("{kind:?}").to_ascii_lowercase());
+            out.push('}');
+        };
+        let mut out = String::from("{\"name\":");
+        json::optional(&mut out, self.named().then_some(self.name.as_str()));
+        out.push_str(",\"inputs\":");
+        json::array(&mut out, &self.inputs, |out, (name, kind)| {
+            port(out, name, *kind);
+        });
+        out.push_str(",\"parameters\":");
+        json::array(&mut out, &self.parameters, |out, p| {
+            let kind = p.kind.map(|kind| kind.to_string());
+            parameter::write_json(
+                out,
+                &p.name,
+                kind.as_deref(),
+                p.range,
+                Some(&p.default),
+                &p.description,
+            );
+        });
+        out.push_str(",\"outputs\":");
+        json::array(&mut out, &self.outputs, |out, name| {
+            port(out, name, graph.kind(name));
+        });
+        out.push('}');
+        out
     }
     pub fn interface(&self, graph: &crate::Graph) -> String {
         let args = self

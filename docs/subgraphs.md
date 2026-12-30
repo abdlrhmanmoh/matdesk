@@ -21,9 +21,28 @@ out base_color = blend(a.color,b.color,b.height)
 ```
 
 - One statement per line or separate with semicolons; `#` starts a comment. Graph names, parameters, bindings and ports use the existing ASCII identifier syntax. `out` marks an ordinary binding as public; forward references work. Export a port again with `out name = child.port`. A single-output instance is also a field; multi-output instances require `.port` in expressions.
-- Use `$name` where a literal would go, including integer arguments and scalar field constants. Numeric defaults are mandatory; numeric overrides are named, unordered numeric literals or forwarded parameters. No numeric parameter expressions or implicit seed changes. The consuming operation checks type and range; integer seeds parse directly from the literal, not via a float. An omitted override means the graph default, not the previous override.
+- Use `$name` where a literal would go, including integer arguments and scalar field constants. Numeric defaults are mandatory; numeric overrides are named, unordered numeric literals or forwarded parameters. No numeric parameter expressions or implicit seed changes. The [declaration](#declared-parameters) and then the consuming operation check type and range; integer seeds parse directly from the literal, not via a float. An omitted override means the graph default, not the previous override.
 - Direct imports take precedence over [embedded generators](../library/README.md) of the same name, only in the importing definition. No transitive visibility. Self-calls still fail, even for a graph named like a bundled one. Paths are relative to the importing file's canonical directory, not the process directory. Imports require a relative `.matdesk` path and a named graph with at least one output. Inside double quotes `#`, parentheses and semicolons are literal path characters. No quote escapes or multiline paths. Headers and calls follow the [multiline rules](incremental.md). Use trusted files: relative paths can include `..` and follow symlinks. stdin and in-memory source do not resolve files.
 - Imports are read once per canonical file per load. Import cycles, duplicate names, self-instantiation, missing bindings/ports and dependency cycles are errors. Limit: 32 files along an import path, 65,536 expanded statements per compilation/patch. File headers/imports are checked on load; operation bodies are checked when expanded (run a library file standalone to validate its defaults). No runtime library scans or filesystem watching.
+
+## Declared parameters
+
+A parameter can state its type, inclusive limits and meaning:
+
+```text
+graph Wall(
+  seed: int = 47 "Pattern variation",
+  rows: int 1..64 = 7 "Courses per tile",
+  joint: number 0..1 = .2 "Joint width in course heights",
+  lift: number 0.. = .1
+)
+out height = noise($seed,$rows)*$joint + $lift*.01
+```
+
+- `int` is an unsigned whole number, exact up to u64. `number` is any finite number. Limits are optional and may be open on one side (`0..`, `..1`). The default is mandatory and must fit. The quoted description is optional, stays on one line and may contain commas.
+- Limits are enforced, not hints. Defaults, `--set`, `Session::load_with_parameters`, call overrides and values forwarded with `$name` are all checked before rendering. The error names the parameter, the value and what fits: `line 9, wall (@Wall): rows=900: expected integer 1..=64`.
+- `name=value` still declares an untyped parameter that takes any finite number. A declaration never changes pixels, so typing an existing header is safe as long as its callers stay inside the limits.
+- `FILE --interface` lists declared parameters under the signature. `--interface --json` and `--inspect NAME --json` print one JSON object with `type`, `min`, `max`, `default` and `description` for every parameter. Defaults are strings holding the literal as written, since a seed can exceed what a float holds; undeclared types and limits are `null`.
 
 ## File version
 
