@@ -1,4 +1,5 @@
 //! File-local graph definitions lowered to ordinary session nodes, not runtime kernels.
+use crate::asset::{self, Asset, AssetKind, Files, Quotes};
 use crate::graph::{Origin, Stage};
 use crate::surface::{Declaration, Surface};
 use crate::{Error, Kind, Node, Parameter, ParameterKind, json, lang, lang::Batch, parameter};
@@ -59,15 +60,17 @@ pub(crate) struct Definition {
     /// Physical size of one tile, if the graph states it.
     pub surface: Option<Declaration>,
     pub imports: BTreeMap<String, Arc<Definition>>,
+    /// Pictures, drawings and fonts that the text names.
+    pub files: Files,
     body: Vec<(usize, String)>,
     outputs: Vec<String>,
 }
 /// Header arguments. Commas inside a quoted description or a color do not separate.
 fn arguments(text: &str) -> impl Iterator<Item = &str> {
-    let mut quoted = false;
+    let mut quotes = Quotes::default();
     let mut depth = 0;
     text.split(move |c| {
-        quoted ^= c == '"';
+        let quoted = quotes.next(c);
         match c {
             '(' if !quoted => depth += 1,
             ')' if !quoted => depth -= 1,
@@ -84,6 +87,7 @@ struct Loader<'a> {
     draft: Option<(PathBuf, &'a str)>,
     active: Vec<PathBuf>,
     loaded: HashMap<PathBuf, Arc<Definition>>,
+    assets: HashMap<PathBuf, Result<Asset, String>>,
 }
 impl Loader<'_> {
     fn file(&mut self, path: &Path) -> Result<Arc<Definition>, Error> {
@@ -132,6 +136,53 @@ impl Loader<'_> {
         self.loaded.insert(key, def.clone());
         Ok(def)
     }
+    /// A picture, drawing or font next to a graph, under the same limits as an import.
+    fn asset(&mut self, dir: &Path, name: &str, kind: AssetKind) -> Result<Asset, String> {
+        if Path::new(name).is_absolute() || name.contains(':') {
+            return Err("use a path relative to the graph file".into());
+        }
+        let path = dir.join(name);
+        (self.observe)(&path);
+        let inside = |key: &PathBuf| self.root.as_ref().is_none_or(|root| key.starts_with(root));
+        let key = path
+            .canonicalize()
+            .ok()
+            .filter(|key| inside(key) && key.is_file())
+            .ok_or_else(|| {
+                let near = beside(dir, name);
+                format!("no such file in the folder of the graph{near}")
+            })?;
+        if let Some(asset) = self.assets.get(&key) {
+            return asset.clone();
+        }
+        let asset = kind.read(&key);
+        self.assets.insert(key, asset.clone());
+        asset
+    }
+}
+/// Files of the same kind next to a graph, for a message about a missing one.
+fn beside(dir: &Path, name: &str) -> String {
+    let kind = AssetKind::of(name);
+    let mut names: Vec<String> = fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .filter_map(|entry| entry.ok()?.file_name().into_string().ok())
+        .filter(|name| AssetKind::of(name) == kind)
+        .collect();
+    names.sort_unstable();
+    names.truncate(8);
+    match names.is_empty() {
+        true => String::new(),
+        false => format!("; it has {}", names.join(", ")),
+    }
+}
+/// Every quoted text of a statement.
+fn quoted(mut text: &str) -> impl Iterator<Item = String> {
+    std::iter::from_fn(move || {
+        let (literal, rest) = asset::unquote(&text[text.find('"')?..])?;
+        text = rest;
+        Some(literal)
+    })
 }
 // Keep physical newlines in logical statements for argument diagnostics.
 fn statements(source: &str) -> Vec<(usize, String)> {
@@ -140,12 +191,9 @@ fn statements(source: &str) -> Vec<(usize, String)> {
     let mut start = 1;
     let mut depth = 0usize;
     for (i, line) in source.lines().enumerate() {
-        let mut quoted = false;
+        let mut quotes = Quotes::default();
         for c in line.chars() {
-            if c == '"' {
-                quoted = !quoted;
-            }
-            if !quoted {
+            if !quotes.next(c) {
                 if c == '#' {
                     break;
                 }
@@ -191,6 +239,7 @@ impl Definition {
             draft: None,
             active: Vec::new(),
             loaded: HashMap::new(),
+            assets: HashMap::new(),
         }
         .file(path)
     }
@@ -217,6 +266,7 @@ impl Definition {
             draft,
             active: Vec::new(),
             loaded: HashMap::new(),
+            assets: HashMap::new(),
         }
         .file(&path)
     }
@@ -252,6 +302,7 @@ impl Definition {
         }
         patch.surface = self.surface.clone();
         patch.imports = self.imports.clone();
+        patch.files = self.files.clone();
         patch.name = self.name.clone();
         patch.expand("", &self.defaults, &mut 65536)
     }
@@ -433,6 +484,15 @@ impl Definition {
             } else {
                 s
             };
+            let named = quoted(s).filter_map(|name| Some((AssetKind::of(&name)?, name)));
+            for (kind, name) in named {
+                if let Some((loader, dir)) = loader.as_mut()
+                    && !def.files.contains_key(&name)
+                {
+                    let file = loader.asset(dir, &name, kind);
+                    def.files.insert(name, file);
+                }
+            }
             def.body.push((line, s.into()));
         }
         Ok(())
@@ -527,7 +587,15 @@ impl Definition {
             .iter_mut()
             .find(|p| p.name == key)
             .ok_or_else(|| err(format!("unknown parameter {key}")))?;
-        if !parameter.is_field() && !parameter::finite(value) {
+        let quoted;
+        let value = if parameter.kind == Some(ParameterKind::Text) && !asset::is_quoted(value) {
+            // As a person types it, without quotes; `\n` still starts a new line.
+            quoted = asset::quote(&value.replace("\\n", "\n"));
+            &quoted
+        } else {
+            value
+        };
+        if !parameter.is_field() && !parameter.is_text() && !parameter::finite(value) {
             return Err(err(format!("expected finite number for {key}")));
         }
         parameter.check(value)?;

@@ -117,6 +117,9 @@ pub(crate) const SLOPE_RADIUS: NumberRange = NumberRange::between(0., 0.25);
 pub(crate) const RELIEF_RADIUS: NumberRange = NumberRange::between(0.0001, 0.25);
 /// 0 stands for the usual number of each outline.
 pub(crate) const SHAPE_SIDES: NumberRange = NumberRange::between(0., 64.);
+/// Extra room between letters and lines, relative to their size.
+pub(crate) const TEXT_SPACING: NumberRange = NumberRange::between(-0.5, 4.);
+pub(crate) const TEXT_LEADING: NumberRange = NumberRange::between(0.2, 8.);
 pub(crate) const SHAPE_SIZE: NumberRange = NumberRange::between(0.001, 16.);
 pub(crate) const SHAPE_INNER: NumberRange = NumberRange::between(0.02, 1.);
 pub(crate) const SHAPE_HOLLOW: NumberRange = NumberRange::between(0., 0.99);

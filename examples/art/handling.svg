@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 100">
+  <title>Keep upright, keep dry, fragile</title>
+  <g fill="none" stroke="#fff" stroke-width="6" stroke-linejoin="round">
+    <rect x="4" y="4" width="92" height="92" rx="8"/>
+    <rect x="114" y="4" width="92" height="92" rx="8"/>
+    <rect x="224" y="4" width="92" height="92" rx="8"/>
+  </g>
+  <g fill="#fff">
+    <path d="M34 18 50 42H40V68H28V42H18zM66 18 82 42H72V68H60V42H50z"/>
+    <path d="M18 76H82V84H18z"/>
+    <path d="M160 32C140 32 130 46 128 58 134 53 140 53 145 58 150 53 156 53 160 58 164 53 170 53 175 58 180 53 186 53 192 58 190 46 180 32 160 32z"/>
+    <path d="M253 18H287C289 38 284 50 274 53V74H286V82H254V74H266V53C256 50 251 38 253 18z"/>
+  </g>
+  <path d="M160 58V76A7 7 0 0 0 174 76" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round"/>
+  <path d="M140 16 136 26M160 14V25M180 16 184 26" stroke="#fff" stroke-width="4" stroke-linecap="round"/>
+</svg>

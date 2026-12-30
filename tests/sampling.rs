@@ -95,6 +95,11 @@ fn every_operation_that_moves_a_picture_has_the_setting() {
             .filter(|i| i.name == "resample")
             .map(|i| i.kind)
             .collect();
+        if entry.name == "image" {
+            // It reads a file at any size, so it averages by default.
+            assert_eq!(kinds, ["area|nearest"]);
+            continue;
+        }
         let moves = ["transform", "warp", "sampling"].contains(&entry.category);
         assert!(!moves || kinds.len() == 1, "{} needs resample", entry.name);
         for kind in kinds {
