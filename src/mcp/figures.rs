@@ -95,3 +95,13 @@ pub(super) fn against(name: &str, image: &Image, reference: &Picture) -> String 
         "{name}: {yours}.\nreference: {other}.\n{verdict} Lightness and contrast count from 0 to 100, and the light in a photo is part of its figures.\n"
     )
 }
+
+/// Figures of a picture and its main colors, ready for a graph.
+pub(super) fn of_photo(image: &Image, count: usize) -> String {
+    let [w, h] = image.dimensions;
+    format!(
+        "{w}x{h}, {}.\n{}",
+        measure(image, ROWS),
+        crate::colors(&image.bytes, count)
+    )
+}

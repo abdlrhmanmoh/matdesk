@@ -15,7 +15,7 @@ pub struct Measure {
     /// Mean distance of a color from gray, 0 to 1.
     pub saturation: f64,
     /// Spread of the lightness, which runs from 0 to 100, in parts smaller than 1/128 of
-    /// the height, up to 1/16 of it, and larger.
+    /// the height, up to 1/16 of it, and larger. The first is not a number below 128 rows.
     pub contrast: [f64; 3],
     /// Mean lightness, green to red and blue to yellow (CIELAB).
     lab: [f64; 3],
@@ -67,11 +67,16 @@ impl Measure {
             })
             .collect();
         let contrast = [spread[0] - spread[1], spread[1] - spread[2], spread[2]];
+        let mut contrast = contrast.map(|v| v.max(0.).sqrt());
+        if rows <= ROWS[1] {
+            // Too few rows to tell fine from middle.
+            contrast[0] = f64::NAN;
+        }
         Self {
             mean,
             grays: [at(0.01), at(0.5), at(0.99)],
             saturation,
-            contrast: contrast.map(|v| v.max(0.).sqrt()),
+            contrast,
             lab: lab(light),
         }
     }
@@ -92,6 +97,9 @@ impl Measure {
             // Below 0.5 a spread is not seen, so that little of it counts as none.
             let ratio = (self.contrast[i] + 0.5) / (other.contrast[i] + 0.5);
             let (a, b) = (self.contrast[i], other.contrast[i]);
+            if ratio.is_nan() {
+                continue;
+            }
             let word = if ratio < 1. { "less" } else { "more" };
             found.push((
                 ratio.ln().abs() / 0.22,
@@ -109,9 +117,13 @@ impl fmt::Display for Measure {
         let [r, g, b] = self.mean;
         let [low, middle, high] = self.grays;
         let [fine, mid, coarse] = self.contrast;
+        let fine = match fine.is_nan() {
+            true => "unknown (too few rows)".to_owned(),
+            false => format!("{fine:.1}"),
+        };
         write!(
             f,
-            "mean srgb({r:.0},{g:.0},{b:.0}), grays {low:.0} to {high:.0} around {middle:.0}, saturation {:.2}, contrast fine {fine:.1} middle {mid:.1} coarse {coarse:.1}",
+            "mean srgb({r:.0},{g:.0},{b:.0}), grays {low:.0} to {high:.0} around {middle:.0}, saturation {:.2}, contrast fine {fine} middle {mid:.1} coarse {coarse:.1}",
             self.saturation
         )
     }

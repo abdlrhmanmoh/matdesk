@@ -78,7 +78,7 @@ impl AssetKind {
         Some(match ending.as_str() {
             "ttf" | "otf" => Self::Font,
             "svg" => Self::Drawing,
-            "png" => Self::Picture,
+            "png" | "jpg" | "jpeg" => Self::Picture,
             _ => return None,
         })
     }

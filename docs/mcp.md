@@ -27,7 +27,7 @@ Clients that add servers from a terminal take the same command after their own `
 |---|---|
 |`find_nodes`|Without a query: the [language guide](../src/mcp/guide.md), complete materials to start from and every node and ready graph with its arguments. With names: meaning, limits and examples, or the whole text of a complete material. With words: a search.|
 |`write_graph`|Saves a new graph, or replaces exact pieces of an existing one. A graph with an error is not saved. Answers with the range of every step that changed and [likely mistakes](inspect.md#every-step-at-once).|
-|`look`|A picture of the material, of one step or of all steps, zoomed in if asked, beside a reference PNG or JPEG if there is one, or up to nine versions over one or two parameters. Gives figures too: colors, roughness and contrast at three sizes, for the reference as well. Also lists the folder and returns the text of a graph.|
+|`look`|A picture of the material, of one step or of all steps, zoomed in if asked, beside a reference PNG or JPEG if there is one, or up to nine versions over one or two parameters. Gives figures too: colors, roughness and contrast at three sizes, for the reference as well. A PNG or JPEG photo in the folder is shown with its main colors. Also lists the folder and returns the text of a graph.|
 |`export_maps`|Writes the maps, `material.json` and a copy of the graph with every file it needs into a new numbered directory under `exports`. Normals and height have 16 bits and the rest 8, unless the graph or the call [says otherwise](pbr.md#bit-depth). Also saves single steps such as a mask, and with `target` the [files of one engine](pbr.md#files-for-an-engine).|
 
 The lists come from the program itself, so new nodes appear without any change here.

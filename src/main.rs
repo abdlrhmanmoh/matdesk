@@ -24,6 +24,7 @@ const HELP: &str = "Usage: matdesk [OPTIONS] COMMAND
   FILE --interface [--json]        Show graph inputs, parameters and outputs
   FILE [--data] NODE WIDTH HEIGHT OUTPUT.png
   FILE --pbr WIDTH HEIGHT DIR
+  PHOTO --palette [COUNT]          Main colors of a PNG or JPEG with their shares
   FILE --steps SIZE [OUTPUT.png] [--json]  Show and check every step
   FILE --view VIEW WIDTH [HEIGHT] OUTPUT.png [YAW PITCH ZOOM]
     VIEW: sphere, cube, plane, tiled or quad; omit camera for quad.
@@ -507,6 +508,24 @@ fn export(
     fs::write(dir.join("material.json"), manifest)?;
     Ok(())
 }
+/// The main colors of a picture as graph text, from dark to light.
+fn colors(rgb: &[u8], count: usize) -> String {
+    let palette = matdesk::palette(rgb, count);
+    let (mut list, mut stops, mut below) = (String::new(), String::new(), 0.);
+    for ([r, g, b], share) in &palette {
+        list += &format!("srgb({r},{g},{b}) {:.0}%\n", 100. * share);
+        // Each color sits in the middle of its share.
+        let stop = format!("{:.2}", below + share / 2.);
+        stops += &format!(",{},srgb({r},{g},{b})", stop.trim_start_matches('0'));
+        below += share;
+    }
+    if palette.len() > 1 {
+        list +=
+            &format!("In these shares, on any gray field x: gradient_stops(equalize(x){stops})\n");
+    }
+    list
+}
+
 fn render(args: &[String], opts: &Options, workspace: &mut Workspace) -> Result<()> {
     if args == ["--help"] || args == ["-h"] {
         println!("{HELP}");
@@ -559,6 +578,22 @@ fn render(args: &[String], opts: &Options, workspace: &mut Workspace) -> Result<
         } else {
             print!("{}", entry.documentation());
         }
+        return Ok(());
+    }
+    if let [file, flag, count @ ..] = args
+        && flag == "--palette"
+    {
+        const USAGE: &str = "usage: matdesk PHOTO --palette [COUNT], COUNT from 2 to 12";
+        let count = match count {
+            [] => 6,
+            [count] => count.parse().map_err(|_| USAGE)?,
+            _ => return Err(USAGE.into()),
+        };
+        if !(2..=12).contains(&count) {
+            return Err(USAGE.into());
+        }
+        let photo = iteration::Image::read(Path::new(file))?;
+        print!("{}", colors(&photo.rgb, count));
         return Ok(());
     }
     if let [file, flag, json @ ..] = args

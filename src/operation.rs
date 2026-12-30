@@ -9,6 +9,8 @@ pub(crate) enum Family {
     Source,
     Scalar,
     Color,
+    /// Whole colors at once, in even steps.
+    Tint,
     Material,
     Stone,
     Organic,
@@ -83,6 +85,9 @@ impl Node {
             | Self::Clamp { .. } => (Scalar, Inputs, 1),
 
             Self::Rgb(_) => (Color, Always, 1),
+            Self::Equalize { .. } => (Tint, Never, 16),
+            Self::ColorAdjust { .. } => (Tint, Inputs, 16),
+            Self::MatchColor { .. } => (Tint, Never, 32),
             Self::GradientMap { .. }
             | Self::RgbChannels { .. }
             | Self::NormalEncode { .. }

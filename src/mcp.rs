@@ -474,6 +474,13 @@ impl Server {
             }
             .into());
         };
+        let ending = path.rsplit('.').next().map(str::to_ascii_lowercase);
+        if matches!(ending.as_deref(), Some("png" | "jpg" | "jpeg")) {
+            return self.look_at_photo(path, args);
+        }
+        if args.get("colors").is_some() {
+            return Err("colors works when path is a picture".into());
+        }
         let (view, step) = (args.text("view")?, args.text("step")?);
         if view.is_some() && step.is_some() {
             return Err("give either view or step".into());
@@ -609,6 +616,50 @@ impl Server {
                 full[0], full[1], shown[0], shown[1]
             );
         }
+        Ok(Answer {
+            text,
+            picture: Some(png),
+        })
+    }
+
+    /// A picture of the folder with its figures and main colors, or a part of it.
+    fn look_at_photo(&self, path: &str, args: &Arguments) -> Result<Answer> {
+        let used = ["path", "zoom", "center", "size", "colors"];
+        if let Value::Object(given) = args.0
+            && let Some((key, _)) = given.iter().find(|(k, _)| !used.contains(&k.as_str()))
+        {
+            return Err(format!(
+                "{key} works with graphs; a picture takes {}",
+                used.join(", ")
+            )
+            .into());
+        }
+        let zoom = args.number("zoom")?.unwrap_or(1.);
+        if !(1. ..=16.).contains(&zoom) {
+            return Err("zoom is 1 to 16".into());
+        }
+        let count = args.size("colors", 2, 12)?.unwrap_or(6);
+        let size = args.size("size", 128, 1024)?.unwrap_or(512) as f64;
+        let photo = self.reference(path)?;
+        let whole = Image {
+            dimensions: [photo.w as u32, photo.h as u32],
+            format: Format::Rgb8,
+            bytes: photo.rgb,
+        };
+        let part = whole
+            .dimensions
+            .map(|n| (f64::from(n) / zoom).round().max(1.) as u32);
+        let mut image = crop(whole, part, args.center()?);
+        let mut text = figures::of_photo(&image, count as usize);
+        let from = image.dimensions.map(|n| n as usize);
+        let share = (size / from[0].max(from[1]) as f64).min(1.);
+        if share < 1. {
+            let to = from.map(|n| ((n as f64 * share).round() as usize).max(1));
+            image.bytes = resize(from, &image.bytes, to);
+            image.dimensions = to.map(|n| n as u32);
+        }
+        text += "\n";
+        let (png, _) = small_enough(&image)?;
         Ok(Answer {
             text,
             picture: Some(png),

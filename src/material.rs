@@ -200,6 +200,9 @@ impl Node {
             Splatter { vary, .. } | StampTops { vary, .. } => vec![*vary],
             StampRegions { .. }
             | GradientMap { .. }
+            | ColorAdjust { .. }
+            | Equalize { .. }
+            | MatchColor { .. }
             | Noise(_)
             | Vertical
             | Random { .. }

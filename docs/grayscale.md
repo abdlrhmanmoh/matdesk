@@ -21,6 +21,10 @@ The [compact syntax](incremental.md) still applies. Optional labels can be suppl
 - `warp(input,x,y,amount)` samples the repeating input at `uv + amount*(x,y)`. The signed displacement fields are **not** automatically centered; use `noise(7,8)-.5` for bipolar motion. Amount 0.1 with x=1 samples 10% of the tile width to the right (features move left).
 - `directional_warp(input,map,amount,degrees)` uses `(x,y) = map*(cos(angle),sin(angle))`, clockwise degrees from right in UV space.
 
+## Even shares
+
+`equalize(x)` gives each place the share of the tile that is darker than it. Every value then covers the same area: `smoothstep(equalize(x),.3,.31)` leaves 30% black, and in `gradient_stops(equalize(x),...)` the distance between two stops is the share of the tile between them. A tone that covers over a fifth of the tile keeps one value.
+
 ## Directional filters and flow
 
 See [the comparison](../examples/flow.matdesk) and [wrapped sampling tests](../tests/flow.rs).
