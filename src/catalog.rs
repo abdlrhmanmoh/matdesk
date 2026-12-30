@@ -62,6 +62,7 @@ impl NodeInfo {
             "levels" => "black < white",
             "fbm" | "gradient_noise" => "periods fit u32 at every octave",
             "splatter" => "1..=16 pattern/mask variants",
+            "stamp_tops" => "1..=16 pattern/mask variants, the same as in splatter",
             "stamp_regions" => "1..=16 masks, the same as in splatter",
             _ => "",
         }
@@ -156,6 +157,12 @@ impl Args {
         match self.options.get(i) {
             Some(Some(Value::Integer(value))) => Ok(*value),
             _ => Err(format!("expected option {}", i + 1)),
+        }
+    }
+    pub fn option_number(&self, i: usize) -> Parsed<f32> {
+        match self.options.get(i) {
+            Some(Some(Value::Number(value))) => Ok(*value),
+            _ => Err(format!("expected numeric option {}", i + 1)),
         }
     }
     pub fn u32(&self, i: usize) -> Parsed<u32> {
