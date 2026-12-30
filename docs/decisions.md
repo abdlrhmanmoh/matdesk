@@ -63,6 +63,13 @@ Placement uses an editable multi-output generator and ordinary gray coordinates.
 - A violation is `Error::Argument` (`kind: "invalid_parameter"`), located at the call that passed the value rather than inside the called graph.
 - JSON for `--interface` and `--inspect` has a fixed field order and shares one parameter shape. New fields may be added; existing ones keep their meaning. Discovery reads types from declarations and no longer guesses them from names.
 
+## Stamps
+
+- `filter=area` is opt-in: version 1 graphs keep bilinear stamps bit for bit. Making it the default is a candidate for language version 2, together with any other default worth changing.
+- Area reads box-averaged copies at power-of-two reductions per axis, made on demand, with up to 2x2 bilinear taps for the remainder. Copies hold the pattern multiplied by its mask.
+- Settings on calls with a repeated tail are name-only options (`NodeInfo::options`, `Entry::options`). They always have a default and never take a position, so adding one cannot change an existing call.
+- Stamps carry their candidate index. `stamp_regions` returns it as a region identity instead of adding a new field type, so every region tool works on stamps. Identities use a value range of their own, apart from the draws a layout makes with the same seed.
+
 ## Operation table
 
 - `src/operation.rs` holds one exhaustive match from `Node` to the kernel module that computes it, when uniform inputs give a uniform result, and its eviction cost. `Node::kind` and `Node::parameters` are exhaustive too. There are no catch-all defaults: treating a position-dependent kernel as uniform by default would render a flat picture without any error.
@@ -72,5 +79,5 @@ Placement uses an editable multi-output generator and ordinary gray coordinates.
 ## Discovery and verification
 
 - Bitmap files are supplied by the CLI or Rust caller as [explicit snapshots](raster.md), not opened from a graph expression. Resampling and decoded sample values are part of node identity. Binding paths are not. Linear RGB8 data packing is opt-in; ordinary Color PNG output retains the sRGB transfer.
-- Discovery is compiled from descriptors: 54 built-in DSL calls, 39 catalog calls and 8 editable bundled graphs, 101 entries total. `src/bundled.rs` registers bundled graphs; file-local imports override them at load time and are intentionally not indexed.
+- Discovery is compiled from descriptors: 55 built-in DSL calls, 39 catalog calls and 8 editable bundled graphs, 102 entries total. `src/bundled.rs` registers bundled graphs; file-local imports override them at load time and are intentionally not indexed.
 - The standard checks are `cargo fmt --check`, `cargo test --all-targets` and `cargo clippy --all-targets -- -D warnings`, run locally; no hosted CI workflow is configured.

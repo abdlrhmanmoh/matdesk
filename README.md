@@ -78,6 +78,7 @@ target/release/matdesk examples/worn_canvas.matdesk --interface
 | Task | Guide | Editable graph |
 | --- | --- | --- |
 | Place stitches and stamps along a path | [Paths](docs/path.md) · [Splatter](docs/splatter.md) | [Curve scatter](examples/curve_scatter.matdesk) |
+| Vary the color of every scattered piece | [Small stamps and identities](docs/splatter.md#small-stamps) | [Leaf litter](examples/leaf_litter.matdesk) |
 | Give each tile its own relief | [Regions](docs/regions.md) | [Flood fill](examples/regions.matdesk) |
 | Add wear from curvature and occlusion | [Map-driven wear](docs/wear.md) | [Worn paint](examples/wear.matdesk) |
 | Mix six channels with one height mask | [Material layers](docs/pbr.md#height-aware-material-mixing) | [Layered plates](examples/layers.matdesk) |
