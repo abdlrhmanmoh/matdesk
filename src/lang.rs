@@ -676,7 +676,9 @@ impl<'a> Parser<'a> {
             .ok_or_else(|| match kind {
                 AssetKind::Font => {
                     let known = vector::layout::FONTS.join(", ");
-                    format!("no font {name}; there are {known} and files such as \"name.ttf\"")
+                    format!(
+                        "no font {name}; there are {known}, or copy any .ttf next to the graph and write \"name.ttf\" in quotes"
+                    )
                 }
                 _ => format!(
                     "write the name of the file in quotes, such as \"{name}.{}\"",
@@ -690,7 +692,11 @@ impl<'a> Parser<'a> {
         }
         if AssetKind::of(&name) != Some(kind) {
             let ending = match kind {
-                AssetKind::Font => ".ttf",
+                AssetKind::Font => {
+                    return Err(format!(
+                        "{name}: expected a .ttf file; copy one from this computer or elsewhere next to the graph and write \"name.ttf\""
+                    ));
+                }
                 AssetKind::Drawing => ".svg",
                 AssetKind::Picture => ".png",
             };
