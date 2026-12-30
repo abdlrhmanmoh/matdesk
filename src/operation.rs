@@ -11,6 +11,7 @@ pub(crate) enum Family {
     Color,
     Material,
     Stone,
+    Organic,
     /// Reads flood fill regions as such. Everyone else gets their gray preview.
     Region,
     Adjust,
@@ -91,6 +92,9 @@ impl Node {
             Self::DirectionalBlur { samples: n, .. } | Self::FlowWarp { steps: n, .. } => {
                 (Material, Inputs, 4 + 8 * u64::from(*n))
             }
+
+            Self::Fractal { octaves, .. } => (Organic, Never, 16 * u64::from(*octaves)),
+            Self::Voronoi { .. } => (Organic, Never, 24),
 
             Self::Cells { .. } => (Stone, Never, 16),
             Self::EdgeDetect { .. } | Self::HistogramScan { .. } => (Stone, Inputs, 1),

@@ -23,6 +23,7 @@ mod lang;
 mod material;
 mod minify;
 mod operation;
+mod organic;
 mod parallel;
 mod parameter;
 mod path;
@@ -44,6 +45,7 @@ pub use field::{Field, Filter as BitmapFilter, Noise, Pixels};
 pub use graph::{
     BevelProfile, BevelSide, BinaryOp, Extremum, Graph, Node, Run, StampFilter, UnaryOp,
 };
+pub use organic::{FractalStyle, VoronoiOutput};
 pub use parallel::{DEFAULT_MAX_THREADS, EngineConfig};
 pub use parameter::{Parameter, ParameterKind};
 pub use session::{Edit, Session};

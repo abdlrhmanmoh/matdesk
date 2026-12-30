@@ -461,6 +461,8 @@ impl Node {
             | Self::Vertical
             | Self::Noise(_)
             | Self::GradientNoise { .. }
+            | Self::Fractal { .. }
+            | Self::Voronoi { .. }
             | Self::Fbm { .. }
             | Self::Wave { .. }
             | Self::Cells { .. }
