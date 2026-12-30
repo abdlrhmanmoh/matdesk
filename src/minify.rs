@@ -18,6 +18,18 @@ pub(crate) struct Patch<'a, T, const N: usize> {
     source: Source<'a, T>,
     split: fn(T) -> [f32; N],
     levels: HashMap<[u32; 2], Level>,
+    /// Whether the patch goes on with its other edge.
+    repeats: bool,
+}
+
+/// Offsets of the taps that cover what a prepared copy leaves of a footprint, two a side.
+/// `step` is the patch UV per output texel.
+pub(crate) fn taps(rest: [f64; 2], step: [f64; 2]) -> Vec<[f64; 2]> {
+    if rest == [0.; 2] {
+        return vec![[0.; 2]];
+    }
+    let [u, v] = [0, 1].map(|a: usize| 0.25 * rest[a] * step[a]);
+    vec![[-u, -v], [u, -v], [-u, v], [u, v]]
 }
 
 /// Bilinear position with clamp-to-edge addressing.
@@ -27,6 +39,14 @@ pub(crate) fn axis(uv: f64, n: u32) -> (usize, usize, f64) {
     (a, (a + 1).min(n as usize - 1), p - a as f64)
 }
 
+/// The same with the other edge as the neighbor.
+fn ring(uv: f64, n: u32) -> (usize, usize, f64) {
+    let p = uv.rem_euclid(1.) * f64::from(n) - 0.5;
+    let (n, a) = (i64::from(n), p.floor() as i64);
+    let wrap = |i: i64| i.rem_euclid(n) as usize;
+    (wrap(a), wrap(a + 1), p - p.floor())
+}
+
 impl<'a, T: Copy + Sync, const N: usize> Patch<'a, T, N> {
     pub fn new(dims: [u32; 2], source: Source<'a, T>, split: fn(T) -> [f32; N]) -> Self {
         Self {
@@ -34,6 +54,13 @@ impl<'a, T: Copy + Sync, const N: usize> Patch<'a, T, N> {
             source,
             split,
             levels: HashMap::new(),
+            repeats: false,
+        }
+    }
+    pub fn repeating(self) -> Self {
+        Self {
+            repeats: true,
+            ..self
         }
     }
     fn uniform(&self) -> bool {
@@ -107,11 +134,11 @@ impl<'a, T: Copy + Sync, const N: usize> Patch<'a, T, N> {
     /// Pattern times mask, and the mask, averaged over bilinear taps of a prepared copy.
     pub fn sample(&self, key: [u32; 2], uv: [f64; 2], taps: &[[f64; 2]]) -> ([f64; N], f64) {
         match self.levels.get(&key) {
-            Some(level) => average(level.dims, uv, taps, |i| {
+            Some(level) => average(level.dims, uv, taps, self.repeats, |i| {
                 let texel = &level.data[i * (N + 1)..][..N + 1];
                 (std::array::from_fn(|j| texel[j]), texel[N])
             }),
-            None => average(self.dims, uv, taps, |i| self.texel(i)),
+            None => average(self.dims, uv, taps, self.repeats, |i| self.texel(i)),
         }
     }
 }
@@ -120,10 +147,12 @@ fn average<const N: usize>(
     [w, h]: [u32; 2],
     [u, v]: [f64; 2],
     taps: &[[f64; 2]],
+    repeats: bool,
     texel: impl Fn(usize) -> ([f32; N], f32),
 ) -> ([f64; N], f64) {
     let share = 1. / taps.len() as f64;
     let (mut color, mut alpha) = ([0.; N], 0.);
+    let axis = if repeats { ring } else { axis };
     for [du, dv] in taps {
         let (l, r, tx) = axis(u + du, w);
         let (t, b, ty) = axis(v + dv, h);

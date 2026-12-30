@@ -125,6 +125,12 @@ Placement uses an editable multi-output generator and ordinary gray coordinates.
 - The sphere of the preview is displaced per pixel instead of by a mesh, so a control for its density trades time for precision and never shows edges. Depth comes from `surface`, not from a preview setting; exaggeration is a view option and leaves the files alone.
 - `transmission` is a map like `opacity`, `ior` and `thickness` are numbers of the whole material and stand with its size in `surface`. The tint is `base_color`, as renderers have it, not another map.
 
+## Regions as a whole
+
+- Region tools that place something work on whole pieces, joined across edges and gaps, in one pass (`src/region/place.rs`). The two older ones keep their per-part frames without a setting, because saved materials rely on them.
+- A setting for each piece is a gray input that counts by its mean there, not a map with a range of its own: `region_random` and any other region tool then feed any setting.
+- Name-only settings may be fields. Left out, they allocate nothing.
+
 ## Operation table
 
 - `src/operation.rs` holds one exhaustive match from `Node` to the kernel module that computes it, when uniform inputs give a uniform result, and its eviction cost. `Node::kind` and `Node::parameters` are exhaustive too. There are no catch-all defaults: treating a position-dependent kernel as uniform by default would render a flat picture without any error.
@@ -134,5 +140,5 @@ Placement uses an editable multi-output generator and ordinary gray coordinates.
 ## Discovery and verification
 
 - Bitmap files are supplied by the CLI or Rust caller as [explicit snapshots](raster.md), not opened from a graph expression. Resampling and decoded sample values are part of node identity. Binding paths are not. Linear RGB8 data packing is opt-in; ordinary Color PNG output retains the sRGB transfer.
-- Discovery is compiled from descriptors: 71 built-in DSL calls, 39 catalog calls and 58 editable bundled graphs, 168 entries total. `src/bundled.rs` registers bundled graphs; file-local imports override them at load time and are intentionally not indexed.
+- Discovery is compiled from descriptors: 73 built-in DSL calls, 39 catalog calls and 58 editable bundled graphs, 170 entries total. `src/bundled.rs` registers bundled graphs; file-local imports override them at load time and are intentionally not indexed.
 - The standard checks are `cargo fmt --check`, `cargo test --all-targets` and `cargo clippy --all-targets -- -D warnings`, run locally; no hosted CI workflow is configured.

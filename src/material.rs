@@ -61,6 +61,11 @@ impl Node {
             } => vec![*length, *degrees],
             HeightMask { contrast, .. } => vec![*contrast],
             RegionGradient { degrees, .. } => vec![*degrees],
+            RegionTilt { steer: s, .. } => vec![s.degrees, s.random, s.map_degrees],
+            RegionColor { plan: p, .. } => vec![p.hue, p.saturation, p.brightness],
+            RegionLaid { plan: p, .. } => {
+                vec![p.random_turn, p.random_scale, p.random_shift, p.vary]
+            }
             Wave { phase, .. } => vec![*phase],
             Cells { jitter, .. } | Voronoi { jitter, .. } => vec![*jitter],
             Fractal { roughness, .. } => vec![*roughness],
@@ -155,6 +160,7 @@ impl Node {
             | RegionStat { .. }
             | RegionMap { .. }
             | RegionRandom { .. }
+            | RegionValue { .. }
             | Fbm { .. }
             | NormalMix { .. }
             | Blend { .. }
@@ -218,6 +224,29 @@ impl Node {
             }
             RegionGradient { degrees, .. } if !DEGREES.contains(degrees as f64) => {
                 "region gradient degrees must be in 0..=360"
+            }
+            RegionTilt { steer: s, .. }
+                if ![s.degrees, s.random]
+                    .iter()
+                    .all(|&d| DEGREES.contains(d as f64))
+                    || !SIGNED_DEGREES.contains(s.map_degrees as f64) =>
+            {
+                "region_gradient degrees and random must be in 0..=360, map_degrees in -360..=360"
+            }
+            RegionColor { plan: p, .. }
+                if ![p.hue, p.saturation, p.brightness]
+                    .iter()
+                    .all(|&x| UNIT_INTERVAL.contains(x as f64)) =>
+            {
+                "region_color hue, saturation and brightness must be in 0..=1"
+            }
+            RegionLaid { plan: p, .. }
+                if !DEGREES.contains(p.random_turn as f64)
+                    || ![p.random_scale, p.random_shift, p.vary]
+                        .iter()
+                        .all(|&x| UNIT_INTERVAL.contains(x as f64)) =>
+            {
+                "region_map random_turn must be in 0..=360, random_scale, random_shift and vary in 0..=1"
             }
             HistogramRange { low, high, .. } if low >= high => "histogram_range low < high",
             HistogramCompress { low, high, .. }
