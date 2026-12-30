@@ -71,6 +71,10 @@ fn arguments(text: &str) -> impl Iterator<Item = &str> {
 }
 struct Loader<'a> {
     observe: &'a mut dyn FnMut(&Path),
+    /// Canonical directory that every file must lie in.
+    root: Option<PathBuf>,
+    /// Text that stands in for one file, by canonical path.
+    draft: Option<(PathBuf, &'a str)>,
     active: Vec<PathBuf>,
     loaded: HashMap<PathBuf, Arc<Definition>>,
 }
@@ -78,7 +82,20 @@ impl Loader<'_> {
     fn file(&mut self, path: &Path) -> Result<Arc<Definition>, Error> {
         (self.observe)(path);
         let io = |e| err(format!("{}: {e}", path.display()));
-        let key = path.canonicalize().map_err(io)?;
+        let draft = self.draft.as_ref().filter(|(key, _)| key == path);
+        let key = match (&self.root, draft) {
+            (_, Some((key, _))) => key.clone(),
+            (None, None) => path.canonicalize().map_err(io)?,
+            // One answer for missing and forbidden, so that a graph cannot probe the disk.
+            (Some(root), None) => path
+                .canonicalize()
+                .ok()
+                .filter(|key| key.starts_with(root) && key.is_file())
+                .ok_or_else(|| {
+                    let name = path.strip_prefix(root).unwrap_or(path);
+                    err(format!("{}: no such graph in the folder", name.display()))
+                })?,
+        };
         if let Some(def) = self.loaded.get(&key) {
             return Ok(def.clone());
         }
@@ -93,7 +110,10 @@ impl Loader<'_> {
             return Err(err("import depth limit"));
         }
         self.active.push(key.clone());
-        let source = fs::read_to_string(&key).map_err(io)?;
+        let source = match &self.draft {
+            Some((draft, text)) if *draft == key => (*text).to_owned(),
+            _ => fs::read_to_string(&key).map_err(io)?,
+        };
         let def = Definition::parse(&source, Some((self, key.parent().unwrap()))).map_err(|e| {
             Error::File {
                 path: key.clone(),
@@ -160,10 +180,38 @@ impl Definition {
     pub fn load(path: &Path, observe: &mut dyn FnMut(&Path)) -> Result<Arc<Self>, Error> {
         Loader {
             observe,
+            root: None,
+            draft: None,
             active: Vec::new(),
             loaded: HashMap::new(),
         }
         .file(path)
+    }
+    /// Load `path` below the canonical `root`, refusing files outside it. `draft` replaces
+    /// the text of the file, which need not exist yet.
+    pub fn load_within(root: &Path, path: &Path, draft: Option<&str>) -> Result<Arc<Self>, Error> {
+        let path = root.join(path);
+        let draft = match (draft, path.parent(), path.file_name()) {
+            (Some(text), Some(dir), Some(name)) => {
+                let dir = dir
+                    .canonicalize()
+                    .map_err(|e| err(format!("{}: {e}", dir.display())))?;
+                if !dir.starts_with(root) {
+                    return Err(err("expected a file inside the folder"));
+                }
+                Some((dir.join(name), text))
+            }
+            _ => None,
+        };
+        let path = draft.as_ref().map_or(path, |(key, _)| key.clone());
+        Loader {
+            observe: &mut |_| {},
+            root: Some(root.into()),
+            draft,
+            active: Vec::new(),
+            loaded: HashMap::new(),
+        }
+        .file(&path)
     }
     pub fn inline(source: &str) -> Result<Self, Error> {
         Self::parse(source, None)

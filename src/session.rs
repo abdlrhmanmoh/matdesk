@@ -107,6 +107,26 @@ impl Session {
                 cause: Box::new(e),
             })
     }
+    /// Load a graph that may only read files inside `folder`, imports and links included.
+    /// `draft` stands in for the text of the file, to check an edit before saving it.
+    pub fn load_within(
+        &mut self,
+        folder: &std::path::Path,
+        path: impl AsRef<std::path::Path>,
+        draft: Option<&str>,
+        edits: &[(String, String)],
+    ) -> Result<(), Error> {
+        let path = path.as_ref();
+        let root = folder
+            .canonicalize()
+            .map_err(|e| Error::Composite(format!("{}: {e}", folder.display())))?;
+        let definition = Definition::load_within(&root, path, draft)?;
+        self.replace_with_parameters(definition, edits)
+            .map_err(|e| Error::File {
+                path: path.into(),
+                cause: Box::new(e),
+            })
+    }
     /// Replace a complete inline graph with numeric root overrides.
     pub fn replace_inline(
         &mut self,
