@@ -83,6 +83,13 @@ Placement uses an editable multi-output generator and ordinary gray coordinates.
 - A bundled or shared graph keeps its pixels, control types and defaults once it is on `main`. Improvements get a new name. Saved materials call these graphs by name and hold no copy, so an edit would change them without a trace.
 - `tests/frozen/results.txt` stores the mean and 48 samples per channel of a 96x72 render in thousandths, with a slack of 2, because math libraries differ in the last bits. It complements the exact [visual baseline](visual-regression.md), which needs the reference platform. The rows were checked against `c639cc8`, before any of the agent-facing work.
 
+## Review of steps
+
+- Warnings are hints, never errors: a control at zero may switch a layer off on purpose. They go to stderr, so stdout and exit codes stay as they were.
+- Constants and what follows from them alone are stored as one value. A full plane that holds one value everywhere therefore came from inputs that vary, which is exactly the mistake worth reporting, at no extra cost.
+- Steps of called graphs are judged by their ports only. A shared graph may switch off parts of itself.
+- Captions use a small built-in bitmap font. The library stays free of image, font and file dependencies.
+
 ## Operation table
 
 - `src/operation.rs` holds one exhaustive match from `Node` to the kernel module that computes it, when uniform inputs give a uniform result, and its eviction cost. `Node::kind` and `Node::parameters` are exhaustive too. There are no catch-all defaults: treating a position-dependent kernel as uniform by default would render a flat picture without any error.

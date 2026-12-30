@@ -40,6 +40,26 @@ impl Value {
             Self::Path(_) | Self::Layout(_) | Self::Region(_) => return None,
         })
     }
+    /// Why nothing is to be seen, for a value that should vary. Values stored as one texel
+    /// follow from constants alone and are not checked.
+    pub(crate) fn blank(&self) -> Option<String> {
+        fn same<T: Copy + PartialEq>(pixels: Pixels<T>) -> Option<T> {
+            let first = *pixels.get(0)?;
+            let varied = pixels.uniform().is_some() || pixels.iter().any(|x| *x != first);
+            (!varied).then_some(first)
+        }
+        match self {
+            Self::Gray(f) => {
+                let value = same(f.pixels())?;
+                Some(format!("{} everywhere", (value * 1000.).round() / 1000.))
+            }
+            Self::Color(f) => same(f.pixels()).map(|_| "one color everywhere".into()),
+            Self::Normal(f) => same(f.pixels()).map(|_| "flat everywhere".into()),
+            Self::Region(r) => (r.count() == 0).then(|| "no regions found".into()),
+            Self::Layout(stamps) => stamps.is_empty().then(|| "no stamps left".into()),
+            Self::Path(_) => None,
+        }
+    }
     /// Spread a one-texel value over a domain.
     pub(crate) fn spread(self, w: u32, h: u32) -> Result<Self, Error> {
         Ok(match self {
