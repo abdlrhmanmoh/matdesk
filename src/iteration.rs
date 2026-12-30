@@ -47,10 +47,12 @@ pub fn execute(args: &[String], opts: &Options) -> Result<()> {
     if opts.watch && args.first().is_none_or(|s| s == "-" || s.starts_with("--")) {
         return Err("--watch requires a graph file".into());
     }
-    render(args, opts, &mut workspace)?;
     if !opts.watch {
-        return Ok(());
+        // One render has no later run to serve, so release fields after their last reader.
+        workspace.session.set_cache_budget(0);
+        return render(args, opts, &mut workspace);
     }
+    render(args, opts, &mut workspace)?;
     loop {
         std::thread::sleep(Duration::from_millis(250));
         if workspace.files.changed()
