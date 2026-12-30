@@ -1,0 +1,97 @@
+# شارع النيل / Nile Street — fired glass on a folded steel plate
+matdesk 1
+graph ArabicSign(
+  seed: int = 73 "Fracture pattern",
+  wear: number 0..1 = .5 "Enamel loss",
+  runs: number 0..1 = .78 "Iron wash",
+  gloss: number 0..1 = .8 "Enamel polish",
+  blue: color = srgb(8,48,110) "Cobalt enamel",
+  faded: color = srgb(24,94,154) "Faded enamel",
+  porcelain: color = srgb(245,242,227) "Ivory white lettering",
+  umber: color = srgb(60,29,20) "Old scale",
+  sienna: color = srgb(140,59,26) "Red oxide",
+  ochre: color = srgb(201,114,50) "Fresh oxide"
+)
+surface(width=.6,height=.6,depth=.004)
+
+# Rolled edge, corner screws and the scalloped keyline
+edge = 0-rounded_box(.5,.5,.998,.998,.036)
+lip = smoothstep(edge,.001,.015)
+pressed = 1-smoothstep(abs(edge-.027),.002,.013)
+bolt = min(circle(.062,.062,.016),circle(.938,.062,.016),circle(.062,.938,.016),circle(.938,.938,.016))
+key = max(rounded_box(.5,.5,.875,.875,.035),.061-bolt)
+line = 1-smoothstep(abs(key),.005,.0065)
+# شارع النيل — Noto Naskh Arabic Bold, shaped RTL and outlined for a self-contained sign
+# شارع
+top = svg("<svg viewBox='-100 0 2100 968'><path fill='black' stroke='black' stroke-width='22' stroke-linejoin='round' d='M225 946Q99 946 26 888Q-46 829 -46 729Q-46 628 34 551Q0 537 -26 514Q-52 491 -65 466Q-78 440 -78 417Q-78 388 -66 356Q-53 323 -32 294Q-10 264 17 244Q56 215 100 215Q175 215 262 303L240 340Q208 329 180 324Q152 319 128 319Q90 319 61 326Q32 333 -2 349Q1 400 37 434Q72 468 133 481Q180 456 231 436Q282 416 340 399Q352 414 352 447Q352 487 313 510Q305 516 285 524Q266 532 238 542Q145 574 99 600Q53 627 31 658Q8 689 8 724Q8 777 64 808Q120 838 227 838Q271 838 316 832Q361 826 473 804L487 843Q395 893 327 920Q258 946 225 946ZM686 846Q668 846 628 825Q588 805 541 770L558 730Q618 743 666 743Q745 743 799 709Q853 674 878 608Q870 594 861 579Q852 565 842 550Q811 508 786 469Q762 431 762 401Q762 373 786 346Q811 320 850 302Q857 322 866 348Q875 374 885 400Q895 426 902 446Q916 481 925 515Q934 549 934 579Q934 652 902 714Q870 776 814 811Q757 846 686 846ZM1296 654Q1232 654 1193 635Q1154 616 1135 585Q1117 553 1111 513Q1109 495 1104 453Q1099 411 1093 357Q1087 304 1080 249Q1074 194 1069 150Q1063 106 1060 84Q1120 49 1187 22Q1191 127 1193 233Q1196 338 1202 445L1206 518Q1225 533 1247 538Q1268 543 1298 543Q1304 543 1304 550V646Q1304 654 1296 654ZM1668 32L1738 98L1668 164L1598 98Z M1570 139L1640 205L1570 271L1500 205Z M1766 139L1836 205L1766 271L1696 205Z M1531 662Q1480 662 1409 632Q1387 642 1354 648Q1320 654 1286 654Q1278 654 1278 646V550Q1278 543 1286 543Q1335 543 1360 537Q1384 532 1399 518Q1411 508 1421 494Q1430 481 1452 447Q1459 436 1471 430Q1483 423 1497 423Q1512 423 1530 434Q1513 473 1500 502Q1488 531 1479 548Q1508 550 1537 550Q1558 550 1575 548Q1592 546 1613 540Q1621 530 1635 500Q1649 470 1672 413Q1677 401 1691 393Q1705 385 1724 385Q1747 385 1762 395Q1749 423 1738 454Q1726 485 1717 516Q1757 534 1808 544Q1859 553 1916 559Q1883 501 1860 460Q1836 419 1836 398Q1836 375 1865 347Q1894 320 1933 302Q1951 382 1961 427Q1971 471 1974 494Q1978 516 1978 529Q1978 544 1971 569Q1964 595 1953 620Q1943 646 1933 662Q1869 662 1802 649Q1735 636 1678 614Q1672 627 1666 637Q1658 647 1618 655Q1578 662 1531 662Z'/></svg>",.386,y=.300)
+# النيل
+name = svg("<svg viewBox='0 0 2000 986'><path fill='black' stroke='black' stroke-width='29' stroke-linejoin='round' d='M246 957Q140 957 85 905Q29 852 29 753Q29 727 37 691Q44 655 59 609L111 619Q95 662 95 699Q95 840 249 840Q316 840 367 830Q419 820 464 796Q498 779 532 751L506 634Q502 611 488 548Q474 485 453 381Q447 350 439 311Q432 273 424 236Q416 198 411 170Q406 142 406 131Q406 89 444 59Q481 29 533 29Q544 63 556 93Q568 124 581 151L543 175Q553 269 565 364Q576 459 587 555Q636 580 688 580Q699 580 699 588V689Q699 697 688 697Q666 697 644 693Q622 688 597 676L598 713Q601 780 552 837Q504 893 424 925Q383 941 339 949Q295 957 246 957ZM790 779L868 847L790 915L712 847Z M994 769L1072 837L994 905L916 837Z M679 697Q669 697 669 689V588Q669 580 679 580Q735 580 783 577Q831 575 862 562Q885 552 898 534Q910 517 929 485Q948 452 962 445Q976 437 995 437Q1024 437 1043 451Q1027 484 1014 509Q1000 535 991 554Q1048 580 1115 580Q1124 580 1124 588V689Q1124 697 1115 697Q1025 697 943 628L934 641Q901 678 842 688Q783 697 679 697ZM1282 351Q1222 309 1191 279Q1219 256 1240 237Q1262 217 1280 199Q1293 211 1314 229Q1335 247 1365 271Q1351 288 1330 308Q1309 328 1282 351ZM1104 697Q1095 697 1095 689V588Q1095 580 1104 580Q1181 580 1220 556Q1235 547 1247 528Q1259 509 1274 484Q1293 452 1307 445Q1321 437 1340 437Q1367 437 1387 451Q1374 476 1361 502Q1347 528 1334 554Q1392 580 1460 580Q1469 580 1469 588V689Q1469 697 1460 697Q1370 697 1288 628Q1281 638 1275 646Q1268 654 1262 661Q1247 676 1206 687Q1164 697 1104 697ZM1449 697Q1439 697 1439 689V588Q1439 580 1449 580Q1501 580 1573 557Q1568 528 1564 498Q1560 469 1554 440Q1549 411 1530 325Q1511 239 1481 95Q1511 77 1548 61Q1584 45 1621 29Q1624 111 1626 184Q1628 257 1631 321Q1633 384 1634 439Q1636 493 1636 540Q1636 608 1589 666Q1578 680 1539 689Q1501 697 1449 697ZM1848 697Q1842 595 1836 517Q1830 439 1825 374Q1819 309 1812 247Q1804 185 1796 114Q1793 89 1810 70Q1827 51 1857 40Q1887 29 1923 29Q1932 60 1944 91Q1957 122 1971 151L1930 177Q1932 260 1931 389Q1930 519 1924 689Z'/></svg>",.603,y=.615)
+rules = svg("<svg viewBox='0 0 1000 1000'><path d='M125 308Q193 306 249 302L260 308L249 314Q193 310 125 308Z M266 308L279 295L292 308L279 321Z M875 308Q807 306 751 302L740 308L751 314Q807 310 875 308Z M734 308L721 295L708 308L721 321Z'/></svg>",1)
+print = max(top,name,line,rules)
+grain = fractal(51,228,octaves=4,roughness=.74)-.5
+skin = fractal(19,72,octaves=4,roughness=.63)-.5
+cloud = fractal(97,5,octaves=6)-.5
+wash = fractal(61,88,4,octaves=5)-.5
+scuff = @Scratches(seed=24,count=203,length=.085,deep=.36)
+rub = smoothstep(grain*.46+skin*.48+cloud*.25+scuff,.195,.39)
+white = warp(print,skin,grain,.0016)*(1-scuff*.24-rub*.28)
+
+# Impacts cluster on the rolled lip and around the mechanical fixings
+rim = 1-smoothstep(edge,.012,.08)
+mount = 1-smoothstep(bolt,0,.038)
+blow = min(rounded_box(.211,.555,.085,.032,.011),rounded_box(.642,.416,.048,.032,.009),circle(.343,.122,.024),rounded_box(.582,.861,.074,.018,.008),circle(.318,.467,.022),circle(.546,.762,.013))
+impact = 1-smoothstep(warp(blow,skin+cloud,island-.5,.043),-.015,.025)
+island = fractal($seed,17,octaves=6,roughness=.62) | auto_levels()
+flake = fractal(43,66,octaves=5,roughness=.73) | auto_levels()
+stress = island*.59+flake*.28+grain*.21+rim*(.125+cloud*.29)+line*.029+mount*.224+impact*.297+(.5-smoothstep(edge,.001,.012))*.147+$wear*.22
+chip = smoothstep(stress,.758,.783)
+root = smoothstep(stress,.728,.767)
+crust = smoothstep(stress+skin*.15,.777,.855)
+oxide = fractal(211,103,octaves=5,roughness=.68) | auto_levels()
+# Three sizes of runoff adapted from Matdesk's rusting_paint
+# Only let the face of this plate feed its own runs
+drain = smoothstep(rounded_box(.5,.944,1.15,.112,.02),-.023,.005)
+heavy = smoothstep(blur(chip,.0035),.19,.61)*drain*lip
+lanes = smoothstep(wash,-.09,.14)
+supply = smoothstep(fractal(228,27,5,octaves=4),.27,.67)
+feed = heavy*(.24+.76*lanes)
+reach = clamp(supply*.54+lanes*.39+heavy*.14,0,1)
+thread = fractal(84,212,4,octaves=4,roughness=.6)
+trickle = extend(feed,.102,90,smooth,map=reach)
+tide = extend(feed,.066,90,none,map=reach)
+trail = (trickle*.38+tide*.18+streak(feed,.113)*.52)*(.18+thread*1.27+skin*.68+grain*.61)
+fan = streak(heavy,.034)
+sway = fractal(14,13,6,octaves=4)-.5
+stain = clamp(warp(blur(trail,.00065)*.81+fan*.27+blur(fan,.004)*.37+blur(trail,.004)*.25,sway+skin*.18,cloud+skin*.46,.011),0,1)*$runs*smoothstep(edge,.006,.041)
+bloom = blur(chip,.006)*(.93+skin*.4+grain*.36)
+dust = @Grime(seed=20,scale=8,amount=.33,grit=.55,softness=.29)
+patina = clamp(.345+cloud*.94+skin*.11+grain*.105+wash*.18-rim*.33+rub*.19,0,1)
+glass = blend(blue,faded,patina)
+legend = blend(glass,porcelain,white)
+soiled = blend(legend,srgb(120,101,72),dust*(.078+white*.15)+rim*.052+scuff*.126+rub*.06)
+tea = blend(soiled,srgb(181,92,30),clamp(stain*.88+bloom*.56,0,.94))
+bleed = blend(tea,srgb(118,48,17),smoothstep(stain+bloom*.41,.19,.88)*.82)
+scale_color = gradient_stops(oxide+grain*.65+skin*.51,.21,umber,.47,sienna,.71,ochre,.8,sienna,.91,umber)
+rust = blend(umber,scale_color,.24+crust*.74)
+undercut = blend(srgb(40,32,26),srgb(130,118,97),smoothstep(flake+skin*.3,.55,.76))
+plate = blend(blend(bleed,undercut,root*.92),rust,chip)
+
+# Slotted heads with a dished seat
+seat = 1-smoothstep(bolt,.001,.006)
+cap = 1-smoothstep(bolt,-.001,.0004)
+head = cap*(1-svg("<svg viewBox='0 0 1000 1000'><path d='M49 55L75 69M930 74L946 50M50 948L74 928M924 934L952 942' fill='none' stroke='black' stroke-width='4'/></svg>",1))
+steel = blend(srgb(83,75,63),srgb(176,169,150),oxide)
+corrode = smoothstep(flake+grain*.33+skin*.32,.47,.75)
+screw = blend(steel,rust,corrode)
+fixing = blend(blend(plate,srgb(34,22,19),seat),screw,head)
+out base_color = fixing
+dome = clamp((0-bolt)*60,0,1)
+shoulder = 1-smoothstep(abs(key),.003,.015)
+body = .249+lip*.28+pressed*.065+shoulder*.034+cloud*.152+skin*.014+grain*.005+white*.019-scuff*.008
+pit = root*.056+chip*(.095-oxide*.066-grain*.14-skin*.048)
+out height = body-pit*(1-cap)+stain*.005-seat*.06+cap*.211+dome*.114-(cap-head)*.114
+out normal = normal(height,$surface.scale,filter=sobel,aspect=$surface.aspect)
+out ao = occlusion(height,.014,$surface.scale,aspect=$surface.aspect)
+polish = .379-$gloss*.245+cloud*.06+grain*.1+wash*.075+dust*.17+scuff*.21+rub*.11
+out roughness = blend(clamp(polish+stain*.24+bloom*.15+root*.12+chip*.37,.1,.96),.38+corrode*.4+(cap-head)*.1,cap) | bits(16)
+out metallic = head*(1-corrode)
