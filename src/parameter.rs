@@ -1,5 +1,5 @@
-//! Declared numeric parameters of a graph: what a caller may set and what it means.
-use crate::{Error, NumberRange, json};
+//! Declared parameters of a graph: what a caller may set and what it means.
+use crate::{Error, Node, NumberRange, json};
 use std::fmt::{self, Write as _};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -7,6 +7,17 @@ pub enum ParameterKind {
     /// Unsigned whole number, exact over all of u64.
     Integer,
     Number,
+    /// A color for the whole tile unless the caller supplies a colored field.
+    Color,
+    /// A value for the whole tile unless the caller supplies a gray field.
+    Gray,
+}
+
+impl ParameterKind {
+    /// Whether a field can stand in for the value.
+    pub(crate) fn is_field(self) -> bool {
+        matches!(self, Self::Color | Self::Gray)
+    }
 }
 
 impl fmt::Display for ParameterKind {
@@ -14,8 +25,29 @@ impl fmt::Display for ParameterKind {
         f.write_str(match self {
             Self::Integer => "integer",
             Self::Number => "number",
+            Self::Color => "color",
+            Self::Gray => "gray",
         })
     }
+}
+
+/// The value behind the default of a field: a number, or `srgb(r,g,b)` with bytes or
+/// `rgb(r,g,b)` with linear numbers, as in any expression.
+pub(crate) fn constant(kind: ParameterKind, text: &str) -> Option<Node> {
+    let text = text.trim();
+    if kind == ParameterKind::Gray {
+        return finite(text).then(|| text.parse().map(Node::Constant).ok())?;
+    }
+    let (name, tail) = text.split_once('(')?;
+    let values: Vec<_> = tail.strip_suffix(')')?.split(',').map(str::trim).collect();
+    let values: [&str; 3] = values.try_into().ok()?;
+    let color = match name.trim_end() {
+        "srgb" => values.map(|v| v.parse::<u8>().ok().map(crate::srgb_byte)),
+        "rgb" => values.map(|v| v.parse().ok().filter(|v: &f32| v.is_finite())),
+        _ => return None,
+    };
+    let [r, g, b] = color;
+    Some(Node::Rgb([r?, g?, b?]))
 }
 
 /// One `key=value` or `key: type range = value "description"` of a graph header.
@@ -54,9 +86,18 @@ impl Parameter {
             parameter.kind = Some(match kind {
                 "int" => ParameterKind::Integer,
                 "number" => ParameterKind::Number,
-                _ => return Err(format!("unknown parameter type {kind}; use int or number")),
+                "color" => ParameterKind::Color,
+                "gray" => ParameterKind::Gray,
+                _ => {
+                    return Err(format!(
+                        "unknown parameter type {kind}; use int, number, color or gray"
+                    ));
+                }
             });
             if !range.trim().is_empty() {
+                if parameter.is_field() {
+                    return Err(format!("{name} is a field and takes no range"));
+                }
                 parameter.range = Some(limits(range).ok_or_else(|| {
                     format!("expected a range such as 0..1 for {name}, got `{range}`")
                 })?);
@@ -66,7 +107,7 @@ impl Parameter {
             text
         };
         value.trim().clone_into(&mut parameter.default);
-        if !finite(&parameter.default) {
+        if !parameter.is_field() && !finite(&parameter.default) {
             return Err(format!("expected finite number for {name}"));
         }
         parameter
@@ -75,9 +116,14 @@ impl Parameter {
         Ok(parameter)
     }
 
+    pub(crate) fn is_field(&self) -> bool {
+        self.kind.is_some_and(ParameterKind::is_field)
+    }
+
     /// Accept or refuse a literal, keeping its spelling out of any float conversion.
     pub(crate) fn check(&self, value: &str) -> Result<(), Error> {
         let fits = match self.kind {
+            Some(kind) if kind.is_field() => constant(kind, value).is_some(),
             Some(ParameterKind::Integer) if value.parse::<u64>().is_err() => false,
             // Limits and literals both parse as f64, so a value equal to a limit fits.
             _ => self
@@ -97,6 +143,8 @@ impl Parameter {
     /// `integer 1..=64`, `number`, or empty when undeclared.
     pub fn accepts(&self) -> String {
         match (self.kind, self.range) {
+            (Some(ParameterKind::Color), _) => "color, srgb(180,105,75) or rgb(.45,.14,.07)".into(),
+            (Some(ParameterKind::Gray), _) => "gray, a number".into(),
             (Some(kind), Some(range)) => format!("{kind} {range}"),
             (Some(kind), None) => kind.to_string(),
             _ => String::new(),

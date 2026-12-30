@@ -354,7 +354,7 @@ fn a_material_is_written_changed_seen_and_exported() {
         (r#""zoom":3"#, "zoom works with"),
         (r#""size":5000"#, "128 to 1024"),
         (r#""set":{"levle":1}"#, "levle"),
-        (r#""set":{"level":"1"}"#, "parameters are numbers"),
+        (r#""set":{"level":"1"}"#, "expected a number, or a color"),
         (r#""veiw":"quad""#, "unknown argument veiw"),
         (r#""view":"quad","step":"h""#, "either"),
         (r#""center":[2,0]"#, "from 0 to 1"),

@@ -220,7 +220,7 @@ fn bundled_and_released_graphs_describe_every_parameter() {
             checked += 1;
         }
     }
-    assert_eq!(checked, 255);
+    assert_eq!(checked, 283);
     for path in [
         "examples/oak/planks.matdesk",
         "examples/marble/slab.matdesk",
@@ -236,4 +236,84 @@ fn bundled_and_released_graphs_describe_every_parameter() {
             );
         }
     }
+}
+
+const PLATE: &str =
+    "graph Plate(tint: color = srgb(255,0,0) \"Paint, main\", dirt: gray = .25, n: int = 2)
+    out base = blend(tint,rgb(0,0,1),dirt); out twice = dirt*2*$n";
+
+fn first(s: &mut Session, name: &str) -> Vec<f32> {
+    let run = s.evaluate(&[name], 3, 2).unwrap();
+    match run.color(name) {
+        Some(f) => f.pixels()[0].to_vec(),
+        None => vec![run.get(name).unwrap().pixels()[0]],
+    }
+}
+
+#[test]
+fn colors_and_maps_have_defaults_that_callers_replace() {
+    let mut s = Session::default();
+    s.replace_inline(PLATE, &[]).unwrap();
+    assert_eq!(first(&mut s, "base"), [0.75, 0., 0.25]);
+    assert_eq!(first(&mut s, "twice"), [1.]);
+    assert_eq!(parameter(&s, "tint").kind, Some(ParameterKind::Color));
+    assert_eq!(parameter(&s, "tint").description, "Paint, main");
+    assert!(
+        s.interface()
+            .starts_with("Plate(dirt=.25, n=2, tint=srgb(255,0,0))")
+    );
+
+    let set = |key: &str, value: &str| [(key.to_string(), value.to_string())];
+    s.replace_inline(PLATE, &set("tint", "rgb(0, .5, 0)"))
+        .unwrap();
+    assert_eq!(first(&mut s, "base"), [0., 0.375, 0.25]);
+    s.replace_inline(PLATE, &set("dirt", "1")).unwrap();
+    assert_eq!(first(&mut s, "base"), [0., 0., 1.]);
+    for bad in ["5", "srgb(256,0,0)", "rgb(1,2)", "red", "rgb(nan,0,0)"] {
+        let error = s.replace_inline(PLATE, &set("tint", bad)).unwrap_err();
+        assert!(error.to_string().contains("srgb(180,105,75)"), "{error}");
+    }
+
+    let mut nested = |call: &str| {
+        let outer = format!(
+            "{}; end; graph Outer(paint: color = srgb(0,255,0)); a=@Plate({call}); out base=a.base",
+            PLATE.replace("graph", "local")
+        );
+        s.replace_inline(&outer, &[])
+            .unwrap_or_else(|e| panic!("{call}: {e}"));
+        first(&mut s, "base")
+    };
+    assert_eq!(nested(""), [0.75, 0., 0.25]);
+    assert_eq!(nested("tint=paint,dirt=0"), [0., 1., 0.]);
+    assert_eq!(
+        nested("tint=rgb_channels(u()*0+.5,0,0),dirt=v()*0"),
+        [0.5, 0., 0.]
+    );
+}
+
+#[test]
+fn field_defaults_are_constants_and_read_without_a_dollar() {
+    for (header, message) in [
+        ("tint: color = noise(7,4)", "srgb("),
+        ("tint: gray 0..1 = .5", "no range"),
+        ("tint: color", "unused"),
+    ] {
+        let source = format!("graph A({header}); out a = 1*1");
+        let result = Session::default().replace_inline(&source, &[]);
+        match message {
+            "unused" => result.unwrap(),
+            _ => assert!(result.unwrap_err().to_string().contains(message)),
+        }
+    }
+    let source = "graph A(dirt: gray = .5); out a = $dirt*2";
+    let error = Session::default().replace_inline(source, &[]).unwrap_err();
+    assert!(error.to_string().contains("without $"), "{error}");
+}
+
+#[test]
+fn a_pipe_prefers_the_required_input() {
+    let mut s = Session::default();
+    s.apply("a=.8*1; b=a | @PatternGrid(columns=1,rows=1,size_x=1,size_y=1); c=b.height")
+        .unwrap();
+    assert_eq!(first(&mut s, "c"), [0.8]);
 }
