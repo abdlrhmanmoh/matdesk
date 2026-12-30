@@ -1,6 +1,11 @@
 # Patchy deposits with fine granular breakup. White = more dirt. Scale in cycles per axis; strengths 0..1 suggested.
 matdesk 1
-graph Dirt(seed=47, scale=6, amount=.5, grit=.35)
+graph Dirt(
+  seed: int = 47 "Pattern variation",
+  scale: int 1..1024 = 6 "Patch cycles per tile axis; higher gives smaller patches",
+  amount: number 0..1 = .5 "Coverage, from almost clean to almost covered",
+  grit: number 0..1 = .35 "Fine breakup of the patches"
+)
 patches = fbm($seed,$scale,$scale,5)
 dust = fbm($seed,73,73,3)
 grain = noise($seed,173,173)

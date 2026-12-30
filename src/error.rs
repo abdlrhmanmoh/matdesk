@@ -1,4 +1,7 @@
-use crate::VERSION;
+use crate::{
+    VERSION,
+    json::{optional, string},
+};
 
 /// `Node` and `File` add context; use [`Error::root`] to match the underlying cause.
 #[derive(Debug, PartialEq, Eq)]
@@ -9,6 +12,12 @@ pub enum Error {
     InvalidPeriod,
     InvalidClamp,
     InvalidParameter(&'static str),
+    /// A graph parameter outside its declared type or range.
+    Argument {
+        name: String,
+        value: String,
+        expected: String,
+    },
     Composite(String),
     EmptyName,
     Duplicate(String),
@@ -81,51 +90,25 @@ impl ErrorReport {
     /// One-line JSON object with a fixed field order: `kind`, `message`, `text`,
     /// `node`, `call`, `graph`, `line`, `file`. Missing values are `null`.
     pub fn to_json(&self) -> String {
-        use std::fmt::Write as _;
-        fn text(out: &mut String, value: &str) {
-            out.push('"');
-            for c in value.chars() {
-                match c {
-                    '"' => out.push_str("\\\""),
-                    '\\' => out.push_str("\\\\"),
-                    '\n' => out.push_str("\\n"),
-                    '\r' => out.push_str("\\r"),
-                    '\t' => out.push_str("\\t"),
-                    '\u{08}' => out.push_str("\\b"),
-                    '\u{0c}' => out.push_str("\\f"),
-                    c if (c as u32) < 0x20 => {
-                        write!(out, "\\u{:04x}", c as u32).expect("string write");
-                    }
-                    c => out.push(c),
-                }
-            }
-            out.push('"');
-        }
-        fn string(out: &mut String, value: Option<&str>) {
-            match value {
-                Some(value) => text(out, value),
-                None => out.push_str("null"),
-            }
-        }
         let mut out = String::from("{\"kind\":");
-        text(&mut out, self.kind);
+        string(&mut out, self.kind);
         out.push_str(",\"message\":");
-        text(&mut out, &self.message);
+        string(&mut out, &self.message);
         out.push_str(",\"text\":");
-        text(&mut out, &self.text);
+        string(&mut out, &self.text);
         out.push_str(",\"node\":");
-        string(&mut out, self.node.as_deref());
+        optional(&mut out, self.node.as_deref());
         out.push_str(",\"call\":");
-        string(&mut out, self.call.as_deref());
+        optional(&mut out, self.call.as_deref());
         out.push_str(",\"graph\":");
-        string(&mut out, self.graph.as_deref());
+        optional(&mut out, self.graph.as_deref());
         out.push_str(",\"line\":");
         match self.line {
-            Some(line) => write!(out, "{line}").expect("string write"),
+            Some(line) => out.push_str(&line.to_string()),
             None => out.push_str("null"),
         }
         out.push_str(",\"file\":");
-        string(&mut out, self.file.as_deref());
+        optional(&mut out, self.file.as_deref());
         out.push('}');
         out
     }
@@ -166,7 +149,7 @@ impl Error {
             Self::NonFinite => "non_finite",
             Self::InvalidPeriod => "invalid_period",
             Self::InvalidClamp => "invalid_clamp",
-            Self::InvalidParameter(_) => "invalid_parameter",
+            Self::InvalidParameter(_) | Self::Argument { .. } => "invalid_parameter",
             Self::Composite(_) => "composite",
             Self::EmptyName => "empty_name",
             Self::Duplicate(_) => "duplicate",
@@ -188,6 +171,7 @@ impl Error {
             Self::InvalidPeriod => "period must be nonzero".into(),
             Self::InvalidClamp => "clamp min must be <= max".into(),
             Self::InvalidParameter(message) => (*message).to_owned(),
+            Self::Argument { .. } => self.to_string(),
             Self::Composite(message) => message.clone(),
             Self::EmptyName => "empty binding name".into(),
             Self::Duplicate(name) => format!("duplicate binding {name}"),
@@ -266,6 +250,11 @@ impl std::fmt::Display for Error {
         match self {
             Self::Composite(message) => f.write_str(message),
             Self::InvalidParameter(message) => f.write_str(message),
+            Self::Argument {
+                name,
+                value,
+                expected,
+            } => write!(f, "{name}={value}: expected {expected}"),
             Self::Syntax { line, message } => write!(f, "line {line}: {message}"),
             Self::UnsupportedVersion { line, version } => write!(
                 f,

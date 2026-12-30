@@ -120,18 +120,8 @@ impl Session {
         mut definition: Arc<Definition>,
         edits: &[(String, String)],
     ) -> Result<(), Error> {
-        // Keep literal spelling: integer sockets can exceed f32 precision.
         for (key, value) in edits {
-            let slot = Arc::make_mut(&mut definition)
-                .defaults
-                .get_mut(key)
-                .ok_or_else(|| Error::Composite(format!("unknown parameter {key}")))?;
-            if !value.parse::<f32>().is_ok_and(f32::is_finite) {
-                return Err(Error::Composite(format!(
-                    "expected finite number for {key}"
-                )));
-            }
-            slot.clone_from(value);
+            Arc::make_mut(&mut definition).set(key, value)?;
         }
         self.replace(definition)
     }
@@ -153,6 +143,14 @@ impl Session {
     }
     pub fn interface(&self) -> String {
         self.definition.interface(&self.graph)
+    }
+    /// Declared parameters of the document in header order, with overrides applied.
+    pub fn parameters(&self) -> &[crate::Parameter] {
+        &self.definition.parameters
+    }
+    /// Inputs, parameters and outputs of the document as one JSON object.
+    pub fn interface_json(&self) -> String {
+        self.definition.interface_json(&self.graph)
     }
     /// Validate the final state, allowing forward references and coordinated deletion.
     pub fn edit(&mut self, edits: impl IntoIterator<Item = Edit>) -> Result<(), Error> {

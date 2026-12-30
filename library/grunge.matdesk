@@ -1,6 +1,11 @@
 # Broken dry deposits. Scale in cycles per axis; amount and breakup 0..1 suggested.
 matdesk 1
-graph Grunge(seed=82, scale=5, amount=.5, breakup=.6)
+graph Grunge(
+  seed: int = 82 "Pattern variation",
+  scale: int 1..1024 = 5 "Patch cycles per tile axis; higher gives smaller patches",
+  amount: number 0..1 = .5 "Coverage",
+  breakup: number 0..1 = .6 "Detail inside the patches"
+)
 patch = fbm($seed,$scale,$scale,4)
 grain = fbm($seed,41,39,3)
 flecks = noise($seed,149,137)

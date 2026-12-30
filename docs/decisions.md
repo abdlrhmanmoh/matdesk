@@ -58,6 +58,11 @@ Placement uses an editable multi-output generator and ordinary gray coordinates.
 - `matdesk --inspect NAME` keeps the existing signature, summary and example lines and adds `Ranges:` and `Rules:` lines when present. The signature text itself is unchanged. `validate_material` and graph insertion use the same shared constants, so changing a numeric bound updates the checker and `--inspect` together. Cross-argument rules (for example `min <= max`, nonzero scale factors, count budgets and `path` length) are enforced by validation and listed as rules in discovery.
 - Documentation prose and examples describe the current accepted ranges; the executable metadata and validator are the authority. `tests/constraints.rs` checks metadata exposure and boundary acceptance/rejection, and `tests/discovery.rs` checks inventory counts, example runnability and catalog parity.
 
+- Graph headers declare parameters as `name: int|number [limits] = default ["description"]`. This is additive version 1 syntax: older headers failed to parse with a typed default, and `name=value` keeps accepting any finite number. Limits are enforced rather than advisory, because a caller that cannot see the result needs a refusal, not a clamp. Values keep their DSL spelling end to end.
+- Limits are inclusive and use `NumberRange`, like native arguments. Integer is unsigned because every integer socket is. There is no separate advisory range; put useful values in the description. Enum, color and Boolean parameters remain deferred.
+- A violation is `Error::Argument` (`kind: "invalid_parameter"`), located at the call that passed the value rather than inside the called graph.
+- JSON for `--interface` and `--inspect` has a fixed field order and shares one parameter shape. New fields may be added; existing ones keep their meaning. Discovery reads types from declarations and no longer guesses them from names.
+
 ## Discovery and verification
 
 - Bitmap files are supplied by the CLI or Rust caller as [explicit snapshots](raster.md), not opened from a graph expression. Resampling and decoded sample values are part of node identity. Binding paths are not. Linear RGB8 data packing is opt-in; ordinary Color PNG output retains the sRGB transfer.

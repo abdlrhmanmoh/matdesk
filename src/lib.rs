@@ -17,9 +17,11 @@ mod field;
 mod gradient;
 mod graph;
 pub mod inspect;
+mod json;
 mod lang;
 mod material;
 mod parallel;
+mod parameter;
 mod path;
 mod pbr;
 mod region;
@@ -36,6 +38,7 @@ pub use error::{Error, ErrorReport, NodeError};
 pub use field::{Field, Filter as BitmapFilter, Noise, Pixels};
 pub use graph::{BevelProfile, BevelSide, BinaryOp, Extremum, Graph, Node, Run, UnaryOp};
 pub use parallel::{DEFAULT_MAX_THREADS, EngineConfig};
+pub use parameter::{Parameter, ParameterKind};
 pub use session::{Edit, Session};
 
 /// Newest `.matdesk` language version. Text without a `matdesk N` header means version 1.

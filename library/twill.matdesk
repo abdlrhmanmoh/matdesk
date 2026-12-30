@@ -1,6 +1,10 @@
 # Diagonal weave. Repeats in four-thread groups per axis; fuzz 0..1 suggested.
 matdesk 1
-graph Twill(seed=61, repeats=8, fuzz=.12)
+graph Twill(
+  seed: int = 61 "Fiber variation",
+  repeats: int 1..1024 = 8 "Four-thread groups per tile axis",
+  fuzz: number 0..1 = .12 "Fiber grain on the threads"
+)
 # Doubling a cosine ridge twice gives four thread crowns per group.
 x = wave($repeats,0)
 y = wave(0,$repeats)

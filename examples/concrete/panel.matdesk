@@ -1,6 +1,14 @@
 # Cast concrete: connected shrinkage cracks, chipped edges and exposed aggregate.
 matdesk 1
-graph Concrete(seed=93,width=.016,depth=.27,wear=.7,aggregate=.8,dust=.6,aspect=1)
+graph Concrete(
+  seed: int = 93 "Crack network variation; the cast grain stays",
+  width: number .001..1 = .016 "Crack width in primary cells",
+  depth: number 0..1 = .27 "Depth of the cut",
+  wear: number 0..1 = .7 "Chipping along the cracks",
+  aggregate: number 0..1 = .8 "Exposed pebbles",
+  dust: number 0..1 = .6 "Pale residue, color only",
+  aspect: number .01..100 = 1 "Physical width divided by height"
+)
 import "../materials/fractures.matdesk"
 import "../materials/palette.matdesk"
 
