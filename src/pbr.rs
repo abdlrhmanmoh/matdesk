@@ -243,6 +243,7 @@ impl Node {
                 layout,
                 background,
                 patterns,
+                ..
             } if k(layout) == Layout
                 && matches!(k(background), Gray | Color)
                 && crate::constraints::SPLATTER_VARIANTS.contains(patterns.len() as f64)
@@ -252,6 +253,16 @@ impl Node {
             {
                 Ok(k(background))
             }
+            Self::StampRegions { layout, masks, .. }
+                if k(layout) == Layout
+                    && crate::constraints::SPLATTER_VARIANTS.contains(masks.len() as f64)
+                    && masks.iter().flatten().all(|m| k(m) == Gray) =>
+            {
+                Ok(Region)
+            }
+            Self::StampRegions { .. } => Err(Error::InvalidParameter(
+                "stamp_regions expects a layout and 1..16 gray masks",
+            )),
             Self::ScatterLayout { .. } | Self::Splatter { .. } => Err(Error::InvalidParameter(
                 "expected layout, matching Gray or Color background and 1..16 patterns; masks and density must be Gray",
             )),

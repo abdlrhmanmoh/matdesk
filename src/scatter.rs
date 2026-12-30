@@ -1,7 +1,9 @@
 //! Ordered UV stamps. Only destination addresses wrap; each source is a finite patch.
 use crate::{
-    Error, Field, Node, Run,
+    Error, Field, Node, Regions, Run, StampFilter,
     field::{Pixels, random},
+    minify::{Patch, Source, axis},
+    parallel,
     pbr::Value,
 };
 
@@ -15,7 +17,12 @@ pub(crate) struct Stamp {
     sin: f64,
     cos: f64,
     choice: f64,
+    /// Candidate index. Thinning and a larger count leave it alone.
+    id: u32,
 }
+
+/// Keeps region identities apart from the draws a layout makes with the same seed.
+const IDENTITY: u64 = 1 << 32;
 
 impl Node {
     pub(crate) fn scatter(&self, w: u32, h: u32, run: &Run) -> Result<Value, Error> {
@@ -42,6 +49,7 @@ impl Node {
                             sin: 0.,
                             cos: 1.,
                             choice: f64::from(random(*seed, u64::from(i) * 64 + 32)),
+                            id: i,
                         });
                     }
                 }
@@ -103,6 +111,7 @@ impl Node {
                         sin,
                         cos,
                         choice: draw(5),
+                        id: i,
                     });
                 }
                 Ok(Value::Layout(stamps))
@@ -138,6 +147,7 @@ impl Node {
                         sin,
                         cos,
                         choice: draw(5),
+                        id: i,
                     });
                 }
                 Ok(Value::Layout(stamps))
@@ -169,6 +179,7 @@ impl Node {
                             sin,
                             cos,
                             choice: draw(5),
+                            id: i,
                         }
                     })
                     .collect();
@@ -178,10 +189,9 @@ impl Node {
                 layout,
                 background,
                 patterns,
+                filter,
             } => {
-                let Value::Layout(stamps) = run.fields[layout.as_str()].as_ref() else {
-                    unreachable!()
-                };
+                let stamps = run.layout(layout);
                 let gray = |name: &str| run.get(name).unwrap().pixels();
                 if let Some(field) = run.get(background) {
                     let sources: Vec<_> = patterns
@@ -189,7 +199,15 @@ impl Node {
                         .map(|(p, m)| (gray(p), m.as_deref().map(gray)))
                         .collect();
                     let mut output = field.pixels().to_vec();
-                    raster([w, h], stamps, &sources, &mut output, |x| [x], |[x]| x);
+                    composite(
+                        [w, h],
+                        stamps,
+                        &sources,
+                        *filter,
+                        &mut output,
+                        |x| [x],
+                        |[x]| x,
+                    )?;
                     Ok(Value::Gray(Field::new(w, h, output)?))
                 } else {
                     let color = |name: &str| run.color(name).unwrap().pixels();
@@ -198,86 +216,175 @@ impl Node {
                         .map(|(p, m)| (color(p), m.as_deref().map(gray)))
                         .collect();
                     let mut output = run.color(background).unwrap().clone();
-                    raster([w, h], stamps, &sources, output.pixels_mut(), |c| c, |c| c);
+                    let pixels = output.pixels_mut();
+                    composite([w, h], stamps, &sources, *filter, pixels, |c| c, |c| c)?;
                     Ok(Value::Color(output))
                 }
+            }
+            Self::StampRegions {
+                layout,
+                masks,
+                filter,
+            } => {
+                let stamps = run.layout(layout);
+                // Masks can be constant, so nothing has allocated a plane of this size yet.
+                let size = (w as usize).saturating_mul(h as usize);
+                let mut top = Vec::new();
+                top.try_reserve_exact(size)
+                    .map_err(|_| Error::InvalidExtent)?;
+                top.resize(size, 0);
+                let nothing = Pixels::new(&[()], size);
+                let sources: Vec<_> = masks
+                    .iter()
+                    .map(|m| (nothing, m.as_deref().map(|m| run.get(m).unwrap().pixels())))
+                    .collect();
+                let paint = |out: &mut u32, stamp, []: [f64; 0], alpha| {
+                    if alpha > 0.5 {
+                        *out = stamp as u32 + 1;
+                    }
+                };
+                raster([w, h], stamps, &sources, *filter, |()| [], &mut top, paint)?;
+                let key = |stamp: u32| IDENTITY | u64::from(stamps[stamp as usize - 1].id);
+                Ok(Value::Region(Regions::label([w, h], top, key)))
             }
             _ => unreachable!(),
         }
     }
 }
 
-// Bilinear taps with clamp-to-edge addressing, shared by coverage and data.
-fn axis(uv: f64, n: u32) -> (usize, usize, f64) {
-    let p = (uv * n as f64 - 0.5).clamp(0., (n - 1) as f64);
-    let a = p as usize;
-    (a, (a + 1).min(n as usize - 1), p - a as f64)
-}
 fn mix(a: f64, b: f64, t: f64) -> f64 {
     a * (1. - t) + b * t
 }
 
-type Source<'a, T> = (Pixels<'a, T>, Option<Pixels<'a, f32>>);
-fn raster<T: Copy, const N: usize>(
+/// Paint each stamp over the ones before it.
+fn composite<T: Copy + Send + Sync, const N: usize>(
+    dims: [u32; 2],
+    stamps: &[Stamp],
+    sources: &[Source<T>],
+    filter: StampFilter,
+    output: &mut [T],
+    split: fn(T) -> [f32; N],
+    join: fn([f32; N]) -> T,
+) -> Result<(), Error> {
+    let paint = |out: &mut T, _, above: [f64; N], alpha: f64| {
+        let below = split(*out);
+        *out = join(std::array::from_fn(|j| {
+            (f64::from(below[j]) * (1. - alpha) + above[j]) as f32
+        }));
+    };
+    raster(dims, stamps, sources, filter, split, output, paint)
+}
+
+/// How a stamp reads its variant: a prepared copy and tap offsets, or plain bilinear.
+type Reading = Option<([u32; 2], Vec<[f64; 2]>)>;
+
+/// Call `paint` for every texel that a stamp covers, in stamp order, with the stamp, the
+/// pattern times its mask, and the mask. Bands of rows are independent.
+fn raster<T: Copy + Send + Sync, O: Send, const N: usize>(
     [w, h]: [u32; 2],
     stamps: &[Stamp],
     sources: &[Source<T>],
-    output: &mut [T],
-    split: impl Fn(T) -> [f32; N],
-    join: impl Fn([f32; N]) -> T,
-) {
+    filter: StampFilter,
+    split: fn(T) -> [f32; N],
+    output: &mut [O],
+    paint: impl Fn(&mut O, usize, [f64; N], f64) + Sync,
+) -> Result<(), Error> {
+    /// Spawning workers costs more than stamping below this size.
+    const GRAIN: usize = 64 * 1024;
     let stride = w as usize;
+    let variant = |stamp: &Stamp| (stamp.choice * sources.len() as f64) as usize;
+    let mut patches: Vec<_> = sources
+        .iter()
+        .map(|&source| Patch::new([w, h], source, split))
+        .collect();
+    let mut readings: Vec<Reading> = Vec::new();
     for stamp in stamps {
-        let Stamp {
-            center: [cx, cy],
-            cells,
-            side,
-            sin,
-            cos,
-            choice,
-        } = *stamp;
-        let (pattern, mask) = sources[(choice * sources.len() as f64) as usize];
-        // Rotate in cell space; a rectangular grid then stretches to tile UV.
-        let [nx, ny] = cells.map(f64::from);
-        let r = 0.5 * side * (sin.abs() + cos.abs());
-        let bounds = |c: f64, n: u32, r: f64| {
-            ((c - r) * n as f64).floor() as i64..((c + r) * n as f64).ceil() as i64
+        if filter == StampFilter::Bilinear {
+            readings.push(None);
+            continue;
+        }
+        let [nx, ny] = stamp.cells.map(f64::from);
+        // Pattern UV passed per output texel, along x and along y.
+        let along_x = [stamp.cos, stamp.sin].map(|k| k * nx / f64::from(w) / stamp.side);
+        let along_y = [stamp.sin, stamp.cos].map(|k| k * ny / f64::from(h) / stamp.side);
+        let step = [0, 1].map(|a: usize| along_x[a].hypot(along_y[a]));
+        let spread = [step[0] * f64::from(w), step[1] * f64::from(h)];
+        let (key, rest) = patches[variant(stamp)].prepare(spread)?;
+        // Two taps a side cover what the copy leaves, in the stamp's own axes.
+        let [u, v] = [0, 1].map(|a: usize| 0.25 * rest[a] * step[a]);
+        let taps = if rest == [0.; 2] {
+            vec![[0.; 2]]
+        } else {
+            vec![[-u, -v], [u, -v], [-u, v], [u, v]]
         };
-        for y in bounds(cy / ny, h, r / ny) {
-            let dy = (y as f64 + 0.5) * ny / h as f64 - cy;
-            let row = y.rem_euclid(h as i64) as usize * stride;
-            for x in bounds(cx / nx, w, r / nx) {
-                let dx = (x as f64 + 0.5) * nx / w as f64 - cx;
-                let u = (dx * cos + dy * sin) / side + 0.5;
-                let v = (dy * cos - dx * sin) / side + 0.5;
-                if !(0.0..1.).contains(&u) || !(0.0..1.).contains(&v) {
+        readings.push(Some((key, taps)));
+    }
+    let patches = &patches;
+    parallel::rows(output, stride, GRAIN, |first, band| {
+        let rows = first..first + band.len() / stride;
+        for (index, (stamp, reading)) in stamps.iter().zip(&readings).enumerate() {
+            let Stamp {
+                center: [cx, cy],
+                cells,
+                side,
+                sin,
+                cos,
+                ..
+            } = *stamp;
+            let variant = variant(stamp);
+            let (pattern, mask) = sources[variant];
+            // Rotate in cell space; a rectangular grid then stretches to tile UV.
+            let [nx, ny] = cells.map(f64::from);
+            let r = 0.5 * side * (sin.abs() + cos.abs());
+            let bounds = |c: f64, n: u32, r: f64| {
+                ((c - r) * n as f64).floor() as i64..((c + r) * n as f64).ceil() as i64
+            };
+            for y in bounds(cy / ny, h, r / ny) {
+                let row = y.rem_euclid(h as i64) as usize;
+                if !rows.contains(&row) {
                     continue;
                 }
-                let (l, r, tx) = axis(u, w);
-                let (t, b, ty) = axis(v, h);
-                let taps = [
-                    t * stride + l,
-                    t * stride + r,
-                    b * stride + l,
-                    b * stride + r,
-                ];
-                let blend = |[lt, rt, lb, rb]: [f32; 4]| {
-                    let [lt, rt, lb, rb] = [lt, rt, lb, rb].map(f64::from);
-                    mix(mix(lt, rt, tx), mix(lb, rb, tx), ty)
-                };
-                let alpha = mask.map_or(1., |m| blend(taps.map(|i| m[i])).clamp(0., 1.));
-                if alpha == 0. {
-                    continue;
+                let row = (row - rows.start) * stride;
+                let dy = (y as f64 + 0.5) * ny / h as f64 - cy;
+                for x in bounds(cx / nx, w, r / nx) {
+                    let dx = (x as f64 + 0.5) * nx / w as f64 - cx;
+                    let u = (dx * cos + dy * sin) / side + 0.5;
+                    let v = (dy * cos - dx * sin) / side + 0.5;
+                    if !(0.0..1.).contains(&u) || !(0.0..1.).contains(&v) {
+                        continue;
+                    }
+                    let out = &mut band[row + x.rem_euclid(w as i64) as usize];
+                    if let Some((key, taps)) = reading {
+                        let (color, alpha) = patches[variant].sample(*key, [u, v], taps);
+                        if alpha > 0. {
+                            paint(out, index, color, alpha.min(1.));
+                        }
+                        continue;
+                    }
+                    let (l, r, tx) = axis(u, w);
+                    let (t, b, ty) = axis(v, h);
+                    let taps = [
+                        t * stride + l,
+                        t * stride + r,
+                        b * stride + l,
+                        b * stride + r,
+                    ];
+                    let blend = |[lt, rt, lb, rb]: [f32; 4]| {
+                        let [lt, rt, lb, rb] = [lt, rt, lb, rb].map(f64::from);
+                        mix(mix(lt, rt, tx), mix(lb, rb, tx), ty)
+                    };
+                    let alpha = mask.map_or(1., |m| blend(taps.map(|i| m[i])).clamp(0., 1.));
+                    if alpha == 0. {
+                        continue;
+                    }
+                    let above = taps.map(|i| split(pattern[i]));
+                    let color = std::array::from_fn(|j| blend(above.map(|p| p[j])) * alpha);
+                    paint(out, index, color, alpha);
                 }
-                let out = &mut output[row + x.rem_euclid(w as i64) as usize];
-                let below = split(*out);
-                let above = taps.map(|i| split(pattern[i]));
-                *out = join(std::array::from_fn(|j| {
-                    mix(below[j] as f64, blend(above.map(|p| p[j])), alpha) as f32
-                }));
             }
         }
-    }
+        Ok(())
+    })
 }
 
 #[cfg(test)]
@@ -292,6 +399,7 @@ mod tests {
             sin: 0.,
             cos: 1.,
             choice,
+            id: 0,
         }
     }
     #[test]
@@ -299,14 +407,16 @@ mod tests {
         let source: Vec<_> = (0..128).map(|i| i as f32).collect();
         let mut out = [-1.; 128];
         let source = Pixels::new(&source, 128);
-        raster(
+        composite(
             [16, 8],
             &[corner(0.)],
             &[(source, None)],
+            StampFilter::Bilinear,
             &mut out,
             |x| [x],
             |[x]| x,
-        );
+        )
+        .unwrap();
         for y in 0..8 {
             for x in 0..16 {
                 let dx = (x + 8) % 16;
@@ -329,7 +439,17 @@ mod tests {
         ];
         let mut out = [0.; 16];
         let stamps = [corner(0.), corner(0.9)];
-        raster([4, 4], &stamps, &sources, &mut out, |x| [x], |[x]| x);
+        let filter = StampFilter::Bilinear;
+        composite(
+            [4, 4],
+            &stamps,
+            &sources,
+            filter,
+            &mut out,
+            |x| [x],
+            |[x]| x,
+        )
+        .unwrap();
         for i in [0, 3, 12, 15] {
             assert_eq!(out[i], 0.375);
         }

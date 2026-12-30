@@ -46,6 +46,15 @@ pub enum BevelProfile {
     Convex,
 }
 
+/// How stamps read patterns that they shrink.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StampFilter {
+    /// Four nearest source texels. Fine detail aliases on small stamps.
+    Bilinear,
+    /// Average of the source under each texel, with the pattern weighted by its mask.
+    Area,
+}
+
 /// Scalar, linear color or tangent normal fields. Constants broadcast across the run domain;
 /// they and whatever follows from them alone are stored as one value.
 #[derive(Debug, Clone, PartialEq)]
@@ -111,6 +120,13 @@ pub enum Node {
         layout: String,
         background: String,
         patterns: Vec<(String, Option<String>)>,
+        filter: StampFilter,
+    },
+    /// Visible part of each stamp as a region. One optional mask per variant.
+    StampRegions {
+        layout: String,
+        masks: Vec<Option<String>>,
+        filter: StampFilter,
     },
     Bitmap(crate::Bitmap),
     Constant(f32),
@@ -522,11 +538,20 @@ macro_rules! visit_inputs {
                 layout,
                 background,
                 patterns,
+                ..
             } => {
                 visit(layout);
                 visit(background);
                 for (pattern, mask) in patterns {
                     visit(pattern);
+                    if let Some(mask) = mask {
+                        visit(mask);
+                    }
+                }
+            }
+            Node::StampRegions { layout, masks, .. } => {
+                visit(layout);
+                for mask in masks {
                     if let Some(mask) = mask {
                         visit(mask);
                     }
@@ -787,6 +812,13 @@ impl<'a> Run<'a> {
         match self.fields[name].as_ref() {
             Value::Path(path) => path,
             _ => unreachable!("path input checked on insert"),
+        }
+    }
+    /// For kind-checked layout inputs only.
+    pub(crate) fn layout(&self, name: &str) -> &[crate::scatter::Stamp] {
+        match self.fields[name].as_ref() {
+            Value::Layout(stamps) => stamps,
+            _ => unreachable!("layout input checked on insert"),
         }
     }
     /// Visited names whose value was cached before this run. `evaluate` visits every

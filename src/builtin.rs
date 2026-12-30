@@ -1,11 +1,11 @@
 //! Native operations: signature, documentation, example and constructor in one entry.
-use crate::catalog::{ArgInfo, ArgKind, NodeInfo, Op, Parsed};
+use crate::catalog::{ArgInfo, ArgKind, Args, NodeInfo, Op, Parsed};
 use crate::constraints::{
     AT_MOST_ONE, BLUR_SIGMA, BYTE, CELL_PERIODS, DEGREES, EDGE_WIDTH, FBM_OCTAVES, FLOW_STEPS,
     GRID_COUNT, LINE_RADIUS, LINE_SAMPLES, NONNEGATIVE, POSITIVE, SCATTER_COUNT, SLOPE_RADIUS,
     SLOPE_SAMPLES, SLOPE_WARP_AMOUNT, UNIT_INTERVAL, WAVE_CYCLES,
 };
-use crate::{BevelProfile, BevelSide, Extremum, Node, Noise};
+use crate::{BevelProfile, BevelSide, Extremum, Node, Noise, StampFilter};
 
 macro_rules! builtins {
     (@kind "integer") => { ArgKind::Integer };
@@ -32,9 +32,11 @@ macro_rules! builtins {
             range: builtins!(@range $($range)?),
         }),*]
     };
-    // Arguments after a semicolon repeat as a group, at least once.
+    // Arguments after a semicolon repeat as a group, at least once. Those after a slash
+    // are settings given by name only.
     ($($name:ident ($($arg:ident : $kind:tt $(= $default:literal)? $(@ $range:tt)?),*
-        $(; $($rep:ident : $rep_kind:tt $(= $rep_default:literal)? $(@ $rep_range:tt)?),+)?) -> $out:literal,
+        $(; $($rep:ident : $rep_kind:tt $(= $rep_default:literal)? $(@ $rep_range:tt)?),+)?
+        $(/ $($opt:ident : $opt_kind:tt = $opt_default:literal),+)?) -> $out:literal,
         $category:literal, $summary:literal, $example:literal => |$a:pat_param| $build:expr; )*) => {
         pub(crate) static OPS: &[Op] = &[$(Op {
             info: NodeInfo {
@@ -45,11 +47,16 @@ macro_rules! builtins {
                 args: builtins!(@args $($arg : $kind $(= $default)? $(@ $range)?),*),
                 repeat: builtins!(@args $($($rep : $rep_kind $(= $rep_default)? $(@ $rep_range)?),+)?),
                 min_repeat: 0 $(+ { let _ = [$(stringify!($rep)),+]; 1 })?,
+                options: builtins!(@args $($($opt : $opt_kind = $opt_default),+)?),
             },
             example: $example,
             build: |$a| Ok($build),
         }),*];
     }
+}
+
+fn stamp_filter(a: &Args) -> Parsed<StampFilter> {
+    Ok([StampFilter::Bilinear, StampFilter::Area][a.option(0)? as usize])
 }
 
 builtins! {
@@ -286,9 +293,16 @@ builtins! {
             degrees: a.number(4)?,
             density: a.optional_field(5),
         };
-    splatter(layout:"layout",background:"gray|color"; pattern:"gray|color",mask:"gray"="1") -> "gray|color", "scatter", "Stamp 1..16 matching variants; for multiple variants repeat pattern,mask with every mask required", "scatter_layout(7,20,.05,.2,360),0,1"
+    splatter(layout:"layout",background:"gray|color"; pattern:"gray|color",mask:"gray"="1" / filter:[bilinear|area]="bilinear") -> "gray|color", "scatter", "Stamp 1..16 matching variants; for multiple variants repeat pattern,mask with every mask required; filter=area keeps shrunken patterns clean", "scatter_layout(7,20,.05,.2,360),0,1"
         => |a| Node::Splatter {
             layout: a.field(0)?, background: a.field(1)?,
             patterns: a.repeat.iter().map(|p| Ok((p.field(0)?, p.optional_field(1)))).collect::<Parsed<_>>()?,
+            filter: stamp_filter(a)?,
+        };
+    stamp_regions(layout:"layout"; mask:"gray"="1" / filter:[bilinear|area]="bilinear") -> "region", "scatter", "Visible part of each stamp as a region with a stable identity; give splatter's masks in the same order", "scatter_layout(7,20,.05,.2,360),1"
+        => |a| Node::StampRegions {
+            layout: a.field(0)?,
+            masks: a.repeat.iter().map(|m| m.optional_field(0)).collect(),
+            filter: stamp_filter(a)?,
         };
 }

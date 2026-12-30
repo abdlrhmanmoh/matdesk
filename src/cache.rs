@@ -217,6 +217,7 @@ mod tests {
             layout: s(),
             background: s(),
             patterns,
+            filter: crate::StampFilter::Bilinear,
         };
         let shapes = [
             (Node::Constant(0.), vec![]),
