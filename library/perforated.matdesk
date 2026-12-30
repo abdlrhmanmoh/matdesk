@@ -1,0 +1,22 @@
+# Sheet with punched holes. hole is white in the opening, height has a rolled rim. Sizes in cell widths.
+matdesk 1
+graph Perforated(
+  columns: int 1..256 = 12 "Holes across",
+  rows: int 1..256 = 12 "Holes down; use an even count with stagger",
+  size: number .02...98 = .55 "Hole width",
+  stagger: number 0..1 = .5 "Shift of odd rows",
+  slot: number 1..8 = 1 "1 for round holes, more for slots along the rows",
+  rim: number 0..1 = .4 "Height of the pressed edge"
+)
+y = v()*$rows
+line = floor(y)
+x = u()*$columns-modulo(line,2)*$stagger
+px = x-floor(x)-.5
+py = y-line-.5
+# A slot is a round hole pulled apart, and stays inside its cell.
+reach = min(.49-$size/2/$slot,$size/2-$size/2/$slot)
+qx = max(abs(px)-max(reach,0),0)
+out edge = sqrt(qx*qx+py*py)-$size/2/$slot
+out hole = 1-smoothstep(edge,-.012,.012)
+roll = 1-smoothstep(abs(edge-.045),.0,.05)
+out height = (.7+roll*$rim*.3)*(1-hole)

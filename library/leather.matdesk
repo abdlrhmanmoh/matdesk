@@ -1,0 +1,27 @@
+# Pebbled hide with folds. crease is white in the lines between pebbles. Counts per tile axis.
+matdesk 1
+graph Leather(
+  seed: int = 13 "Skin variation",
+  columns: int 2..512 = 90 "Pebbles across; fewer than rows stretches them sideways",
+  rows: int 2..512 = 64 "Pebbles down",
+  folds: number 0..1 = .5 "Deeper lines where the hide bends",
+  grain: number 0..1 = .5 "Pores and fine wrinkles"
+)
+jogx = fractal($seed,30,octaves=4)-.5
+jogy = fractal($seed,33,octaves=4)-.5
+large = voronoi($seed,$columns,$rows,output=border) | warp(jogx,jogy,.02)
+small = tile(voronoi($seed,$columns,$rows,output=border),2,2) | warp(jogx,jogy,.012)
+worn = fractal($seed,4,3,octaves=5)
+bends = fractal($seed,14,5,octaves=5,style=ridged) | warp(jogx,jogy,.03)
+strain = clamp((worn-.4)*2.4,0,1)*$folds
+# Lines are fine where the hide lies flat and open up along the bends.
+open = .035+strain*.07+bends*.03
+line = (1-smoothstep(large/open,.1,1.6))*(.42+clamp(strain*bends*1.6,0,.58))
+fine = (1-smoothstep(small,.0,.16))*.45*$grain
+out crease = max(line,fine*.8) | clamp(0,1)
+dome = smoothstep(large,0,.42)
+pore = voronoi($seed,170,output=near)
+hole = (1-smoothstep(pore,.06,.24))*smoothstep(voronoi($seed,170,output=shade),.55,.6)*$grain
+hair = fractal($seed,260,octaves=3,roughness=.8)-.5
+slack = fractal($seed,3,2,octaves=3)-.5
+out height = .42+dome*.3-line*.2-fine*.16-hole*.14-bends*strain*.22+hair*.07*$grain+slack*.2 | clamp(0,1)

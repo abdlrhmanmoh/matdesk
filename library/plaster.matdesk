@@ -1,0 +1,26 @@
+# Trowelled plaster, stucco and cast concrete skin. pits is white in the holes. Smooth at trowel 1, rough at 0.
+matdesk 1
+graph Plaster(
+  seed: int = 41 "Surface variation",
+  trowel: number 0..1 = .6 "How far the surface was smoothed",
+  pits: number 0..1 = .5 "Air holes and torn spots",
+  waves: number 0..1 = .5 "Broad unevenness of the wall",
+  sand: number 0..1 = .5 "Fine grit"
+)
+body = fractal($seed,2,octaves=3)-.5
+turnx = fractal($seed,3,octaves=3)-.5
+turny = fractal($seed,4,octaves=3)-.5
+# Long passes of the trowel, bent by the wrist, over a lumpy base.
+passes = fractal($seed,4,15,octaves=6,roughness=.45) | flow_warp(turnx,turny,.3,8)
+lumps = fractal($seed,26,octaves=6,roughness=.6)
+torn = fractal($seed,44,octaves=5,roughness=.6)
+patch = fractal($seed,6,octaves=5)
+tears = smoothstep(torn+patch*.75+(lumps-.5)*.2,1.1,1.3)
+air = voronoi($seed,58,output=near) | warp(lumps-.5,torn-.5,.012)
+some = voronoi($seed,58,output=shade)
+bubble = 1-smoothstep(air/max(some*some*.42,.01),.3,1)
+out pits = max(tears,bubble*smoothstep(some,.55,.62))*clamp($pits*2,0,1)
+grit = fractal($seed,230,octaves=3,roughness=.8)-.5
+rough = blend(lumps*.5+torn*.3-.4,passes*.14-.07,$trowel)
+out height = .62+body*.3*$waves+rough+grit*.16*$sand-pits*.3 | clamp(0,1)
+out tone = passes*.5+patch*.5

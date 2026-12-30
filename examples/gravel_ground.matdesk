@@ -1,0 +1,22 @@
+# Crushed rock covering the ground.
+matdesk 1
+graph GravelGround(
+  seed: int = 9 "Placement of the stones",
+  count: int 100..8192 = 8000 "Stones per tile",
+  size: number .02...08 = .04 "Largest stone",
+  angular: number 0..1 = .7 "0 for river pebbles, 1 for crushed rock",
+  dust: number 0..1 = .3 "Pale dust between and on the stones"
+)
+surface(width=1,height=1,depth=.018)
+g = @Gravel(seed=$seed,count=$count,size=$size,angular=$angular)
+speckle = fractal(3,200,octaves=3,roughness=.8)
+patch = fractal(4,3,octaves=6)
+out height = g.height
+out normal = normal(height,$surface.scale,filter=sobel)
+out ao = occlusion(height,.02,$surface.scale)
+stone = gradient_stops(g.tone,0,srgb(44,45,48),.5,srgb(72,73,75),.85,srgb(96,95,92),.93,srgb(130,96,70),1,srgb(190,188,180))
+grit = blend(stone,srgb(30,30,31),speckle*.35)
+settled = smoothstep(patch*.6+speckle*.6-height*.35,.3,.75)*$dust*.7
+out base_color = blend(blend(grit,srgb(24,24,26),(1-ao)*.8),srgb(112,108,100),settled)
+out roughness = .72+speckle*.16+settled*.1 | clamp(0,1)
+out metallic = 0
