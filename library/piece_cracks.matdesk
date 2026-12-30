@@ -1,0 +1,41 @@
+# Long branching cracks that start at a corner or a side of a piece and stay on it. Feed px, py and id of Tiles or another piece layout. For tiles that are chipped, pass corner and broken of JointDamage as start and push.
+matdesk 1
+graph PieceCracks(
+  px: gray,
+  py: gray,
+  id: gray,
+  start: gray = -1 "Corner the first crack comes from: 0 and 1 above, 2 and 3 below, -1 for any",
+  push: gray = 0 "Raises the chance of the first crack, 0 to 1 per piece",
+  seed: int = 9 "Which pieces crack, and how",
+  amount: number 0..1 = .5 "How many pieces are cracked",
+  length: number .1..2 = .9 "Longest crack, in the unit of px",
+  width: number .001...1 = .011 "Width at the start",
+  branches: number 0..1 = .6 "Side branches",
+  crooked: number 0..1 = .5 "0 for nearly straight cracks, 1 for wide bends",
+  across: number .1..64 = 1 "Width of a piece in the unit of px",
+  down: number .1..64 = 1 "Height of a piece in the unit of py"
+)
+# From a corner into the piece.
+any = floor(random(id,1,$seed)*4)
+corner = blend(any,start,smoothstep(start,-.5,-.4))
+low = floor(corner/2)
+right = corner-low*2
+x = $across*.5+px*(1-2*right)
+y = $down*.5+py*(1-2*low)
+dx = .35+.65*random(id,2,$seed)
+dy = .35+.65*random(id,3,$seed)
+n = sqrt(dx*dx+dy*dy)
+a = @CrackLine(branches=$branches,crooked=$crooked,s=(x*dx+y*dy)/n,t=(y*dx-x*dy)/n,key=random(id,4,$seed),length=$length*(.5+.5*random(id,5,$seed)),width=$width*(.6+.4*random(id,6,$seed)))
+on_a = smoothstep($amount*(.3+push*.7)-random(id,7,$seed),0,.001)
+# From a place on one of the four sides.
+way = floor(random(id,8,$seed)*4)
+level = floor(way/2)
+flip = 1-2*(way-level*2)
+place = (random(id,9,$seed)-.5)*.6
+ex = blend($across*.5+px*flip,$down*.5+py*flip,level)
+ey = blend(py-place*$down,px-place*$across,level)
+lean = (random(id,10,$seed)-.5)*1.1-place
+m = sqrt(1+lean*lean)
+b = @CrackLine(branches=$branches,crooked=$crooked,s=(ex+ey*lean)/m,t=(ey-ex*lean)/m,key=random(id,11,$seed),length=$length*(.3+.6*random(id,12,$seed)),width=$width*(.5+.4*random(id,13,$seed)))
+on_b = smoothstep($amount*.55-random(id,14,$seed),0,.001)
+out mask = max(a*on_a,b*on_b)

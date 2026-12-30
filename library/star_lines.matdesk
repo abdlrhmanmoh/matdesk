@@ -1,0 +1,46 @@
+# The line design of leaded windows, inlay and pierced screens: eight-pointed stars that touch at their points, with crosses between them and a smaller star inside each. line is the distance to the nearest line, for LeadLines, grooves or gaps. role is 0 in the small star, 1 around it, 2 in the pieces between the stars and 3 in the little stars at their corners, so that every kind of piece can get its own color.
+matdesk 1
+graph StarLines(
+  columns: int 1..64 = 2 "Stars across; stars are round when columns/rows is the width of the surface over its height",
+  rows: int 1..64 = 2 "Stars down",
+  open: number .3..1.4 = 1 "How wide the points open: 1 makes each star of two crossed squares, .41 a sharp one",
+  inner: number 0...95 = .5 "Size of the small star, as a share of the room inside; 0 for none",
+  spokes: int 0..1 = 1 "1 joins the small star to the big one, 0 leaves an open ring"
+)
+x = u()*$columns
+y = v()*$rows
+# Around the middle of a star, folded into one of its sixteen mirror halves.
+ax = abs(x-floor(x)-.5)
+ay = abs(y-floor(y)-.5)
+hi = max(ax,ay)
+lo = min(ax,ay)
+slanted = smoothstep(hi*.38268343-lo*.92387953,0,0)
+along = blend((hi+lo)*.70710678,hi,slanted)
+away = blend((hi-lo)*.70710678,lo,slanted)
+# Two straight lines cross where one star touches the next, half a cell from the middle.
+norm = sqrt(1+$open*$open)
+star = ((.5-along)*$open-away)/norm
+# Between four stars the same lines make a little star of four points.
+corner = .70710678-(ax+ay)*.70710678
+beside = abs(ax-ay)*.70710678
+little = ((.20710678-corner)*$open-beside)/norm
+at_corner = smoothstep(.20710678-corner,0,0)
+# The small star points at the notches of the big one, an eighth of a turn away from its points.
+notch = .5*$open/(.38268343+.92387953*$open)
+to_notch = along*.92387953+away*.38268343
+off_notch = abs(along*.38268343-away*.92387953)
+tip = notch*$inner
+small = ((tip-to_notch)*$open-off_notch)/norm
+has = smoothstep($inner,0,.001)
+spoke = max(off_notch,max(tip-to_notch,to_notch-notch))
+in_star = min(blend(1,abs(small),has),blend(1,spoke,has*$spokes))
+out line = blend(min(abs(star),blend(1,in_star,smoothstep(star,0,0))),abs(little),at_corner)
+# Distance to the nearest place where lines meet.
+p1 = sqrt((along-.5)*(along-.5)+away*away)
+p2 = sqrt((to_notch-notch)*(to_notch-notch)+off_notch*off_notch)
+p3 = sqrt((to_notch-tip)*(to_notch-tip)+off_notch*off_notch)
+out joint = min(p1,p2,blend(1,p3,has))
+inside = smoothstep(star,0,0)*(1-at_corner)
+out role = blend(blend(2,3,at_corner*smoothstep(little,0,0)),1-has*smoothstep(small,0,0),inside)
+out column = floor(x)
+out row = floor(y)

@@ -2,7 +2,7 @@
 //! state: every call reads them again, so the person can edit them at any time.
 use crate::{Options, Result, encode, iteration::Image as Picture, write};
 use matdesk::{
-    Depth, ErrorReport, NumberRange, Session, discovery,
+    Depth, ErrorReport, Light, NumberRange, Session, discovery,
     export::{self, Depths, Format, Image, Layout, Pack, Request, Target},
     inspect::{MAPS, Material, Relief, View},
 };
@@ -13,6 +13,7 @@ use std::{
     io::{self, BufRead, Read as _, Write as _},
     panic::{AssertUnwindSafe, catch_unwind},
     path::Path,
+    path::PathBuf,
     sync::{LazyLock, Mutex, mpsc},
 };
 
@@ -37,10 +38,9 @@ const CHECK_SIZE: u32 = 256;
 
 const GUIDE: &str = include_str!("mcp/guide.md");
 const INSTRUCTIONS: &str = "Matdesk makes seamless PBR materials from text graphs. \
-Call find_nodes without a query first to read the language guide. Then write_graph, look at the \
-picture and the warnings, fix what is wrong, and repeat until the material is convincing. \
-Compare with a reference picture when there is one. Call export_maps when the person wants the \
-files, and tell them the directory it names.";
+find_nodes without a query returns the language guide and everything that is ready. write_graph \
+saves a graph and lists its warnings, look shows it, also beside a reference picture, and \
+export_maps writes the files and names their directory, which the person will want to know.";
 static TOOLS: LazyLock<Value> = LazyLock::new(|| {
     Value::parse(include_str!("mcp/tools.json")).expect("the tool list is valid JSON")
 });
@@ -387,14 +387,18 @@ impl Server {
     }
 
     fn load(&self, path: &str, set: &[(String, String)]) -> Result<Session> {
+        Ok(self.load_files(path, set)?.0)
+    }
+    /// The graph and every file that it reads.
+    fn load_files(&self, path: &str, set: &[(String, String)]) -> Result<(Session, Vec<PathBuf>)> {
         let source = self.folder.read(path)?;
         let mut session = Session::default();
         // One picture has no later run to serve.
         session.set_cache_budget(0);
-        session
+        let files = session
             .load_within(self.folder.root(), path, None, set)
             .map_err(|e| self.explain(e.into(), Some(&source)))?;
-        Ok(session)
+        Ok((session, files))
     }
 
     fn write_graph(&self, args: &Arguments) -> Result<Answer> {
@@ -491,15 +495,30 @@ impl Server {
                 x => Ok(x),
             }
         };
+        let light = match args.text("light")? {
+            None => Light::Front,
+            Some(name) if step.is_none() && view != "steps" => {
+                Light::parse(name).ok_or("light is front or behind")?
+            }
+            Some(_) => return Err("light works with a view of the material".into()),
+        };
         let displacement = relief("displacement", Relief::SCALE)?;
         let detail = relief("detail", Relief::DETAIL)?;
         let center = args.center()?;
         let size = args.size("size", 128, 1024)?.unwrap_or(512);
-        let mut session = self.load(path, &args.set()?)?;
+        let mut session = match self.folder.file(path) {
+            Err(_) if MATERIALS.iter().any(|(m, _)| *m == library(path)) => {
+                show_ready(library(path), &args.set()?)?
+            }
+            _ => self.load(path, &args.set()?)?,
+        };
+        let started = std::time::Instant::now();
         let steps = session.steps(CHECK_SIZE, CHECK_SIZE)?;
+        let affordable = affordable(started.elapsed());
         let mut text = String::new();
         // Zooming renders the whole tile finer and cuts out the part.
-        let fine = ((f64::from(size) * zoom).round() as u32).min(4096);
+        let wanted = ((f64::from(size) * zoom).round() as u32).min(4096);
+        let fine = wanted.min(affordable.max(size));
         let cut = (f64::from(fine) / zoom).round() as u32;
         let image = if let Some(step) = step {
             let found = steps.steps.iter().find(|s| s.name == step);
@@ -547,13 +566,19 @@ impl Server {
                 None => session.surface().map_or([fine; 2], |s| s.picture(fine)),
             };
             let maps = session.maps();
+            if maps.contains(&"transmission") && args.text("light")?.is_none() {
+                text += " Lit from the front, over a checkered board that is not in the maps. light=behind shows the glass against a bright sky.";
+            }
             let ior = session.volume().ior;
             let mut relief = session.relief();
             relief.scale = displacement.unwrap_or(relief.scale);
             relief.detail = detail.unwrap_or(relief.detail);
             let run = session.evaluate_outputs(&maps, texels[0], texels[1])?;
             if let Some((kind, panel)) = shape {
-                let material = Material::new(&run)?.with_ior(ior).with_relief(relief);
+                let material = Material::new(&run)?
+                    .with_ior(ior)
+                    .with_relief(relief)
+                    .with_light(light);
                 let bytes = material.render_rect(kind, [panel; 2], kind.camera())?;
                 let side = if kind == View::Quad { 2 * panel } else { panel };
                 Image {
@@ -564,12 +589,20 @@ impl Server {
             } else {
                 let part = texels.map(|n| (f64::from(n) / zoom).round() as u32);
                 crop(
-                    export::Material::new(&run)?.with_ior(ior).preview(),
+                    export::Material::new(&run)?
+                        .with_ior(ior)
+                        .with_light(light)
+                        .preview(),
                     part,
                     center,
                 )
             }
         };
+        if fine < wanted {
+            text += &format!(
+                " This graph is heavy, so it was rendered at {fine} instead of {wanted} pixels to answer in time. For the full detail look at one step, or export the maps and crop them."
+            );
+        }
         if zoom > 1. {
             text += &format!(
                 " Zoomed {zoom} times around {center:?}, at the detail of a {fine} pixel map."
@@ -613,7 +646,7 @@ impl Server {
         let width = args.size("size", 16, 8192)?.unwrap_or(2048);
         let height = args.size("height", 16, 8192)?.unwrap_or(width);
         let source = self.folder.read(path)?;
-        let mut session = self.load(path, &args.set()?)?;
+        let (mut session, sources) = self.load_files(path, &args.set()?)?;
         let steps = session.steps(CHECK_SIZE, CHECK_SIZE)?;
         let extra = args.steps(&steps)?;
         let missing = missing(&steps);
@@ -632,10 +665,14 @@ impl Server {
             .into_iter()
             .filter(|step| !maps.contains(step))
             .collect();
-        if !maps.is_empty() && extra.contains(&"preview") {
-            return Err(
-                "preview is the name of the lit picture; rename that step to save it".into(),
-            );
+        if let Some(name) = ["preview", "preview_backlit"]
+            .into_iter()
+            .find(|name| !maps.is_empty() && extra.contains(name))
+        {
+            return Err(format!(
+                "{name} is the name of a lit picture; rename that step to save it"
+            )
+            .into());
         }
         let request = args.request()?;
         if maps.is_empty() && request.target != Target::Maps {
@@ -696,11 +733,24 @@ impl Server {
             }
             if let Some(material) = &material {
                 save("preview", material.preview())?;
+                if maps.contains(&"transmission") {
+                    save("preview_backlit", material.backlit())?;
+                }
             }
             for (name, image) in steps_only {
                 save(name, image?)?;
             }
             fs::write(dir.join("source.matdesk"), &source)?;
+            if sources.len() > 1 {
+                // The same places as in the folder, so that every import finds its file.
+                for file in &sources {
+                    let copy = dir
+                        .join("source")
+                        .join(file.strip_prefix(self.folder.root())?);
+                    fs::create_dir_all(copy.parent().expect("inside the export"))?;
+                    fs::copy(file, copy)?;
+                }
+            }
             if material.is_some() {
                 // Last, so that it marks a complete export.
                 fs::write(dir.join("material.json"), &manifest)?;
@@ -712,6 +762,9 @@ impl Server {
             let made = files.iter().map(|(file, _)| file.as_str());
             for file in made.chain(["source.matdesk", "material.json"]) {
                 let _ = fs::remove_file(dir.join(file));
+            }
+            if sources.len() > 1 {
+                let _ = fs::remove_dir_all(dir.join("source"));
             }
             let _ = fs::remove_dir(&dir);
             return Err(format!("export failed, nothing was kept: {e}").into());
@@ -730,6 +783,12 @@ impl Server {
                 ", material.json"
             },
         );
+        if sources.len() > 1 {
+            text += &format!(
+                "The graph needs other files: source/{path} is the copy that opens, with all {} beside it.\n",
+                sources.len() - 1
+            );
+        }
         if !maps.is_empty() {
             let colors = layout.files.iter().filter(|f| f.is_color());
             let colors: Vec<_> = colors.map(|f| f.stem.as_str()).collect();
@@ -739,6 +798,9 @@ impl Server {
                 colors.join(", ")
             );
             text += "preview.png is the lit tile seen straight on, at the size of the maps.\n";
+            if maps.contains(&"transmission") {
+                text += "preview_backlit.png is the same with a bright sky behind the glass.\n";
+            }
         }
         text += &notes;
         for warning in &steps.warnings {
@@ -746,6 +808,42 @@ impl Server {
         }
         Ok(text.into())
     }
+}
+
+/// The largest square render that stays well inside the minute that clients wait for an
+/// answer, judged by how long the small check took.
+fn affordable(check: std::time::Duration) -> u32 {
+    const PATIENCE: f64 = 35.;
+    let scale = (PATIENCE / check.as_secs_f64().max(1e-3)).sqrt();
+    (f64::from(CHECK_SIZE) * scale).min(8192.) as u32
+}
+
+/// A ready material by the name that find_nodes gives, with or without its ending.
+fn library(path: &str) -> &str {
+    path.strip_suffix(".matdesk").unwrap_or(path)
+}
+/// Load a ready material that is not in the folder, with the others it is built from.
+fn show_ready(name: &str, set: &[(String, String)]) -> Result<Session> {
+    static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let count = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let dir = std::env::temp_dir().join(format!("matdesk-{}-{count}", std::process::id()));
+    fs::create_dir(&dir)?;
+    let loaded = (|| -> Result<Session> {
+        for (name, source) in MATERIALS {
+            fs::write(dir.join(format!("{name}.matdesk")), source)?;
+        }
+        let mut session = Session::default();
+        session.set_cache_budget(0);
+        let file = format!("{name}.matdesk");
+        session.load_within(&dir, file, None, set)?;
+        Ok(session)
+    })();
+    // Only the copies made above.
+    for (name, _) in MATERIALS {
+        let _ = fs::remove_file(dir.join(format!("{name}.matdesk")));
+    }
+    let _ = fs::remove_dir(&dir);
+    loaded
 }
 
 /// Required maps that the graph does not have yet.
@@ -1003,7 +1101,7 @@ fn edit(mut text: String, edits: &Value) -> Result<String> {
 }
 
 /// Complete materials an agent can start from, as name and text.
-const MATERIALS: [(&str, &str); 35] = [
+const MATERIALS: [(&str, &str); 37] = [
     (
         "brick_wall",
         include_str!("../examples/brick_wall/wall.matdesk"),
@@ -1018,6 +1116,11 @@ const MATERIALS: [(&str, &str); 35] = [
     ),
     ("barn_wood", include_str!("../examples/barn_wood.matdesk")),
     ("blue_denim", include_str!("../examples/blue_denim.matdesk")),
+    (
+        "chipped_tiles",
+        include_str!("../examples/chipped_tiles.matdesk"),
+    ),
+    ("star_glass", include_str!("../examples/star_glass.matdesk")),
     (
         "cable_sweater",
         include_str!("../examples/cable_sweater.matdesk"),

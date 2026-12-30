@@ -1,0 +1,25 @@
+# Lead strips and solder on lines of your own: feed the distance to them, from StarLines, stroke, voronoi borders or your own arithmetic. lead is white on the metal, solder where strips meet, edge the distance from the lead into the glass as a share of the tile, height a rounded strip over flat glass. Get the panes with flood_fill(1-lead).
+matdesk 1
+graph LeadLines(
+  line: gray,
+  seed: int = 5 "Unevenness of the metal",
+  width: number .001...1 = .009 "Width of a strip, as a share of the tile",
+  solder: number 0..1 = .5 "How far the solder spreads where strips meet",
+  uneven: number 0..1 = .3 "Dents and wavering edges, 0 for a machine-made strip",
+  round: number 0..1 = .7 "0 for flat strips, 1 for a half round"
+)
+wobble = (fractal($seed,24,octaves=4,roughness=.5)-.5)*$uneven
+away = line_distance(line,$width*6)*(1+wobble*.35)
+near = away/($width*.5)
+strip = 1-smoothstep(near,.94,1.06)
+# A soft look around: strips that meet fill more of it than one that runs on alone.
+filled = blur(1-smoothstep(away/($width*.5),.9,1.1),$width*.95)
+pool = smoothstep(filled+wobble*.12,.52-$solder*.09,.58-$solder*.09)*smoothstep($solder,0,.02)
+out solder = pool
+out lead = max(strip,pool)
+out edge = max(away-$width*.5,0)*(1-pool)
+dent = (fractal($seed,60,octaves=4,roughness=.55)-.5)*$uneven
+crown = sqrt(clamp(1-near*near,0,1))
+came = .45+(1-$round+$round*crown)*.3*strip+dent*.06*strip
+pad = .6+smoothstep(filled,.4,.85)*.24+dent*.05
+out height = blend(blend(.3,came,strip),max(pad,came*strip),pool) | clamp(0,1)

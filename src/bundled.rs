@@ -11,6 +11,34 @@ pub(crate) struct Generator {
 pub(crate) static GENERATORS: LazyLock<Vec<Generator>> = LazyLock::new(|| {
     [
         (
+            "generator/placement",
+            include_str!("../library/star_lines.matdesk"),
+        ),
+        (
+            "generator/placement",
+            include_str!("../library/lead_lines.matdesk"),
+        ),
+        (
+            "generator/weathering",
+            include_str!("../library/joint_damage.matdesk"),
+        ),
+        (
+            "generator/weathering",
+            include_str!("../library/crack_line.matdesk"),
+        ),
+        (
+            "generator/weathering",
+            include_str!("../library/piece_cracks.matdesk"),
+        ),
+        (
+            "generator/weathering",
+            include_str!("../library/crazing.matdesk"),
+        ),
+        (
+            "generator/weathering",
+            include_str!("../library/trickles.matdesk"),
+        ),
+        (
             "generator/weathering",
             include_str!("../library/dirt.matdesk"),
         ),

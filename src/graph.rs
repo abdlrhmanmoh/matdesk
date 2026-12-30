@@ -470,6 +470,10 @@ pub enum Node {
         input: String,
         cap: f32,
     },
+    LineDistance {
+        input: String,
+        cap: f32,
+    },
     Bevel {
         input: String,
         radius: f32,
@@ -606,6 +610,14 @@ pub enum Node {
         black: f32,
         white: f32,
         gamma: f32,
+    },
+    /// The smaller or larger of two fields with a round join instead of a crease.
+    SmoothExtremum {
+        a: String,
+        b: String,
+        /// Difference below which they flow into each other.
+        soft: f32,
+        larger: bool,
     },
     HeightMask {
         a: String,
@@ -1041,6 +1053,7 @@ macro_rules! visit_inputs {
             | Node::Add(a, b)
             | Node::Multiply(a, b)
             | Node::Random { x: a, y: b, .. }
+            | Node::SmoothExtremum { a, b, .. }
             | Node::Binary { a, b, .. } => {
                 visit(a);
                 visit(b);
@@ -1064,6 +1077,7 @@ macro_rules! visit_inputs {
             | Node::Streak { input, .. }
             | Node::Levels { input, .. }
             | Node::Distance { input, .. }
+            | Node::LineDistance { input, .. }
             | Node::Bevel { input, .. }
             | Node::EdgeDetect { input }
             | Node::AxialEdges { input, .. }
@@ -1196,6 +1210,9 @@ pub struct Graph {
     pub(crate) nodes: Vec<Stage>,
     indices: HashMap<Arc<str>, usize>,
     pub(crate) kinds: Vec<Kind>,
+    /// The caller pushed a setting to an end of its range. What that empties or fills is
+    /// the effect of the setting, not a mistake.
+    pub(crate) extreme: bool,
 }
 
 /// `evaluate` retains targets and ancestors; `evaluate_outputs` retains targets only.
@@ -1524,6 +1541,19 @@ impl Graph {
             return;
         }
         blank.insert(&stage.name);
+        if self.extreme {
+            return;
+        }
+        // One place of a picture, read for the whole tile, is meant to be one value.
+        if let Node::Sample { x, y, .. } = stage.node.as_ref()
+            && [x, y].iter().all(|k| {
+                let at = &fields[k.as_str()];
+                at.blank().is_some()
+                    || matches!(at.as_ref(), Value::Gray(f) if f.pixels().uniform().is_some())
+            })
+        {
+            return;
+        }
         // Times a parameter at 0 is a control that is turned off, not a mistake.
         let off = |input: &String| {
             let stage = self.indices.get(input.as_str()).map(|&i| &self.nodes[i]);

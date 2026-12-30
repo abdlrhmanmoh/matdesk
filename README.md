@@ -305,8 +305,8 @@ It works only inside the folder you give it, never deletes anything and needs no
 ## What is in it
 
 - **121 base nodes:** noise, shapes, blending, warping, blur, distance, scattering, flood fill, wear, normal and ambient occlusion.
-- **64 [ready graphs](library/README.md):** bricks, planks, weaves, wood grain, leather, rock, rust, peeling paint, scratches, leaks, water and more. Each is an editable text file.
-- **35 complete materials** an agent can fetch by name and change.
+- **71 [ready graphs](library/README.md):** bricks, planks, weaves, wood grain, leather, rock, rust, peeling paint, scratches, leaks, water and more. Each is an editable text file.
+- **37 complete materials** an agent can fetch by name and change.
 - **Graphs inside graphs:** a graph can expose numbers, colors, text and masks, and be used as one step of another. The broken plaster above is laid over a complete brick material that way, at its real depth.
 - **[Text, SVG and PNG](docs/drawing.md):** lettering in the graph, Arabic included, and shapes or pictures from files, all usable for scattering.
 - **Glass and more:** optional transmission, opacity, emission and subsurface maps.

@@ -219,3 +219,22 @@ fn a_control_turned_off_is_no_mistake() {
         .unwrap();
     assert_eq!(s.steps(64, 64).unwrap().warnings.len(), 1);
 }
+
+#[test]
+fn one_place_of_a_picture_and_a_setting_at_its_end_are_meant() {
+    let mut s = Session::default();
+    s.apply("n = fractal(3,5); one = sample(n,.3,.6); z = n*one")
+        .unwrap();
+    assert!(s.evaluate(&["z"], 32, 32).unwrap().warnings().is_empty());
+    let text =
+        "graph G(rust: number 0..1 = .5)\nm = smoothstep($rust-fractal(3,5),0,.1)\nout z = m";
+    let warned = |value: &str| {
+        let mut s = Session::default();
+        let set = [("rust".to_string(), value.to_string())];
+        s.replace_inline(text, &set).unwrap();
+        !s.evaluate(&["z"], 32, 32).unwrap().warnings().is_empty()
+    };
+    assert!(!warned("0") && !warned(".5"));
+    // Not at the end, so the empty mask deserves a word.
+    assert!(warned(".001"));
+}

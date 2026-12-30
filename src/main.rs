@@ -1,5 +1,5 @@
 use matdesk::{
-    Depth, EngineConfig, ErrorReport, Run, Session,
+    Depth, EngineConfig, ErrorReport, Light, Run, Session,
     export::{self, Depths, Format, Image},
 };
 use png::{BitDepth, ColorType};
@@ -47,6 +47,7 @@ Options:
                                    blue of one file; NAME=A,B,C[,D] for others
   --displace N                     Relief in 3D views: 1 is the real depth, 0 none, up to 20
   --detail N                       Precision of that relief: 1 is quick, up to 4
+  --light front|behind             Behind shows glass against a bright sky, as in a window
   --watch                          Re-render one PNG on dependency changes
   --threads N                      Worker count (1..256)
   --error-format text|json         Diagnostic format
@@ -76,6 +77,7 @@ struct Options {
     /// Displacement and detail of 3D views.
     displace: Option<f64>,
     detail: Option<f64>,
+    light: Light,
 }
 
 fn parse_threads(value: &str) -> std::result::Result<usize, String> {
@@ -112,6 +114,7 @@ fn parse_options(raw: Vec<String>) -> (Options, Vec<String>, Option<String>) {
         request: export::Request::default(),
         displace: None,
         detail: None,
+        light: Light::Front,
     };
     let mut args = Vec::with_capacity(raw.len());
     let mut error = None;
@@ -208,6 +211,12 @@ fn parse_options(raw: Vec<String>) -> (Options, Vec<String>, Option<String>) {
                 None => set_error(&mut error, format!("{arg} expects a number, {range}")),
             }
             i += 1;
+        } else if arg == "--light" {
+            i += 1;
+            match raw.get(i).and_then(|v| Light::parse(v)) {
+                Some(light) => options.light = light,
+                None => set_error(&mut error, "--light expects front or behind".into()),
+            }
         } else if arg == "--bitmap" {
             let [name, mode, filter, path, ..] = &raw[i + 1..] else {
                 set_error(&mut error, "--bitmap expects NAME MODE FILTER FILE".into());
@@ -386,7 +395,10 @@ fn inspect(file: &str, args: &[String], opts: &Options, workspace: &mut Workspac
     relief.detail = opts.detail.unwrap_or(relief.detail);
     let run = session.evaluate_outputs(&maps, dims[0], dims[1])?;
     warn(&run, &seams, opts);
-    let mat = Material::new(&run)?.with_ior(ior).with_relief(relief);
+    let mat = Material::new(&run)?
+        .with_ior(ior)
+        .with_relief(relief)
+        .with_light(opts.light);
     let start = std::time::Instant::now();
     let pixels = mat.render_rect(view, dims, camera)?;
     let elapsed = start.elapsed();
@@ -422,7 +434,10 @@ fn flat(
     let ior = session.volume().ior;
     let run = session.evaluate_outputs(&maps, width, height)?;
     warn(&run, &seams, opts);
-    let image = export::Material::new(&run)?.with_ior(ior).preview();
+    let image = export::Material::new(&run)?
+        .with_ior(ior)
+        .with_light(opts.light)
+        .preview();
     iteration::publish(path, opts, |p| {
         png(
             p,

@@ -106,9 +106,8 @@ fn invalid_edits_leave_cache_intact() {
     s.evaluate(&["x"], 17, 13).unwrap();
     for bad in [
         "scatter_layout(1,65537,.01,.01,0)",
-        "scatter_layout(1,1000,.1,.5,0)",
+        "scatter_layout(1,1100,.1,.5,0)",
         "scatter_layout(1,2,0,.1,1)",
-        "scatter_layout(1,1,.7,.1,1)",
         "scatter_layout(1,1,.1,1,361)",
         "scatter_layout(1,1,.1,1,0,c)",
         "splatter(0,0,1)",
@@ -122,4 +121,17 @@ fn invalid_edits_leave_cache_intact() {
         assert!(s.apply(&format!("x={bad}")).is_err(), "{bad}");
     }
     assert_eq!(s.evaluate(&["x"], 17, 13).unwrap().evaluated_count(), 0);
+}
+
+/// A graph that gives the largest size as a parameter has no way to lower the smallest too.
+#[test]
+fn no_stamp_is_larger_than_the_largest() {
+    let mut s = Session::default();
+    s.apply("a=splatter(scatter_layout(1,30,.2,.05,360),0,1); b=splatter(scatter_layout(1,30,.05,.05,360),0,1)")
+        .unwrap();
+    let run = s.evaluate(&["a", "b"], 64, 64).unwrap();
+    assert_eq!(
+        run.get("a").unwrap().pixels().to_vec(),
+        run.get("b").unwrap().pixels().to_vec()
+    );
 }

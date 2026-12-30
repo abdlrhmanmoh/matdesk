@@ -1,0 +1,35 @@
+# The fine net of cracks in old glaze or varnish: long ones first, shorter ones that stop at them. With id every piece gets its own net and its own strength.
+matdesk 1
+graph Crazing(
+  id: gray = 0 "Number of the piece, for a net of its own",
+  seed: int = 5 "Layout of the net",
+  cells: int 1..256 = 16 "Largest meshes across the tile",
+  amount: number 0..1 = .5 "How far the net has grown",
+  uneven: number 0..1 = .7 "Difference from piece to piece, and within one",
+  width: number .0002...02 = .0009 "Width of a crack, as a share of the tile",
+  curved: number 0..1 = .5 "0 for straight cracks, 1 for bent ones"
+)
+ox = u()+random(id,1,$seed)
+oy = v()+random(id,2,$seed)
+bx = ox+(sample(fractal(41,$cells,octaves=4,roughness=.38),ox,oy)-.5)*(.1+$curved*.9)/$cells
+by = oy+(sample(fractal(42,$cells,octaves=4,roughness=.38),ox,oy)-.5)*(.1+$curved*.9)/$cells
+net = voronoi($seed,$cells,output=border)
+own = voronoi($seed,$cells,output=shade)
+# Each generation is a net of its own inside the meshes of the one before.
+p1 = sample(own,bx,by,nearest)
+x2 = bx*2+p1*.61
+y2 = by*2+p1*.37
+p2 = sample(own,x2,y2,nearest)
+first = line_distance(sample(net,bx,by),.03)
+second = line_distance(sample(net,x2,y2),.03)
+third = line_distance(sample(net,x2*2+p2*.43,y2*2+p2*.71),.03)
+draw = random(id,3,$seed)
+patch = sample(fractal(43,$cells,octaves=4),ox,oy)
+age = $amount*1.4-.2+((draw-.5)*1.3+(patch-.5)*1.2)*$uneven*smoothstep($amount,0,.3)
+soft = $width*.35
+half = $width*.5
+one = (clamp(.5-(first-half)*.5/soft,0,1))*smoothstep(age,.02,.3)
+two = (clamp(.5-(second-half*.85)*.5/soft,0,1))*smoothstep(age,.35,.7)*.8
+three = (clamp(.5-(third-half*.7)*.5/soft,0,1))*smoothstep(age,.8,1.15)*.6
+out mask = max(one,two,three)*smoothstep($amount,0,.05)
+out grown = clamp(age,0,1)

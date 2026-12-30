@@ -50,7 +50,7 @@ mask = strand | curve_map(1,.08)
 Creates `count` stamps (1–65,536) evenly spaced by arc length, for use by any number of `splatter` passes.
 
 - **Closed** paths place stamp `i` at `i/count` of the length, so the start is not repeated. **Open** paths use `i/(count-1)` and include both ends; `count=1` uses the midpoint.
-- Each stamp's side is drawn from `min` to `max` (`0 < min <= max <= 1`), and it picks one `splatter` variant. Both depend only on `seed` (u64) and stamp index, not on the path. The seed never moves stamps. Validation requires `count * max² <= 64`.
+- Each stamp's side is drawn from `min` to `max` (`0 < min` and `max <= 1`; none is larger than `max`), and it picks one `splatter` variant. Both depend only on `seed` (u64) and stamp index, not on the path. The seed never moves stamps. Validation requires `count * max² <= 256`.
 - `align=1` turns each stamp's local +X (left to right in the pattern) along the path direction. `align=0` keeps stamps upright. Reversing the point order reverses aligned stamps.
 - The direction is that of the flattened segment, so on splines it is within one chord of the true tangent. At a corner a stamp follows the outgoing segment; at an open end, the incoming one.
 - Later stamps cover earlier ones. On a closed path the last stamp can therefore overlap the first.

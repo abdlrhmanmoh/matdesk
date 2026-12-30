@@ -74,6 +74,7 @@ impl Node {
                 length, degrees, ..
             } => vec![*length, *degrees],
             HeightMask { contrast, .. } => vec![*contrast],
+            SmoothExtremum { soft, .. } => vec![*soft],
             RegionGradient { degrees, .. } => vec![*degrees],
             Quantize { soft, .. } => vec![*soft],
             RegionTilt { steer: s, .. } => vec![s.degrees, s.random, s.map_degrees],
@@ -84,7 +85,7 @@ impl Node {
             Wave { phase, .. } => vec![*phase],
             Cells { jitter, .. } | Voronoi { jitter, .. } => vec![*jitter],
             Fractal { roughness, .. } => vec![*roughness],
-            Distance { cap, .. } => vec![*cap],
+            Distance { cap, .. } | LineDistance { cap, .. } => vec![*cap],
             AxialEdges { tolerance, .. } => vec![*tolerance],
             AdvancedBevel {
                 radius, smoothing, ..
@@ -331,6 +332,9 @@ impl Node {
             Crop { size, .. } if size.iter().any(|&s| !POSITIVE.contains(s as f64)) => {
                 "crop width and height must be positive"
             }
+            SmoothExtremum { soft, .. } if !POSITIVE.contains(soft as f64) => {
+                "smooth_min and smooth_max soft must be positive"
+            }
             HeightMask { contrast, .. } if !NONNEGATIVE.contains(contrast as f64) => {
                 "height_mask contrast must be nonnegative"
             }
@@ -384,11 +388,11 @@ impl Node {
                 count, min, max, ..
             } if !CURVE_LAYOUT_COUNT.contains(count as f64)
                 || !POSITIVE.contains(min as f64)
-                || min > max
+                || !POSITIVE.contains(max as f64)
                 || !AT_MOST_ONE.contains(max as f64)
                 || count as f64 * (max as f64).powi(2) > LAYOUT_BUDGET =>
             {
-                "curve_layout: count 1..=65536, 0 < min <= max <= 1, count * max² <= 64"
+                "curve_layout: count 1..=65536, 0 < min and max <= 1, and count * max² <= 256: fewer or smaller stamps"
             }
             GridLayout {
                 counts,
@@ -415,12 +419,12 @@ impl Node {
                 ..
             } if !SCATTER_COUNT.contains(count as f64)
                 || !POSITIVE.contains(min as f64)
-                || min > max
+                || !POSITIVE.contains(max as f64)
                 || !AT_MOST_ONE.contains(max as f64)
                 || !DEGREES.contains(degrees as f64)
                 || count as f64 * (max as f64).powi(2) > LAYOUT_BUDGET =>
             {
-                "scatter_layout: count <= 65536, 0 < min <= max <= 1, degrees 0..360, count * max² <= 64"
+                "scatter_layout: count <= 65536, 0 < min and max <= 1, degrees 0..360, and count * max² <= 256: fewer or smaller stamps"
             }
             RingLayout {
                 rings,
@@ -445,7 +449,7 @@ impl Node {
                 || !DEGREES.contains(arc as f64)
                 || f64::from(rings * count) * (size as f64).powi(2) > LAYOUT_BUDGET =>
             {
-                "ring_layout: rings 1..=64, count 1..=1024, size and radii up to 1, rings * count * size² <= 64"
+                "ring_layout: rings 1..=64, count 1..=1024, size and radii up to 1, rings * count * size² <= 256"
             }
             AdjustLayout { change, .. } if !change.valid() => {
                 "a setting of this layout change is out of range"
@@ -522,6 +526,7 @@ impl Node {
                 "bevel smoothing must be 0..=1"
             }
             Distance { cap, .. }
+            | LineDistance { cap, .. }
             | Bevel { radius: cap, .. }
             | AdvancedBevel { radius: cap, .. }
                 if !POSITIVE.contains(cap as f64) =>
@@ -746,6 +751,15 @@ impl Node {
                 let exponent = 1. / *gamma as f64;
                 Field::parallel(w, h, |i| {
                     ((a[i] as f64 - lo) / span).clamp(0., 1.).powf(exponent) as f32
+                })
+            }
+            SmoothExtremum { a, b, soft, larger } => {
+                let inputs = [a, b].map(|key| get(key).pixels());
+                let sign = if *larger { -1. } else { 1. };
+                Field::pointwise(w, h, inputs, |[a, b]| {
+                    let near = (soft - (a - b).abs()).max(0.) / soft;
+                    let sharp = if *larger { a.max(b) } else { a.min(b) };
+                    sharp - sign * near * near * soft * 0.25
                 })
             }
             HeightMask {
