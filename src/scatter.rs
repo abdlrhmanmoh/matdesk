@@ -219,27 +219,61 @@ impl Node {
                 min,
                 max,
                 align,
+                along,
             } => {
                 let path = run.path(path);
-                let stamps = (0..*count)
+                let [from, to] = along.part.map(f64::from);
+                let closed = path.closed && along.part == [0., 1.];
+                let length = (to - from) * path.length();
+                // Whole gaps: a loop closes evenly, and an open end leaves half the rest.
+                let (count, start, gap) = if along.step > 0. {
+                    let gaps = length / f64::from(along.step);
+                    let most = f64::from(*count);
+                    if path.returns() && along.part == [0., 1.] {
+                        let n = gaps.round().clamp(1., most);
+                        (n as u32, 0., 1. / n)
+                    } else {
+                        let n = (gaps + 1e-6).floor().min(most - 1.);
+                        (n as u32 + 1, (1. - n / gaps).max(0.) / 2., 1. / gaps)
+                    }
+                } else {
+                    (*count, 0., 0.)
+                };
+                let stamps = (0..count)
                     .map(|i| {
                         // Same size and choice lanes as scatter_layout.
                         let draw = |lane: u64| random(*seed, u64::from(i) * 8 + lane) as f64;
-                        let fraction = match (path.closed, *count) {
+                        let share = match (closed, count) {
+                            _ if along.step > 0. => (start + f64::from(i) * gap).min(1.),
                             (true, n) => f64::from(i) / f64::from(n),
                             (false, 1) => 0.5,
                             (false, n) => f64::from(i) / f64::from(n - 1),
                         };
-                        let (center, tangent) = path.at(fraction);
-                        let [cos, sin] = if *align == 1 { tangent } else { [1., 0.] };
-                        let side = *min as f64 + (*max as f64 - *min as f64) * draw(3);
+                        let (mut center, tangent) = path.at(from + (to - from) * share);
+                        let [mut cos, mut sin] = if *align == 1 { tangent } else { [1., 0.] };
+                        let mut side = *min as f64 + (*max as f64 - *min as f64) * draw(3);
+                        if along.scale != [1.; 2] {
+                            let [a, b] = along.scale.map(f64::from);
+                            side *= a + (b - a) * share;
+                        }
+                        if along.side != 0. || along.random_side != 0. {
+                            let away = f64::from(along.side)
+                                + f64::from(along.random_side) * (2. * draw(0) - 1.);
+                            center[0] -= tangent[1] * away;
+                            center[1] += tangent[0] * away;
+                        }
+                        if along.random_turn != 0. {
+                            let (s, c) = turn(f64::from(along.random_turn) * (2. * draw(4) - 1.));
+                            (cos, sin) = (cos * c - sin * s, cos * s + sin * c);
+                        }
                         Stamp {
                             sin,
                             cos,
                             choice: draw(5),
-                            ..Stamp::new(i, center, side, [*count, 1, *count])
+                            ..Stamp::new(i, center, side, [count, 1, count])
                         }
                     })
+                    .filter(|stamp| stamp.side > 0.)
                     .collect();
                 Ok(Value::Layout(stamps))
             }

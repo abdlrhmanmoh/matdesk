@@ -1,10 +1,10 @@
 //! Reusable metadata and compact discovery for extension operations.
 //! Each operation is one `Op`: the parser and discovery read nothing else about it.
 use crate::constraints::{
-    AT_MOST_ONE, BLEND_MODES, CURVE_LAYOUT_COUNT, MIRROR_AXES, NONNEGATIVE, PATH_COORDS, POSITIVE,
-    QUANTIZE_STEPS, REPEATS, RESAMPLE_CODES, SKEW_AXES, UNIT_INTERVAL,
+    AT_MOST_ONE, BLEND_MODES, CURVE_LAYOUT_COUNT, DEGREES, MIRROR_AXES, NONNEGATIVE, PATH_COORDS,
+    POSITIVE, QUANTIZE_STEPS, REPEATS, RESAMPLE_CODES, SKEW_AXES, STAMP_SHIFT, UNIT_INTERVAL,
 };
-use crate::{BinaryOp, Node, UnaryOp, asset::Asset};
+use crate::{Along, BinaryOp, Node, UnaryOp, asset::Asset};
 use std::sync::LazyLock;
 
 pub use crate::constraints::NumberRange;
@@ -62,7 +62,8 @@ impl NodeInfo {
             "gradient_stops" => "2..=64 strictly increasing stops",
             "transform2d" | "scale" => "sx and sy nonzero",
             "path" => "2..=64 points; not all equal",
-            "curve_layout" | "scatter_layout" => "min <= max; count * max² <= 64",
+            "curve_layout" => "min <= max; count * max² <= 64; from < to",
+            "scatter_layout" => "min <= max; count * max² <= 64",
             "ring_layout" => "rings * count * size² <= 64",
             "rounded_box" => "radius <= half the shorter side",
             "levels" => "black < white",
@@ -946,19 +947,26 @@ pub(crate) static OPS: &[Op] = &[
             })
         },
     },
-    info(
-        "stroke",
-        "path",
-        "periodic signed distance to a round-capped path of full UV width; negative inside",
-        "gray",
-        &[typed("path", "path"), with_range(number("width"), POSITIVE)],
-        "path(0,0,.1,.2,.9,.8),.05",
-        |a| {
-            Ok(Node::Stroke {
-                path: a.field(0)?,
-                width: a.number(1)?,
-            })
-        },
+    with_options(
+        info(
+            "stroke",
+            "path",
+            "periodic signed distance to a round-capped path of full UV width; negative inside. start and end are shares of the width at both ends, so end=0 runs out in a point, for cracks, roots and hairs",
+            "gray",
+            &[typed("path", "path"), with_range(number("width"), POSITIVE)],
+            "path(0,0,.1,.2,.9,.8),.05",
+            |a| {
+                Ok(Node::Stroke {
+                    path: a.field(0)?,
+                    width: a.number(1)?,
+                    ends: [a.option_number(0)?, a.option_number(1)?],
+                })
+            },
+        ),
+        &[
+            with_range(number_default("start", "1"), UNIT_INTERVAL),
+            with_range(number_default("end", "1"), UNIT_INTERVAL),
+        ],
     ),
     info(
         "curve_map",
@@ -981,30 +989,50 @@ pub(crate) static OPS: &[Op] = &[
             })
         },
     ),
-    info(
-        "curve_layout",
-        "path",
-        "splatter layout of count stamps (min/max UV sides) evenly spaced by arc length; align 1=follow tangent, 0=axis-aligned",
-        "layout",
+    with_options(
+        info(
+            "curve_layout",
+            "path",
+            "splatter layout of count stamps (min/max UV sides) evenly spaced by arc length; align 1=follow tangent, 0=axis-aligned. step spaces them by a distance in tiles instead, with count as the most, and a loop still closes evenly. from and to use a part of the path, scale_start and scale_end shrink towards an end, side moves them to the right of the path, random_side to either side, random_turn turns them by up to that many degrees either way",
+            "layout",
+            &[
+                typed("path", "path"),
+                integer("seed"),
+                with_range(integer("count"), CURVE_LAYOUT_COUNT),
+                with_range(number("min"), POSITIVE),
+                with_range(number("max"), AT_MOST_ONE),
+                with_range(integer_default("align", "1"), UNIT_INTERVAL),
+            ],
+            "path(0,0,.1,.2,.9,.8),7,10,.05,.1",
+            |a| {
+                Ok(Node::CurveLayout {
+                    path: a.field(0)?,
+                    seed: a.integer(1)?,
+                    count: a.u32(2)?,
+                    min: a.number(3)?,
+                    max: a.number(4)?,
+                    align: a.u8(5)?,
+                    along: Along {
+                        step: a.option_number(0)?,
+                        part: [a.option_number(1)?, a.option_number(2)?],
+                        scale: [a.option_number(3)?, a.option_number(4)?],
+                        side: a.option_number(5)?,
+                        random_side: a.option_number(6)?,
+                        random_turn: a.option_number(7)?,
+                    },
+                })
+            },
+        ),
         &[
-            typed("path", "path"),
-            integer("seed"),
-            with_range(integer("count"), CURVE_LAYOUT_COUNT),
-            with_range(number("min"), POSITIVE),
-            with_range(number("max"), AT_MOST_ONE),
-            with_range(integer_default("align", "1"), UNIT_INTERVAL),
+            with_range(number_default("step", "0"), UNIT_INTERVAL),
+            with_range(number_default("from", "0"), UNIT_INTERVAL),
+            with_range(number_default("to", "1"), UNIT_INTERVAL),
+            with_range(number_default("scale_start", "1"), UNIT_INTERVAL),
+            with_range(number_default("scale_end", "1"), UNIT_INTERVAL),
+            with_range(number_default("side", "0"), STAMP_SHIFT),
+            with_range(number_default("random_side", "0"), UNIT_INTERVAL),
+            with_range(number_default("random_turn", "0"), DEGREES),
         ],
-        "path(0,0,.1,.2,.9,.8),7,10,.05,.1",
-        |a| {
-            Ok(Node::CurveLayout {
-                path: a.field(0)?,
-                seed: a.integer(1)?,
-                count: a.u32(2)?,
-                min: a.number(3)?,
-                max: a.number(4)?,
-                align: a.u8(5)?,
-            })
-        },
     ),
     // Additional color pack
     info(
