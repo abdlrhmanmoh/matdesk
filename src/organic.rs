@@ -82,26 +82,58 @@ impl Directions {
     }
 }
 
-/// Signed layer: smooth bumps with random slopes, each fading out one cell away.
-fn layer(seed: u64, [w, h]: [u32; 2], u: f64, v: f64, directions: &Directions) -> f64 {
-    let (x, y) = (u * f64::from(w), v * f64::from(h));
-    let (i, j) = (x.floor() as i64, y.floor() as i64);
-    let mut sum = 0.;
-    for b in j - 1..=j + 1 {
-        let row = b.rem_euclid(i64::from(h)) as u64;
-        for a in i - 1..=i + 1 {
-            let bits = hash(seed, a.rem_euclid(i64::from(w)) as u64, row);
-            let dx = x - a as f64 - draw(bits, 0);
-            let dy = y - b as f64 - draw(bits, 1);
-            let fade = 1. - dx * dx - dy * dy;
-            if fade > 0. {
+/// The nine points around one cell. Texels of that cell share them.
+#[derive(Clone)]
+struct Bumps {
+    cell: Option<[i64; 2]>,
+    /// Column and row of each point, and its place in that cell.
+    at: [[f64; 9]; 2],
+    place: [[f64; 9]; 2],
+    slope: [[f64; 9]; 2],
+    lift: [f64; 9],
+}
+
+impl Bumps {
+    const NONE: Self = Self {
+        cell: None,
+        at: [[0.; 9]; 2],
+        place: [[0.; 9]; 2],
+        slope: [[0.; 9]; 2],
+        lift: [0.; 9],
+    };
+    fn gather(&mut self, seed: u64, [w, h]: [u32; 2], [i, j]: [i64; 2], directions: &Directions) {
+        self.cell = Some([i, j]);
+        let mut n = 0;
+        for b in j - 1..=j + 1 {
+            let row = b.rem_euclid(i64::from(h)) as u64;
+            for a in i - 1..=i + 1 {
+                let bits = hash(seed, a.rem_euclid(i64::from(w)) as u64, row);
                 let [gx, gy] = directions.at(bits);
-                let value = draw(bits, 2) - 0.5;
-                sum += fade * fade * fade * (gx * dx + gy * dy + 0.55 * value);
+                (self.at[0][n], self.at[1][n]) = (a as f64, b as f64);
+                (self.place[0][n], self.place[1][n]) = (draw(bits, 0), draw(bits, 1));
+                (self.slope[0][n], self.slope[1][n]) = (gx, gy);
+                self.lift[n] = 0.55 * (draw(bits, 2) - 0.5);
+                n += 1;
             }
         }
     }
-    sum
+    /// Signed layer: smooth bumps with random slopes, each fading out one cell away.
+    fn layer(&mut self, seed: u64, size: [u32; 2], u: f64, v: f64, d: &Directions) -> f64 {
+        let (x, y) = (u * f64::from(size[0]), v * f64::from(size[1]));
+        let cell = [x.floor() as i64, y.floor() as i64];
+        if self.cell != Some(cell) {
+            self.gather(seed, size, cell, d);
+        }
+        // All nine at once; the sum keeps their order, so that it never changes.
+        let bump: [f64; 9] = std::array::from_fn(|n| {
+            let dx = x - self.at[0][n] - self.place[0][n];
+            let dy = y - self.at[1][n] - self.place[1][n];
+            let fade = 1. - dx * dx - dy * dy;
+            let fade = if fade > 0. { fade } else { 0. };
+            fade * fade * fade * (self.slope[0][n] * dx + self.slope[1][n] * dy + self.lift[n])
+        });
+        bump.iter().fold(0., |sum, bump| sum + bump)
+    }
 }
 
 /// Bend the last quarter below `limit` so that peaks stay rounded instead of clipping flat.
@@ -144,14 +176,15 @@ fn fractal(
         }
     }
     let layers = &layers;
-    Field::parallel(w, h, |i| {
+    let memory = || vec![Bumps::NONE; layers.len()];
+    Field::scan(w, h, memory, |bumps, i| {
         let u = ((i % w as usize) as f64 + 0.5) / f64::from(w);
         let v = ((i / w as usize) as f64 + 0.5) / f64::from(h);
         let mut sum = 0.;
         let mut carry = 1.;
-        for &(seed, cycles, weight) in layers {
+        for (&(seed, cycles, weight), bumps) in layers.iter().zip(bumps) {
             // About one in a hundred texels lies beyond 1.
-            let n = layer(seed, cycles, u, v, directions) / (LAYER_DEVIATION * 2.6);
+            let n = bumps.layer(seed, cycles, u, v, directions) / (LAYER_DEVIATION * 2.6);
             sum += weight
                 * match style {
                     FractalStyle::Smooth => n,
@@ -175,6 +208,49 @@ fn fractal(
     })
 }
 
+/// The points in the 25 cells around one cell. Texels of that cell share them.
+struct Sites {
+    cell: Option<[i64; 2]>,
+    at: [[i64; 2]; 25],
+    /// How far each point lies from the middle of its cell.
+    moved: [[f64; 2]; 25],
+    bits: [u64; 25],
+}
+
+impl Sites {
+    const NONE: Self = Self {
+        cell: None,
+        at: [[0; 2]; 25],
+        moved: [[0.; 2]; 25],
+        bits: [0; 25],
+    };
+    fn around(&mut self, cell: [i64; 2], seed: u64, periods: [u32; 2], jitter: f64) -> &Self {
+        if self.cell == Some(cell) {
+            return self;
+        }
+        self.cell = Some(cell);
+        let mut n = 0;
+        for b in cell[1] - 2..=cell[1] + 2 {
+            let key = b.rem_euclid(i64::from(periods[1])) as u64;
+            for a in cell[0] - 2..=cell[0] + 2 {
+                let bits = hash(seed, a.rem_euclid(i64::from(periods[0])) as u64, key);
+                self.at[n] = [a, b];
+                self.moved[n] = [0, 1].map(|lane| (draw(bits, lane) - 0.5) * jitter);
+                self.bits[n] = bits;
+                n += 1;
+            }
+        }
+        self
+    }
+    /// From each point to a place.
+    fn offsets(&self, x: f64, y: f64) -> [[f64; 2]; 25] {
+        std::array::from_fn(|n| {
+            let ([a, b], [mx, my]) = (self.at[n], self.moved[n]);
+            [x - a as f64 - 0.5 - mx, y - b as f64 - 0.5 - my]
+        })
+    }
+}
+
 fn voronoi(
     w: u32,
     h: u32,
@@ -186,46 +262,36 @@ fn voronoi(
     let directions = &Directions::new();
     let jitter = f64::from(jitter);
     let [nx, ny] = periods.map(f64::from);
-    Field::parallel(w, h, |i| {
+    let memory = || [Sites::NONE, Sites::NONE];
+    Field::scan(w, h, memory, |[here, there], i| {
         let x = ((i % w as usize) as f64 + 0.5) * nx / f64::from(w);
         let y = ((i / w as usize) as f64 + 0.5) * ny / f64::from(h);
-        let (col, row) = (x.floor() as i64, y.floor() as i64);
         let (mut near, mut second) = (f64::INFINITY, f64::INFINITY);
-        let (mut bits, mut offset, mut cell) = (0, [0.; 2], (0, 0));
+        let (mut owner, mut offset) = (0, [0.; 2]);
         let mut soft = 0.;
         // Points two cells away can still be second nearest, never those beyond.
-        for b in row - 2..=row + 2 {
-            let key = b.rem_euclid(i64::from(periods[1])) as u64;
-            for a in col - 2..=col + 2 {
-                let site = hash(seed, a.rem_euclid(i64::from(periods[0])) as u64, key);
-                let dx = x - a as f64 - 0.5 - (draw(site, 0) - 0.5) * jitter;
-                let dy = y - b as f64 - 0.5 - (draw(site, 1) - 0.5) * jitter;
-                let d = dx * dx + dy * dy;
-                if d < near {
-                    second = near;
-                    (near, bits, offset) = (d, site, [dx, dy]);
-                    cell = (a, b);
-                } else if d < second {
-                    second = d;
-                }
-                if output == VoronoiOutput::Smooth {
-                    soft += (d + 1e-12).powi(-3);
-                }
+        let sites = here.around([x.floor() as i64, y.floor() as i64], seed, periods, jitter);
+        for (n, [dx, dy]) in sites.offsets(x, y).into_iter().enumerate() {
+            let d = dx * dx + dy * dy;
+            if d < near {
+                second = near;
+                (near, owner, offset) = (d, n, [dx, dy]);
+            } else if d < second {
+                second = d;
+            }
+            if output == VoronoiOutput::Smooth {
+                soft += (d + 1e-12).powi(-3);
             }
         }
-        let border = || {
+        let bits = sites.bits[owner];
+        let mut border = || {
             // Half planes between the owner and every point around it.
             let mut edge = f64::INFINITY;
-            for b in cell.1 - 2..=cell.1 + 2 {
-                let key = b.rem_euclid(i64::from(periods[1])) as u64;
-                for a in cell.0 - 2..=cell.0 + 2 {
-                    let site = hash(seed, a.rem_euclid(i64::from(periods[0])) as u64, key);
-                    let dx = x - a as f64 - 0.5 - (draw(site, 0) - 0.5) * jitter;
-                    let dy = y - b as f64 - 0.5 - (draw(site, 1) - 0.5) * jitter;
-                    let apart = (dx - offset[0]).hypot(dy - offset[1]);
-                    if apart > 0. {
-                        edge = edge.min((dx * dx + dy * dy - near) / (2. * apart));
-                    }
+            let sites = there.around(sites.at[owner], seed, periods, jitter);
+            for [dx, dy] in sites.offsets(x, y) {
+                let apart = (dx - offset[0]).hypot(dy - offset[1]);
+                if apart > 0. {
+                    edge = edge.min((dx * dx + dy * dy - near) / (2. * apart));
                 }
             }
             edge.max(0.)

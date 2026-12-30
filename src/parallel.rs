@@ -140,13 +140,25 @@ pub(crate) fn pixels<T: Copy + Default + Send>(
     finite: impl Fn(&T) -> bool + Sync,
     at: impl Fn(usize) -> T + Sync,
 ) -> Result<Vec<T>, Error> {
+    pixels_with(len, finite, || (), |(), i| at(i))
+}
+
+/// Like `pixels`, with a memory that each run of neighbors starts afresh. It may only
+/// save work: no value may depend on it.
+pub(crate) fn pixels_with<T: Copy + Default + Send, S>(
+    len: usize,
+    finite: impl Fn(&T) -> bool + Sync,
+    memory: impl Fn() -> S + Sync,
+    at: impl Fn(&mut S, usize) -> T + Sync,
+) -> Result<Vec<T>, Error> {
     let mut out = Vec::new();
     out.try_reserve_exact(len)
         .map_err(|_| Error::InvalidExtent)?;
     out.resize(len, T::default());
     rows(&mut out, 1, 8192, |first, chunk| {
+        let mut memory = memory();
         for (i, x) in chunk.iter_mut().enumerate() {
-            *x = at(first + i);
+            *x = at(&mut memory, first + i);
             if !finite(x) {
                 return Err(Error::NonFinite);
             }
