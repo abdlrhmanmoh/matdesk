@@ -37,6 +37,17 @@ aging = @Stains(seed=12,amount=.5)
 
 The bond and stitch mask do not depend on either graph. Changing aging only affects color and roughness, while changing weave also changes height, normals and occlusion. [Cache tests](../tests/generators.rs) exercise both edits. Use the compiled sources by default; a file-local import can override a generator.
 
+## Published graphs stay put
+
+A graph here, or one under [`examples/materials`](../examples/materials), may already be part of someone's material. After it is on `main`:
+
+- Its result for given settings does not change, not even to look better.
+- Controls keep their name, type and default. Limits may get wider.
+- A new control is fine when its default leaves the result as it was.
+- A different look ships as a new graph with a new name, and the summary of the old one points to it.
+
+`tests/frozen.rs` renders every native operation, bundled graph and shared example graph and compares them with recorded samples. For something new, run `MATDESK_FREEZE=1 cargo test --test frozen` and commit the added rows. It never rewrites a row. While a new graph is still on its branch, delete its own rows and run it again after each change. Call new files under `examples/materials` from `tests/frozen/shared.matdesk`.
+
 ## Adding a bundled generator
 
 Write a self-contained `.matdesk` file here with a short first-line `# ` summary including units, a [`matdesk N` version header](../docs/subgraphs.md#file-version), a unique PascalCase header, [declared parameters](../docs/subgraphs.md#declared-parameters) with descriptions and at least one explicit output. List the primary output first for the discovery example. No imports, graph calls or required sockets in bundled sources. Register its lowercase `generator/category` and `include_str!` in `src/bundled.rs` and rebuild. Discovery reads types, limits, defaults and descriptions from the header. Choose limits that every size can render and leave room for unusual looks. Update the table, counts and source parity tests in `tests/discovery.rs`. Keep names unique ignoring ASCII case across the full index.
