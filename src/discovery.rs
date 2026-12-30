@@ -34,6 +34,8 @@ pub struct Entry {
     /// Repeated trailing group.
     pub repeat: Vec<Input>,
     pub min_repeat: u8,
+    /// Settings given by name only.
+    pub options: Vec<Input>,
     /// Result type or named graph ports.
     pub output: String,
     /// Cross-argument or count constraints that are not single-argument ranges.
@@ -44,26 +46,24 @@ pub struct Entry {
 
 impl Entry {
     pub fn signature(&self, typed: bool) -> String {
-        let mut args = self
-            .inputs
-            .iter()
-            .chain(&self.repeat)
-            .map(|a| {
-                let mut s = a.name.to_owned();
-                if typed {
-                    s.push(':');
-                    s.push_str(a.kind);
-                }
-                if let Some(value) = a.default {
-                    s.push('=');
-                    s.push_str(value);
-                }
-                s
-            })
-            .collect::<Vec<_>>();
+        let argument = |a: &Input| {
+            let mut s = a.name.to_owned();
+            if typed {
+                s.push(':');
+                s.push_str(a.kind);
+            }
+            if let Some(value) = a.default {
+                s.push('=');
+                s.push_str(value);
+            }
+            s
+        };
+        let fixed = self.inputs.iter().chain(&self.repeat);
+        let mut args = fixed.map(argument).collect::<Vec<_>>();
         if !self.repeat.is_empty() {
             args.push("...".into());
         }
+        args.extend(self.options.iter().map(argument));
         let prefix = if self.origin == Origin::Graph {
             "@"
         } else {
@@ -81,6 +81,7 @@ impl Entry {
         self.inputs
             .iter()
             .chain(&self.repeat)
+            .chain(&self.options)
             .filter_map(|input| Some((input.name, input.range?)))
     }
     /// Text printed by `--inspect`: signature, summary, constraints and example.
@@ -109,7 +110,7 @@ impl Entry {
         out
     }
     /// The same facts as one JSON object with a fixed field order. `repeat` lists the
-    /// arguments of a trailing group; defaults are DSL text.
+    /// arguments of a trailing group and `options` those given by name only; defaults are DSL text.
     pub fn to_json(&self) -> String {
         let mut out = String::from("{\"name\":");
         json::string(&mut out, self.name);
@@ -129,7 +130,11 @@ impl Entry {
             out.push_str(&format!(",\"{key}\":"));
             json::string(&mut out, value);
         }
-        for (key, inputs) in [("parameters", &self.inputs), ("repeat", &self.repeat)] {
+        for (key, inputs) in [
+            ("parameters", &self.inputs),
+            ("repeat", &self.repeat),
+            ("options", &self.options),
+        ] {
             out.push_str(&format!(",\"{key}\":"));
             json::array(&mut out, inputs, |out, i| {
                 parameter::write_json(out, i.name, Some(i.kind), i.range, i.default, i.description);
@@ -154,6 +159,7 @@ fn entry(origin: Origin, op: &'static Op) -> Entry {
         args,
         repeat,
         min_repeat,
+        options,
     } = op.info;
     let input = |arg: &ArgInfo| Input {
         name: arg.name,
@@ -170,6 +176,7 @@ fn entry(origin: Origin, op: &'static Op) -> Entry {
         inputs: args.iter().map(input).collect(),
         repeat: repeat.iter().map(input).collect(),
         min_repeat,
+        options: options.iter().map(input).collect(),
         output: output.into(),
         rules: op.info.rules(),
         example: format!("result={name}({})", op.example),
@@ -218,6 +225,7 @@ static INDEX: LazyLock<Vec<Entry>> = LazyLock::new(|| {
                 .collect(),
             repeat: vec![],
             min_repeat: 0,
+            options: vec![],
             output,
             rules: "",
             example: if def.outputs().len() == 1 {

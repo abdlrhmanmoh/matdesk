@@ -20,6 +20,7 @@ pub mod inspect;
 mod json;
 mod lang;
 mod material;
+mod minify;
 mod operation;
 mod parallel;
 mod parameter;
@@ -37,7 +38,9 @@ pub use catalog::{ArgInfo, ArgKind, NodeInfo, catalog, describe_node};
 pub use constraints::NumberRange;
 pub use error::{Error, ErrorReport, NodeError};
 pub use field::{Field, Filter as BitmapFilter, Noise, Pixels};
-pub use graph::{BevelProfile, BevelSide, BinaryOp, Extremum, Graph, Node, Run, UnaryOp};
+pub use graph::{
+    BevelProfile, BevelSide, BinaryOp, Extremum, Graph, Node, Run, StampFilter, UnaryOp,
+};
 pub use parallel::{DEFAULT_MAX_THREADS, EngineConfig};
 pub use parameter::{Parameter, ParameterKind};
 pub use session::{Edit, Session};

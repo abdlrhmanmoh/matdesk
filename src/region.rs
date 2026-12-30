@@ -15,7 +15,7 @@ pub enum RegionStatistic {
     Max,
 }
 
-/// Four-connected foreground components of a periodic mask.
+/// Labeled areas of a tile: four-connected components of a mask, or visible stamps.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Regions {
     dims: [u32; 2],
@@ -48,6 +48,19 @@ impl Regions {
     }
     pub(crate) fn buffer_bytes(&self) -> usize {
         self.labels.capacity() * size_of::<u32>() + self.keys.capacity() * size_of::<u64>()
+    }
+
+    /// Regions from one nonzero number per texel, renumbered by first appearance.
+    pub(crate) fn label(dims: [u32; 2], mut labels: Vec<u32>, key: impl Fn(u32) -> u64) -> Self {
+        let mut found = HashMap::new();
+        let mut keys = Vec::new();
+        for label in labels.iter_mut().filter(|l| **l != 0) {
+            *label = *found.entry(*label).or_insert_with(|| {
+                keys.push(key(*label));
+                keys.len() as u32
+            });
+        }
+        Self { dims, labels, keys }
     }
 
     pub(crate) fn fill(mask: &Field) -> Result<Self, Error> {

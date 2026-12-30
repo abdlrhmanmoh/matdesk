@@ -40,6 +40,8 @@ pub struct NodeInfo {
     /// Repeated trailing argument pattern, e.g. gradient stop position/color pairs.
     pub repeat: &'static [ArgInfo],
     pub min_repeat: u8,
+    /// Settings given by name only, anywhere in the call. Always have a default.
+    pub options: &'static [ArgInfo],
 }
 
 impl NodeInfo {
@@ -60,6 +62,7 @@ impl NodeInfo {
             "levels" => "black < white",
             "fbm" | "gradient_noise" => "periods fit u32 at every octave",
             "splatter" => "1..=16 pattern/mask variants",
+            "stamp_regions" => "1..=16 masks, the same as in splatter",
             _ => "",
         }
     }
@@ -88,6 +91,12 @@ impl NodeInfo {
             }
             out.push_str(", ...");
         }
+        for option in self.options {
+            out.push_str(", ");
+            out.push_str(option.name);
+            out.push('=');
+            out.push_str(option.default.unwrap_or_default());
+        }
         out.push_str(") -> ");
         out.push_str(self.output);
         out
@@ -115,6 +124,8 @@ pub(crate) enum Value {
 pub(crate) struct Args {
     pub values: Vec<Option<Value>>,
     pub repeat: Vec<Args>,
+    /// Name-only settings in descriptor order.
+    pub options: Vec<Option<Value>>,
 }
 
 impl Args {
@@ -138,6 +149,13 @@ impl Args {
         match self.values.get(i) {
             Some(Some(Value::Integer(value))) => Ok(*value),
             _ => Err(format!("expected integer argument {}", i + 1)),
+        }
+    }
+    /// Position of a name-only choice among its names.
+    pub fn option(&self, i: usize) -> Parsed<u64> {
+        match self.options.get(i) {
+            Some(Some(Value::Integer(value))) => Ok(*value),
+            _ => Err(format!("expected option {}", i + 1)),
         }
     }
     pub fn u32(&self, i: usize) -> Parsed<u32> {
@@ -213,6 +231,7 @@ const fn info(
             args,
             repeat: &[],
             min_repeat: 0,
+            options: &[],
         },
         example,
         build,
@@ -605,6 +624,7 @@ pub(crate) static OPS: &[Op] = &[
             args: ONE_FIELD,
             repeat: STOPS,
             min_repeat: 2,
+            options: &[],
         },
         example: "gradient(),0,rgb(0,0,0),1,rgb(1,.5,0)",
         build: |a| {
@@ -868,6 +888,7 @@ pub(crate) static OPS: &[Op] = &[
                 with_range(number("y"), PATH_COORDS),
             ],
             min_repeat: 2,
+            options: &[],
         },
         example: "0,0,.1,.2,.9,.8",
         build: |a| {

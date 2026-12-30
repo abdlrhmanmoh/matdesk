@@ -1,0 +1,26 @@
+# Small leaves with clean veins and a different color for every leaf.
+graph LeafLitter(
+  seed: int = 47 "Leaf placement",
+  count: int 0..4000 = 900 "Leaves before overlap",
+  size: number .02...12 = .09 "Largest leaf in tile widths",
+  variation: number 0..1 = .8 "Color difference between leaves"
+)
+import "leaves/leaf.matdesk"
+leaf = @Leaf(seed=23)
+fall = scatter_layout($seed,$count,.02,$size,360)
+
+# One identity per leaf, wherever it stays visible.
+leaves = stamp_regions(fall,leaf.mask,filter=area)
+shade = region_random(leaves,5)
+dry = region_random(leaves,6) | smoothstep(.45,.8)
+
+out mask = splatter(fall,0,1,leaf.mask,filter=area)
+out height = splatter(fall,.12,leaf.height*.6+.3,leaf.mask,filter=area)
+green = splatter(fall,rgb(.035,.022,.014),leaf.base_color,leaf.mask,filter=area)
+brown = green | grayscale() | levels(0,.32,1) | gradient_map(rgb(.05,.016,.004),rgb(.62,.27,.06))
+aged = blend(green,brown,dry*mask*$variation)
+out base_color = blend(aged,rgb(.02,.013,.008),shade*mask*$variation*.75)
+out roughness = splatter(fall,.95,leaf.roughness,leaf.mask,filter=area)
+out normal = height | normal(.006)
+out ao = height | ao(.02)
+out metallic = 0
