@@ -1,0 +1,45 @@
+# Any shape repeated in rows, with loose placement, sizes, turns and gaps. Every setting can follow a map.
+matdesk 1
+graph PatternGrid(
+  pattern:gray,
+  mask: gray = 1 "Outline of one piece, white inside",
+  ground: gray = 0 "What lies between the pieces",
+  where: gray = 1 "Pieces stay where this is above .5",
+  size_map: gray = 1 "Scales each piece",
+  turn_map: gray = 0 "Turns each piece by up to turn_by_map",
+  push_map: gray = 0 "Moves each piece by up to push",
+  level_map: gray = 1 "Height or brightness of each piece",
+  columns: int 1..256 = 8 "Pieces per row",
+  rows: int 1..256 = 8 "Rows; even when shift is not 0",
+  seed: int = 5 "Random choices",
+  shift: number -1..1 = 0 "Offset of odd rows in cells",
+  slide: number 0..1 = 0 "Random slide of whole rows in cells",
+  loose_x: number 0..2 = 0 "Random move sideways in cells",
+  loose_y: number 0..2 = 0 "Random move up and down in cells",
+  push: number -8..8 = 0 "Move by push_map in cells",
+  push_degrees: number 0..360 = 0 "Direction of push, clockwise from the right",
+  size_x: number 0..4 = .9 "Width of a piece in cells",
+  size_y: number 0..4 = .9 "Height of a piece in cells",
+  uneven: number 0..1 = 0 "Random loss of size",
+  uneven_x: number 0..1 = 0 "Random loss of width alone",
+  uneven_y: number 0..1 = 0 "Random loss of height alone",
+  turn: number -360..360 = 0 "Degrees clockwise",
+  turn_random: number 0..360 = 0 "Random range of degrees",
+  turn_step: number 0..360 = 0 "Random turns are multiples of this",
+  turn_by_map: number -360..360 = 360 "Degrees where turn_map is 1",
+  mirror: number 0..1 = 0 "Share of pieces mirrored",
+  missing: number 0..1 = 0 "Share of pieces left out",
+  variation: number 0..1 = 0 "Random loss of height or brightness"
+)
+pieces = grid_layout($columns,$rows,$seed)
+  | stamp_move(stagger_x=$shift,slide_x=$slide,random_x=$loose_x,random_y=$loose_y,map=push_map,distance=$push,degrees=$push_degrees,seed=$seed)
+  | stamp_size(x=$size_x,y=$size_y,random=$uneven,random_x=$uneven_x,random_y=$uneven_y,map=size_map,seed=$seed)
+  | stamp_turn(degrees=$turn,random=$turn_random,step=$turn_step,map=turn_map,map_degrees=$turn_by_map,flip_x=$mirror,seed=$seed)
+  | stamp_keep(where,above=.5,random=$missing,seed=$seed)
+  | stamp_level(random=$variation,map=level_map,seed=$seed)
+parts = stamp_regions(pieces,mask,resample=area)
+out height = splatter(pieces,ground,pattern,mask,resample=area)
+out cover = splatter(pieces,0,1,mask,resample=area)
+out id = region_random(parts,$seed)
+out column = stamp_value(pieces,parts,column)
+out row = stamp_value(pieces,parts,row)

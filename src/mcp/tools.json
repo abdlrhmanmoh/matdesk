@@ -56,7 +56,7 @@
         "center": { "type": "array", "items": { "type": "number", "minimum": 0, "maximum": 1 }, "minItems": 2, "maxItems": 2, "description": "Middle of the zoomed part as [x, y], 0 to 1 from the top left" },
         "size": { "type": "integer", "minimum": 128, "maximum": 1024, "description": "Largest side of the picture in pixels, 512 by default. Pictures with much fine detail come back smaller, and the answer says so." },
         "reference": { "type": "string", "description": "PNG inside the folder to show on the right of the picture" },
-        "set": { "type": "object", "additionalProperties": { "type": "number" }, "description": "Parameter values to try without changing the file" }
+        "set": { "type": "object", "additionalProperties": { "type": ["number", "string"] }, "description": "Parameter values to try without changing the file; a color is text such as \"srgb(180,105,75)\"" }
       },
       "additionalProperties": false
     },
@@ -79,7 +79,7 @@
         "normals": { "type": "string", "enum": ["opengl", "directx"], "description": "Green of the normal map up or down. Leave out for what the target reads." },
         "glossiness": { "type": "boolean", "description": "Save glossiness in place of roughness, for a program that is not a target" },
         "pack": { "description": "Also save three or four gray maps as the channels of one linear picture. \"orm\" gives ao, roughness, metallic. For another order give names and maps, steps, 1-step or numbers: {\"mask\": [\"metallic\", \"ao\", 0, \"1-roughness\"]}.", "anyOf": [{ "type": "string", "enum": ["orm"] }, { "type": "object", "additionalProperties": { "type": "array", "items": { "type": ["string", "number"] }, "minItems": 3, "maxItems": 4 } }] },
-        "set": { "type": "object", "additionalProperties": { "type": "number" }, "description": "Parameter values for this export only" }
+        "set": { "type": "object", "additionalProperties": { "type": ["number", "string"] }, "description": "Parameter values for this export only" }
       },
       "required": ["path"],
       "additionalProperties": false

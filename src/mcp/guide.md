@@ -31,6 +31,7 @@ out metallic = 0
 - **Color.** `srgb(180,105,75)` takes the 0..255 values of a color picker. `rgb(.45,.14,.07)` is linear. Real surfaces rarely go below 0.02 or above 0.8 linear.
 - **Pipes.** `x | f(a)` is `f(x,a)`. A literal number works where a field is expected.
 - **Parameters.** `$name` reads a header parameter wherever a literal number can stand. Arithmetic is not allowed there. Shift the field instead: `smoothstep(loss-$amount,0,.01)` moves an edge over the whole range of the parameter.
+- **Colors and maps as parameters.** `paint: color = srgb(150,40,30) "Paint"` and `dirt: gray = 0 "Where dirt gathers"` in the header are fields with a default. Use them by bare name, without `$`. Callers pass a color, a number or a whole field: `@Plate(paint=srgb(20,60,120),dirt=grime)`. Expose every main color of a material this way.
 - **Ready graphs** start with `@`: `b = @Bricks(columns=6,alternate=6,rows=12)`, then `b.edge`, `b.id`, `b.column`. A graph with one output is used directly.
 - **Noise.** `fractal` is the natural one, with detail down to the pixel and `style=billow` or `ridged`. `voronoi` gives cells. Use them instead of noise, fbm and worley, which show squares or soft blobs.
 - **Per piece variation.** `random(b.column,b.row,3)` gives each brick its own value. `region_random` does the same for flood-filled shapes.
@@ -78,7 +79,7 @@ Heights are 0 to 1 of the depth each material states in its own `surface` line, 
 
 Otherwise build on the ready graphs. They were made beside scans of real surfaces:
 
-- **Pieces:** Tiles, Planks, Herringbone, Chevron, BasketWeave, Hexagons, Courses (straight bricks and cobbles), Bricks. All give `edge`, `id`, `px` and `py`, so one can replace another. PieceFace turns them into crisp relief, PieceRelief into rough broken stone. Real courses are straight: keep `wander` low. Shingles overlap.
+- **Pieces:** Tiles, Planks, Herringbone, Chevron, BasketWeave, Hexagons, Courses (straight bricks and cobbles), Bricks. All give `edge`, `id`, `px` and `py`, so one can replace another. PieceFace turns them into crisp relief, PieceRelief into rough broken stone. Real courses are straight: keep `wander` low. Shingles overlap. PatternGrid repeats a shape of your own.
 - **Surfaces:** WoodGrain on any pieces, SplitWood (old, cracked), FlushStones (concrete), Aggregate (terrazzo, pebbles), Chippings (crushed rock), Gravel (round stones), Hide (fine leather), Leather (coarse), Plaster, DenimWeave, Cloth (plain, twill, satin, threads up close), Knit, Perforated, TreadPlate, Corrugated, WireMesh.
 - **Water:** Water (waves, calm pools, rain rings), WaterLevel (puddles on any material, from its height).
 - **Wear, from the height:** EdgeWear, CavityDirt. **From a mask:** Leaks. **On their own:** Scratches, Cracks, Peeling, Grime, Smudges, Spatter, Rust (solid crust), RustBloom (specks through paint).

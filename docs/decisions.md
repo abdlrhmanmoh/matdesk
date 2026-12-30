@@ -103,6 +103,11 @@ Placement uses an editable multi-output generator and ordinary gray coordinates.
 
 - Placement is refined by [separate steps](splatter.md#change-a-layout) that take a layout and return one, not by more arguments on `grid_layout`. One step works on every kind of layout, each has its own seed and map, and saved calls keep their signature.
 
+## Colors as parameters
+
+- A color parameter is an optional field input whose default is a constant, not a third kind of number. A caller can therefore replace it with a color or with a picture, nested graphs pass it on like any field, and nothing new reaches the kernels.
+- The default is written with the existing `srgb()` and `rgb()`, so there is one spelling of a color everywhere and never a doubt about its encoding.
+
 ## Published graphs
 
 - A bundled or shared graph keeps its pixels, control types and defaults once it is on `main`. Improvements get a new name. Saved materials call these graphs by name and hold no copy, so an edit would change them without a trace.
@@ -124,5 +129,5 @@ Placement uses an editable multi-output generator and ordinary gray coordinates.
 ## Discovery and verification
 
 - Bitmap files are supplied by the CLI or Rust caller as [explicit snapshots](raster.md), not opened from a graph expression. Resampling and decoded sample values are part of node identity. Binding paths are not. Linear RGB8 data packing is opt-in; ordinary Color PNG output retains the sRGB transfer.
-- Discovery is compiled from descriptors: 71 built-in DSL calls, 39 catalog calls and 48 editable bundled graphs, 158 entries total. `src/bundled.rs` registers bundled graphs; file-local imports override them at load time and are intentionally not indexed.
+- Discovery is compiled from descriptors: 71 built-in DSL calls, 39 catalog calls and 49 editable bundled graphs, 159 entries total. `src/bundled.rs` registers bundled graphs; file-local imports override them at load time and are intentionally not indexed.
 - The standard checks are `cargo fmt --check`, `cargo test --all-targets` and `cargo clippy --all-targets -- -D warnings`, run locally; no hosted CI workflow is configured.
