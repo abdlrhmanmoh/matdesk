@@ -420,6 +420,22 @@ fn a_material_is_written_changed_seen_and_exported() {
         c.bad("look", &look(r#","light":"above""#))
             .contains("front or behind")
     );
+    // A photo gives its colors as graph text. This one is a picture that was exported.
+    fs::copy(copy.join("base_color.png"), work.join("photo.png")).unwrap();
+    let answer = c.good("look", r#"{"path":"photo.png","colors":3}"#);
+    assert!(
+        answer.contains("mean srgb(") && answer.contains("%"),
+        "{answer}"
+    );
+    assert!(
+        c.bad("look", r#"{"path":"photo.png","view":"flat"}"#)
+            .contains("works with graphs")
+    );
+    assert!(
+        c.bad("look", r#"{"path":"river_stones","colors":3}"#)
+            .contains("is a picture")
+    );
+    fs::remove_file(work.join("photo.png")).unwrap();
     // Several versions share one picture, and each gets its figures.
     let versions = |v: &str| format!(r#"{{"path":"river_stones","size":256,"variants":{v}}}"#);
     let answer = c.good(

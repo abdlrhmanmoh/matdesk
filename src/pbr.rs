@@ -446,6 +446,24 @@ impl Node {
             {
                 Ok(Color)
             }
+            Self::ColorAdjust { input, by }
+                if k(input) == Color && by.iter().flatten().all(|g| k(g) == Gray) =>
+            {
+                Ok(Color)
+            }
+            Self::MatchColor { input, to, amount }
+                if matches!(k(input), Gray | Color)
+                    && k(to) == Color
+                    && amount.as_ref().is_none_or(|m| k(m) == Gray) =>
+            {
+                Ok(Color)
+            }
+            Self::ColorAdjust { .. } => Err(Error::InvalidParameter(
+                "color_adjust changes a color by numbers or gray maps",
+            )),
+            Self::MatchColor { .. } => Err(Error::InvalidParameter(
+                "match_color takes a gray or color input, the color picture to follow and a gray amount",
+            )),
             Self::Channel { input, .. } if k(input) == Color => Ok(Gray),
             Self::Channel { .. } => Err(Error::InvalidParameter("channel expects color input")),
             Self::RgbChannels { .. } if self.inputs().all(|s| k(s) == Gray) => Ok(Color),
@@ -500,6 +518,7 @@ impl Node {
             | Self::Remap { .. }
             | Self::Quantize { .. }
             | Self::AutoLevels { .. }
+            | Self::Equalize { .. }
             | Self::HistogramRange { .. }
             | Self::HistogramCompress { .. }
             | Self::HistogramBand { .. }
@@ -515,6 +534,7 @@ impl Node {
             | Self::Remap { .. }
             | Self::Quantize { .. }
             | Self::AutoLevels { .. }
+            | Self::Equalize { .. }
             | Self::HistogramRange { .. }
             | Self::HistogramCompress { .. }
             | Self::HistogramBand { .. }

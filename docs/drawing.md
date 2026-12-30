@@ -20,6 +20,7 @@ Names stand in quotes and are relative to the graph file, like imports. A graph 
 |---|---|---|
 |`.svg`|`svg`, `svg_path`|8 MB, 3 million points after curves are flattened|
 |`.png`|`image`|8 or 16 bits, gray, color or palette, with or without opacity; 67 million pixels|
+|`.jpg`|`image`|8 bits, gray or color, sequential or progressive, turned upright by its Exif orientation; 67 million pixels|
 |`.ttf`|`text`|32 MB, TrueType outlines|
 
 What is left out or read differently comes back as a warning next to the picture.
