@@ -14,3 +14,4 @@ Read [the research index](docs/research/README.md) and [design proposal](docs/re
 - Keep the engine independent, pure Rust, headless, local and CPU-first. Prioritize seamless 2D materials, typed graphs, deterministic seeds and inspectable intermediate results. Keep reusable artistic graphs separate from native kernels. Mesh workflows come later.
 - Preserve the research snapshots. Record new decisions separately in docs/. Credit upstream developers. Before adapting code, verify file-level terms and record upstream permalink, authors, license, notices, changes and local path in THIRD_PARTY.md. Do not assume a repository license covers every embedded shader or asset.
 - Run cargo fmt --check, cargo test --all-targets and cargo clippy --all-targets -- -D warnings. Test periodic boundaries and non-square domains. Distinguish proposed benchmarks from measured results.
+- Publish new versions only with [the release script](docs/releasing.md), when asked to.
