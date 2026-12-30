@@ -1,0 +1,34 @@
+# Type, default and limits of every control of a bundled graph.
+# Rows are added for new names, never edited.
+@Bricks.alternate = integer 14 1..=1024
+@Bricks.bow = number 0 0..=4
+@Bricks.columns = integer 7 1..=1024
+@Bricks.joint = number .2 0..=1
+@Bricks.rows = integer 24 1..=1024
+@Bricks.seed = integer 418 any
+@Bricks.slip = number .14 0..=0.9
+@Bricks.stagger = number .5 0..=1
+@Dirt.amount = number .5 0..=1
+@Dirt.grit = number .35 0..=1
+@Dirt.scale = integer 6 1..=1024
+@Dirt.seed = integer 47 any
+@Fabric.fuzz = number .12 0..=1
+@Fabric.repeats = integer 16 1..=64
+@Fabric.seed = integer 61 any
+@Grunge.amount = number .5 0..=1
+@Grunge.breakup = number .6 0..=1
+@Grunge.scale = integer 5 1..=1024
+@Grunge.seed = integer 82 any
+@Ridges.scale = integer 5 1..=1024
+@Ridges.seed = integer 47 any
+@Ridges.sharpness = number 3 0.1..=32
+@Stains.amount = number .4 0..=1
+@Stains.rim = number .65 0..=1
+@Stains.scale = integer 5 1..=1024
+@Stains.seed = integer 22 any
+@Studs.cutoff = number .18 0..=0.99
+@Studs.gamma = number .65 0.01..=100
+@Studs.repeats = integer 6 1..=1024
+@Twill.fuzz = number .12 0..=1
+@Twill.repeats = integer 8 1..=1024
+@Twill.seed = integer 61 any
