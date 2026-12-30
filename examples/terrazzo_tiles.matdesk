@@ -7,20 +7,18 @@ graph TerrazzoTiles(
   size: number .01...08 = .026 "Largest chip",
   polish: number 0..1 = .8 "Shine",
   sand: number 0..1 = .9 "Fine chips in the binder",
-  dirt: number 0..1 = .8 "Dark joints"
+  dirt: number 0..1 = .8 "Dark joints",
+  chip_dark: color = srgb(98,60,42) "Chip, dark",
+  chip_low: color = srgb(130,84,60) "Chip, low",
+  chip_mid: color = srgb(150,112,86) "Chip, mid",
+  chip_light: color = srgb(182,156,130) "Chip, light",
+  chip_pale: color = srgb(214,196,176) "Chip, pale",
+  chip_red: color = srgb(92,66,56) "Chip, red",
+  binder_dark: color = srgb(124,90,70) "Binder, dark",
+  binder_light: color = srgb(158,126,102) "Binder, light",
+  joint_color: color = srgb(92,66,52) "Joint"
 )
 surface(width=1,height=1,depth=.0008)
-# Colors
-chip_dark = srgb(98,60,42)
-chip_low = srgb(130,84,60)
-chip_mid = srgb(150,112,86)
-chip_light = srgb(182,156,130)
-chip_pale = srgb(214,196,176)
-chip_red = srgb(92,66,56)
-binder_dark = srgb(124,90,70)
-binder_light = srgb(158,126,102)
-joint_color = srgb(92,66,52)
-
 t = @Tiles(columns=$tiles,rows=$tiles,joint=.006)
 a = @Aggregate(seed=$seed,count=$count,size=$size,sand=$sand,angular=1)
 chips = tile(a.mask,2,2)

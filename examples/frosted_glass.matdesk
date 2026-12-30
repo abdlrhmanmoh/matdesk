@@ -2,16 +2,14 @@
 matdesk 1
 graph FrostedGlass(
   seed: int = 6 "Which sheet of glass",
-  frost: number 0..1 = .55 "How far the etching blurs the view",
+  frost: number 0..1 = .36 "How far the etching blurs the view",
   grain: number 0..1 = .4 "Visible etched grain",
   uneven: number 0..1 = .3 "Cloudy patches in the etching",
-  touched: number 0..1 = .25 "Greasy marks that clear the frost a little"
+  touched: number 0..1 = .25 "Greasy marks that clear the frost a little",
+  glass_tint: color = srgb(236,243,241) "Glass tint",
+  frost_white: color = srgb(246,248,248) "Frost, white"
 )
 surface(width=.5,height=.5,depth=.0006)
-# Colors
-glass_tint = srgb(236,243,241)
-frost_white = srgb(246,248,248)
-
 fine = fractal($seed,250,octaves=3,roughness=.9)-.5
 pock = voronoi($seed,150,output=near)-.4
 cloud = fractal($seed,3,octaves=8,roughness=.6)-.5
@@ -22,3 +20,4 @@ out ao = 1
 out base_color = blend(glass_tint,frost_white,$frost)
 out roughness = $frost+fine*.12*$grain+cloud*.3*$uneven-hand*.16 | clamp(.04,1)
 out metallic = 0
+out transmission = 1

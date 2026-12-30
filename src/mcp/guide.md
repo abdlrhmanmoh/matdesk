@@ -26,6 +26,7 @@ out roughness = .55 + bare*.3 + body*.08
 out metallic = 0
 ```
 
+- **Recolor from outside.** The complete materials declare their colors as parameters, so `set` can change them: `{"brick_mid": "srgb(60,90,140)"}`.
 - **Maps.** A material needs `out` lines named base_color, normal, ao, roughness, metallic and height. opacity, emissive, subsurface and transmission are optional.
 - **Light through a material.** `opacity` cuts holes, as in leaves on a card or a wire mesh. `transmission` is glass, clear water and gems: white is clear, `base_color` tints it, `roughness` frosts it, and `surface(...,ior=1.33)` sets the refractive index, 1.5 for glass by default. `subsurface` is the glow of wax, skin, marble and leaves.
 - **Types.** gray, color, normal, region, path and layout do not mix by themselves. `+ - * /`, `min` and `max` work on gray. Use `blend` to mix colors by a mask and `gradient_stops` to color a gray field.
@@ -82,7 +83,7 @@ Otherwise build on the ready graphs. They were made beside scans of real surface
 
 - **Pieces:** Tiles, Planks, Herringbone, Chevron, BasketWeave, Hexagons, Courses (straight bricks and cobbles), Bricks. All give `edge`, `id`, `px` and `py`, so one can replace another. PieceFace turns them into crisp relief, PieceRelief into rough broken stone. Real courses are straight: keep `wander` low. Shingles overlap. PatternGrid repeats a shape of your own.
 - **Surfaces:** WoodGrain on any pieces, SplitWood (old, cracked), FlushStones (concrete), Aggregate (terrazzo, pebbles), Chippings (crushed rock), Gravel (round stones), Hide (fine leather), Leather (coarse), Plaster, DenimWeave, Cloth (plain, twill, satin, threads up close), Knit, Perforated, TreadPlate, Corrugated, WireMesh.
-- **Nature:** Rock, WindRipples (sand), DriedMud, SnowCover, MossClumps.
+- **Nature:** Ledges (bedded rock), Rock (rough, creased rock), WindRipples (sand), MudPlates (clean dried mud), DriedMud (crumbled), SnowCover, MossClumps.
 - **Gathered on top:** Settle (moss, snow, dust or sand on any height; `upright=1` for walls). Blend the other maps by its mask.
 - **Glass:** CastGlass (reeded, hammered, hand-made), LeadedPanes (stained glass), Fingerprints.
 - **Water:** Water (waves, calm pools, rain rings), WaterLevel (puddles on any material, from its height).

@@ -7,19 +7,17 @@ graph TinRoof(
   panels: int 1..16 = 2 "Sheets side by side; ribs should divide by it",
   dents: number 0..1 = .25 "Knocks",
   dirt: number 0..1 = .4 "Dull film",
-  spangle: int 4..256 = 46 "Zinc crystals per tile axis"
+  spangle: int 4..256 = 46 "Zinc crystals per tile axis",
+  zinc_dark: color = srgb(142,147,150) "Zinc, dark",
+  zinc_light: color = srgb(182,186,187) "Zinc, light",
+  dull_color: color = srgb(168,166,158) "Dull",
+  stain_color: color = srgb(132,84,50) "Stain",
+  rust_dark: color = srgb(48,24,16) "Rust, dark",
+  rust_low: color = srgb(98,48,24) "Rust, low",
+  rust_mid: color = srgb(128,70,36) "Rust, mid",
+  rust_light: color = srgb(156,100,60) "Rust, light"
 )
 surface(width=1,height=1,depth=.02)
-# Colors
-zinc_dark = srgb(142,147,150)
-zinc_light = srgb(182,186,187)
-dull_color = srgb(168,166,158)
-stain_color = srgb(132,84,50)
-rust_dark = srgb(48,24,16)
-rust_low = srgb(98,48,24)
-rust_mid = srgb(128,70,36)
-rust_light = srgb(156,100,60)
-
 s = @Corrugated(waves=$waves,panels=$panels,dents=$dents)
 r = @Rust(seed=$seed,amount=$rust,spots=.6)
 crystal = voronoi($seed,$spangle,output=shade)*.6+fractal($seed,90,octaves=4)*.4

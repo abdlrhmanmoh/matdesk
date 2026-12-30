@@ -4,14 +4,12 @@ graph DustyTiles(
   seed: int = 15 "Dust layout",
   amount: number 0..1 = .42 "How much dust has gathered",
   breakup: number 0..1 = .5 "Uneven patches",
-  wiped: number 0..1 = .4 "Tracks where the dust was brushed away"
+  wiped: number 0..1 = .4 "Tracks where the dust was brushed away",
+  dust_pale: color = srgb(186,174,154) "Dust, pale",
+  dust_dark: color = srgb(142,128,108) "Dust, dark"
 )
 import "quarry_tiles.matdesk"
 surface(width=1.5,height=1.5,depth=.012)
-# Colors
-dust_pale = srgb(186,174,154)
-dust_dark = srgb(142,128,108)
-
 g = @QuarryTiles()
 s = @Settle(ground=g.height,seed=$seed,amount=$amount,breakup=$breakup,thickness=.08,hollows=1,grit=.9,softness=.9,scale=3,smoothing=.2,steepness=.02)
 track = @Smudges(seed=$seed,size=.4,amount=$wiped,streaks=.8)

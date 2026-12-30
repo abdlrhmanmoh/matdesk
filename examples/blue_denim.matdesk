@@ -6,18 +6,16 @@ graph BlueDenim(
   washed: number 0..1 = .5 "Paler dye",
   slub: number 0..1 = .3 "Rare thick pale threads",
   color_variation: number 0..1 = .5 "Uneven dye",
-  roughness: number 0..1 = .8 "Overall roughness"
+  roughness: number 0..1 = .8 "Overall roughness",
+  indigo_dark: color = srgb(44,76,112) "Indigo, dark",
+  indigo_low: color = srgb(64,98,134) "Indigo, low",
+  indigo_mid: color = srgb(86,120,153) "Indigo, mid",
+  indigo_pale: color = srgb(132,158,180) "Indigo, pale",
+  filling_dark: color = srgb(58,90,124) "Filling, dark",
+  filling_pale: color = srgb(106,136,164) "Filling, pale",
+  slub_color: color = srgb(160,182,200) "Slub"
 )
 surface(width=.2,height=.2,depth=.0005)
-# Colors
-indigo_dark = srgb(44,76,112)
-indigo_low = srgb(64,98,134)
-indigo_mid = srgb(86,120,153)
-indigo_pale = srgb(132,158,180)
-filling_dark = srgb(58,90,124)
-filling_pale = srgb(106,136,164)
-slub_color = srgb(160,182,200)
-
 d = @DenimWeave(seed=$seed,repeats=$repeats,slub=$slub)
 wide = fractal($seed,4,octaves=6)-.5
 dye = d.tone+wide*.24*$color_variation+($washed-.5)*.4
