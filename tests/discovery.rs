@@ -30,7 +30,7 @@ fn parser_inventory_and_runnable_examples() {
             .evaluate(&["result"], 23, 17)
             .unwrap_or_else(|err| panic!("{}: {err}", e.example));
     }
-    assert_eq!(counts, [62, 39, 48]);
+    assert_eq!(counts, [71, 39, 48]);
     for spec in catalog() {
         let entry = inspect(spec.name).unwrap();
         assert_eq!(entry.origin, Origin::Catalog);

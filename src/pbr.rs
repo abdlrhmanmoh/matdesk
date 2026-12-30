@@ -257,6 +257,25 @@ impl Node {
             Self::GridLayout { .. } => Err(Error::InvalidParameter(
                 "grid_layout expects gray density, size and rotation maps",
             )),
+            Self::RingLayout { .. } => Ok(Layout),
+            Self::AdjustLayout {
+                layout, map, slope, ..
+            } if k(layout) == Layout
+                && [map, slope].into_iter().flatten().all(|m| k(m) == Gray) =>
+            {
+                Ok(Layout)
+            }
+            Self::AdjustLayout { .. } => Err(Error::InvalidParameter(
+                "expected a layout from grid_layout, scatter_layout, ring_layout or curve_layout, and gray maps",
+            )),
+            Self::ReadStamps { layout, pieces, .. }
+                if k(layout) == Layout && k(pieces) == Region =>
+            {
+                Ok(Gray)
+            }
+            Self::ReadStamps { .. } => Err(Error::InvalidParameter(
+                "stamp_value expects a layout and its pieces from stamp_regions or stamp_tops",
+            )),
             Self::ScatterLayout { density, .. }
                 if density.as_ref().is_none_or(|d| k(d) == Gray) =>
             {

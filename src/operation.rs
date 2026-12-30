@@ -160,7 +160,9 @@ impl Node {
             Self::Stroke { .. } | Self::CurveMap { .. } => (Path, Never, 16),
 
             Self::ScatterLayout { .. } | Self::CurveLayout { .. } => (Scatter, Never, 1),
-            Self::GridLayout { .. } => (Scatter, Never, 8),
+            Self::GridLayout { .. } | Self::AdjustLayout { .. } => (Scatter, Never, 8),
+            Self::RingLayout { .. } => (Scatter, Never, 1),
+            Self::ReadStamps { .. } => (Region, Never, 4),
             Self::PatternProcessor { program, .. } => {
                 (Scatter, Never, 8 + 4 * program.len() as u64)
             }

@@ -70,9 +70,49 @@ tint = region_random(pieces,3)
 - Rotation is in **cell space** before stretching to the rectangular cell. A full unrotated grid without jitter covers each destination texel exactly once. A 90° turn rotates the pattern inside that same footprint. Other angles or displaced centers can overlap, wrap or leave gaps. For undistorted stamps match the columns:rows ratio to the image aspect. The original scatter and path layouts still use UV squares.
 - Share the same layout and variant masks for color, height and roughness. Placement depends only on the grid settings and controls, not the pattern. See [coverage, seam and cache tests](../tests/grid.rs).
 
+## Rings
+
+`ring_layout(rings,count,size,inner=.15,outer=.4,even=0,stagger=0,spiral=0,twist=0,start=0,arc=360,facing=out,seed=0)` places stamps around the middle of the tile.
+
+- `count` is the number on the outer ring. With `even=0` every ring has as many, with `even=1` inner rings have fewer, so that the spacing along each ring stays the same.
+- `stagger=.5` turns odd rings by half a gap. `twist` turns the outermost ones by up to that many degrees. `spiral=1` lets the radius grow along each ring, so all rings join into one spiral.
+- `start` is the angle of the first stamp, clockwise from the top. An `arc` below 360 has a stamp at both of its ends. Stamps point away from the middle, or stay upright with `facing=up`.
+- Move the whole figure off the middle with `stamp_move`.
+
+## Change a layout
+
+These steps take a layout and return one. They work on grids, scatters, rings and curves, in any order and any number. All settings are neutral by default.
+
+```text
+bricks = grid_layout(6,12,stagger=.5)
+  | stamp_move(slide_x=.2,random_y=.05,seed=1)
+  | stamp_size(random_x=.1,map=wear,seed=2)
+  | stamp_turn(random=2,flip_x=.5,seed=3)
+  | stamp_level(random=.4,seed=4)
+height = splatter(bricks,0,brick.height,brick.mask,resample=area)
+```
+
+| Step | What it changes |
+|---|---|
+| `stamp_move` | All by `x`,`y`. Odd rows by `stagger_x`, odd columns by `stagger_y`. Each at random by `random_x`,`random_y`. Whole rows at random by `slide_x`, whole columns by `slide_y`. By `distance` times `map` towards `degrees`. Down the `slope` of a height map by `downhill`. |
+| `stamp_size` | Times `x`,`y`. `random` takes up to that share off both sides, `random_x` and `random_y` off one. `map` scales both sides, or the one named by `axis`. `fit=square` undoes the stretch of cells that are not square. |
+| `stamp_turn` | By `degrees` clockwise. At random within a range of `random` degrees around that, in multiples of `step` if given. By `map_degrees` times `map`. With a `slope` map the foot of the stamp points downhill. `flip_x`,`flip_y` mirror that share of the stamps. |
+| `stamp_keep` | Drops stamps where `map` is not above `above`: at the center, anywhere inside (`test=inside` keeps only stamps that lie wholly in the mask) or everywhere (`test=touching`). `random` drops that share. |
+| `stamp_pick` | Which variant of `splatter` each shows: `by=random`, in turn by `order`, `column` or `row` with `count` variants, or by `map`, 0 for the first and 1 for the last. |
+| `stamp_order` | What lies on top: `reverse`, `random`, the small ones (`size`) or where a `map` is high. |
+| `stamp_level` | Brightness of the pattern, which is height in a height pass: times `level`, less a `random` share, times `map`, times a ramp from 0 to 1 `by` order, column, row, size, x or y. |
+
+- Random and moving ranges are full ranges: `random_x=1` moves by up to half a cell to either side, as `jitter` does. Lengths count in cells on a grid and in tiles elsewhere. Every map is read at the center of each stamp.
+- `seed` belongs to the step alone. Changing the seed of one step leaves the others as they are, and dropping stamps never moves the rest.
+- Turns happen in the space of the cell, so wide cells stretch a turned stamp. Put `stamp_size(fit=square)` before the turn to avoid it.
+- A stamp keeps its identity through all steps, so `stamp_regions` and `stamp_tops` give the same piece the same number. `stamp_value(layout,pieces,what)` paints a number of each stamp on its piece: its order, column, row, center `x` or `y`, size, turn, level or variant. Use it to color pieces by their place, or grain by their turn.
+- An evaluation is refused when stamps would cover the tile more than 256 times.
+
+`blend=min` and `blend=subtract` are for dents: with `min` the lower value shows, so pits cut into each other. `subtract` takes the pattern away.
+
 ## Layouts along a curve
 
-`curve_layout(path,seed,count,min,max,align=1)` produces the same kind of layout from a [path](path.md), evenly spaced by arc length instead of random. Everything above about `splatter` (backgrounds, masks, 2–16 variants, ordering, wrapping, aliasing) applies unchanged. It has no density or random rotation; size and variant use the same random lanes as `scatter_layout`, and the same `count * max² <= 64` budget applies.
+`curve_layout(path,seed,count,min,max,align=1)` produces the same kind of layout from a [path](path.md), evenly spaced by arc length instead of random. Everything above about `splatter` (backgrounds, masks, 2–16 variants, ordering, wrapping, aliasing) applies unchanged. It has no density or random rotation of its own (add [steps](#change-a-layout) for those); size and variant use the same random lanes as `scatter_layout`, and the same `count * max² <= 64` budget applies.
 
 ## Forest floor
 
