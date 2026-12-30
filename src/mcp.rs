@@ -932,7 +932,11 @@ impl<'a> Arguments<'a> {
                 .iter()
                 .map(|(key, value)| match value {
                     Value::Number(text) => Ok((key.clone(), text.clone())),
-                    _ => Err(format!("set {key}: parameters are numbers").into()),
+                    Value::String(text) if text.contains('(') => Ok((key.clone(), text.clone())),
+                    _ => Err(format!(
+                        "set {key}: expected a number, or a color such as \"srgb(180,105,75)\""
+                    )
+                    .into()),
                 })
                 .collect(),
             Some(_) => Err("set is an object of parameter values".into()),

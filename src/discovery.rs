@@ -236,8 +236,7 @@ static INDEX: LazyLock<Vec<Entry>> = LazyLock::new(|| {
                 .unwrap()
                 .trim_start_matches("# "),
             inputs: def
-                .inputs
-                .iter()
+                .required()
                 .map(|(name, kind)| Input {
                     name,
                     default: None,
@@ -250,6 +249,8 @@ static INDEX: LazyLock<Vec<Entry>> = LazyLock::new(|| {
                     default: Some(&p.default),
                     kind: match p.kind {
                         Some(ParameterKind::Integer) => "integer",
+                        Some(ParameterKind::Color) => "color",
+                        Some(ParameterKind::Gray) => "gray",
                         _ => "number",
                     },
                     range: p.range,
@@ -263,8 +264,7 @@ static INDEX: LazyLock<Vec<Entry>> = LazyLock::new(|| {
             rules: "",
             example: {
                 let args: Vec<_> = def
-                    .inputs
-                    .iter()
+                    .required()
                     .map(|(name, kind)| format!("{name}={}", socket(*kind).1))
                     .collect();
                 let call = format!("@{}({})", def.name, args.join(","));

@@ -89,7 +89,7 @@ builtins! {
  gradient_noise(seed:"integer",x:"integer"@(POSITIVE),y:"integer"@(POSITIVE),octaves:"integer"="1"@(FBM_OCTAVES)) -> "gray","noise","Periodic gradient noise with alternating lattice orientations; base cycles per tile","47,6,6,4"
  => |a| Node::GradientNoise{seed:a.integer(0)?,periods:a.pair(1)?,octaves:a.u8(3)?};
  srgb(r:"integer"@(BYTE),g:"integer"@(BYTE),b:"integer"@(BYTE)) -> "color","color","Constant sRGB bytes (0..255) converted to linear RGB","180,105,75"
- => |a| Node::Rgb([a.u8(0)?,a.u8(1)?,a.u8(2)?].map(|c|crate::srgb_to_linear(c as f32/255.)));
+ => |a| Node::Rgb([a.u8(0)?,a.u8(1)?,a.u8(2)?].map(crate::srgb_byte));
     gradient() -> "gray", "pattern", "Horizontal UV ramp", ""
         => |_| Node::Gradient;
     wave(x:"integer"@(WAVE_CYCLES),y:"integer"@(WAVE_CYCLES),phase:"number"="0") -> "gray", "pattern", "Periodic cosine gradient; x,y cycles per tile, phase in turns; starts black", "3,2,phase=.125"

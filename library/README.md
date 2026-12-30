@@ -19,6 +19,7 @@ Single-output instances work like ordinary fields. To use an edited copy immedia
 | [Stains](stains.matdesk) | `mask` | Liquid pools. Raise `amount` for coverage, `rim` for the dried edge. |
 | [Ridges](ridges.matdesk) | `height` | Folded noise. Positive integer `scale` sets base cycles per tile. Try `sharpness` 1–8. |
 | [Bricks](bricks.matdesk) | `edge`, `id`, local coordinates and more | Alternating courses with [per-piece fields](../docs/authoring.md#placement-and-noise). Use `b=@Bricks()` then `b.edge`. |
+| [PatternGrid](pattern_grid.matdesk) | `height`, `cover`, `id`, `column`, `row` | Repeats any `pattern` you draw, with its `mask`. Loose placement, sliding rows, uneven sizes, turns in steps, mirroring, gaps and height, each with an optional map. For more than one shape or random scatter use the [layout steps](../docs/splatter.md#change-a-layout) it is made of. |
 | [Studs](studs.matdesk) | `height` | Rounded crowns. Raise `cutoff` for smaller studs and `gamma` for fuller ones. |
 | [Twill](twill.matdesk) | `height` | Diagonal crossover. `repeats` counts groups of four threads (positive integer, up to 1024); reduce it for small images. |
 | [Grunge](grunge.matdesk) | `mask` | Dry broken deposits. Integer `scale` sets base cycles, `amount` sets coverage and `breakup` adds patch detail. |
