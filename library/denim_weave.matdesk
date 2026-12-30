@@ -1,0 +1,38 @@
+# Even indigo twill as worn cloth shows it: every short float of yarn has its own dye, with rare slubs. warp is the dyed yarn.
+matdesk 1
+graph DenimWeave(
+  seed: int = 24 "Yarn variation",
+  repeats: int 1..256 = 112 "Twill repeats per tile axis, four threads each",
+  slub: number 0..1 = .3 "Rare thick pale threads",
+  fuzz: number 0..1 = .5 "Loose fibers that soften the weave"
+)
+n = 4*$repeats
+swayx = (fractal($seed,70,30,octaves=4,roughness=.7)-.5)*1.7
+swayy = (fractal($seed,31,73,octaves=4,roughness=.7)-.5)*1.7
+x = u()*n+swayx
+y = v()*n+swayy
+i = floor(x)
+j = floor(y)
+fx = x-i-.5
+fy = y-j-.5
+phase = modulo(i+j,4)
+up = smoothstep(phase,2.4,2.6) | invert()
+# Along a float the yarn rises out of the cloth and dives back in.
+along = (phase+fy+.5)/3
+arch = clamp(4*along*(1-along),0,1)
+round_x = sqrt(clamp(1-fx*fx*3.4,0,1))
+round_y = sqrt(clamp(1-fy*fy*3.4,0,1))
+rise = up*round_x*(.5+arch*.5)
+fill = (1-up)*round_y*.62
+hair = fractal($seed,300,octaves=3,roughness=.8)-.5
+lint = fractal($seed,70,octaves=4,roughness=.7)-.5
+step = floor((i+j)/4)
+float_tone = random(modulo(i,n),modulo(step,$repeats),$seed)
+fill_tone = random(modulo(j,n),modulo(step,$repeats),$seed)
+mist = fractal($seed,170,octaves=4,roughness=.75)-.5
+# A slub is a short stretch of one thread.
+thick = sample(fractal($seed,170,7,octaves=2),(i+.5)/n,v())
+out slub = smoothstep(thick,.8,.95)*$slub*up
+out warp = smoothstep(rise-fill,-.05,.05)
+out tone = blend(fill_tone,float_tone,up)*.32+.34+(hair*.5+mist*1.1)*$fuzz+lint*.3 | clamp(0,1)
+out height = max(rise,fill)*.5+(hair*.35+mist*.5)*$fuzz+slub*.15+.2 | clamp(0,1)

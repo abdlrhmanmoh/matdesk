@@ -1,0 +1,42 @@
+# Dark crushed rock: small flat chips of many sizes, packed tight with fines between them.
+matdesk 1
+graph StoneChippings(
+  seed: int = 9 "Placement of the stones",
+  scale: int 1..4 = 1 "Finer stones",
+  count: int 100..8192 = 8192 "Stones per tile",
+  size: number .025...08 = .034 "Largest stone",
+  color_variation: number 0..1 = .35 "Rare pale and brown stones",
+  dust: number 0..1 = .35 "Pale fines in the gaps",
+  wet: number 0..1 = 0 "Damp and darker",
+  roughness: number 0..1 = .8 "Overall roughness"
+)
+surface(width=.5,height=.5,depth=.0055)
+# Colors
+rock_dark = srgb(58,58,57)
+rock_mid = srgb(75,75,74)
+rock_light = srgb(94,94,92)
+rock_edge = srgb(132,131,126)
+brown_stone = srgb(106,82,58)
+pale_stone = srgb(158,157,151)
+gap_color = srgb(50,49,47)
+dust_color = srgb(104,102,96)
+
+g = @Chippings(seed=$seed,count=$count,size=$size)
+relief = tile(g.height,$scale,$scale)
+tone = tile(g.tone,$scale,$scale)
+face = tile(g.face,$scale,$scale)
+speckle = fractal(3,240,octaves=3,roughness=.8)-.5
+wide = fractal(4,3,octaves=7)-.5
+fines = fractal(5,170,octaves=4,roughness=.8)-.5
+low = 1-smoothstep(relief,.2,.5)
+out height = relief*.85+low*fines*.12+wide*.14+.07 | clamp(0,1)
+out normal = normal(height,$surface.scale,filter=sobel)
+out ao = occlusion(height,.01,$surface.scale)
+rock = gradient_stops(tone*.42+face*.6+.02+speckle*.6+wide*.2,.2,rock_dark,.5,rock_mid,.78,rock_light,1,rock_edge)
+brown = blend(rock,brown_stone,smoothstep(fract(tone*37)+$color_variation*.08,1,1.01)*.45)
+pale = blend(brown,pale_stone,smoothstep(fract(tone*91)+$color_variation*.05,1,1.01)*.75)
+settled = low*$dust*(.6+fines*1.2) | clamp(0,1)
+shaded = blend(blend(pale,gap_color,(1-ao)*.45),dust_color,settled*.5)
+out base_color = blend(shaded,srgb(26,26,26),$wet*.5)
+out roughness = $roughness+speckle*.14+(face-.5)*.08-$wet*.45 | clamp(.05,1)
+out metallic = 0

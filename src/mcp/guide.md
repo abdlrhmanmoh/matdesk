@@ -50,13 +50,36 @@ First look for a complete material close to the goal. Ask find_nodes for its nam
 
 {MATERIALS}
 
+The list starts with the best one for its subject: `brick_wall` is the reference brick and `terracotta_floor` the reference clay floor. Newer is not better by itself, so judge by the picture.
+
+**Materials inside materials.** Save the ones you need in the folder, import them and use every output. Parameters pass through as deep as you nest:
+
+```
+matdesk 1
+graph StainedWall(rust: number 0..1 = .5 "Coverage")
+import "brick_wall.matdesk"
+import "rusting_paint.matdesk"
+surface(width=1.6,height=1.6,depth=.012)
+b = @BrickWall(wear=.6)
+r = @RustingPaint(rust=$rust)
+over = smoothstep(r.height-b.height,-.25,-.05)
+out height = blend(b.height,r.height,over)
+out base_color = blend(b.base_color,r.base_color,over)
+out roughness = blend(b.roughness,r.roughness,over)
+out metallic = blend(b.metallic,r.metallic,over)
+out normal = normal(height,$surface.scale,filter=sobel)
+out ao = occlusion(height,.02,$surface.scale)
+```
+
+Heights are 0 to 1 of the depth each material states in its own `surface` line, so scale one before you mix it with another. Make a new normal and ao from the mixed height.
+
 Otherwise build on the ready graphs. They were made beside scans of real surfaces:
 
-- **Pieces:** Tiles, Planks, Herringbone, Chevron, BasketWeave, Hexagons, Setts (cobbles, uneven bricks), Bricks. All give `edge`, `id`, `px` and `py`, so one can replace another. PieceRelief turns them into worn relief. Shingles overlap.
-- **Surfaces:** WoodGrain on any pieces, Aggregate (concrete, terrazzo, asphalt), Gravel, Leather, Plaster, Cloth (plain, twill, denim, satin), Knit, Perforated, TreadPlate, Corrugated, WireMesh.
+- **Pieces:** Tiles, Planks, Herringbone, Chevron, BasketWeave, Hexagons, Courses (straight bricks and cobbles), Bricks. All give `edge`, `id`, `px` and `py`, so one can replace another. PieceFace turns them into crisp relief, PieceRelief into rough broken stone. Real courses are straight: keep `wander` low. Shingles overlap.
+- **Surfaces:** WoodGrain on any pieces, SplitWood (old, cracked), FlushStones (concrete), Aggregate (terrazzo, pebbles), Chippings (crushed rock), Gravel (round stones), Hide (fine leather), Leather (coarse), Plaster, DenimWeave, Cloth (plain, twill, satin, threads up close), Knit, Perforated, TreadPlate, Corrugated, WireMesh.
 - **Wear, from the height:** EdgeWear, CavityDirt. **From a mask:** Leaks. **On their own:** Scratches, Cracks, Peeling, Grime, Smudges, Spatter, Rust (solid crust), RustBloom (specks through paint).
 - **Simple shapes:** Ridges, Studs, and Stains for dried liquid.
-- **Older ones:** Dirt, Grunge, Fabric and Twill stay for existing files. Use Grime and Cloth.
+- **Older ones:** Dirt, Grunge, Fabric, Twill and Setts stay for existing files. Use Grime, Cloth and Courses.
 
 ```text
 p = @Herringbone(repeats=2,ratio=5)
