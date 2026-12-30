@@ -1,37 +1,98 @@
 //! Ordered UV stamps. Only destination addresses wrap; each source is a finite patch.
 use crate::{
-    Error, Field, Node, Regions, Run, StampBlend, StampFilter,
+    Error, Field, Node, Regions, Run, StampBlend, StampFilter, StampValue,
     field::{Filter, Pixels, catmull_rom, random},
     minify::{Patch, Source, axis},
     parallel,
     pbr::Value,
 };
+use std::collections::HashMap;
 
-#[derive(Debug)]
+mod adjust;
+
+#[derive(Debug, Clone)]
 pub(crate) struct Stamp {
     // Cell-space centers keep shared edges exact even on odd-size targets.
     center: [f64; 2],
     // UV-to-cell scale; legacy scatter and path stamps use the whole tile.
     cells: [u32; 2],
     side: f64,
+    /// Width and height as shares of the side.
+    stretch: [f64; 2],
+    /// Mirrored left to right and top to bottom.
+    flip: [bool; 2],
     sin: f64,
     cos: f64,
     choice: f64,
+    /// Factor on the values of the pattern.
+    level: f64,
     /// Candidate index. Thinning and a larger count leave it alone.
     id: u32,
+    /// Column and row, or place along a ring and ring.
+    place: [u32; 2],
+    /// How many columns, rows and candidates the layout has.
+    series: [u32; 3],
+    /// Moves count in cells of this many per tile, whatever `cells` says.
+    unit: [u32; 2],
+}
+
+/// Sine and cosine, exact for quarter turns.
+fn turn(degrees: f64) -> (f64, f64) {
+    match degrees.rem_euclid(360.) {
+        0. => (0., 1.),
+        90. => (1., 0.),
+        180. => (0., -1.),
+        270. => (-1., 0.),
+        angle => angle.to_radians().sin_cos(),
+    }
 }
 
 impl Stamp {
+    /// An upright stamp on the whole tile. Layouts fill in the rest.
+    fn new(id: u32, center: [f64; 2], side: f64, series: [u32; 3]) -> Self {
+        Self {
+            center,
+            cells: [1, 1],
+            side,
+            stretch: [1.; 2],
+            flip: [false; 2],
+            sin: 0.,
+            cos: 1.,
+            choice: 0.,
+            level: 1.,
+            id,
+            place: [id, 0],
+            series,
+            unit: [1, 1],
+        }
+    }
+    /// The same in a cell of a grid, with the center in cells.
+    fn in_grid(id: u32, center: [f64; 2], side: f64, counts: [u32; 2]) -> Self {
+        let [columns, rows] = counts;
+        Self {
+            cells: counts,
+            unit: counts,
+            place: [id % columns, id / columns],
+            ..Self::new(id, center, side, [columns, rows, columns * rows])
+        }
+    }
     /// Brightness left to this stamp, on a lane of its own. The variant draw stands in for
     /// the layout seed.
     fn strength(&self, vary: f32) -> f64 {
         let lane = self.choice.to_bits() ^ 0x5374_616d_7056_6172;
-        1. - f64::from(vary) * f64::from(random(lane, u64::from(self.id)))
+        self.level * (1. - f64::from(vary) * f64::from(random(lane, u64::from(self.id))))
     }
 }
 
 /// Keeps region identities apart from the draws a layout makes with the same seed.
 const IDENTITY: u64 = 1 << 32;
+
+/// Paint a number of each stamp on its piece.
+pub(crate) fn read(stamps: &[Stamp], pieces: &Regions, what: StampValue) -> Result<Field, Error> {
+    let keys = stamps.iter().map(|s| IDENTITY | u64::from(s.id));
+    let known: HashMap<_, _> = keys.zip(adjust::value(stamps, what)).collect();
+    pieces.paint_keys(|key| known.get(&key).copied().unwrap_or(0.))
+}
 
 impl Node {
     pub(crate) fn scatter(&self, w: u32, h: u32, run: &Run) -> Result<Value, Error> {
@@ -59,13 +120,8 @@ impl Node {
                     .clamp(0., 1.);
                     if side > 0. {
                         stamps.push(Stamp {
-                            center,
-                            cells: *counts,
-                            side: f64::from(side),
-                            sin: 0.,
-                            cos: 1.,
                             choice: f64::from(random(*seed, u64::from(i) * 64 + 32)),
-                            id: i,
+                            ..Stamp::in_grid(i, center, f64::from(side), *counts)
                         });
                     }
                 }
@@ -113,21 +169,12 @@ impl Node {
                         continue;
                     }
                     let angle = f64::from(*degrees) * sample(rotation)?;
-                    let (sin, cos) = match angle {
-                        0. | 360. => (0., 1.),
-                        90. => (1., 0.),
-                        180. => (0., -1.),
-                        270. => (-1., 0.),
-                        _ => angle.to_radians().sin_cos(),
-                    };
+                    let (sin, cos) = turn(angle);
                     stamps.push(Stamp {
-                        center,
-                        cells: *counts,
-                        side,
                         sin,
                         cos,
                         choice: draw(5),
-                        id: i,
+                        ..Stamp::in_grid(i, center, side, *counts)
                     });
                 }
                 Ok(Value::Layout(stamps))
@@ -157,13 +204,10 @@ impl Node {
                     let side = *min as f64 + (*max as f64 - *min as f64) * draw(3);
                     let (sin, cos) = (*degrees as f64 * draw(4)).to_radians().sin_cos();
                     stamps.push(Stamp {
-                        center,
-                        cells: [1, 1],
-                        side,
                         sin,
                         cos,
                         choice: draw(5),
-                        id: i,
+                        ..Stamp::new(i, center, side, [*count, 1, *count])
                     });
                 }
                 Ok(Value::Layout(stamps))
@@ -188,18 +232,89 @@ impl Node {
                         };
                         let (center, tangent) = path.at(fraction);
                         let [cos, sin] = if *align == 1 { tangent } else { [1., 0.] };
+                        let side = *min as f64 + (*max as f64 - *min as f64) * draw(3);
                         Stamp {
-                            center,
-                            cells: [1, 1],
-                            side: *min as f64 + (*max as f64 - *min as f64) * draw(3),
                             sin,
                             cos,
                             choice: draw(5),
-                            id: i,
+                            ..Stamp::new(i, center, side, [*count, 1, *count])
                         }
                     })
                     .collect();
                 Ok(Value::Layout(stamps))
+            }
+            Self::RingLayout {
+                rings,
+                count,
+                size,
+                radius: [inner, outer],
+                even,
+                stagger,
+                spiral,
+                twist,
+                start,
+                arc,
+                upright,
+                seed,
+            } => {
+                let reach = |ring: u32| {
+                    let step = f64::from(ring) / f64::from((*rings).max(2) - 1);
+                    match *rings {
+                        1 => f64::from(*outer),
+                        _ => mix(f64::from(*inner), f64::from(*outer), step),
+                    }
+                };
+                // The outer ring holds `count`; the others less by their radius if asked.
+                let held = |ring: u32| {
+                    let fair = reach(ring) / f64::from(*outer).max(1e-9);
+                    let n = f64::from(*count) * mix(1., fair, f64::from(*even));
+                    (n.round() as u32).max(1)
+                };
+                let total = (0..*rings).map(held).sum();
+                let mut stamps: Vec<Stamp> = Vec::new();
+                for ring in 0..*rings {
+                    let n = held(ring);
+                    // A full ring closes on itself, an arc has a stamp at both ends.
+                    let gaps = if *arc < 360. { (n - 1).max(1) } else { n };
+                    let offset = f64::from(ring % 2) * f64::from(*stagger);
+                    for k in 0..n {
+                        let id = stamps.len() as u32;
+                        let along = (f64::from(k) + offset) / f64::from(gaps);
+                        let angle = f64::from(*start)
+                            + f64::from(*arc) * along
+                            + f64::from(*twist) * f64::from(ring) / f64::from(*rings);
+                        // Zero is up and the angle grows clockwise.
+                        let (sin, cos) = turn(angle);
+                        // On a spiral every turn starts where the last one ended.
+                        let wound =
+                            (f64::from(ring) + f64::from(k) / f64::from(n)) / f64::from(*rings);
+                        let wound = mix(f64::from(*inner), f64::from(*outer), wound);
+                        let radius = mix(reach(ring), wound, f64::from(*spiral));
+                        let center =
+                            [0.5 + radius * sin, 0.5 - radius * cos].map(|x| x.rem_euclid(1.));
+                        let (sin, cos) = if *upright { (0., 1.) } else { (sin, cos) };
+                        stamps.push(Stamp {
+                            sin,
+                            cos,
+                            choice: f64::from(random(*seed, u64::from(id) * 8 + 5)),
+                            place: [k, ring],
+                            series: [n, *rings, total],
+                            ..Stamp::new(id, center, f64::from(*size), [1; 3])
+                        });
+                    }
+                }
+                Ok(Value::Layout(stamps))
+            }
+            Self::AdjustLayout {
+                layout,
+                map,
+                slope,
+                seed,
+                change,
+            } => {
+                let map = map.as_ref().map(|k| run.get(k).unwrap());
+                let slope = slope.as_ref().map(|k| run.get(k).unwrap());
+                adjust::apply(run.layout(layout), change, *seed, map, slope).map(Value::Layout)
             }
             Self::Splatter {
                 layout,
@@ -315,15 +430,17 @@ fn composite<T: Copy + Send + Sync, const N: usize>(
 ) -> Result<(), Error> {
     let paint = |out: &mut T, stamp: usize, above: [f64; N], alpha: f64| {
         let below = split(*out).map(f64::from);
-        let above = match vary {
-            0. => above,
-            vary => above.map(|x| x * stamps[stamp].strength(vary)),
+        let above = match (vary, stamps[stamp].level) {
+            (0., 1.) => above,
+            _ => above.map(|x| x * stamps[stamp].strength(vary)),
         };
         *out = join(std::array::from_fn(|j| {
             (match blend {
                 StampBlend::Over => below[j] * (1. - alpha) + above[j],
                 StampBlend::Max => below[j] * (1. - alpha) + above[j].max(below[j] * alpha),
                 StampBlend::Add => below[j] + above[j],
+                StampBlend::Min => below[j] * (1. - alpha) + above[j].min(below[j] * alpha),
+                StampBlend::Subtract => below[j] - above[j],
             }) as f32
         }));
     };
@@ -362,7 +479,9 @@ fn raster<T: Copy + Send + Sync, O: Send, const N: usize>(
     /// Spawning workers costs more than stamping below this size.
     const GRAIN: usize = 64 * 1024;
     let stride = w as usize;
-    let variant = |stamp: &Stamp| (stamp.choice * sources.len() as f64) as usize;
+    let variant = |stamp: &Stamp| {
+        ((stamp.choice * sources.len() as f64) as usize).min(sources.len().saturating_sub(1))
+    };
     let mut patches: Vec<_> = sources
         .iter()
         .map(|&source| Patch::new([w, h], source, split))
@@ -377,7 +496,7 @@ fn raster<T: Copy + Send + Sync, O: Send, const N: usize>(
         // Pattern UV passed per output texel, along x and along y.
         let along_x = [stamp.cos, stamp.sin].map(|k| k * nx / f64::from(w) / stamp.side);
         let along_y = [stamp.sin, stamp.cos].map(|k| k * ny / f64::from(h) / stamp.side);
-        let step = [0, 1].map(|a: usize| along_x[a].hypot(along_y[a]));
+        let step = [0, 1].map(|a: usize| along_x[a].hypot(along_y[a]) / stamp.stretch[a]);
         let spread = [step[0] * f64::from(w), step[1] * f64::from(h)];
         let (key, rest) = patches[variant(stamp)].prepare(spread)?;
         // Two taps a side cover what the copy leaves, in the stamp's own axes.
@@ -397,6 +516,8 @@ fn raster<T: Copy + Send + Sync, O: Send, const N: usize>(
                 center: [cx, cy],
                 cells,
                 side,
+                stretch: [sx, sy],
+                flip: [flip_u, flip_v],
                 sin,
                 cos,
                 ..
@@ -405,24 +526,35 @@ fn raster<T: Copy + Send + Sync, O: Send, const N: usize>(
             let (pattern, mask) = sources[variant];
             // Rotate in cell space; a rectangular grid then stretches to tile UV.
             let [nx, ny] = cells.map(f64::from);
-            let r = 0.5 * side * (sin.abs() + cos.abs());
+            let [rx, ry] = if sx == sy {
+                [0.5 * side * sx * (sin.abs() + cos.abs()); 2]
+            } else {
+                [
+                    sx * cos.abs() + sy * sin.abs(),
+                    sx * sin.abs() + sy * cos.abs(),
+                ]
+                .map(|r| 0.5 * side * r)
+            };
             let bounds = |c: f64, n: u32, r: f64| {
                 ((c - r) * n as f64).floor() as i64..((c + r) * n as f64).ceil() as i64
             };
-            for y in bounds(cy / ny, h, r / ny) {
+            for y in bounds(cy / ny, h, ry / ny) {
                 let row = y.rem_euclid(h as i64) as usize;
                 if !rows.contains(&row) {
                     continue;
                 }
                 let row = (row - rows.start) * stride;
                 let dy = (y as f64 + 0.5) * ny / h as f64 - cy;
-                for x in bounds(cx / nx, w, r / nx) {
+                for x in bounds(cx / nx, w, rx / nx) {
                     let dx = (x as f64 + 0.5) * nx / w as f64 - cx;
-                    let u = (dx * cos + dy * sin) / side + 0.5;
-                    let v = (dy * cos - dx * sin) / side + 0.5;
+                    let u = (dx * cos + dy * sin) / side / sx + 0.5;
+                    let v = (dy * cos - dx * sin) / side / sy + 0.5;
                     if !(0.0..1.).contains(&u) || !(0.0..1.).contains(&v) {
                         continue;
                     }
+                    // Mirrored after the test, so that neighbors still share every edge.
+                    let u = if flip_u { 1. - u } else { u };
+                    let v = if flip_v { 1. - v } else { v };
                     let out = &mut band[row + x.rem_euclid(w as i64) as usize];
                     if let Some((key, taps)) = reading {
                         let (color, alpha) = patches[variant].sample(*key, [u, v], taps);
@@ -493,13 +625,8 @@ mod tests {
 
     fn corner(choice: f64) -> Stamp {
         Stamp {
-            center: [0., 0.],
-            cells: [1, 1],
-            side: 0.5,
-            sin: 0.,
-            cos: 1.,
             choice,
-            id: 0,
+            ..Stamp::new(0, [0., 0.], 0.5, [1; 3])
         }
     }
     #[test]

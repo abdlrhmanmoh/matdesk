@@ -21,6 +21,21 @@ impl Node {
             ScatterLayout {
                 min, max, degrees, ..
             } => vec![*min, *max, *degrees],
+            RingLayout {
+                size,
+                radius: [inner, outer],
+                even,
+                stagger,
+                spiral,
+                twist,
+                start,
+                arc,
+                ..
+            } => vec![
+                *size, *inner, *outer, *even, *stagger, *spiral, *twist, *start, *arc,
+            ],
+            AdjustLayout { change, .. } => change.numbers(),
+            ReadStamps { .. } => vec![],
             AspectRelief { scale, aspect, .. } | AspectNormal { scale, aspect, .. } => {
                 vec![*scale, *aspect]
             }
@@ -172,8 +187,8 @@ impl Node {
             AT_MOST_ONE, BLEND_MODES, BLUR_SIGMA, CELL_PERIODS, CURVE_LAYOUT_COUNT, DEGREES,
             FBM_OCTAVES, GRADIENT_STOPS_COUNT, LAYOUT_BUDGET, MIRROR_AXES, NONNEGATIVE,
             PATH_COORDS, PATH_POINTS_COUNT, POSITIVE, QUANTIZE_STEPS, RELIEF_RADIUS, REPEATS,
-            RESAMPLE_CODES, SCATTER_COUNT, SKEW_AXES, SLOPE_RADIUS, SLOPE_SAMPLES,
-            SLOPE_WARP_AMOUNT, STREAK_LENGTH, UNIT_INTERVAL,
+            RESAMPLE_CODES, RING_COUNT, SCATTER_COUNT, SIGNED_DEGREES, SKEW_AXES, SLOPE_RADIUS,
+            SLOPE_SAMPLES, SLOPE_WARP_AMOUNT, STREAK_LENGTH, TWIST, UNIT_INTERVAL,
         };
         use Node::*;
         if !self.parameters().into_iter().all(f32::is_finite) {
@@ -319,6 +334,34 @@ impl Node {
                 || count as f64 * (max as f64).powi(2) > LAYOUT_BUDGET =>
             {
                 "scatter_layout: count <= 65536, 0 < min <= max <= 1, degrees 0..360, count * max² <= 64"
+            }
+            RingLayout {
+                rings,
+                count,
+                size,
+                radius,
+                even,
+                stagger,
+                spiral,
+                start,
+                arc,
+                twist,
+                ..
+            } if !REPEATS.contains(rings as f64)
+                || !RING_COUNT.contains(count as f64)
+                || !POSITIVE.contains(size as f64)
+                || [size, radius[0], radius[1], even, stagger, spiral]
+                    .iter()
+                    .any(|&v| !UNIT_INTERVAL.contains(v as f64))
+                || !SIGNED_DEGREES.contains(start as f64)
+                || !TWIST.contains(twist as f64)
+                || !DEGREES.contains(arc as f64)
+                || f64::from(rings * count) * (size as f64).powi(2) > LAYOUT_BUDGET =>
+            {
+                "ring_layout: rings 1..=64, count 1..=1024, size and radii up to 1, rings * count * size² <= 64"
+            }
+            AdjustLayout { change, .. } if !change.valid() => {
+                "a setting of this layout change is out of range"
             }
             AspectRelief { scale, aspect, .. } | AspectNormal { scale, aspect, .. }
                 if scale < 0. || aspect <= 0. =>
