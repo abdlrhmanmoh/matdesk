@@ -21,3 +21,4 @@ out ao = 1
 out base_color = blend(glass_tint,dust_color,lint)
 out roughness = .05+lint*.6 | clamp(.04,1)
 out metallic = 0
+out transmission = 1-lint*.8

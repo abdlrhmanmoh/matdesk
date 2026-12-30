@@ -14,7 +14,7 @@ graph WaterSurface(
   mud_color: color = srgb(70,66,46) "Mud",
   crest_color: color = srgb(116,148,148) "Crest"
 )
-surface(width=2,height=2,depth=.12)
+surface(width=2,height=2,depth=.054)
 w = @Water(seed=$seed,scale=$scale,waves=$waves,choppiness=$choppiness,direction=$direction,drops=$drops)
 out height = w.height
 out normal = normal(height,$surface.scale,filter=sobel)

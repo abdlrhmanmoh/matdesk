@@ -30,3 +30,4 @@ out ao = 1
 out base_color = blend(blend(glass_tint,rain_color,marks*.6),dust_color,film*.8)
 out roughness = .04+max(max(f.mask*.38,s.mask*.22),max(marks*.45,film*.6))+c.mask*.3 | clamp(.04,1)
 out metallic = 0
+out transmission = 1-max(film*.7,marks*.2)

@@ -33,7 +33,9 @@ four = blend(three,glass_violet,smoothstep(pick,.72,.721))
 hue = blend(four,glass_clear,smoothstep(pick,.84,.841))
 deep = blend(hue,blend(hue,rgb(0,0,0),.55),smoothstep(swirl,.35,.75)*$streaks)
 grit = fractal(7,120,octaves=5,roughness=.8)-.5
-sooty = (1-smoothstep(p.edge+grit*.25,.02,.22))*(1-p.lead)*$soot
+# Soot sits in some corners and hardly along the open edges.
+place = smoothstep(fractal(8,7,octaves=5)+(blur(p.lead,.02)-.35)*.8,.4,.8)
+sooty = (1-smoothstep((p.edge+grit*.06)/(.05+place*.16),0,1))*(.2+place*.8)*(1-p.lead)*$soot
 metal = blend(blend(lead_dark,lead_light,clamp(.5+grit,0,1)),solder_color,p.solder*.7)
 out height = blend(.18+(g.height-.3)*.3,p.height,p.lead) | clamp(0,1)
 out normal = normal(height,$surface.scale,filter=sobel)
@@ -41,3 +43,4 @@ out ao = occlusion(height,.01,$surface.scale)
 out base_color = blend(blend(deep,soot_color,sooty*.85),metal,p.lead)
 out roughness = blend(.05+sooty*.7+g.bubble*.05,.55-p.solder*.2+grit*.25,p.lead) | clamp(.04,1)
 out metallic = p.lead
+out transmission = (1-p.lead)*(1-sooty*.8)

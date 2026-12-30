@@ -5,7 +5,7 @@ graph ForestMoss(
   clumps: int 8..2048 = 420 "Cushions per tile",
   shoots: int 256..32768 = 12000 "Shoots per tile",
   lush: number 0..1 = .6 "0 for a flat worn mat, 1 for deep cushions",
-  litter: int 0..4096 = 420 "Fallen needles and bits of bark",
+  litter: int 0..4096 = 620 "Fallen needles and bits of bark",
   dry: number 0..1 = .25 "Yellow and brown patches",
   color_variation: number 0..1 = .5 "Difference between shoots",
   roughness: number 0..1 = .7 "Overall roughness",
@@ -17,7 +17,7 @@ graph ForestMoss(
   litter_dark: color = srgb(84,60,44) "Litter, dark",
   litter_light: color = srgb(186,146,110) "Litter, light"
 )
-surface(width=.4,height=.4,depth=.05)
+surface(width=.4,height=.4,depth=.02)
 local Needle()
     x = abs(u()-.5)
     y = abs(v()-.5)
@@ -36,7 +36,7 @@ m = @MossClumps(seed=$seed,clumps=$clumps,shoots=$shoots,lush=$lush)
 clouds = fractal(4,3,octaves=8,roughness=.55)-.5
 needle = @Needle()
 flake = @Flake()
-fallen = scatter_layout($seed,$litter,.015,.07,360)
+fallen = scatter_layout($seed,$litter,.012,.042,360)
 bits = splatter(fallen,0,needle.height,needle.mask,flake.height,flake.mask,needle.height,needle.mask,filter=area)
 over = smoothstep(bits,.3,.5)
 # Shoots grow over part of the litter.

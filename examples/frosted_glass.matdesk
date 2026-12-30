@@ -2,7 +2,7 @@
 matdesk 1
 graph FrostedGlass(
   seed: int = 6 "Which sheet of glass",
-  frost: number 0..1 = .55 "How far the etching blurs the view",
+  frost: number 0..1 = .36 "How far the etching blurs the view",
   grain: number 0..1 = .4 "Visible etched grain",
   uneven: number 0..1 = .3 "Cloudy patches in the etching",
   touched: number 0..1 = .25 "Greasy marks that clear the frost a little",
@@ -20,3 +20,4 @@ out ao = 1
 out base_color = blend(glass_tint,frost_white,$frost)
 out roughness = $frost+fine*.12*$grain+cloud*.3*$uneven-hand*.16 | clamp(.04,1)
 out metallic = 0
+out transmission = 1
