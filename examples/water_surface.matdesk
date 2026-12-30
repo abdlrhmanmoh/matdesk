@@ -1,0 +1,27 @@
+# Open water. Low waves and choppiness make a calm pool, drops add rain.
+matdesk 1
+graph WaterSurface(
+  seed: int = 5 "Which stretch of water",
+  scale: int 1..32 = 3 "Largest waves per tile axis",
+  waves: number 0..1 = .6 "Height of the waves",
+  choppiness: number 0..1 = .6 "Round swell to pointed crests",
+  direction: number 0..1 = .7 "Waves from every side to crests lined up",
+  drops: int 0..2048 = 0 "Raindrops",
+  murky: number 0..1 = .3 "Clear blue-green to brown",
+  roughness: number .02..1 = .05 "Overall roughness"
+)
+surface(width=2,height=2,depth=.12)
+# Colors
+water_deep = srgb(20,44,50)
+water_shallow = srgb(48,88,92)
+mud_color = srgb(70,66,46)
+crest_color = srgb(116,148,148)
+
+w = @Water(seed=$seed,scale=$scale,waves=$waves,choppiness=$choppiness,direction=$direction,drops=$drops)
+out height = w.height
+out normal = normal(height,$surface.scale,filter=sobel)
+out ao = 1
+tint = blend(water_deep,water_shallow,smoothstep(w.height,.25,.75))
+out base_color = blend(blend(tint,mud_color,$murky*.6),crest_color,w.crest*.18)
+out roughness = $roughness+w.crest*.04 | clamp(.02,1)
+out metallic = 0
