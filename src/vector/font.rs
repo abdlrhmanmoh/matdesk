@@ -26,30 +26,30 @@ impl fmt::Debug for Font {
 
 /// Bytes from a place on. Reads beyond the end are `None`.
 #[derive(Clone, Copy)]
-struct Bytes<'a>(&'a [u8]);
+pub(super) struct Bytes<'a>(pub &'a [u8]);
 impl<'a> Bytes<'a> {
-    fn u16(self, at: usize) -> Option<u16> {
+    pub fn u16(self, at: usize) -> Option<u16> {
         let b = self.0.get(at..at.checked_add(2)?)?;
         Some(u16::from_be_bytes([b[0], b[1]]))
     }
-    fn i16(self, at: usize) -> Option<i16> {
+    pub fn i16(self, at: usize) -> Option<i16> {
         self.u16(at).map(|x| x as i16)
     }
-    fn u32(self, at: usize) -> Option<u32> {
+    pub fn u32(self, at: usize) -> Option<u32> {
         Some(u32::from(self.u16(at)?) << 16 | u32::from(self.u16(at + 2)?))
     }
-    fn from(self, at: usize) -> Option<Self> {
+    pub fn from(self, at: usize) -> Option<Self> {
         self.0.get(at..).map(Self)
     }
     /// Follow a 16-bit offset, where 0 is nothing.
-    fn follow(self, at: usize) -> Option<Self> {
+    pub fn follow(self, at: usize) -> Option<Self> {
         match self.u16(at)? {
             0 => None,
             offset => self.from(offset.into()),
         }
     }
     /// Index of a glyph in a coverage table.
-    fn covers(self, glyph: u16) -> Option<usize> {
+    pub fn covers(self, glyph: u16) -> Option<usize> {
         let count = usize::from(self.u16(2)?);
         match self.u16(0)? {
             1 => search(count, |i| Some(self.u16(4 + 2 * i)?.cmp(&glyph))),
@@ -65,7 +65,7 @@ impl<'a> Bytes<'a> {
         }
     }
     /// Class of a glyph; 0 when it has none.
-    fn class(self, glyph: u16) -> u16 {
+    pub fn class(self, glyph: u16) -> u16 {
         let found = || match self.u16(0)? {
             1 => {
                 let i = usize::from(glyph.checked_sub(self.u16(2)?)?);
@@ -94,7 +94,7 @@ fn range(first: u16, last: u16, glyph: u16) -> Option<Order> {
         Order::Equal
     })
 }
-fn search(count: usize, order: impl Fn(usize) -> Option<Order>) -> Option<usize> {
+pub(super) fn search(count: usize, order: impl Fn(usize) -> Option<Order>) -> Option<usize> {
     let (mut low, mut high) = (0, count);
     while low < high {
         let middle = (low + high) / 2;
@@ -107,21 +107,6 @@ fn search(count: usize, order: impl Fn(usize) -> Option<Order>) -> Option<usize>
     None
 }
 
-/// One glyph of a line, in reading order until the line is laid out.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub(crate) struct Glyph {
-    pub id: u16,
-    /// Of the first letter it stands for.
-    pub letter: usize,
-    /// Joining form as an index into `FORMS`.
-    pub form: Option<u8>,
-    pub mark: bool,
-    pub advance: f64,
-    pub shift: [f64; 2],
-}
-/// How a letter joins its neighbors.
-pub(crate) const FORMS: [&[u8; 4]; 4] = [b"isol", b"init", b"medi", b"fina"];
-
 impl Font {
     pub fn parse(data: Vec<u8>) -> Result<Self, String> {
         let bytes = Bytes(&data);
@@ -130,15 +115,15 @@ impl Font {
             Some([0, 1, 0, 0] | b"true") => {}
             Some(b"OTTO") => {
                 return Err(
-                    "this font keeps its outlines in PostScript form (.otf); use its TrueType (.ttf) version"
+                    "this font has PostScript outlines (.otf), which are not read; copy a TrueType (.ttf) version or another font next to the graph"
                         .into(),
                 );
             }
-            Some(b"ttcf") => return Err("this is a collection of fonts; use a single .ttf".into()),
+            Some(b"ttcf") => return Err("this is a collection of fonts, which is not read; copy a single .ttf next to the graph".into()),
             Some(b"wOFF" | b"wOF2") => {
-                return Err("this is a packed web font; use its .ttf version".into());
+                return Err("this is a packed web font, which is not read; copy its .ttf version next to the graph".into());
             }
-            _ => return Err("not a TrueType font".into()),
+            _ => return Err("not a TrueType font; copy a .ttf next to the graph".into()),
         }
         let count = bytes.u16(4).ok_or_else(broken)?;
         let mut tables = HashMap::new();
@@ -179,7 +164,7 @@ impl Font {
         font.capital = measured.or_else(stated).unwrap_or(0.7 * font.units);
         Ok(font)
     }
-    fn table(&self, name: &[u8; 4]) -> Option<Bytes<'_>> {
+    pub(super) fn table(&self, name: &[u8; 4]) -> Option<Bytes<'_>> {
         let &(from, end) = self.tables.get(name)?;
         Some(Bytes(&self.data[from..end]))
     }
@@ -326,154 +311,6 @@ impl Font {
         }
         Some(())
     }
-
-    /// Lookup tables of a feature for the script of the text, in the order they apply.
-    fn lookups(&self, table: Bytes, arabic: bool, features: &[&[u8; 4]]) -> Vec<(u16, u8)> {
-        let read = || {
-            let scripts = table.follow(4)?;
-            let tag = |list: Bytes, i: usize| -> Option<[u8; 4]> {
-                list.0.get(2 + 6 * i..6 + 6 * i)?.try_into().ok()
-            };
-            let find = |name: &[u8; 4]| {
-                (0..usize::from(scripts.u16(0)?))
-                    .find(|&i| tag(scripts, i).as_ref() == Some(name))
-                    .and_then(|i| scripts.follow(6 + 6 * i))
-            };
-            let wanted = if arabic { b"arab" } else { b"latn" };
-            let script = find(wanted).or_else(|| find(b"DFLT"))?;
-            let language = script.follow(0)?;
-            let list = table.follow(6)?;
-            let mut out = Vec::new();
-            for i in 0..usize::from(language.u16(4)?) {
-                let i = usize::from(language.u16(6 + 2 * i)?);
-                let Some(which) =
-                    tag(list, i).and_then(|name| features.iter().position(|f| **f == name))
-                else {
-                    continue;
-                };
-                let feature = list.follow(6 + 6 * i)?;
-                for j in 0..usize::from(feature.u16(2)?) {
-                    out.push((feature.u16(4 + 2 * j)?, which as u8));
-                }
-            }
-            Some(out)
-        };
-        let mut found = read().unwrap_or_default();
-        found.sort_unstable();
-        found.dedup();
-        found
-    }
-    /// Kind and subtables of one lookup, behind extensions.
-    fn subtables<'a>(
-        &self,
-        table: Bytes<'a>,
-        lookup: u16,
-        extension: u16,
-    ) -> Vec<(u16, Bytes<'a>)> {
-        let read = |i: usize, lookup: Bytes<'a>| {
-            let kind = lookup.u16(0)?;
-            let sub = lookup.follow(6 + 2 * i)?;
-            if kind == extension {
-                return Some((sub.u16(2)?, sub.from(sub.u32(4)? as usize)?));
-            }
-            Some((kind, sub))
-        };
-        let list = || table.follow(8)?.follow(2 + 2 * usize::from(lookup));
-        let Some(lookup) = list() else {
-            return Vec::new();
-        };
-        (0..usize::from(lookup.u16(4).unwrap_or(0)))
-            .filter_map(|i| read(i, lookup))
-            .collect()
-    }
-
-    /// Join, compose and replace glyphs in place. False if the text has letters that join
-    /// and the font has no forms for them.
-    pub fn substitute(&self, glyphs: &mut Vec<Glyph>, arabic: bool) -> bool {
-        let Some(table) = self.table(b"GSUB") else {
-            return !arabic;
-        };
-        let compose = self.lookups(table, arabic, &[b"ccmp", b"locl"]);
-        let forms = self.lookups(table, arabic, &FORMS);
-        let rest = self.lookups(table, arabic, &[b"rlig", b"calt", b"liga"]);
-        for (lookup, form) in compose
-            .iter()
-            .map(|&(l, _)| (l, None))
-            .chain(forms.iter().map(|&(l, form)| (l, Some(form))))
-            .chain(rest.iter().map(|&(l, _)| (l, None)))
-        {
-            let subtables = self.subtables(table, lookup, 7);
-            let mut i = 0;
-            while i < glyphs.len() {
-                if form.is_none() || glyphs[i].form == form {
-                    // The first subtable that knows the glyph decides.
-                    let _ = subtables
-                        .iter()
-                        .find_map(|&(kind, sub)| replace(kind, sub, glyphs, i));
-                }
-                i += 1;
-            }
-        }
-        !arabic || !forms.is_empty()
-    }
-
-    /// Kerning, and marks on top of their letters. Glyphs are in reading order.
-    pub fn position(&self, glyphs: &mut [Glyph], arabic: bool) {
-        let Some(table) = self.table(b"GPOS") else {
-            return self.old_kerning(glyphs);
-        };
-        let kern = self.lookups(table, arabic, &[b"kern"]);
-        for &(lookup, _) in &kern {
-            let subtables = self.subtables(table, lookup, 9);
-            let mut last: Option<usize> = None;
-            for i in 0..glyphs.len() {
-                if glyphs[i].mark {
-                    continue;
-                }
-                if let Some(before) = last {
-                    let pair = (glyphs[before].id, glyphs[i].id);
-                    let by = subtables
-                        .iter()
-                        .filter(|(kind, _)| *kind == 2)
-                        .find_map(|&(_, sub)| pair_kerning(sub, pair));
-                    glyphs[before].advance += by.unwrap_or(0.);
-                }
-                last = Some(i);
-            }
-        }
-        if kern.is_empty() {
-            self.old_kerning(glyphs);
-        }
-        for (lookup, _) in self.lookups(table, arabic, &[b"mark", b"mkmk"]) {
-            for (kind, sub) in self.subtables(table, lookup, 9) {
-                for i in 1..glyphs.len() {
-                    if glyphs[i].mark {
-                        attach(kind, sub, glyphs, i);
-                    }
-                }
-            }
-        }
-    }
-    fn old_kerning(&self, glyphs: &mut [Glyph]) {
-        let Some(table) = self.table(b"kern").filter(|t| t.u16(0) == Some(0)) else {
-            return;
-        };
-        let find = |a: u16, b: u16| {
-            // One horizontal subtable of format 0 is all that fonts use.
-            let sub = table.from(4)?;
-            if sub.u16(4)? != 1 {
-                return None;
-            }
-            let want = u32::from(a) << 16 | u32::from(b);
-            let at = |i: usize| 14 + 6 * i;
-            let i = search(sub.u16(6)?.into(), |i| Some(sub.u32(at(i))?.cmp(&want)))?;
-            sub.i16(at(i) + 4)
-        };
-        for i in 1..glyphs.len() {
-            let by = find(glyphs[i - 1].id, glyphs[i].id).unwrap_or(0);
-            glyphs[i - 1].advance += f64::from(by);
-        }
-    }
 }
 
 fn simple(
@@ -557,114 +394,5 @@ fn simple(
         pen.close();
         first = end;
     }
-    Some(())
-}
-
-/// Apply one substitution at `i`; marks between the parts of a ligature stay behind it.
-fn replace(kind: u16, sub: Bytes, glyphs: &mut Vec<Glyph>, i: usize) -> Option<()> {
-    let id = glyphs[i].id;
-    let index = sub.follow(2)?.covers(id)?;
-    match kind {
-        1 => {
-            glyphs[i].id = match sub.u16(0)? {
-                1 => id.wrapping_add(sub.u16(4)?),
-                _ => sub.u16(6 + 2 * index)?,
-            };
-        }
-        2 => {
-            // One glyph becomes several, such as a letter and its dots.
-            let list = sub.follow(6 + 2 * index)?;
-            let ids: Vec<u16> = (0..usize::from(list.u16(0)?))
-                .map(|j| list.u16(2 + 2 * j))
-                .collect::<Option<_>>()?;
-            let from = glyphs[i];
-            let parts = ids.iter().map(|&id| Glyph { id, ..from });
-            glyphs.splice(i..=i, parts);
-        }
-        4 => {
-            let set = sub.follow(6 + 2 * index)?;
-            'ligatures: for j in 0..usize::from(set.u16(0)?) {
-                let ligature = set.follow(2 + 2 * j)?;
-                let mut parts = Vec::new();
-                let mut next = i + 1;
-                for k in 1..usize::from(ligature.u16(2)?) {
-                    let want = ligature.u16(4 + 2 * (k - 1))?;
-                    while glyphs.get(next).is_some_and(|g| g.mark && g.id != want) {
-                        next += 1;
-                    }
-                    if glyphs.get(next).is_none_or(|g| g.id != want) {
-                        continue 'ligatures;
-                    }
-                    parts.push(next);
-                    next += 1;
-                }
-                glyphs[i].id = ligature.u16(0)?;
-                parts.into_iter().rev().for_each(|k| {
-                    glyphs.remove(k);
-                });
-                return Some(());
-            }
-            return None;
-        }
-        _ => return None,
-    }
-    Some(())
-}
-
-/// The change in width that a value record states.
-fn width_change(record: Bytes, at: usize, format: u16) -> Option<f64> {
-    if format & 4 == 0 {
-        return Some(0.);
-    }
-    let before = (format & 3).count_ones() as usize;
-    record.i16(at + 2 * before).map(f64::from)
-}
-
-fn pair_kerning(sub: Bytes, (a, b): (u16, u16)) -> Option<f64> {
-    let index = sub.follow(2)?.covers(a)?;
-    let (one, two) = (sub.u16(4)?, sub.u16(6)?);
-    let size = 2 * (one.count_ones() + two.count_ones()) as usize;
-    if sub.u16(0)? == 1 {
-        let set = sub.follow(10 + 2 * index)?;
-        let at = |i: usize| 2 + (2 + size) * i;
-        let i = search(set.u16(0)?.into(), |i| Some(set.u16(at(i))?.cmp(&b)))?;
-        return width_change(set, at(i) + 2, one);
-    }
-    let (first, second) = (sub.follow(8)?.class(a), sub.follow(10)?.class(b));
-    let columns = usize::from(sub.u16(14)?);
-    let at = 16 + size * (usize::from(first) * columns + usize::from(second));
-    width_change(sub, at, one)
-}
-
-/// Put mark `i` on what it belongs to: a letter, a ligature or another mark.
-fn attach(kind: u16, sub: Bytes, glyphs: &mut [Glyph], i: usize) -> Option<()> {
-    let base = match kind {
-        4 | 5 => glyphs[..i].iter().rposition(|g| !g.mark)?,
-        6 => i.checked_sub(1).filter(|&j| glyphs[j].mark)?,
-        _ => return None,
-    };
-    let mark = sub.follow(2)?.covers(glyphs[i].id)?;
-    let on = sub.follow(4)?.covers(glyphs[base].id)?;
-    let classes = usize::from(sub.u16(6)?);
-    let (marks, bases) = (sub.follow(8)?, sub.follow(10)?);
-    let class = usize::from(marks.u16(2 + 4 * mark)?);
-    let from = marks.follow(4 + 4 * mark)?;
-    let to = if kind == 5 {
-        // A ligature has places for each of its letters; use the last one.
-        let ligature = bases.follow(2 + 2 * on)?;
-        let last = usize::from(ligature.u16(0)?.checked_sub(1)?);
-        ligature.follow(2 + 2 * (last * classes + class))?
-    } else {
-        bases.follow(2 + 2 * (on * classes + class))?
-    };
-    let place = |t: Bytes| Some([t.i16(2)?, t.i16(4)?].map(f64::from));
-    let (from, to) = (place(from)?, place(to)?);
-    // From the origin of the letter, where `layout` puts all of its marks.
-    let above = if kind == 6 {
-        glyphs[base].shift
-    } else {
-        [0.; 2]
-    };
-    glyphs[i].shift = [0, 1].map(|j| to[j] - from[j] + above[j]);
     Some(())
 }

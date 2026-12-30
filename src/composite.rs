@@ -139,7 +139,9 @@ impl Loader<'_> {
     /// A picture, drawing or font next to a graph, under the same limits as an import.
     fn asset(&mut self, dir: &Path, name: &str, kind: AssetKind) -> Result<Asset, String> {
         if Path::new(name).is_absolute() || name.contains(':') {
-            return Err("use a path relative to the graph file".into());
+            return Err(
+                "copy the file into its folder and use a path relative to the graph".into(),
+            );
         }
         let path = dir.join(name);
         (self.observe)(&path);
