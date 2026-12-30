@@ -318,6 +318,17 @@ impl<'a> Parser<'a> {
                         self.number()?;
                         &start[..start.len() - self.rest.len()]
                     };
+                    if let Err(cause) = child.check(key, literal) {
+                        let origin = Origin {
+                            line: self.line(name),
+                            call: None,
+                            graph: self.graph.cloned(),
+                        };
+                        let mut e = origin.error(&self.owner, cause);
+                        e.call = Some(format!("@{name}"));
+                        self.failure = Some(Error::Node(Box::new(e)));
+                        return Err(String::new());
+                    }
                     *value = literal.into();
                 } else if child.inputs.iter().any(|(k, _)| k == key) {
                     sources.insert(key, self.argument()?);

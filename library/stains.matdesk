@@ -1,6 +1,11 @@
 # Dried liquid: broad pools with a darker tide line. Scale in cycles per axis; strengths 0..1 suggested.
 matdesk 1
-graph Stains(seed=22, scale=5, amount=.4, rim=.65)
+graph Stains(
+  seed: int = 22 "Pattern variation",
+  scale: int 1..1024 = 5 "Pool cycles per tile axis; higher gives smaller pools",
+  amount: number 0..1 = .4 "Coverage",
+  rim: number 0..1 = .65 "Strength of the dried edge"
+)
 pools = noise($seed,$scale,$scale)
 edge = fbm($seed,32,32,4)
 level = pools + (edge-.5)*.28 + ($amount-.5)*.95
