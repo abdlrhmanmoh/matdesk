@@ -32,7 +32,8 @@ impl Node {
             HeightMask { contrast, .. } => vec![*contrast],
             RegionGradient { degrees, .. } => vec![*degrees],
             Wave { phase, .. } => vec![*phase],
-            Cells { jitter, .. } => vec![*jitter],
+            Cells { jitter, .. } | Voronoi { jitter, .. } => vec![*jitter],
+            Fractal { roughness, .. } => vec![*roughness],
             Distance { cap, .. } => vec![*cap],
             AxialEdges { tolerance, .. } => vec![*tolerance],
             AdvancedBevel {
@@ -323,6 +324,26 @@ impl Node {
                 || !UNIT_INTERVAL.contains(jitter as f64) =>
             {
                 "cells periods 1..=1024 and jitter 0..=1"
+            }
+            Voronoi {
+                periods, jitter, ..
+            } if periods.iter().any(|&n| !CELL_PERIODS.contains(n as f64))
+                || !UNIT_INTERVAL.contains(jitter as f64) =>
+            {
+                "voronoi periods 1..=1024 and jitter 0..=1"
+            }
+            Fractal {
+                periods,
+                octaves,
+                roughness,
+                ..
+            } if !FBM_OCTAVES.contains(octaves as f64)
+                || !UNIT_INTERVAL.contains(roughness as f64)
+                || periods
+                    .iter()
+                    .any(|&p| p == 0 || p > u32::MAX >> (octaves - 1)) =>
+            {
+                "fractal needs 1..=16 octaves, positive u32 periods at every octave and roughness 0..=1"
             }
             AdvancedBevel { smoothing, .. } if !UNIT_INTERVAL.contains(smoothing as f64) => {
                 "bevel smoothing must be 0..=1"

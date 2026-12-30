@@ -193,6 +193,20 @@ pub enum Node {
         periods: [u32; 2],
         octaves: u8,
     },
+    /// Layered noise from jittered points, without lattice alignment.
+    Fractal {
+        seed: u64,
+        periods: [u32; 2],
+        octaves: u8,
+        roughness: f32,
+        style: crate::FractalStyle,
+    },
+    Voronoi {
+        seed: u64,
+        periods: [u32; 2],
+        jitter: f32,
+        output: crate::VoronoiOutput,
+    },
     Sample {
         input: String,
         x: String,
@@ -513,6 +527,8 @@ macro_rules! visit_inputs {
             | Node::Noise(_)
             | Node::Vertical
             | Node::GradientNoise { .. }
+            | Node::Fractal { .. }
+            | Node::Voronoi { .. }
             | Node::Gradient
             | Node::Wave { .. }
             | Node::Cells { .. }
@@ -1124,6 +1140,7 @@ impl Graph {
                 node.rgb_value(width, height, run)?
             }
             Family::Material => Value::Gray(node.material(width, height, gray)?),
+            Family::Organic => Value::Gray(node.organic(width, height)?),
             Family::Stone => match node {
                 Node::NearestSource { mask, source } => {
                     crate::stone::nearest_source(gray(mask), &run.fields[source.as_str()])?
