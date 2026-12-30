@@ -6,14 +6,12 @@ graph DirtyGlass(
   smudges: number 0..1 = .5 "Wiped, greasy smears",
   rain: number 0..1 = .5 "Dried drops and runs",
   dust: number 0..1 = .4 "Grey dust film",
-  scratches: int 0..4096 = 90 "Fine scratches"
+  scratches: int 0..4096 = 90 "Fine scratches",
+  glass_tint: color = srgb(234,242,240) "Glass tint",
+  dust_color: color = srgb(168,158,138) "Dust",
+  rain_color: color = srgb(200,196,184) "Rain"
 )
 surface(width=.8,height=.8,depth=.001)
-# Colors
-glass_tint = srgb(234,242,240)
-dust_color = srgb(168,158,138)
-rain_color = srgb(200,196,184)
-
 f = @Fingerprints(seed=$seed,count=$prints)
 s = @Smudges(seed=$seed,count=60,size=.36,amount=$smudges,streaks=.8)
 spots = scatter_layout($seed,520,.006,.035,360)
@@ -32,3 +30,4 @@ out ao = 1
 out base_color = blend(blend(glass_tint,rain_color,marks*.6),dust_color,film*.8)
 out roughness = .04+max(max(f.mask*.38,s.mask*.22),max(marks*.45,film*.6))+c.mask*.3 | clamp(.04,1)
 out metallic = 0
+out transmission = 1-max(film*.7,marks*.2)

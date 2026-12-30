@@ -9,25 +9,23 @@ graph OldBrick(
   weathered: number 0..1 = .3 "Share of worn bricks",
   color_variation: number 0..1 = .5 "Difference between pieces",
   dirt: number 0..1 = .55 "Dark corners and joints",
-  roughness: number 0..1 = .84 "Overall roughness"
+  roughness: number 0..1 = .84 "Overall roughness",
+  brick_dark: color = srgb(100,52,42) "Brick, dark",
+  brick_low: color = srgb(122,62,48) "Brick, low",
+  brick_mid: color = srgb(140,74,54) "Brick, mid",
+  brick_light: color = srgb(156,90,62) "Brick, light",
+  brick_orange: color = srgb(170,108,72) "Brick, orange",
+  burnt_color: color = srgb(70,48,42) "Burnt",
+  dust_color: color = srgb(190,132,100) "Dust",
+  grime_color: color = srgb(58,34,28) "Grime",
+  paint_dark: color = srgb(192,148,126) "Paint, dark",
+  paint_light: color = srgb(206,176,156) "Paint, light",
+  mortar_dark: color = srgb(118,110,92) "Mortar, dark",
+  mortar_mid: color = srgb(168,159,136) "Mortar, mid",
+  mortar_light: color = srgb(204,197,176) "Mortar, light",
+  shadow_color: color = srgb(48,42,35) "Shadow"
 )
 surface(width=1.5,height=1.5,depth=.014)
-# Colors
-brick_dark = srgb(100,52,42)
-brick_low = srgb(122,62,48)
-brick_mid = srgb(140,74,54)
-brick_light = srgb(156,90,62)
-brick_orange = srgb(170,108,72)
-burnt_color = srgb(70,48,42)
-dust_color = srgb(190,132,100)
-grime_color = srgb(58,34,28)
-paint_dark = srgb(192,148,126)
-paint_light = srgb(206,176,156)
-mortar_dark = srgb(118,110,92)
-mortar_mid = srgb(168,159,136)
-mortar_light = srgb(204,197,176)
-shadow_color = srgb(48,42,35)
-
 s = @Courses(seed=$seed,rows=$rows,columns=$columns,joint=.2,round=.05,uneven=.16)
 r = @PieceFace(edge=s.edge,id=s.id,px=s.px,py=s.py,seed=$seed,weathered=$weathered,chips=.32,detail=30)
 own = random(s.id,8,$seed)

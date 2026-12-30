@@ -6,13 +6,11 @@ graph ReededGlass(
   depth: number 0..1 = 1 "How round the reeds are",
   flat: number 0..1 = .12 "Flat gap between reeds",
   waves: number 0..1 = .25 "Slow unevenness of the glass",
-  dust: number 0..1 = .15 "Dust caught between the reeds"
+  dust: number 0..1 = .15 "Dust caught between the reeds",
+  glass_tint: color = srgb(232,242,238) "Glass tint",
+  dust_color: color = srgb(176,168,150) "Dust"
 )
 surface(width=.4,height=.4,depth=.006)
-# Colors
-glass_tint = srgb(232,242,238)
-dust_color = srgb(176,168,150)
-
 g = @CastGlass(seed=$seed,ribs=$ribs,reeded=$depth,flat=$flat,waves=$waves,bubbles=6)
 gap = 1-smoothstep(g.height,.32,.5)
 speck = fractal(3,150,octaves=4,roughness=.85)
@@ -23,3 +21,4 @@ out ao = 1
 out base_color = blend(glass_tint,dust_color,lint)
 out roughness = .05+lint*.6 | clamp(.04,1)
 out metallic = 0
+out transmission = 1-lint*.8

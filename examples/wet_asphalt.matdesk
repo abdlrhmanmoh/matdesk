@@ -7,14 +7,12 @@ graph WetAsphalt(
   damp: number 0..1 = .3 "Wet band around the pools",
   drops: int 0..2048 = 90 "Raindrops",
   murky: number 0..1 = .4 "Mud in the water",
-  cracks: number 0..1 = .6 "Depth and dirt of the cracks"
+  cracks: number 0..1 = .6 "Depth and dirt of the cracks",
+  water_color: color = srgb(24,26,25) "Water",
+  mud_color: color = srgb(44,40,32) "Mud"
 )
 import "asphalt_road.matdesk"
 surface(width=1.5,height=1.5,depth=.008)
-# Colors
-water_color = srgb(24,26,25)
-mud_color = srgb(44,40,32)
-
 g = @AsphaltRoad(seed=$seed,cracks=$cracks)
 p = @WaterLevel(ground=g.height,seed=$seed,level=$level,drain=$drain,damp=$damp,soft=.004,drops=$drops)
 out height = p.height

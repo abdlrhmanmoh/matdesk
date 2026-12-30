@@ -3,19 +3,17 @@ matdesk 1
 graph FreshSnow(
   seed: int = 8 "Which patch of snow",
   drifts: number 0..1 = .5 "Broad soft waves",
-  wind: number 0..1 = .2 "0 for calm snowfall, 1 for wind-cut ridges",
-  clumps: number 0..1 = .45 "Fallen lumps and dents",
+  wind: number 0..1 = 0 "0 for calm snowfall, 1 for wind-cut ridges",
+  clumps: number 0..1 = .1 "Fallen lumps and dents",
   powder: number 0..1 = .5 "Visible grains",
   glints: number 0..1 = .4 "Share of crystals that sparkle",
   dirt: number 0..1 = .05 "Dust blown over the snow",
-  roughness: number 0..1 = .55 "Overall roughness"
+  roughness: number 0..1 = .55 "Overall roughness",
+  snow_white: color = srgb(243,246,250) "Snow, white",
+  snow_shade: color = srgb(205,219,236) "Snow, shade",
+  dirt_color: color = srgb(120,104,86) "Dirt"
 )
-surface(width=1.5,height=1.5,depth=.14)
-# Colors
-snow_white = srgb(243,246,250)
-snow_shade = srgb(205,219,236)
-dirt_color = srgb(120,104,86)
-
+surface(width=1.5,height=1.5,depth=.07)
 s = @SnowCover(seed=$seed,drifts=$drifts,wind=$wind,clumps=$clumps,powder=$powder,glints=$glints)
 fine = fractal(3,120,octaves=4,roughness=.8)-.5
 out height = s.height

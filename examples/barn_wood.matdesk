@@ -7,19 +7,17 @@ graph BarnWood(
   torn: number 0..1 = .5 "Broken fibers",
   warmth: number 0..1 = .5 "Brown left in the wood",
   brightness: number 0..1 = .5 "Darker or paler gray",
-  roughness: number 0..1 = .8 "Overall roughness"
+  roughness: number 0..1 = .8 "Overall roughness",
+  wood_dark: color = srgb(58,53,47) "Wood, dark",
+  wood_low: color = srgb(92,85,76) "Wood, low",
+  wood_mid: color = srgb(114,106,96) "Wood, mid",
+  wood_light: color = srgb(148,139,127) "Wood, light",
+  warm_color: color = srgb(126,100,74) "Warm",
+  torn_color: color = srgb(172,158,138) "Torn",
+  knot_color: color = srgb(58,46,36) "Knot",
+  split_color: color = srgb(26,21,17) "Split"
 )
 surface(width=.5,height=.5,depth=.008)
-# Colors
-wood_dark = srgb(58,53,47)
-wood_low = srgb(92,85,76)
-wood_mid = srgb(114,106,96)
-wood_light = srgb(148,139,127)
-warm_color = srgb(126,100,74)
-torn_color = srgb(172,158,138)
-knot_color = srgb(58,46,36)
-split_color = srgb(26,21,17)
-
 w = @SplitWood(seed=$seed,splits=$splits,knots=$knots,torn=$torn)
 wide = fractal(8,3,2,octaves=7)-.5
 speckle = fractal(9,260,34,octaves=2,roughness=.8)-.5
