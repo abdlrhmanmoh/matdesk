@@ -1,0 +1,45 @@
+# Autumn leaves: beech, oak and maple leaves lying over each other, brown for the most part, with a few still gold and red.
+matdesk 1
+graph AutumnLeaves(
+  seed: int = 5 "Placement of the leaves",
+  count: int 16..8192 = 400 "Leaves at most in each of the two layers",
+  size: number .04...6 = .26 "Largest leaf, as a share of the tile",
+  first: int 0..2 = 0 "Shape of the first kind of leaf: 0 oval, 1 oak, 2 maple",
+  second: int 0..2 = 1 "Shape of the second kind",
+  third: int 0..2 = 2 "Shape of the third kind",
+  curl: number 0..1 = .5 "0 for flat, wet leaves, 1 for crisp, curled ones",
+  bare: number 0..1 = 0 "Bare ground between the leaves",
+  gold: number 0..1 = .22 "Share of gold leaves",
+  red: number 0..1 = .12 "Share of red leaves",
+  decay: number 0..1 = .55 "Dark spots",
+  wet: number 0..1 = 0 "Damp, darker and shiny",
+  roughness: number 0..1 = .66 "Overall roughness",
+  brown_dark: color = srgb(60,41,29) "Brown leaf, dark",
+  brown_mid: color = srgb(112,76,48) "Brown leaf, mid",
+  brown_light: color = srgb(182,144,100) "Brown leaf, light",
+  gold_dark: color = srgb(114,69,27) "Gold leaf, dark",
+  gold_light: color = srgb(204,157,74) "Gold leaf, light",
+  red_dark: color = srgb(76,29,20) "Red leaf, dark",
+  red_light: color = srgb(164,82,46) "Red leaf, light",
+  vein_color: color = srgb(192,162,112) "Veins",
+  decay_color: color = srgb(54,36,26) "Spots of decay",
+  soil_color: color = srgb(46,36,28) "Soil"
+)
+surface(width=.6,height=.6,depth=.04)
+p = @FallenLeaves(seed=$seed,count=$count,size=$size,first=$first,second=$second,third=$third,curl=$curl,bare=$bare)
+mottle = fractal(3,30,octaves=6,roughness=.62)-.5
+fine = fractal(6,160,octaves=4,roughness=.7)-.5
+out height = p.height
+out normal = normal(height,$surface.scale,filter=sobel)
+out ao = occlusion(height,.05,$surface.scale)
+# Leaves below have lain longer and are darker.
+shade = p.tone*.75+.02+p.order*.14+mottle*.4+fine*.3+p.net*.06-p.edge*.06
+dull = gradient_stops(shade,0,brown_dark,.4,brown_mid,1,brown_light)
+bright = blend(dull,blend(gold_dark,gold_light,clamp(shade,0,1)),smoothstep(p.kind-(1-$gold-$red),-.005,.02))
+turned = blend(bright,blend(red_dark,red_light,clamp(shade,0,1)),smoothstep(p.kind-(1-$red),-.005,.02))
+ribbed = blend(turned,vein_color,p.vein*.4)
+spotted = blend(ribbed,decay_color,p.spots*$decay)
+dry = blend(blend(soil_color,brown_dark,smoothstep(fine,-.1,.2)*.5),spotted,p.mask)
+out base_color = blend(dry,srgb(24,21,17),$wet*.5)
+out roughness = $roughness+mottle*.2+fine*.12+p.spots*.08+(1-p.mask)*.25-$wet*.45 | clamp(.05,1)
+out metallic = 0

@@ -9,6 +9,7 @@ use crate::{
 use std::collections::HashMap;
 
 mod adjust;
+mod packed;
 
 #[derive(Debug, Clone)]
 pub(crate) struct Stamp {
@@ -217,6 +218,41 @@ impl Node {
                     });
                 }
                 Ok(Value::Layout(stamps))
+            }
+            Self::PackedLayout {
+                seed,
+                count,
+                min,
+                max,
+                degrees,
+                gap,
+                small,
+                tight,
+                density,
+                size_map,
+            } => {
+                if w == 0 || h == 0 {
+                    return Err(Error::InvalidExtent);
+                }
+                let [density, size] =
+                    [density, size_map].map(|key| key.as_ref().map(|k| run.get(k).unwrap()));
+                let at = |map: Option<&Field>, [x, y]: [f64; 2]| match map {
+                    None => Ok(1.),
+                    Some(map) => Ok(f64::from(map.sample(x, y)?.clamp(0., 1.))),
+                };
+                let plan = packed::Plan {
+                    seed: *seed,
+                    count: *count,
+                    min: *min,
+                    max: *max,
+                    degrees: *degrees,
+                    gap: *gap,
+                    small: *small,
+                    tight: *tight,
+                };
+                Ok(Value::Layout(plan.stamps(|center| {
+                    Ok([at(density, center)?, at(size, center)?])
+                })?))
             }
             Self::CurveLayout {
                 path,

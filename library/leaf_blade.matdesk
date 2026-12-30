@@ -1,0 +1,43 @@
+# A single leaf in the middle of the tile, tip up, from any outline: a fill, an SVG shape or a picture. vein holds the midrib and its branches, net the fine mesh between them, edge is 1 at the rim, height curls the blade and lets it bulge between the veins.
+matdesk 1
+graph LeafBlade(
+  outline: gray,
+  seed: int = 1 "Curl and net",
+  palmate: gray = 0 "0 for branches along one midrib, 1 for ribs that fan out from the stem, as in maple",
+  veins: int 4..24 = 11 "Branches from tip to stem",
+  steep: number .2..2 = .8 "How sharply the branches point to the tip",
+  curl: number 0..1 = .4 "How far rim and tip lift",
+  crooked: number 0..1 = .5 "How far the leaf bends to one side",
+  stem: number 0..1 = 1 "Width of the stem, 0 for none"
+)
+# One bend for the outline, the ribs and the coordinates.
+sway = (fractal($seed,2,octaves=2)-.5)*2
+nod = (fractal($seed+1,2,octaves=2)-.5)*2
+frayed = warp(outline,fractal($seed+6,14,octaves=5)-.5,fractal($seed+8,14,octaves=5)-.5,.018)
+shape = warp(frayed,sway,nod,$crooked*.09)
+x = u()-.5+sway*$crooked*.09
+y = v()+nod*$crooked*.09
+side = abs(x)
+middle = 1-smoothstep(side-.003-y*.006,-.002,.002)
+rib = middle*smoothstep(y,.04,.1)*(1-smoothstep(y,.95,.97))
+comb = fract((y+side*$steep-side*side*.9+.5)*$veins+smoothstep(x,-.001,.001)*.37)
+branch = 1-smoothstep(abs(comb-.5)/$veins,.0015,.0055)
+ribs = min(stroke(path(0,1,.5,.7,.5,.4,.5,.07),.011,end=.2),stroke(path(0,1,.5,.7,.66,.46,.9,.3),.01,end=.2),stroke(path(0,1,.5,.7,.34,.46,.1,.3),.01,end=.2),stroke(path(0,1,.5,.7,.7,.68,.9,.67),.008,end=.2),stroke(path(0,1,.5,.7,.3,.68,.1,.67),.008,end=.2))
+fan = 1-smoothstep(warp(ribs,sway,nod,$crooked*.09),-.002,.003)
+twig = 1-smoothstep(voronoi($seed+2,11,output=border),.02,.07)
+stalk = (1-smoothstep(warp(stroke(path(0,1,.5,.78,.497,.88,.515,.97),.012,start=.7),sway,nod,$crooked*.09),-.0015,.0015))*room
+# Nothing reaches the border, so the leaf repeats.
+room = smoothstep(min(u(),1-u(),v(),1-v()),.006,.05)
+blade = smoothstep(shape,.4,.6)*room
+mesh = 1-smoothstep(voronoi($seed+3,46,output=border),.03,.14)
+all = blend(max(rib,branch*.6),max(fan,twig*.3),palmate)
+rim = distance(1-blade,.2)
+far = sqrt(x*x+(y-.5)*(y-.5))
+wave = fractal($seed+4,3,octaves=3,roughness=.35)-.5
+lift = far*far*2.4+wave*(.35+far*2.4)+x*sway*.8+side*.5
+quilt = smoothstep(line_distance(all-.3,.03),0,.022)
+out mask = max(blade,stalk*$stem)
+out vein = max(all*blade,stalk*$stem)
+out net = mesh*blade
+out edge = (1-smoothstep(rim,0,.05))*blade
+out height = (.3+lift*$curl*1.1+(quilt-.5)*.05*(.4+$curl)-all*.03-mesh*.008+stalk*$stem*(1-blade)*.05)*max(blade,stalk*$stem) | clamp(0,1)

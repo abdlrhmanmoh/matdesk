@@ -105,6 +105,7 @@ pub(crate) const VARIANT_COUNT: NumberRange = NumberRange::between(1., 16.);
 pub(crate) const STAMP_SHIFT: NumberRange = NumberRange::between(-256., 256.);
 pub(crate) const STAMP_SIZE: NumberRange = NumberRange::between(0., 16.);
 pub(crate) const SIGNED_DEGREES: NumberRange = NumberRange::between(-360., 360.);
+pub(crate) const PACKED_GAP: NumberRange = NumberRange::between(-0.75, 2.);
 pub(crate) const TWIST: NumberRange = NumberRange::between(-3600., 3600.);
 pub(crate) const LAYOUT_BUDGET: f64 = 256.;
 pub(crate) const DEGREES: NumberRange = NumberRange::between(0., 360.);

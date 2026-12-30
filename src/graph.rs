@@ -289,6 +289,19 @@ pub enum Node {
         degrees: f32,
         density: Option<String>,
     },
+    /// Stamps that keep a distance, the largest placed first.
+    PackedLayout {
+        seed: u64,
+        count: u32,
+        min: f32,
+        max: f32,
+        degrees: f32,
+        gap: f32,
+        small: f32,
+        tight: f32,
+        density: Option<String>,
+        size_map: Option<String>,
+    },
     /// Rings of stamps around the middle of the tile. Radii and size in tiles.
     RingLayout {
         rings: u32,
@@ -877,6 +890,13 @@ macro_rules! visit_inputs {
             Node::ScatterLayout { density, .. } => {
                 if let Some(density) = density {
                     visit(density);
+                }
+            }
+            Node::PackedLayout {
+                density, size_map, ..
+            } => {
+                for key in [density, size_map].into_iter().flatten() {
+                    visit(key);
                 }
             }
             Node::RingLayout { .. } => {}
