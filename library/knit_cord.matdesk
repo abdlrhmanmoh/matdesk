@@ -1,0 +1,28 @@
+# A knitted strand laid along any path, open or closed: its stitches bend, spread and pack with the line. mask covers the strand, center is white in its middle. Lay several with max, or raise the one in front.
+matdesk 1
+graph KnitCord(
+  line:path,
+  seed: int = 7 "Yarn variation",
+  width: number .005..1 = .16 "Width of the strand, in tiles",
+  stitches: int 1..32 = 3 "Stitches across",
+  courses: int 1..1024 = 30 "Rows of stitches along the whole path",
+  round: number 0..1 = .6 "Roundness of the strand",
+  plies: number 0..1 = .5 "Relief of the twisted yarn",
+  uneven: number 0..1 = .4 "Difference between stitches",
+  stitch: number 0..1 = .5 "Relief of the stitches against the strand"
+)
+across = line | curve_map(v(),$width)
+# The end of the line meets its start; read there from a copy that is shifted by half.
+one = line | curve_map(u(),$width)
+two = fract((line | curve_map(fract(u()+.5),$width))+.5)
+along = blend(two,one,smoothstep(abs(one-.5),.2499,.25)*-1+1)
+k = @KnitStitches(across=across*$stitches,along=along*$courses,columns=u()*0+$stitches,rows=u()*0+$courses,seed=$seed,plies=$plies,uneven=$uneven)
+r = abs(across-.5)*2
+out mask = (line | curve_map(1,$width))*smoothstep(1-r,0,.06)
+out center = 1-r
+dome = clamp(1-r*r,0,1)
+bow = blend(dome,sqrt(dome),.5)
+out twist = k.twist
+out fiber = k.fiber
+out tone = k.tone
+out height = (.12+bow*$round*.5+k.height*(.06+$stitch*.3))*mask | clamp(0,1)

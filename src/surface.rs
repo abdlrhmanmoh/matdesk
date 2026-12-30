@@ -20,6 +20,14 @@ impl Surface {
     pub fn aspect(&self) -> f64 {
         self.width / self.height
     }
+    /// Pixels of a picture of the whole tile in its real proportions, `side` on the longer.
+    pub fn picture(&self, side: u32) -> [u32; 2] {
+        let short = |ratio: f64| ((f64::from(side) * ratio).round() as u32).max(1);
+        match self.aspect() {
+            wide if wide >= 1. => [side, short(1. / wide)],
+            tall => [short(tall), side],
+        }
+    }
     /// What a graph reads as `$surface.name`.
     pub(crate) const FIELDS: [&str; 5] = ["scale", "aspect", "width", "height", "depth"];
 

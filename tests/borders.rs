@@ -66,6 +66,7 @@ fn bundled_graphs_tile_at_any_seed_and_count() {
             .filter(|i| i.default.is_none())
             .map(|i| match i.name {
                 "id" | "px" | "py" | "edge" => format!("{0}=p.{0}", i.name),
+                "line" => "line=path(0,1,0,.5,.3,.3,.7,.7,1,.5)".into(),
                 n => format!("{n}=fractal(7,4)"),
             })
             .collect();

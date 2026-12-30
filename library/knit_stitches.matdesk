@@ -1,0 +1,44 @@
+# Interlocking V stitches on any coordinates, so that they turn and pack with a strand. Feed across in stitches (whole numbers between columns) and along in courses, growing downward. height is the yarn, twist the plies, fiber the hairs, tone a random value per stitch.
+matdesk 1
+graph KnitStitches(
+  across:gray,
+  along:gray,
+  columns: gray = 48 "Stitches in the tile, so that the random values repeat with it",
+  rows: gray = 48 "Courses in the tile",
+  seed: int = 7 "Yarn variation",
+  slant: number 0.5..2.5 = 1.45 "How steep the two legs of a stitch stand",
+  thick: number .5..1.2 = 1 "Width of the yarn; below 1 the legs come apart",
+  plies: number 0..1 = .5 "Relief of the twisted yarn",
+  uneven: number 0..1 = .4 "Difference between stitches"
+)
+wale = floor(across)
+right = smoothstep(across-wale-.5,-.0001,.0001)
+# Each half of a stitch is a leaning drop; the right half mirrors the left.
+a = abs(across-wale-.5)
+s = along+$slant*(a-.25)*.6
+course = floor(s)
+f = s-course-.5
+c0 = modulo(wale,columns)
+own = random(modulo(course,rows)*2+right,c0,$seed)-.5
+step = smoothstep(f,-.0001,.0001)*2-1
+near = random(modulo(course+step,rows)*2+right,c0,$seed)-.5
+combed = fractal($seed,40,9,octaves=4,roughness=.65)
+local Leg(a:gray, f:gray, own:gray, combed:gray, thick=1, uneven=.4)
+    # One leg, longer than a course: its foot comes out over the stitch below and its top slips behind the next.
+    r = (a-.262+f*.24-f*f*.06+own*$uneven*.05)/(.23*$thick)
+    l = f/(.78+own*$uneven*.12)
+    body = 1-r*r-l*l*l*l*.6-l*l*.4
+    round = sqrt(clamp(body,0,1))
+    out height = round*(.62+f*.34+own*$uneven*.24)
+    turn = abs(fract(r*.62-f*1.75+own*2)-.5)*2
+    out twist = sqrt(clamp(turn,0,1))
+    out fiber = sample(combed,r*.16+f*.1+own*3.1,f*.23+own*7.7)
+end
+p = @Leg(a=a,f=f,own=own,combed=combed,thick=$thick,uneven=$uneven)
+q = @Leg(a=a,f=f-step,own=near,combed=combed,thick=$thick,uneven=$uneven)
+top = smoothstep(q.height-p.height,-.02,.02)
+loop = max(p.height,q.height)
+out twist = blend(p.twist,q.twist,top)
+out fiber = blend(p.fiber,q.fiber,top)
+out tone = blend(own,near,top)+.5
+out height = loop+((twist-.6)*.16+(fiber-.5)*.26)*$plies*smoothstep(loop,.1,.4) | clamp(0,1)

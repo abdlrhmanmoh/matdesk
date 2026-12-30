@@ -86,12 +86,13 @@ Heights are 0 to 1 of the depth each material states in its own `surface` line, 
 Otherwise build on the ready graphs. They were made beside scans of real surfaces:
 
 - **Pieces:** Tiles, Planks, Herringbone, Chevron, BasketWeave, Hexagons, Courses (straight bricks and cobbles), Bricks. All give `edge`, `id`, `px` and `py`, so one can replace another. PieceFace turns them into crisp relief, PieceRelief into rough broken stone. Real courses are straight: keep `wander` low. Shingles overlap. PatternGrid repeats a shape of your own.
-- **Surfaces:** WoodGrain on any pieces, SplitWood (old, cracked), FlushStones (concrete), Aggregate (terrazzo, pebbles), Chippings (crushed rock), Gravel (round stones), Hide (fine leather), Leather (coarse), Plaster, DenimWeave, Cloth (plain, twill, satin, threads up close), Knit, Perforated, TreadPlate, Corrugated, WireMesh.
+- **Surfaces:** WoodGrain on any pieces, SplitWood (old, cracked), FlushStones (concrete), Aggregate (terrazzo, pebbles), Chippings (crushed rock), Gravel (round stones), Hide (fine leather), Leather (coarse), Plaster, DenimWeave, Cloth (plain, twill, satin, threads up close), Knit (plain jersey), CableKnit (sweater cables and plaits, ribs between), KnitCord (knitting along any path), Perforated, TreadPlate, Corrugated, WireMesh.
 - **Nature:** Ledges (bedded rock), Rock (rough, creased rock), WindRipples (sand), MudPlates (clean dried mud), DriedMud (crumbled), SnowCover, MossClumps.
 - **Gathered on top:** Settle (moss, snow, dust or sand on any height; `upright=1` for walls). Blend the other maps by its mask.
 - **Glass:** CastGlass (reeded, hammered, hand-made), LeadedPanes (stained glass), Fingerprints.
 - **Water:** Water (waves, calm pools, rain rings), WaterLevel (puddles on any material, from its height).
 - **Wear, from the height:** EdgeWear, CavityDirt. **From a mask:** Leaks. **On their own:** Scratches, Cracks, Peeling, Grime, Smudges, Spatter, Rust (solid crust), RustBloom (specks through paint).
+- **For your own knitting:** KnitStitches draws the V stitches on any coordinates, so they turn and pack with whatever carries them. CableStrand gives the coordinates along one strand of a crossing.
 - **Simple shapes:** Ridges, Studs, and Stains for dried liquid.
 - **Older ones:** Dirt, Grunge, Fabric, Twill and Setts stay for existing files. Use Grime, Cloth and Courses.
 
