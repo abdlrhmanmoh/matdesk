@@ -302,6 +302,18 @@ impl Node {
             {
                 Ok(Layout)
             }
+            Self::PackedLayout {
+                density, size_map, ..
+            } if [density, size_map]
+                .into_iter()
+                .flatten()
+                .all(|m| k(m) == Gray) =>
+            {
+                Ok(Layout)
+            }
+            Self::PackedLayout { .. } => Err(Error::InvalidParameter(
+                "packed_layout takes gray maps for density and size",
+            )),
             Self::Splatter {
                 layout,
                 background,
