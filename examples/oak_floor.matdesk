@@ -8,19 +8,17 @@ graph OakFloor(
   stain: number 0..1 = .15 "Darker finish",
   gloss: number 0..1 = .45 "Higher is shinier",
   color_variation: number 0..1 = .5 "Difference between pieces",
-  dirt: number 0..1 = 1 "Dark gaps between boards"
+  dirt: number 0..1 = 1 "Dark gaps between boards",
+  wood_pale: color = srgb(192,142,102) "Wood, pale",
+  wood_light: color = srgb(176,126,90) "Wood, light",
+  wood_mid: color = srgb(154,108,78) "Wood, mid",
+  wood_dark: color = srgb(122,84,62) "Wood, dark",
+  wood_deep: color = srgb(80,56,44) "Wood, deep",
+  sapwood_color: color = srgb(216,176,130) "Sapwood",
+  stain_color: color = srgb(52,32,20) "Stain",
+  gap_color: color = srgb(52,36,27) "Gap"
 )
 surface(width=1,height=1,depth=.004)
-# Colors
-wood_pale = srgb(192,142,102)
-wood_light = srgb(176,126,90)
-wood_mid = srgb(154,108,78)
-wood_dark = srgb(122,84,62)
-wood_deep = srgb(80,56,44)
-sapwood_color = srgb(216,176,130)
-stain_color = srgb(52,32,20)
-gap_color = srgb(52,36,27)
-
 p = @Planks(seed=$seed,rows=$rows,pieces=1,joint=.008)
 w = @WoodGrain(id=p.id,px=p.px,py=p.py,seed=$seed,rings=$rings,knots=$knots,board=.125)
 wide = fractal(6,3,2,octaves=5)-.5

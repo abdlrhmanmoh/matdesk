@@ -2,20 +2,18 @@
 matdesk 1
 graph SnowyCobbles(
   seed: int = 27 "Stones and snow",
-  amount: number 0..1 = .55 "How much snow has fallen",
-  breakup: number 0..1 = .35 "Bare patches",
+  amount: number 0..1 = .42 "How much snow has fallen",
+  breakup: number 0..1 = .6 "Bare patches",
   thickness: number 0..1 = .35 "Depth of the snow",
   rows: int 2..64 = 12 "Courses per tile, even",
-  columns: int 1..64 = 9 "Stones per course"
+  columns: int 1..64 = 9 "Stones per course",
+  snow_white: color = srgb(240,244,249) "Snow, white",
+  snow_shade: color = srgb(200,214,232) "Snow, shade"
 )
 import "cobbled_street.matdesk"
-surface(width=2,height=2,depth=.07)
-# Colors
-snow_white = srgb(240,244,249)
-snow_shade = srgb(200,214,232)
-
+surface(width=2,height=2,depth=.05)
 g = @CobbledStreet(seed=$seed,rows=$rows,columns=$columns)
-s = @Settle(ground=g.height,seed=$seed,amount=$amount,breakup=$breakup,thickness=$thickness,hollows=.75,grit=.25,softness=.16,smoothing=.75)
+s = @Settle(ground=g.height,seed=$seed,amount=$amount,breakup=$breakup,thickness=$thickness,hollows=.4,grit=.35,softness=.2,smoothing=.75,steepness=.018)
 snow = @SnowCover(seed=$seed,drifts=.2,wind=0)
 out height = s.height+(snow.height-.5)*s.mask*.12
 out normal = normal(height,$surface.scale,filter=sobel)
