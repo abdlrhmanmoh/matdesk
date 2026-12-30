@@ -420,6 +420,25 @@ fn a_material_is_written_changed_seen_and_exported() {
         c.bad("look", &look(r#","light":"above""#))
             .contains("front or behind")
     );
+    // Several versions share one picture, and each gets its figures.
+    let versions = |v: &str| format!(r#"{{"path":"river_stones","size":256,"variants":{v}}}"#);
+    let answer = c.good(
+        "look",
+        &versions(r#"{"seed":[1,2],"size":[0.1,0.2]},"view":"flat""#),
+    );
+    for part in ["seed=2 size=0.1: base_color mean", "contrast fine"] {
+        assert!(answer.contains(part), "{answer}");
+    }
+    let answer = c.good("look", &versions(r#"{"seed":[1,2]},"step":"height""#));
+    assert!(answer.contains("seed=2: height, Gray"), "{answer}");
+    for (wrong, reason) in [
+        (r#"{"seed":[1,2,3,4],"size":[0.1,0.2,0.3]}"#, "up to 9"),
+        (r#"{"seed":3}"#, "list of values"),
+        (r#"{"sed":[1]}"#, "unknown parameter sed"),
+    ] {
+        let answer = c.bad("look", &versions(wrong));
+        assert!(answer.contains(reason), "{answer}");
+    }
     // Ready materials can be seen without saving them, also those built from others.
     c.good("look", r#"{"path":"dusty_tiles","size":128,"view":"flat"}"#);
     assert!(!work.join("dusty_tiles.matdesk").exists());
