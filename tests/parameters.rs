@@ -200,7 +200,7 @@ fn interface_json_carries_what_a_caller_needs() {
             r#"{"name":"G","inputs":[{"name":"mask","type":"gray"}],"parameters":["#,
             r#"{"name":"n","type":"integer","min":1,"exclusive_min":false,"max":4,"exclusive_max":false,"default":"2","description":"Say \\ and, more"},"#,
             r#"{"name":"k","type":null,"min":null,"exclusive_min":false,"max":null,"exclusive_max":false,"default":".5","description":""}],"#,
-            r#""outputs":[{"name":"a","type":"gray"},{"name":"c","type":"color"}]}"#
+            r#""outputs":[{"name":"a","type":"gray"},{"name":"c","type":"color"}],"surface":null}"#
         )
     );
     assert_eq!(s.interface(), "G(mask:Gray, k=.5, n=2) -> a:Gray, c:Color");

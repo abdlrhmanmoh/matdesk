@@ -148,7 +148,14 @@ impl Session {
     pub fn parameters(&self) -> &[crate::Parameter] {
         &self.definition.parameters
     }
-    /// Inputs, parameters and outputs of the document as one JSON object.
+    /// Physical size of one tile, if the document declares it.
+    pub fn surface(&self) -> Option<crate::Surface> {
+        self.definition.sized()
+    }
+    pub(crate) fn definition(&self) -> &Definition {
+        &self.definition
+    }
+    /// Inputs, parameters, outputs and tile size of the document as one JSON object.
     pub fn interface_json(&self) -> String {
         self.definition.interface_json(&self.graph)
     }

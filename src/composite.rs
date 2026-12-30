@@ -1,5 +1,6 @@
 //! File-local graph definitions lowered to ordinary session nodes, not runtime kernels.
 use crate::graph::{Origin, Stage};
+use crate::surface::{Declaration, Surface};
 use crate::{Error, Kind, Node, Parameter, json, lang, lang::Batch, parameter};
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
@@ -54,6 +55,8 @@ pub(crate) struct Definition {
     pub defaults: Params,
     /// Declarations behind `defaults`, in header order.
     pub parameters: Vec<Parameter>,
+    /// Physical size of one tile, if the graph states it.
+    pub surface: Option<Declaration>,
     pub imports: BTreeMap<String, Arc<Definition>>,
     body: Vec<(usize, String)>,
     outputs: Vec<String>,
@@ -189,6 +192,10 @@ impl Definition {
         if !patch.imports.is_empty() {
             return Err(err("local definitions require a complete graph"));
         }
+        if patch.surface.is_some() {
+            return Err(err("declare surface in a complete graph, not a patch"));
+        }
+        patch.surface = self.surface.clone();
         patch.imports = self.imports.clone();
         patch.name = self.name.clone();
         patch.expand("", &self.defaults, &mut 65536)
@@ -348,6 +355,11 @@ impl Definition {
             if def.imports.insert(name.clone(), child).is_some() {
                 return Err(Error::Duplicate(name));
             }
+        } else if let Some(args) = s.strip_prefix("surface(").and_then(|s| s.strip_suffix(')')) {
+            let surface = Declaration::parse(line, args).map_err(err)?;
+            if def.surface.replace(surface).is_some() {
+                return Err(err("surface is already declared"));
+            }
         } else {
             let s = if let Some(out) = s
                 .strip_prefix("out ")
@@ -374,6 +386,12 @@ impl Definition {
     }
     pub fn expand(&self, scope: &str, params: &Params, budget: &mut usize) -> Result<Batch, Error> {
         let mut batch = Batch::new();
+        let sized = self
+            .surface
+            .as_ref()
+            .map(|s| s.extend(params))
+            .transpose()?;
+        let params = sized.as_ref().unwrap_or(params);
         // Lines in the root document need no graph name.
         let graph: Option<Arc<str>> = (!scope.is_empty()).then(|| self.name.as_str().into());
         let mut seen: HashSet<_> = self
@@ -402,6 +420,10 @@ impl Definition {
             batch.push(binding);
         }
         Ok(batch)
+    }
+    /// The declared tile size with the document's own parameter values.
+    pub fn sized(&self) -> Option<Surface> {
+        self.surface.as_ref()?.resolve(&self.defaults).ok()
     }
     /// Refuse a literal outside the declared type or range of a parameter.
     pub fn check(&self, key: &str, value: &str) -> Result<(), Error> {
@@ -456,6 +478,8 @@ impl Definition {
         json::array(&mut out, &self.outputs, |out, name| {
             port(out, name, graph.kind(name));
         });
+        out.push_str(",\"surface\":");
+        Surface::write_json(self.sized(), &mut out);
         out.push('}');
         out
     }

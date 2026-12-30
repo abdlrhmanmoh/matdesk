@@ -46,7 +46,15 @@ Placement uses an editable multi-output generator and ordinary gray coordinates.
 ## Export
 
 - `matdesk::export` turns a finished `Run` into quantized samples (`Image`: dimensions, `Gray8`, `Gray16` or `Rgb8`, tightly packed bytes). It owns the display transfer, normal mapping, clamping, the six-map check, file stems and the flat preview, so every front end produces the same files. PNG encoding, paths and directories stay with the caller, and the library keeps no image codec.
-- `export::Material::new` checks all six maps before a caller writes anything. `images()` quantizes one map at a time to bound memory.
+- `export::Material::new` checks the maps before a caller writes anything. `images()` quantizes one map at a time to bound memory.
+
+- `opacity`, `emissive` and `subsurface` join the six required maps only as declared outputs, so an internal binding with one of these names is never exported by surprise.
+- `--pbr` also writes `material.json` (`"format":1`). New fields may be added; existing ones keep their meaning.
+
+## Tile size
+
+- `surface(width=,height=,depth=)` is a statement in meters, not a node: it has no pixels, and `$surface.scale` and `$surface.aspect` are literals computed from it. Existing calls with a hand-written scale keep working. The names carry a dot, so they cannot collide with a header parameter, even one called `surface`.
+- It is scoped to its graph. A tile size inherited by imported graphs would change shared graphs from the outside.
 
 ## Pointwise evaluation
 
