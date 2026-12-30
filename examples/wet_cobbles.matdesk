@@ -1,0 +1,30 @@
+# Rain puddles on the cobbled street. Needs cobbled_street.matdesk beside it; import another material to flood that instead.
+matdesk 1
+graph WetCobbles(
+  seed: int = 27 "Stones and pools",
+  level: number 0..1 = .5 "Water line",
+  drain: number 0..1 = .9 "Uneven ground, more separate pools",
+  damp: number 0..1 = .6 "Wet band around the pools",
+  drops: int 0..2048 = 90 "Raindrops",
+  murky: number 0..1 = .4 "Mud in the water",
+  rows: int 2..64 = 14 "Courses per tile, even",
+  columns: int 1..64 = 11 "Stones per course",
+  moss: number 0..1 = .45 "Green in the joints"
+)
+import "cobbled_street.matdesk"
+surface(width=2,height=2,depth=.05)
+# Colors
+water_color = srgb(38,42,36)
+mud_color = srgb(66,56,40)
+
+g = @CobbledStreet(seed=$seed,rows=$rows,columns=$columns,moss=$moss)
+p = @WaterLevel(ground=g.height,seed=$seed,level=$level,drain=$drain,damp=$damp,drops=$drops)
+out height = p.height
+out normal = normal(height,$surface.scale,filter=sobel)
+out ao = blend(g.ao,1,p.water)
+# Wet stone is darker and glossy, deep water hides it.
+dark = blend(g.base_color,rgb(0,0,0),p.wet*.42)
+below = blend(water_color,mud_color,$murky)
+out base_color = blend(dark,below,p.water*clamp(.25+p.deep,0,.9))
+out roughness = blend(g.roughness-p.wet*.38,.04,p.water) | clamp(.04,1)
+out metallic = 0

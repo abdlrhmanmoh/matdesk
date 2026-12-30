@@ -48,6 +48,9 @@ fn surfaces_are_bounded_and_tile() {
         "@RustBloom()",
         "@FlushStones()",
         "@FlushStones(scale=3,relief=1)",
+        "@Water()",
+        "@Water(waves=1,choppiness=1,scale=2,across=1)",
+        "@Water(waves=0,drops=200)",
         "@Hide()",
         "@Hide(columns=40,rows=9,stretch=1)",
         "@Chippings(count=2000,size=.07)",
@@ -118,6 +121,8 @@ fn wood_differs_by_board_and_keeps_its_figure() {
 fn surface_materials_render_every_map() {
     for name in [
         "oak_floor",
+        "water_surface",
+        "wet_asphalt",
         "washed_concrete",
         "stone_chippings",
         "blue_denim",
@@ -147,4 +152,37 @@ fn surface_materials_render_every_map() {
         let clipped = height.iter().filter(|h| **h == 0. || **h == 1.).count();
         assert!(clipped < 330, "{name} {clipped}");
     }
+}
+
+/// Pools are level, sit in the low ground, and grow with the level; the damp band surrounds them.
+#[test]
+fn water_fills_the_low_ground() {
+    let mut last = 0.;
+    for level in [0.35, 0.5, 0.65] {
+        let text = format!("g=fractal(3,4); p=@WaterLevel(ground=g,level={level},drain=0,damp=.5)");
+        let [ground, water, wet, height] =
+            ["g", "p.water", "p.wet", "p.height"].map(|port| plane(&text, port, N));
+        for i in 0..ground.len() {
+            assert!(wet[i] >= water[i]);
+            if ground[i] < level - 0.03 {
+                assert!(water[i] > 0.99 && (height[i] - level).abs() < 0.02);
+            }
+            if ground[i] > level + 0.03 {
+                assert!(water[i] < 0.01 && (height[i] - ground[i]).abs() < 1e-4);
+            }
+        }
+        let share = water.iter().sum::<f32>();
+        assert!(share > last && wet.iter().sum::<f32>() > share * 1.05);
+        last = share;
+    }
+}
+
+/// Waves have narrow crests and wide troughs: the surface spends more area below its middle.
+#[test]
+fn waves_are_sharper_on_top() {
+    let height = plane("p=@Water(waves=1,choppiness=1)", "p.height", N);
+    let mut sorted = height.clone();
+    sorted.sort_by(f32::total_cmp);
+    let at = |share: f32| sorted[(share * (sorted.len() - 1) as f32) as usize];
+    assert!(at(0.98) - at(0.5) > (at(0.5) - at(0.02)) * 1.15);
 }

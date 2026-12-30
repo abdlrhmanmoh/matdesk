@@ -1,0 +1,70 @@
+# Water surface: waves with sharp crests and wide troughs over a slow swell, and rings of falling drops. crest is white on the wave tops.
+matdesk 1
+graph Water(
+  seed: int = 5 "Which stretch of water",
+  scale: int 1..32 = 4 "Largest waves per tile axis",
+  waves: number 0..1 = .5 "Height of the wind waves; 0 for a calm pool",
+  choppiness: number 0..1 = .5 "0 for round swell, 1 for steep pointed crests",
+  direction: number 0..1 = .6 "0 for waves from every side, 1 for crests lined up across the wind",
+  across: int 0..1 = 0 "Wind runs down the tile at 0, across it at 1",
+  drops: int 0..2048 = 0 "Raindrops on the surface",
+  drop_size: number .01...5 = .09 "Largest ring",
+  ripples: number 0..1 = .5 "Strength of the rings"
+)
+local Ring()
+    x = u()-.5
+    y = v()-.5
+    r = sqrt(x*x+y*y)*2
+    # Rings are tighter and stronger near the edge, and die out inside.
+    phase = r*r*3.2
+    fade = smoothstep(r,.08,.7)*(1-smoothstep(r,.78,1))
+    out wave = .5+(sample(wave(1,0),phase,0)-.5)*fade
+    out mask = 1-smoothstep(r,.97,1)
+end
+local Train(at:gray, choppiness=.5)
+    # One wave train: crests are narrower than troughs, more so when it is choppy.
+    round = sample(wave(1,0),at,0)
+    peak = power(1-sqrt(1-round),1.15)
+    out shape = blend(round,peak,.2+$choppiness*.8)
+end
+# The wind blows down the tile, or across it.
+a = blend(u(),v(),$across)
+b = blend(v(),u(),$across)
+# Slow bends and slips keep the trains from marching in step.
+bend_0 = fractal($seed,2,octaves=3,roughness=.4)-.5
+bend_1 = fractal($seed,3,octaves=3,roughness=.4)-.5
+bend_2 = fractal($seed,5,4,octaves=2,roughness=.4)-.5
+slip_0 = fractal($seed,4,octaves=2)-.5
+slip_1 = fractal($seed,6,octaves=2)-.5
+slip_2 = fractal($seed,7,5,octaves=2)-.5
+# Many trains lined up with the wind, and as many that run across it.
+w0 = @Train(at=(a*0+b*1+bend_0*0.25)*$scale+0.13+slip_0*0.70,choppiness=$choppiness)*1.0
+w1 = @Train(at=(a*1+b*1+bend_1*0.30)*$scale+0.61+slip_1*0.82,choppiness=$choppiness)*0.7
+w2 = @Train(at=(a*-1+b*2+bend_2*0.35)*$scale+0.37+slip_2*0.94,choppiness=$choppiness)*0.5
+w3 = @Train(at=(a*1+b*3+bend_0*0.40)*$scale+0.83+slip_0*1.06,choppiness=$choppiness)*0.34
+w4 = @Train(at=(a*-2+b*3+bend_1*0.45)*$scale+0.21+slip_1*1.18,choppiness=$choppiness)*0.3
+w5 = @Train(at=(a*2+b*5+bend_2*0.50)*$scale+0.47+slip_2*1.30,choppiness=$choppiness)*0.19
+w6 = @Train(at=(a*-3+b*7+bend_0*0.55)*$scale+0.92+slip_0*1.42,choppiness=$choppiness)*0.12
+w7 = @Train(at=(a*4+b*9+bend_1*0.60)*$scale+0.05+slip_1*1.54,choppiness=$choppiness)*0.08
+w8 = @Train(at=(a*-6+b*13+bend_2*0.65)*$scale+0.71+slip_2*1.66,choppiness=$choppiness)*0.05
+w9 = @Train(at=(a*7+b*16+bend_0*0.70)*$scale+0.33+slip_0*1.78,choppiness=$choppiness)*0.035
+w10 = @Train(at=(a*-11+b*23+bend_1*0.75)*$scale+0.58+slip_1*1.90,choppiness=$choppiness)*0.02
+c0 = @Train(at=(a*1+b*0+bend_0*0.25)*$scale+0.29+slip_0*0.70,choppiness=$choppiness)*0.75
+c1 = @Train(at=(a*-2+b*1+bend_1*0.30)*$scale+0.77+slip_1*0.82,choppiness=$choppiness)*0.52
+c2 = @Train(at=(a*3+b*-1+bend_2*0.35)*$scale+0.11+slip_2*0.94,choppiness=$choppiness)*0.32
+c3 = @Train(at=(a*3+b*2+bend_0*0.40)*$scale+0.64+slip_0*1.06,choppiness=$choppiness)*0.27
+c4 = @Train(at=(a*-5+b*2+bend_1*0.45)*$scale+0.43+slip_1*1.18,choppiness=$choppiness)*0.17
+c5 = @Train(at=(a*7+b*3+bend_2*0.50)*$scale+0.95+slip_2*1.30,choppiness=$choppiness)*0.11
+c6 = @Train(at=(a*-9+b*4+bend_0*0.55)*$scale+0.19+slip_0*1.42,choppiness=$choppiness)*0.07
+c7 = @Train(at=(a*13+b*-5+bend_1*0.60)*$scale+0.52+slip_1*1.54,choppiness=$choppiness)*0.045
+c8 = @Train(at=(a*17+b*6+bend_2*0.65)*$scale+0.87+slip_2*1.66,choppiness=$choppiness)*0.03
+c9 = @Train(at=(a*-23+b*8+bend_0*0.70)*$scale+0.03+slip_0*1.78,choppiness=$choppiness)*0.018
+lined = (w0+w1+w2+w3+w4+w5+w6+w7+w8+w9+w10)/2.9
+cross = (c0+c1+c2+c3+c4+c5+c6+c7+c8+c9)/2.05
+gust = .55+fractal($seed,3,octaves=4)*.9
+sea = blend(cross*.5+lined*.5,lined*.86+cross*.14,$direction)*gust
+swell = fractal($seed,2,octaves=2)-.5
+ring = @Ring()
+rings = splatter(scatter_layout($seed,$drops,.01,$drop_size,0),.5,ring.wave,ring.mask,filter=area)
+out crest = smoothstep(sea,.42,.75)*$waves
+out height = .36+(sea-.25)*$waves*1.1+swell*.1+(rings-.5)*$ripples*.4 | clamp(0,1)

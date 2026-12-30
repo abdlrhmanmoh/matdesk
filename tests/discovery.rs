@@ -30,7 +30,7 @@ fn parser_inventory_and_runnable_examples() {
             .evaluate(&["result"], 23, 17)
             .unwrap_or_else(|err| panic!("{}: {err}", e.example));
     }
-    assert_eq!(counts, [62, 39, 46]);
+    assert_eq!(counts, [62, 39, 48]);
     for spec in catalog() {
         let entry = inspect(spec.name).unwrap();
         assert_eq!(entry.origin, Origin::Catalog);
@@ -55,7 +55,7 @@ fn cli(args: &[&str]) -> String {
 fn search_and_inspect() {
     assert_eq!(cli(&["--nodes"]).lines().count(), nodes("").count());
     assert_eq!(cli(&["--nodes", "TrAnsForm"]).lines().count(), 11);
-    assert_eq!(cli(&["--nodes", "@"]).lines().count(), 46);
+    assert_eq!(cli(&["--nodes", "@"]).lines().count(), 48);
     assert_eq!(cli(&["--nodes", "@"]), cli(&["--nodes", "generator"]));
     assert_eq!(cli(&["--nodes", "dirT"]).lines().count(), 2);
     let weathering = cli(&["--nodes", "Weathering"]);
@@ -137,6 +137,7 @@ fn embedded_matches_sources_and_reuses_cache() {
         ("Hexagons", "edge"),
         ("Setts", "edge"),
         ("Shingles", "height"),
+        ("Water", "height"),
         ("Aggregate", "mask"),
         ("Gravel", "height"),
         ("Hide", "line"),

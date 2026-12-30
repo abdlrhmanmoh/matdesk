@@ -1,0 +1,31 @@
+# Fills the low parts of any height, fed as ground, with water. water is the pool, wet the damp band around it, deep grows with depth, height is flat in the pool. Darken color by wet and deep, and take roughness toward .05 in the water.
+matdesk 1
+graph WaterLevel(
+  ground:gray,
+  level: number 0..1 = .4 "Water line, in the height of the material",
+  soft: number .001...3 = .015 "Width of the shore",
+  damp: number 0..1 = .4 "How far the ground around the pool is wet",
+  drain: number 0..1 = .3 "Uneven ground: 0 floods every hollow, 1 leaves many dry",
+  patches: int 1..32 = 3 "Pools per tile axis when draining",
+  seed: int = 9 "Which hollows stay dry",
+  waves: number 0..1 = 0 "Wind on the pools",
+  drops: int 0..2048 = 0 "Raindrops",
+  drop_size: number .01...5 = .07 "Largest ring",
+  scale: int 1..32 = 6 "Wind waves per tile axis"
+)
+# The ground rises and falls a little from place to place; the water itself stays level.
+slope = (fractal($seed,$patches,octaves=5)-.5)*$drain*1.6
+base = ground-slope
+fill = $level-base
+out water = smoothstep(fill/$soft,-.5,.5)
+out deep = clamp(fill*3,0,1)
+# Damp ground climbs from the pool, further where the material is fine and low.
+near = blur(water,.02)
+fray = fractal($seed,40,octaves=5,roughness=.65)-.5
+climb = smoothstep(fill+($damp*.35)+fray*.16*$damp,0,.22)
+out wet = max(water,max(climb,smoothstep(near+fray*.3,.05,.45))*smoothstep(u()*0+$damp,0,.05)*(.4+$damp*.6)) | clamp(0,1)
+top = @Water(seed=$seed,scale=$scale,waves=$waves,drops=$drops,drop_size=$drop_size)
+# Rings and wind move the pool by a hair, and die at the shore.
+move = (top.height-.36)*.12*smoothstep(fill,0,.05)
+out surface = blend(.5,top.height,water)
+out height = blend(base*(1-$drain*.35)+$level*$drain*.35,$level+move,water) | clamp(0,1)
