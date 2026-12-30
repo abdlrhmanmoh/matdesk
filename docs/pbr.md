@@ -13,7 +13,7 @@ The first render evaluates six named targets together and writes those names plu
 |Required graph binding|PNG interpretation|
 |---|---|
 |`base_color`|RGB8, sRGB transfer from linear color|
-|`normal`|RGB8 tangent XYZ, signed components mapped by `0.5*n+0.5`; flat is (128,128,255)|
+|`normal`|RGB8 tangent XYZ, signed components mapped by `0.5*n+0.5`; flat is (128,128,255). RGB16 with [`--normal16`](#16-bit-normals)|
 |`ao`, `roughness`, `metallic`|linear gray8; white means unoccluded, rough, metallic respectively|
 |`height`|linear gray16, 0 low to 1 high, no physical units embedded|
 
@@ -47,9 +47,17 @@ out ao = ao(height,$surface.scale,aspect=$surface.aspect)
 
 The line is optional and changes nothing by itself. `--interface` and `Session::surface` report it.
 
+## 16-bit normals
+
+```sh
+target/release/matdesk examples/marble/slab.matdesk --normal16 --pbr 2048 2048 target/marble
+```
+
+An 8-bit normal has 256 steps per channel. On smooth, shallow relief neighboring texels round to the same step, and a sharp reflection shows the steps as blotches. `--normal16` writes 65,536 steps instead. Use it for polished, wet or lacquered surfaces and for anything baked again later. The file grows several times: 2.4 MB becomes 15.5 MB for the oak planks at 2048 x 2048. The other maps stay as they are; height always has 16 bits. It also works for a single normal node. Load the file as non-color data.
+
 ## Files for an importer
 
-`material.json` describes an export so that a script need not guess: graph name, pixel size, `surface` in meters or `null`, normal convention, parameter values as written, and for each map its file, `srgb` or `linear` color and bit depth. It holds no paths outside the directory. Rust callers get the same text from `Session::manifest` and the list of maps from `Session::maps`.
+`material.json` describes an export so that a script need not guess: graph name, pixel size, `surface` in meters or `null`, normal convention, parameter values as written, and for each map its file, `srgb` or `linear` color and actual bit depth. It holds no paths outside the directory. Rust callers get the same text from `Session::manifest` and the list of maps from `Session::maps`.
 
 ## Nodes and edits
 
