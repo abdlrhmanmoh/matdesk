@@ -1,0 +1,87 @@
+matdesk 1
+graph brass_hatch(
+  polish: number 0..1 = .51 "Foot traffic",
+  salt: number 0..1 = .8 "Salt exposure",
+  brass: color = srgb(239,197,119) "Polished yellow brass",
+  aged: color = srgb(153,98,48) "Honey brown tarnish",
+  oxide: color = srgb(62,36,21) "Deep brown oxide",
+  bloom: color = srgb(81,136,110) "Copper salts"
+)
+surface(width=.5,height=.5,depth=.005)
+
+# Casting and contact
+tread = @TreadPlate(repeats=7,length=.79,width=.335,worn=.7)
+traffic = fractal(89,5,4,roughness=.57) | smoothstep(.28,.72)
+cloud = fractal(52,9,roughness=.66)
+fleck = fractal(75,74,roughness=.72)
+grain = fractal(71,301,octaves=3,roughness=.81)
+scale = @Grime(seed=413,scale=14,amount=.45,grit=.68,softness=.22)
+
+# A narrow caulked joint, rolled coaming and two chased lines
+margin = 0-rounded_box(.5,.5,1,1,.032)
+field = 0-rounded_box(.5,.5,.828,.828,.065)
+joint = 1-smoothstep(margin,.002,.011)
+lip = 1-smoothstep(abs(field),.003,.012)
+chase = 1-smoothstep(abs(abs(field)-.011),.0005,.0038)
+rim = smoothstep(margin,.005,.013)*(1-smoothstep(margin,.014,.025))
+bed = smoothstep(field,.023,.031)
+shoulder = smoothstep(tread.edge+(fleck-.5)*.015,-.012,.116)
+lug = (shoulder*.7 + (tread.height-.35)*.68)*bed
+
+# Random clocking, domed slotted screws in annular countersinks
+station = (1-smoothstep(margin,.06,.072))*(1-smoothstep(max(wave(3,0),wave(0,3)),.2,.5))
+holes = grid_layout(11,11) | stamp_keep(station,above=.5) | stamp_turn(random=360,seed=623)
+radial = splatter(holes,0,shape(disc,.64,slope))
+driver = 1-smoothstep(rounded_box(.5,.5,.457,.038,.009),-.013,.009)
+slot = splatter(holes,0,driver)
+recess = smoothstep(radial,.032,.185)
+head = smoothstep(radial,.165,.285)
+channel = max(slot,recess*(1-head))
+cap = head*(.58+.42*smoothstep(radial,.19,.98))
+# Traces of turning on the crowns
+turns = abs(fract(radial*8)-.5)*head*(1-slot)
+plate = .39 - joint*.32 + lip*.14 - chase*.065 + rim*.055 + lug*.495
+casting = plate - recess*.165 + cap*.34 - slot*.193 + (cloud-.5)*.054 + (fleck-.5)*.021
+
+# Broad, overlapping steps; maximum pressure on raised metal.
+well = @CavityDirt(height=casting,depth=.023,reach=.019,amount=.5,grit=.64)
+flange = 1-smoothstep(field,-.024,.018)
+high = max(lug*.89,lip*.56,cap*.68,rim*.47)
+rub = @Smudges(seed=377,count=87,size=.32,amount=.53,streaks=.7)
+root = (1-smoothstep(abs(tread.edge+.012),.003,.065))*bed
+shelter = max(well,joint,chase*.85,channel,root*.52)
+contact = smoothstep(high*.83+traffic*.49+cloud*.24+(fleck-.5)*.295+$polish*.54-shelter*.25+rub*.25-flange*.035,.755,1.46)*(1-channel)
+stain = smoothstep(scale*.34+cloud*.15+(1-traffic)*.26+shelter*.47+flange*.068+(grain-.5)*.17,.12,.75)*(1-contact)
+salt_stain = fractal(102,15,roughness=.73)
+crystal = fractal(175,138,roughness=.78,style=billow)
+brine = salt_stain*.76+fleck*.22+shelter*.162+stain*.185+$salt*.34+(crystal-.33)*.22
+green = smoothstep(brine,.985,1.265)*(1-contact)*(.47+.5*grain)
+pits = smoothstep(fleck+(grain-.5)*.65,.775,.91)*(1-contact*.87)
+
+# Scoring and fine scratches continue in roughness on polished faces
+brush = fractal(45,19,582,octaves=3,roughness=.73)
+scuff = @Scratches(seed=42,count=985,length=.108,spread=360,deep=.295)
+hair = @Scratches(seed=119,count=920,length=.066,spread=40,deep=.33)
+# Parallel striations from grit caught beneath a sole
+drag = stroke(bezier("M.09 .49 Q.43 .46 .96 .55"),.009,end=.04)
+trace = stroke(bezier("M.24 .514 Q.49 .495 .87 .563"),.0065,end=.2)
+furrow = max(1-smoothstep(drag,-.001,.002),.64*(1-smoothstep(trace,-.001,.002)))
+shoes = scatter_layout(271,218,.025,.116,360) | stamp_level(random=.68,seed=103)
+lines = splatter(shoes,0,furrow,resample=area,blend=max)
+scratch = max(lines*.68,scuff*1.47,hair*1.43)
+scrape = min(1,scratch*(.22+.42*traffic+.54*high+.36*fleck))*(1-shelter)*(1-green)
+shine = min(1,contact+scrape*.81)
+finish = clamp(shine*(.93+(brush-.5)*.17+(grain-.5)*.14+(rub-.5)*.12),0,1)
+
+# Five millimetre range includes the caulk below the brass face
+out height = casting + (grain-.5)*(.016-.010*contact) + (brush-.5)*.006*contact + turns*.009 - pits*.021 - scrape*.03 + green*(.012+grain*.014)
+out normal = normal(height,$surface.scale,filter=sobel)
+out ao = occlusion(height,.027,$surface.scale)
+
+alloy = blend(aged,brass,smoothstep(traffic*.32+(fleck-.5)*.285+.3*high,.158,.91))
+burnish = blend(blend(alloy,oxide,stain),brass,finish)
+dark = max(smoothstep(joint,.62,1),slot*.94,recess*(1-head)*.82)
+patina = blend(srgb(32,61,46),bloom,smoothstep(fleck+grain*.38,.49,.92))
+out base_color = blend(blend(blend(burnish,patina,green),oxide,pits*.64),srgb(27,19,14),dark*.96)
+out metallic = 1-max(stain*.63,green,pits*.73,dark)*(1-shine)
+out roughness = (.374+.245*stain+.114*green-.132*shine+(grain-.5)*.115+(fleck-.5)*.12+(rub-.5)*.091+scrape*.17+(brush-.5)*.083+turns*.084) | bits(16)

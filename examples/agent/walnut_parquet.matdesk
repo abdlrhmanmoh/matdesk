@@ -1,0 +1,86 @@
+matdesk 1
+# Black walnut, sawn blocks with eased edges and a rubbed satin finish
+graph WalnutParquet(
+  seed: int = 37 "Log selection",
+  joint: number .004...04 = .014 "Joint as a fraction of block width",
+  rings: number 4..32 = 18 "Growth rings across a block",
+  knots: number 0..1 = .75 "Knot density",
+  variation: number 0..1 = .43 "Range of board tones",
+  satin: number .24...5 = .325 "Varnish roughness",
+  traffic: number 0..1 = .72 "Dulling of the varnish",
+  amber: color = srgb(159,109,73) "Light figure",
+  chestnut: color = srgb(129,83,54) "Warm grain",
+  heart: color = srgb(94,57,39) "Heartwood",
+  umber: color = srgb(64,38,29) "Dark grain",
+  vein: color = srgb(46,29,24) "Pore shade",
+  sap: color = srgb(173,130,94) "Pale edge",
+  cocoa: color = srgb(79,53,45) "Cool heartwood",
+  gap: color = srgb(31,20,16) "Joint"
+)
+surface(width=1.2,height=1.2,depth=.00082)
+
+# Square lattice on the bias. The sum of the cell indices advances
+# one position at a time, changing direction at each fifth cell.
+along = (u()+v())*10+.317
+across = (u()-v())*10+.123
+i = floor(along)
+j = floor(across)
+slot = modulo(i+j,10)
+turn = floor(slot*.2)
+run = modulo(slot,5)
+px = run+blend(fract(along),fract(across),turn)-2.5
+py = blend(fract(across),fract(along),turn)-.5
+# Wrap the anchor, not the grain, where a block crosses a tile border.
+lane = floor((i+j)/5)
+piece = modulo(lane,4)*10+modulo(i-run*(1-turn),10)
+edge = min(2.5-abs(px),.5-abs(py))-$joint*.5
+
+# Ribbon figure and threads follow each cut independently.
+s = px*.07071+random(piece,9,31)
+t = py*.07071+random(piece,7,16)
+drift = sample(fractal(42,4,19,octaves=4),s,t)-.5
+slope = random(piece,6,25)-.5
+sweep = (random(piece,12,8)-.5)*.029
+yaw = drift*.135+px*slope*.048+(px*px-2)*sweep
+curve = t+yaw*.07071
+w = @WoodGrain(id=piece,px=px,py=py+yaw,seed=$seed,rings=$rings,arch=.24,knots=$knots,ragged=.25,fibers=570,board=.07071)
+ribbon = sample(fractal(21,4,82,octaves=5,roughness=.52),s,curve)-.5
+thread = sample(fractal(99,16,464,octaves=3,roughness=.65),s,curve)-.5
+# Short dark vessels between long silky fibres
+straw = sample(fractal(59,145,935,octaves=3,roughness=.56),s,curve)-.5
+vessel = smoothstep(straw+thread*.25,.098,.325)
+silk = smoothstep(0-straw-thread*.42,.146,.37)
+dust = fractal(56,320,octaves=3,roughness=.69)-.5
+haze = fractal(78,8,octaves=6)-.5
+cut = random(piece,1,9)-.5
+lip = smoothstep(edge,-.008,.016)
+face = smoothstep(edge,-.006,.006)
+lipping = cut*.046+(random(piece,2,15)-.5)*py*.072
+surface_detail = (w.height-.62)*.12+thread*.035-vessel*.044+haze*.046+dust*.025
+out height = blend(.178,.682+lipping+surface_detail,lip)
+out normal = normal(height,$surface.scale,filter=sobel)
+out ao = occlusion(height,.008,$surface.scale)
+
+grain_weight = .23+random(piece,33,72)*.29
+pores = vessel*.202-silk*.084
+figure = .504+(w.grain-.43)*grain_weight+(w.tone-.5)*.097+cut*$variation*.38+ribbon*.29+thread*.255+haze*.047+dust*.124+pores
+walnut = gradient_stops(figure,.04,amber,.28,chestnut,.52,heart,.76,umber,.98,vein)
+undertone = random(piece,4,29)
+tinted = blend(walnut,cocoa,undertone*undertone*.18)
+wood = blend(tinted,sap,w.sap*.086)
+out base_color = blend(gap,wood,face)
+
+rub = @Smudges(seed=15,count=10,size=.19,amount=.68,streaks=.72)
+# Three heel drags. Scattered, feathered tips pick up light only in the film.
+heel_a = stroke(bezier("M.881 .368 Q.885 .409 .937 .438"),.034,start=.96,end=.16)
+heel_b = stroke(bezier("M.576 .658 Q.585 .71 .624 .731"),.04,start=.83,end=.46)
+heel_c = stroke(bezier("M.202 .673 Q.214 .698 .207 .743"),.031,start=.3,end=.87)
+drag = min(heel_a,heel_b,heel_c)
+buff = 1-smoothstep(drag,-.016,.014)
+streak = sample(fractal(36,11,531,octaves=3),u(),drag*1.4)
+fray = fractal(27,78,octaves=4,roughness=.68)
+wear = max(rub*.76,buff*(.22+streak*.78+fray*.51))*(.87+haze*.48+dust*.42)
+varnish = $satin+cut*.033+w.pores*.075-w.late*.019+(w.fiber_tone-.5)*.084+thread*.053+vessel*.061+haze*.064+dust*.076
+film = blend(varnish,varnish+wear*.32,$traffic)
+out roughness = blend(.68,film,face) | bits(16)
+out metallic = 0
