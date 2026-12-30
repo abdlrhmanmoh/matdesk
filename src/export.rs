@@ -184,7 +184,8 @@ impl<'a> Material<'a> {
             _ => self.preview(),
         }
     }
-    fn preview(&self) -> Image {
+    /// The tile seen straight on under one light.
+    pub fn preview(&self) -> Image {
         let normals = self.normal.pixels();
         Image {
             dimensions: self.base.dimensions(),

@@ -16,6 +16,8 @@ use raster_cli::Binding;
 
 mod iteration;
 use iteration::Workspace;
+
+mod mcp;
 const HELP: &str = "Usage: matdesk [OPTIONS] COMMAND
   --nodes [FILTER]                 List operations and graphs
   --inspect NAME [--json]          Show a signature and example
@@ -25,6 +27,7 @@ const HELP: &str = "Usage: matdesk [OPTIONS] COMMAND
   FILE --steps SIZE [OUTPUT.png] [--json]  Show and check every step
   FILE --view VIEW WIDTH [HEIGHT] OUTPUT.png [YAW PITCH ZOOM]
     VIEW: sphere, cube, plane, tiled or quad; omit camera for quad
+  --mcp FOLDER                     Serve agents over stdio, inside one folder
 
 Options:
   --set NAME=VALUE                 Override a root parameter (repeatable)
@@ -199,18 +202,35 @@ fn parse_options(raw: Vec<String>) -> (Options, Vec<String>, Option<String>) {
 }
 fn png(
     path: &Path,
-    [w, h]: [u32; 2],
+    dimensions: [u32; 2],
     color: ColorType,
     depth: BitDepth,
     pixels: Vec<u8>,
 ) -> Result<()> {
-    let mut out = BufWriter::new(fs::File::create(path)?);
+    encode(
+        fs::File::create(path)?,
+        dimensions,
+        color,
+        depth,
+        png::Compression::Fast,
+        &pixels,
+    )
+}
+fn encode(
+    out: impl Write,
+    [w, h]: [u32; 2],
+    color: ColorType,
+    depth: BitDepth,
+    compression: png::Compression,
+    pixels: &[u8],
+) -> Result<()> {
+    let mut out = BufWriter::new(out);
     let mut encoder = png::Encoder::new(&mut out, w, h);
     encoder.set_color(color);
     encoder.set_depth(depth);
-    encoder.set_compression(png::Compression::Fast);
+    encoder.set_compression(compression);
     let mut writer = encoder.write_header()?;
-    writer.write_image_data(&pixels)?;
+    writer.write_image_data(pixels)?;
     writer.finish()?;
     out.flush()?;
     Ok(())
@@ -501,7 +521,11 @@ fn main() -> ExitCode {
     let result = match parse_error {
         Some(message) => Err(message.into()),
         None => {
-            let run = || iteration::execute(&args, &options);
+            let run = || match args.as_slice() {
+                [flag, folder] if flag == "--mcp" => mcp::serve(Path::new(folder), &options),
+                [flag, ..] if flag == "--mcp" => Err("usage: matdesk --mcp FOLDER".into()),
+                _ => iteration::execute(&args, &options),
+            };
             match options.threads {
                 Some(threads) => EngineConfig::new(threads).run(run),
                 None => run(),

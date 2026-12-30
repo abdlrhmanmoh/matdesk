@@ -95,4 +95,4 @@ The letters identify workstreams, not execution order. **Planned** means a next 
 
 Keep the renderer CPU-first. A GPU backend and graphical node editor are outside Phase 2. General enum parameters remain deferred.
 
-Deferred research direction, not a current commitment: a compact CPU-only stdio MCP server over sessions (eval, inspect, tx, export), project-relative access and optional contact sheets, as proposed in the [research design](research/design.md). MCP remains deferred; see [decisions](decisions.md#research-snapshots-and-mcp). Track visual regressions on non-square, 512 and 2048 renders. Defer mesh workflows, HDRI and volumes. The [research inventory](research/inventory.md) is not the shipped catalog.
+Agents work through the [stdio server](mcp.md). Track visual regressions on non-square, 512 and 2048 renders. Defer mesh workflows, HDRI and volumes. The [research inventory](research/inventory.md) is not the shipped catalog.

@@ -132,13 +132,13 @@ fn nested_import_changes_and_missing_files_trigger_retries() {
     fs::remove_dir_all(dir).unwrap();
 }
 
-struct Image {
-    w: usize,
-    h: usize,
-    rgb: Vec<u8>,
+pub struct Image {
+    pub w: usize,
+    pub h: usize,
+    pub rgb: Vec<u8>,
 }
 impl Image {
-    fn read(path: &Path) -> Result<Self> {
+    pub fn read(path: &Path) -> Result<Self> {
         let mut decoder = Decoder::new(BufReader::new(fs::File::open(path)?));
         decoder.set_transformations(Transformations::normalize_to_color8());
         let mut reader = decoder.read_info()?;

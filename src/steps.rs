@@ -168,8 +168,20 @@ fn judge(kind: Kind, stats: &Stats, map: bool) -> Vec<(&'static str, String)> {
     found
 }
 
+/// Gray steps with less contrast look plain black, white or gray on the sheet.
+const NARROW: f32 = 0.2;
+
 fn short(x: f32) -> String {
-    let text = format!("{x:.2}");
+    // Two digits that count, so that a thin mask does not read as nothing.
+    let digits = match x.abs() {
+        0. ..0.0001 => 0,
+        size @ ..0.1 => (1. - size.log10().floor()) as usize,
+        _ => 2,
+    };
+    let text = format!("{x:.digits$}");
+    if digits == 0 {
+        return "0".into();
+    }
     let text = text.trim_end_matches('0').trim_end_matches('.');
     if text == "-0" {
         "0".into()
@@ -245,7 +257,7 @@ impl Session {
                         message,
                     }),
             );
-            pictures.push((step.name.clone(), picture(&run, step, &stats)?));
+            pictures.push((step.name.clone(), picture(&run, step, &stats, map)?));
         }
         if has_maps && let Ok(material) = export::Material::new(&run) {
             pictures.extend(
@@ -284,11 +296,14 @@ impl Session {
     }
 }
 
-/// Values outside 0..1 are stretched to fit, which the caption then says.
-fn picture(run: &Run, step: &Step, stats: &Stats) -> Result<Image, Error> {
+/// Values outside 0..1 or in a narrow band of it are stretched to fit. The caption gives
+/// the real range. Maps show as they are written.
+fn picture(run: &Run, step: &Step, stats: &Stats, map: bool) -> Result<Image, Error> {
     let [low, _, high] = stats.values;
     match run.get(&step.name) {
-        Some(field) if low < -0.002 || high > 1.002 => {
+        Some(field)
+            if low < -0.002 || high > 1.002 || (!map && low < high && high - low < NARROW) =>
+        {
             let span = (high - low).max(f32::MIN_POSITIVE);
             let level = |x: &f32| ((x - low) / span * 255.).round() as u8;
             Ok(Image {
