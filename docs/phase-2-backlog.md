@@ -12,7 +12,7 @@ For each task, inspect the current implementation and tests, try an editable gra
 ## 2A · Procedural generation
 
 - [x] **2A.1 — Grain.** [OakGrain](../examples/materials/oak_grain.matdesk) separates fixed staggered board coordinates from seed-driven fibers and knot placement. [Tests](../tests/grain.rs) cover axis transposition, ring spacing, knots, seed isolation and directional variation versus Ridges.
-- [ ] **2A.2 — Veins (planned).** Combine periodic domain warping, ridges and cellular distances for marble. Expose separate controls for vein width, bend and fine branches. Verify that crossing a tile edge does not terminate a vein. Document any missing cellular output before proposing a native variant.
+- [x] **2A.2 — Veins.** [MineralVeins](../examples/materials/mineral_veins.matdesk) combines folded bedding planes, periodic warps and the existing cell distance output. No new cellular kernel needed. [Tests](../tests/veins.rs) cover both seams, independent controls and worker parity.
 - [ ] **2A.3 — Fractures (planned).** Prototype connected branching cracks and chipped shoulders for concrete. Separate crack width, depth and edge wear. Inspect the mask, height and normal independently; increasing depth must not move the crack network.
 - [ ] **2A.4 — Erosion and deposition (proposed).** Test existing slope and wear tools on limestone first. If insufficient, specify bounded work, periodic transport and a flat-input test before adding a kernel. Show eroded and deposited areas as separate masks.
 

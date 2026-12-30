@@ -1,8 +1,10 @@
 # Matdesk roadmap
 
-**Next action:** Prototype [veins and fractures](phase-2-backlog.md#2a--procedural-generation) using editable graphs. See the [Phase 2 sequence](#follow-up) and [task checklist](phase-2-backlog.md).
+**Next action:** Prototype [connected fractures](phase-2-backlog.md#2a--procedural-generation) using editable graphs. See the [Phase 2 sequence](#follow-up) and [task checklist](phase-2-backlog.md).
 
 ## Available now
+
+- **2A.2 — [Mineral veins](../examples/materials/mineral_veins.matdesk).** `width` changes pigment coverage, `bend` deflects the path and `branches` controls the strength of secondary veins.
 
 - **2A.1 — [Oak grain](../examples/materials/oak_grain.matdesk).** Editable board IDs, edge distance, latewood, pores and whorls. Try `--set vertical=1` to swap axes, `--set rings=10` for wider bands or `--set knots=0` for clear wood.
 

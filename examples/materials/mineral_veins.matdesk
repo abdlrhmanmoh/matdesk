@@ -1,0 +1,31 @@
+# Periodic calcite bands, thin folded ridges and hairline secondary veins.
+matdesk 1
+graph MineralVeins(seed=47, width=.014, bend=.23, branches=.65)
+
+# Warp a diagonal foliation, not the whole material. The linear part of each
+# lookup advances by whole turns across both axes, even at fractional bend.
+swell = gradient_noise($seed,2,3,3)-.5
+curl = gradient_noise(31,5,5,4)-.5
+grit = fbm(37,48,48,4)-.5
+shift = $bend*(swell+curl*.33+grit*.082)
+x = u()+shift
+y = v()+$bend*(curl*.44+grit*.063)
+fold = sample(gradient_noise(77,3,4,3),x,y)-.5
+layer = x+y+fold*.086
+
+# Fold into distance from a pair of unevenly spaced bedding planes. Width
+# changes the pigment coverage, never the path or the branching field.
+out distance = min(abs(fract(layer)-.5),abs(fract(layer+.29)-.5)*2.4)
+w = max(.0001,$width)*clamp(1+curl*1.6+grit,.2,2)
+out core = 1-smoothstep(distance/w,.08,1.15)
+out halo = 1-smoothstep(distance/w,.6,5)
+
+# Periodic cell boundaries form broken offshoots along the primary veins.
+cell = sample(cells($seed,4,8,.92),x+y,y)
+thread = 1-smoothstep(cell,.002,.032)
+reach = smoothstep(.5+fold+grit*.35,.32,.72)
+out branches = thread*clamp($branches*1.5,0,1)*reach*(.15+.85*halo)
+striations = abs(fract(layer*13+swell)-.5)*2
+out silk = smoothstep(striations,.74,1)*(.25+.75*halo)
+out veins = max(core*(.77+grit*.42),branches*.76)+halo*.11+silk*.11 | clamp(0,1)
+out cloud = fold+swell*.42+grit*.12+.5 | clamp(0,1)
