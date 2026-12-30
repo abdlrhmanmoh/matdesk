@@ -56,6 +56,17 @@ pub enum StampFilter {
     Area,
 }
 
+/// How a stamp meets what is already there.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StampBlend {
+    /// Later stamps cover earlier ones.
+    Over,
+    /// The higher value wins, so piled pieces cut into each other.
+    Max,
+    /// Values add up.
+    Add,
+}
+
 /// Scalar, linear color or tangent normal fields. Constants broadcast across the run domain;
 /// they and whatever follows from them alone are stored as one value.
 #[derive(Debug, Clone, PartialEq)]
@@ -122,6 +133,16 @@ pub enum Node {
         background: String,
         patterns: Vec<(String, Option<String>)>,
         filter: StampFilter,
+        blend: StampBlend,
+        /// Up to this share of each stamp's brightness is taken away at random.
+        vary: f32,
+    },
+    /// The stamp that shows through `blend: Max`, as a region.
+    StampTops {
+        layout: String,
+        patterns: Vec<(String, Option<String>)>,
+        filter: StampFilter,
+        vary: f32,
     },
     /// Visible part of each stamp as a region. One optional mask per variant.
     StampRegions {
@@ -579,6 +600,17 @@ macro_rules! visit_inputs {
             } => {
                 visit(layout);
                 visit(background);
+                for (pattern, mask) in patterns {
+                    visit(pattern);
+                    if let Some(mask) = mask {
+                        visit(mask);
+                    }
+                }
+            }
+            Node::StampTops {
+                layout, patterns, ..
+            } => {
+                visit(layout);
                 for (pattern, mask) in patterns {
                     visit(pattern);
                     if let Some(mask) = mask {

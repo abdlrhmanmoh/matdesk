@@ -1,6 +1,6 @@
 //! Ordered UV stamps. Only destination addresses wrap; each source is a finite patch.
 use crate::{
-    Error, Field, Node, Regions, Run, StampFilter,
+    Error, Field, Node, Regions, Run, StampBlend, StampFilter,
     field::{Pixels, random},
     minify::{Patch, Source, axis},
     parallel,
@@ -19,6 +19,15 @@ pub(crate) struct Stamp {
     choice: f64,
     /// Candidate index. Thinning and a larger count leave it alone.
     id: u32,
+}
+
+impl Stamp {
+    /// Brightness left to this stamp, on a lane of its own. The variant draw stands in for
+    /// the layout seed.
+    fn strength(&self, vary: f32) -> f64 {
+        let lane = self.choice.to_bits() ^ 0x5374_616d_7056_6172;
+        1. - f64::from(vary) * f64::from(random(lane, u64::from(self.id)))
+    }
 }
 
 /// Keeps region identities apart from the draws a layout makes with the same seed.
@@ -190,7 +199,10 @@ impl Node {
                 background,
                 patterns,
                 filter,
+                blend,
+                vary,
             } => {
+                let style = (*filter, *blend, *vary);
                 let stamps = run.layout(layout);
                 let gray = |name: &str| run.get(name).unwrap().pixels();
                 if let Some(field) = run.get(background) {
@@ -203,7 +215,7 @@ impl Node {
                         [w, h],
                         stamps,
                         &sources,
-                        *filter,
+                        style,
                         &mut output,
                         |x| [x],
                         |[x]| x,
@@ -217,9 +229,37 @@ impl Node {
                         .collect();
                     let mut output = run.color(background).unwrap().clone();
                     let pixels = output.pixels_mut();
-                    composite([w, h], stamps, &sources, *filter, pixels, |c| c, |c| c)?;
+                    composite([w, h], stamps, &sources, style, pixels, |c| c, |c| c)?;
                     Ok(Value::Color(output))
                 }
+            }
+            Self::StampTops {
+                layout,
+                patterns,
+                filter,
+                vary,
+            } => {
+                let stamps = run.layout(layout);
+                let gray = |name: &str| run.get(name).unwrap().pixels();
+                let sources: Vec<_> = patterns
+                    .iter()
+                    .map(|(p, m)| (gray(p), m.as_deref().map(gray)))
+                    .collect();
+                let size = (w as usize).saturating_mul(h as usize);
+                let mut top = Vec::new();
+                top.try_reserve_exact(size)
+                    .map_err(|_| Error::InvalidExtent)?;
+                top.resize(size, (0_u32, f32::NEG_INFINITY));
+                let paint = |out: &mut (u32, f32), stamp: usize, [height]: [f64; 1], alpha| {
+                    let height = (height / alpha * stamps[stamp].strength(*vary)) as f32;
+                    if alpha > 0.5 && height >= out.1 {
+                        *out = (stamp as u32 + 1, height);
+                    }
+                };
+                raster([w, h], stamps, &sources, *filter, |x| [x], &mut top, paint)?;
+                let top = top.into_iter().map(|(stamp, _)| stamp).collect();
+                let key = |stamp: u32| IDENTITY | u64::from(stamps[stamp as usize - 1].id);
+                Ok(Value::Region(Regions::label([w, h], top, key)))
             }
             Self::StampRegions {
                 layout,
@@ -256,20 +296,28 @@ fn mix(a: f64, b: f64, t: f64) -> f64 {
     a * (1. - t) + b * t
 }
 
-/// Paint each stamp over the ones before it.
+/// Combine each stamp with the ones before it.
 fn composite<T: Copy + Send + Sync, const N: usize>(
     dims: [u32; 2],
     stamps: &[Stamp],
     sources: &[Source<T>],
-    filter: StampFilter,
+    (filter, blend, vary): (StampFilter, StampBlend, f32),
     output: &mut [T],
     split: fn(T) -> [f32; N],
     join: fn([f32; N]) -> T,
 ) -> Result<(), Error> {
-    let paint = |out: &mut T, _, above: [f64; N], alpha: f64| {
-        let below = split(*out);
+    let paint = |out: &mut T, stamp: usize, above: [f64; N], alpha: f64| {
+        let below = split(*out).map(f64::from);
+        let above = match vary {
+            0. => above,
+            vary => above.map(|x| x * stamps[stamp].strength(vary)),
+        };
         *out = join(std::array::from_fn(|j| {
-            (f64::from(below[j]) * (1. - alpha) + above[j]) as f32
+            (match blend {
+                StampBlend::Over => below[j] * (1. - alpha) + above[j],
+                StampBlend::Max => below[j] * (1. - alpha) + above[j].max(below[j] * alpha),
+                StampBlend::Add => below[j] + above[j],
+            }) as f32
         }));
     };
     raster(dims, stamps, sources, filter, split, output, paint)
@@ -411,7 +459,7 @@ mod tests {
             [16, 8],
             &[corner(0.)],
             &[(source, None)],
-            StampFilter::Bilinear,
+            (StampFilter::Bilinear, StampBlend::Over, 0.),
             &mut out,
             |x| [x],
             |[x]| x,
@@ -439,7 +487,7 @@ mod tests {
         ];
         let mut out = [0.; 16];
         let stamps = [corner(0.), corner(0.9)];
-        let filter = StampFilter::Bilinear;
+        let filter = (StampFilter::Bilinear, StampBlend::Over, 0.);
         composite(
             [4, 4],
             &stamps,

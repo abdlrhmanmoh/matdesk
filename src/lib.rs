@@ -44,7 +44,7 @@ pub use constraints::NumberRange;
 pub use error::{Error, ErrorReport, NodeError};
 pub use field::{Field, Filter as BitmapFilter, Noise, Pixels};
 pub use graph::{
-    BevelProfile, BevelSide, BinaryOp, Extremum, Graph, Node, Run, StampFilter, UnaryOp,
+    BevelProfile, BevelSide, BinaryOp, Extremum, Graph, Node, Run, StampBlend, StampFilter, UnaryOp,
 };
 pub use organic::{FractalStyle, VoronoiOutput};
 pub use parallel::{DEFAULT_MAX_THREADS, EngineConfig};
