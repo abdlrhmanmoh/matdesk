@@ -1,4 +1,7 @@
-use matdesk::{EngineConfig, ErrorReport, Run, Session, linear_to_srgb, shade};
+use matdesk::{
+    EngineConfig, ErrorReport, Run, Session,
+    export::{self, Format, Image},
+};
 use png::{BitDepth, ColorType};
 use std::{
     env, fs,
@@ -33,6 +36,8 @@ Options:
 Use - for stdin; -- ends option parsing.";
 
 const MAX_CLI_THREADS: usize = 256;
+const DATA_KIND: &str =
+    "--data expects Color; use rgb_channels to pack or normal_encode for normals";
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum ErrorFormat {
@@ -186,9 +191,6 @@ fn parse_options(raw: Vec<String>) -> (Options, Vec<String>, Option<String>) {
     }
     (options, args, error)
 }
-fn byte(x: f32) -> u8 {
-    (x.clamp(0., 1.) * 255.).round() as u8
-}
 fn png(
     path: &Path,
     [w, h]: [u32; 2],
@@ -207,42 +209,17 @@ fn png(
     out.flush()?;
     Ok(())
 }
-fn map(run: &Run, name: &str, path: &Path) -> Result<()> {
-    let preview = run.region(name).map(|r| r.preview());
-    if let Some(f) = run.get(name).or(preview.as_ref()) {
-        png(
-            path,
-            f.dimensions(),
-            ColorType::Grayscale,
-            BitDepth::Eight,
-            f.pixels().iter().copied().map(byte).collect(),
-        )
-    } else if let Some(f) = run.color(name) {
-        png(
-            path,
-            f.dimensions(),
-            ColorType::Rgb,
-            BitDepth::Eight,
-            f.pixels()
-                .iter()
-                .flat_map(|p| p.map(|x| byte(linear_to_srgb(x))))
-                .collect(),
-        )
-    } else {
-        let f = run
-            .normal(name)
-            .ok_or("expected a gray, color, normal or region field; render a path through stroke or a layout through splatter")?;
-        png(
-            path,
-            f.dimensions(),
-            ColorType::Rgb,
-            BitDepth::Eight,
-            f.pixels()
-                .iter()
-                .flat_map(|p| p.map(|x| byte(0.5 + 0.5 * x)))
-                .collect(),
-        )
-    }
+fn write(path: &Path, image: Image) -> Result<()> {
+    let (color, depth) = match image.format {
+        Format::Gray8 => (ColorType::Grayscale, BitDepth::Eight),
+        Format::Gray16 => (ColorType::Grayscale, BitDepth::Sixteen),
+        Format::Rgb8 => (ColorType::Rgb, BitDepth::Eight),
+    };
+    png(path, image.dimensions, color, depth, image.bytes)
+}
+// A target of the wrong kind is a usage error, not an engine failure.
+fn usage<T>(result: std::result::Result<T, matdesk::Error>) -> Result<T> {
+    result.map_err(|e| e.to_string().into())
 }
 use matdesk::inspect::{Camera, MAPS, Material, View};
 fn inspect(file: &str, args: &[String], opts: &Options, workspace: &mut Workspace) -> Result<()> {
@@ -289,47 +266,12 @@ fn inspect(file: &str, args: &[String], opts: &Options, workspace: &mut Workspac
     Ok(())
 }
 fn export(run: &Run, dir: &Path) -> Result<()> {
-    let base = run.color("base_color").ok_or("expected RGB base_color")?;
-    let normal = run.normal("normal").ok_or("expected tangent normal")?;
-    let scalar = |name: &str| {
-        run.get(name)
-            .map(|f| f.pixels())
-            .ok_or_else(|| format!("expected scalar {name}"))
-    };
-    let (ao, r, m, h) = (
-        scalar("ao")?,
-        scalar("roughness")?,
-        scalar("metallic")?,
-        scalar("height")?,
-    );
+    let material = usage(export::Material::new(run))?;
     fs::create_dir_all(dir)?;
-    for name in &MAPS[..5] {
-        map(run, name, &dir.join(format!("{name}.png")))?;
+    for (name, image) in material.images() {
+        write(&dir.join(format!("{name}.png")), image)?;
     }
-    png(
-        &dir.join("height.png"),
-        base.dimensions(),
-        ColorType::Grayscale,
-        BitDepth::Sixteen,
-        h.iter()
-            .flat_map(|x| ((x.clamp(0., 1.) * 65535.).round() as u16).to_be_bytes())
-            .collect(),
-    )?;
-    let preview = base
-        .pixels()
-        .iter()
-        .enumerate()
-        .flat_map(|(i, &c)| {
-            shade(c, normal.pixels()[i], ao[i], r[i], m[i]).map(|x| byte(linear_to_srgb(x)))
-        })
-        .collect();
-    png(
-        &dir.join("preview.png"),
-        base.dimensions(),
-        ColorType::Rgb,
-        BitDepth::Eight,
-        preview,
-    )
+    Ok(())
 }
 fn render(args: &[String], opts: &Options, workspace: &mut Workspace) -> Result<()> {
     if args == ["--help"] || args == ["-h"] {
@@ -404,11 +346,12 @@ fn render(args: &[String], opts: &Options, workspace: &mut Workspace) -> Result<
     } else {
         let run = session.evaluate_outputs(&[target], w, h)?;
         iteration::publish(path, opts, |p| {
-            if linear {
-                raster_cli::data(&run, target, p)
+            let image = if linear {
+                export::data(&run, target).map_err(|_| DATA_KIND)?
             } else {
-                map(&run, target, p)
-            }
+                usage(export::display(&run, target))?
+            };
+            write(p, image)
         })?
     }
     println!("{target} {w}x{h} -> {path}");

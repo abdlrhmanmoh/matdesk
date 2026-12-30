@@ -10,7 +10,7 @@ This file records decisions that are not already fixed by the research snapshots
 ## Cache scope
 
 - The engine cache belongs to one `Session` and lives in memory. It holds content-keyed evaluated fields and has a default budget of 512 MiB (`Session::set_cache_budget`, with zero disabling storage). Eviction is GreedyDual-Size with deterministic tie handling; see [sessions and cache](incremental.md#cache).
-- There is no disk cache, serialized cache, cross-process cache or whole-file digest. Dropping a session drops its cache. `Graph::evaluate` and `Graph::evaluate_outputs` called directly do not cache; the CLI starts a fresh `Session` on every invocation.
+- There is no disk cache, serialized cache, cross-process cache or whole-file digest. Dropping a session drops its cache. `Graph::evaluate` and `Graph::evaluate_outputs` called directly do not cache; the CLI starts a fresh `Session` on every invocation. Without `--watch` its budget is zero: no later run could reuse the fields, so each is released after its last reader. Pixels do not depend on the budget. Repeated expressions under different names are then evaluated once per name.
 - The budget covers cached entry buffers and bookkeeping, not live runs, temporary allocations or the previous cache held during a failed/pending run.
 
 ## Authoring additions
@@ -42,6 +42,11 @@ Placement uses an editable multi-output generator and ordinary gray coordinates.
 - Expensive kernels and inspection rows use scoped pure-Rust CPU workers (`src/parallel.rs`). The default worker limit, including the calling thread, is available parallelism capped at `DEFAULT_MAX_THREADS = 8`; this preserves the original default behavior. Results never depend on the worker count.
 - Rust callers set a thread-local limit with `EngineConfig::new(n).run(|| ...)`; zero behaves like one, nested calls restore the previous limit, and helper threads inherit it. The CLI exposes `--threads N` for `N` in `1..=256` (larger requests are rejected to bound thread spawning). The effective count is also bounded by the amount of work.
 - A panic inside a worker chunk is caught and returned as `Error::WorkerPanic` (`kind: "worker_panic"`). The CLI reports it through the normal error path instead of aborting the process. Failure to spawn an optional helper only reduces parallelism.
+
+## Export
+
+- `matdesk::export` turns a finished `Run` into quantized samples (`Image`: dimensions, `Gray8`, `Gray16` or `Rgb8`, tightly packed bytes). It owns the display transfer, normal mapping, clamping, the six-map check, file stems and the flat preview, so every front end produces the same files. PNG encoding, paths and directories stay with the caller, and the library keeps no image codec.
+- `export::Material::new` checks all six maps before a caller writes anything. `images()` quantizes one map at a time to bound memory.
 
 ## Pointwise evaluation
 

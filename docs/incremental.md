@@ -48,7 +48,7 @@ The cache is in memory and scoped to one `Session`; nothing is written to disk o
 - `cache_bytes()` counts held buffers (including regions and geometry) plus a few hundred bytes of bookkeeping per entry. Aliases share one entry. This is not a process memory limit: live runs, temporary buffers and the old cache during a pending run are separate.
 - A failed run changes nothing in the cache, including eviction order.
 
-Without a session, `Graph::evaluate` and `Graph::evaluate_outputs` never cache; the latter releases each field after its last consumer. The CLI uses it and starts cold on every invocation. Allow four bytes per gray pixel, twelve for RGB or normals, four for regions. Constants and values derived only from constants store one texel at any size.
+Without a session, `Graph::evaluate` and `Graph::evaluate_outputs` never cache; the latter releases each field after its last consumer. A one-shot CLI render works the same way: its session has a zero budget because nothing runs after it. Only `--watch` keeps the default budget. Allow four bytes per gray pixel, twelve for RGB or normals, four for regions. Constants and values derived only from constants store one texel at any size.
 
 At 2048², repeating an unchanged evaluation of the six maps of [cobblestone](../examples/cobblestone.matdesk) (85 nodes, default budget) recomputes 0 with `evaluate_outputs`, and about 30 cheap ones in 0.2 s with `evaluate`, against 1.8 s cold on the i5-11400H below.
 
