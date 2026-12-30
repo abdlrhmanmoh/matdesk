@@ -463,6 +463,7 @@ impl Node {
             }
             Runoff { plan: p, .. }
                 if !SCATTER_COUNT.contains(p.count as f64)
+                    || p.count as f64 * p.length as f64 > 8193.
                     || !NONNEGATIVE.contains(p.scale as f64)
                     || !crate::constraints::RUN_LENGTH.contains(p.length as f64)
                     || !crate::constraints::DROP_SIZE.contains(p.drop as f64)
@@ -471,7 +472,7 @@ impl Node {
                     || !SIGNED_DEGREES.contains(p.degrees as f64)
                     || !POSITIVE.contains(p.aspect as f64) =>
             {
-                "runoff: count <= 65536, length 0.005..=4, drop 0.0005..=0.125, fall and join 0..=1"
+                "runoff: count <= 65536 and count * length <= 8192, length 0.005..=4, drop 0.0005..=0.125, fall and join 0..=1"
             }
             RingLayout {
                 rings,

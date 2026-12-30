@@ -455,11 +455,11 @@
 @WaterLevel.seed = integer 9 any
 @WaterLevel.soft = number .015 0.001..=0.3
 @WaterLevel.waves = number 0 0..=1
-@WaterPaths.amount = integer 1200 16..=20000
+@WaterPaths.amount = integer 1200 16..=4096
 @WaterPaths.drop = number .006 0.001..=0.1
 @WaterPaths.fall = number 1 0..=1
 @WaterPaths.join = number .4 0..=1
-@WaterPaths.length = number .35 0.01..=4
+@WaterPaths.length = number .35 0.01..=2
 @WaterPaths.ragged = number .5 0..=1
 @WaterPaths.relief = number 10 0..=50
 @WaterPaths.scale = number .02 0..=1
