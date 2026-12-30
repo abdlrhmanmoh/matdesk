@@ -1,0 +1,21 @@
+# Waxed leather with darker folds and rubbed tops.
+matdesk 1
+graph WornLeather(
+  seed: int = 13 "Skin variation",
+  folds: number 0..1 = .5 "Deeper lines where the hide bends",
+  polish: number 0..1 = .5 "Shine of the wax",
+  rubbed: number 0..1 = .4 "Worn dye on raised skin"
+)
+surface(width=.3,height=.3,depth=.0016)
+l = @Leather(seed=$seed,folds=$folds)
+wide = fractal($seed,3,octaves=6)-.5
+fine = fractal($seed,180,octaves=3,roughness=.7)-.5
+out height = l.height
+out normal = normal(height,$surface.scale,filter=sobel)
+out ao = occlusion(height,.008,$surface.scale)
+worn = smoothstep(l.height+wide*.25,.55,.95)*$rubbed
+hide = gradient_stops(.5+wide*.28+fine*.4,.15,srgb(58,30,14),.5,srgb(88,50,22),.85,srgb(118,68,32))
+out base_color = blend(blend(hide,srgb(158,104,58),worn*.45),srgb(38,20,10),l.crease*.6)
+wipe = @Smudges(seed=$seed,amount=.4)
+out roughness = .66-$polish*.3+l.crease*.22+wipe*.1+fine*.12 | clamp(.05,1)
+out metallic = 0

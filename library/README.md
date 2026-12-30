@@ -43,6 +43,18 @@ Single-output instances work like ordinary fields. To use an edited copy immedia
 | [Shingles](shingles.matdesk) | `height` and the same | Slates, roof tiles or scales (`round=1`) that truly overlap. |
 | [PieceRelief](piece_relief.matdesk) | `height`, `mask`, `tone` | Turns any of these layouts into worn relief: bevel, seat, tilt and broken borders. |
 
+| [WoodGrain](wood_grain.matdesk) | `grain`, `late`, `pores`, `fiber_tone`, `knot`, `sap`, `tone`, `height` | Boards cut from a log, on any layout above. `arch=0` is quarter-sawn, `ragged` is high for oak and low for pine. Color it with `gradient_stops(w.grain,...)`. |
+| [Aggregate](aggregate.matdesk) | `mask`, `large`, `tone`, `height` | Stones in a binder: concrete, terrazzo (`angular=1`), asphalt. |
+| [Gravel](gravel.matdesk) | `height`, `mask`, `tone` | Loose stones piled over the ground. Watch that `size` covers it: 3.5 divided by the square root of `count`. |
+| [Leather](leather.matdesk) | `crease`, `height` | Pebbled hide with folds. |
+| [Plaster](plaster.matdesk) | `pits`, `tone`, `height` | Trowelled plaster, stucco (`trowel=0`) and cast concrete. |
+| [Cloth](cloth.matdesk) | `warp`, `fiber`, `tone`, `height` | Yarn with twist and slubs. `over` and `under` set the weave: 1/1 plain, 2/2 twill, 3/1 denim, 4/1 with `step=2` satin. Use it instead of Fabric and Twill in new materials. |
+| [Knit](knit.matdesk) | `tone`, `height` | Jersey stitches. |
+| [Perforated](perforated.matdesk), [WireMesh](wire_mesh.matdesk) | `hole` or `gap`, `height` | Punched sheet with round holes or slots, and woven wire. The masks also serve as opacity. |
+| [TreadPlate](tread_plate.matdesk), [Corrugated](corrugated.matdesk) | `mask` or `lap` and `dent`, `height` | Raised lozenges, and wavy or folded (`square=1`) sheet. |
+
+Complete materials on these: [oak floor](../examples/oak_floor.matdesk), [washed concrete](../examples/washed_concrete.matdesk), [gravel](../examples/gravel_ground.matdesk), [denim](../examples/denim.matdesk), [leather](../examples/worn_leather.matdesk) and [tin roof](../examples/tin_roof.matdesk).
+
 ## Pieces
 
 Tiles, Planks, Herringbone, Chevron, BasketWeave, Hexagons, Setts, Shingles and Bricks lay out pieces the same way, so a material can swap one for another. `edge` is the distance to the joint, positive inside. `px` and `py` run from the center along and across the piece. All three are in short sides of a piece, so .1 means the same on every layout. `id` is a whole number per piece: `random(p.id,1,7)` gives each its own value, and a different number in the middle gives an unrelated one.

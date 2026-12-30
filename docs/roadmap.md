@@ -29,7 +29,7 @@
 - **1M.2: [call syntax](incremental.md).** Unordered labels, skipped defaults, readable blend and sampling choices, multiline calls and leading pipes. Reordering named arguments preserves cache reuse. Graph parameters remain numeric; no general enum declarations.
 
 - **1M.1: slope filters.** [Mean/min/max and signed scalar slope warp](cookbook.md#slope-filters) preserve the mean default and explicit XY warp. [Editable example](../examples/slope.matdesk).
-- **Unified discovery (127 entries).** [CLI and Rust API](cookbook.md#discover-and-use-nodes) cover 61 built-in DSL calls, 39 catalog operations and 27 embedded graphs. File-local imports can override these graphs; they are not indexed. No dynamic package discovery.
+- **Unified discovery (138 entries).** [CLI and Rust API](cookbook.md#discover-and-use-nodes) cover 61 built-in DSL calls, 39 catalog operations and 38 embedded graphs. File-local imports can override these graphs; they are not indexed. No dynamic package discovery.
 
 - [Math and adjustments](adjust.md): 22 catalog entries including grayscale conversion, curves and gradient stops, plus one blend operation with 12 modes.
 - [Transforms](transform.md): 11 operations with bilinear, nearest and bicubic sampling.

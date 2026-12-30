@@ -17,6 +17,16 @@ fn generator_defaults_are_repeatable_bounded_and_nonconstant() {
         ("smudges", "mask"),
         ("spatter", "mask"),
         ("rust", "tone"),
+        ("aggregate", "tone"),
+        ("gravel", "height"),
+        ("leather", "height"),
+        ("plaster", "height"),
+        ("cloth", "height"),
+        ("knit", "height"),
+        ("corrugated", "height"),
+        ("tread_plate", "height"),
+        ("wire_mesh", "height"),
+        ("perforated", "height"),
     ] {
         let render = || {
             let mut s = Session::default();

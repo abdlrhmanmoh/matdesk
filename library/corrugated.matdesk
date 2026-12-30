@@ -1,0 +1,19 @@
+# Corrugated or folded sheet with overlapping panels. Counts per tile.
+matdesk 1
+graph Corrugated(
+  waves: int 1..256 = 12 "Ribs across the tile",
+  square: number 0..1 = 0 "0 for round waves, 1 for folded ribs",
+  panels: int 1..64 = 1 "Sheets side by side; waves should divide by it",
+  dents: number 0..1 = .25 "Knocks and uneven ribs"
+)
+warped = (fractal(6,3,octaves=4)-.5)*.35*$dents
+turn = u()*$waves+warped
+wave_round = .5-.5*sample(wave(1,0)*2-1,turn,0)
+tri = abs(fract(turn)-.5)*2
+wave_square = smoothstep(tri,.32,.6)
+rib = blend(1-wave_round,wave_square,$square)
+seam = abs(fract(u()*$panels+.5)-.5)/$panels
+out lap = 1-smoothstep(seam*$waves,.03,.07)
+hits = fractal(8,5,octaves=5)
+out dent = smoothstep(hits,.68,.95)*$dents
+out height = .16+rib*.68-dent*.4+lap*.05 | clamp(0,1)
