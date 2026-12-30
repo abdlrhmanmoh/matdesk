@@ -68,6 +68,32 @@ pub(crate) fn parse(
     })
 }
 
+/// Numbers that a graph can calculate with before it renders.
+trait Calculate: Copy {
+    fn apply(self, op: char, other: Self) -> Parsed<Self>;
+}
+impl Calculate for f64 {
+    fn apply(self, op: char, other: Self) -> Parsed<Self> {
+        Ok(match op {
+            '+' => self + other,
+            '-' => self - other,
+            '*' => self * other,
+            _ => self / other,
+        })
+    }
+}
+impl Calculate for i128 {
+    fn apply(self, op: char, other: Self) -> Parsed<Self> {
+        match op {
+            '+' => self.checked_add(other),
+            '-' => self.checked_sub(other),
+            '*' => self.checked_mul(other),
+            _ => return Err("whole numbers take + - and *, not /".into()),
+        }
+        .ok_or_else(|| "number out of range".into())
+    }
+}
+
 struct Parser<'a> {
     statement: &'a str,
     line: usize,
@@ -210,6 +236,73 @@ impl<'a> Parser<'a> {
         }
         self.rest = &start[end..];
         Ok(n)
+    }
+    /// A number where no field can stand: a literal, a parameter, or a sum or product of
+    /// both. The whole rest belongs to it.
+    fn quantity(&mut self) -> Parsed<f32> {
+        let start = self.rest;
+        let single = self.number();
+        if single.is_ok() && self.rest.trim().is_empty() {
+            return single;
+        }
+        self.rest = start;
+        let field = |c: char| c.is_ascii_alphabetic();
+        let sum = self.sum(&|p| p.number().map(f64::from)).map_err(|e| {
+            match self.rest.trim_start().starts_with(field) {
+                true => "expected number: no field can stand here, only numbers, $parameters and + - * / between them".into(),
+                false => e,
+            }
+        })?;
+        let value = sum as f32;
+        let finite = value.is_finite().then_some(value);
+        finite.ok_or_else(|| "this calculation has no finite result".into())
+    }
+    /// The same for whole numbers, exact over all of u64, as in `$seed+1`.
+    fn count(&mut self) -> Parsed<u64> {
+        let start = self.rest;
+        let single = self.integer();
+        if self.rest.trim().is_empty() {
+            return single;
+        }
+        self.rest = start;
+        let sum = self.sum(&|p| p.integer::<u64>().map(i128::from))?;
+        // Seeds may run over the end; what is out of range for a count is refused later.
+        u64::try_from(sum).or_else(|_| match sum > 0 {
+            true => Ok(sum as u64),
+            false => Err("expected unsigned integer, this calculation is negative".into()),
+        })
+    }
+    fn sum<T: Calculate>(&mut self, term: &dyn Fn(&mut Self) -> Parsed<T>) -> Parsed<T> {
+        let mut total = self.product(term)?;
+        loop {
+            total = if self.eat("+") {
+                total.apply('+', self.product(term)?)?
+            } else if self.eat("-") {
+                total.apply('-', self.product(term)?)?
+            } else {
+                return Ok(total);
+            };
+        }
+    }
+    fn product<T: Calculate>(&mut self, term: &dyn Fn(&mut Self) -> Parsed<T>) -> Parsed<T> {
+        let mut total = self.factor(term)?;
+        loop {
+            total = if self.eat("*") {
+                total.apply('*', self.factor(term)?)?
+            } else if self.eat("/") {
+                total.apply('/', self.factor(term)?)?
+            } else {
+                return Ok(total);
+            };
+        }
+    }
+    fn factor<T: Calculate>(&mut self, term: &dyn Fn(&mut Self) -> Parsed<T>) -> Parsed<T> {
+        if self.eat("(") {
+            let value = self.sum(term)?;
+            self.expect(")")?;
+            return Ok(value);
+        }
+        term(self)
     }
     fn emit(&mut self, node: Node, at: &str, call: Option<&'static str>) -> String {
         let key = format!("{}#{}", self.owner, self.nodes.len());
@@ -386,19 +479,38 @@ impl<'a> Parser<'a> {
                 if child.inputs.iter().any(|(k, _)| k == key) {
                     sources.insert(key, self.argument()?);
                 } else if let Some(value) = params.get_mut(key) {
-                    let literal = if self.eat("$") {
-                        self.parameter()?
+                    let source = self.argument()?.trim_end();
+                    let after = std::mem::replace(&mut self.rest, source);
+                    let kind = child.parameters.iter().find(|p| p.name == key);
+                    let whole = kind.is_some_and(|p| p.kind == Some(crate::ParameterKind::Integer));
+                    let result;
+                    let literal = if self.eat("$")
+                        && let Ok(value) = self.parameter()
+                        && self.rest.trim().is_empty()
+                    {
+                        value
                     } else if child
                         .parameters
                         .iter()
                         .any(|p| p.name == key && p.is_text())
                     {
-                        self.argument()?.trim_end()
+                        source
                     } else {
-                        let start = self.rest;
-                        self.number()?;
-                        &start[..start.len() - self.rest.len()]
+                        self.rest = source;
+                        // A plain literal keeps its spelling, so that integers stay exact.
+                        match self.number() {
+                            Ok(_) if self.rest.trim().is_empty() => source,
+                            _ => {
+                                self.rest = source;
+                                result = match whole {
+                                    true => self.count()?.to_string(),
+                                    false => self.quantity()?.to_string(),
+                                };
+                                &result
+                            }
+                        }
                     };
+                    self.rest = after;
                     if let Err(cause) = child.check(key, literal) {
                         let origin = Origin {
                             line: self.line(name),
@@ -638,7 +750,7 @@ impl<'a> Parser<'a> {
     fn value(&mut self, name: &str, arg: &ArgInfo, depth: u8) -> Parsed<Value> {
         Ok(match arg.kind {
             ArgKind::Field => Value::Field(self.expr(0, depth)?),
-            ArgKind::Number => Value::Number(self.number()?),
+            ArgKind::Number => Value::Number(self.quantity()?),
             ArgKind::Integer => Value::Integer(self.choice(name, arg)?),
             ArgKind::Text => Value::Text(self.literal()?),
             ArgKind::File => Value::File(self.file(arg)?),
@@ -827,9 +939,9 @@ impl<'a> Parser<'a> {
             || numeric
                 && self
                     .rest
-                    .starts_with(|c: char| c.is_ascii_digit() || c == '$')
+                    .starts_with(|c: char| c.is_ascii_digit() || matches!(c, '$' | '('))
         {
-            return self.integer();
+            return self.count();
         }
         let key = self.name()?;
         arg.choices

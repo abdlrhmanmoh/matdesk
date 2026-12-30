@@ -127,6 +127,7 @@ impl Node {
             | Node::Blend { .. }
             | Node::BlendMode { .. }
             | Node::HeightMask { .. }
+            | Node::SmoothExtremum { .. }
             | Node::Levels { .. }
             | Node::Clamp { .. }
             | Node::Smoothstep { .. }
@@ -218,7 +219,11 @@ impl<'a> Check<'a> {
         next.origin[axis] = 1.;
         let mut closed = HashSet::new();
         for &i in plan {
-            let Stage { name, node, .. } = &graph.nodes[i];
+            let Stage { name, node, origin } = &graph.nodes[i];
+            // A way across the tile that a graph takes as an input until a caller gives one.
+            if origin.is_none() && matches!(node.as_ref(), Node::Gradient | Node::Vertical) {
+                continue;
+            }
             let name = name.as_ref();
             let moved = |k: &str| !Arc::ptr_eq(&next.fields[k], &tile.fields[k]);
             // A finished repeat is as good as the tile itself, but arithmetic may still need

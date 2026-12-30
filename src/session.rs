@@ -109,23 +109,25 @@ impl Session {
     }
     /// Load a graph that may only read files inside `folder`, imports and links included.
     /// `draft` stands in for the text of the file, to check an edit before saving it.
+    /// Gives the canonical paths of all files that the graph reads, its own included.
     pub fn load_within(
         &mut self,
         folder: &std::path::Path,
         path: impl AsRef<std::path::Path>,
         draft: Option<&str>,
         edits: &[(String, String)],
-    ) -> Result<(), Error> {
+    ) -> Result<Vec<std::path::PathBuf>, Error> {
         let path = path.as_ref();
         let root = folder
             .canonicalize()
             .map_err(|e| Error::Composite(format!("{}: {e}", folder.display())))?;
-        let definition = Definition::load_within(&root, path, draft)?;
+        let (definition, files) = Definition::load_within(&root, path, draft)?;
         self.replace_with_parameters(definition, edits)
             .map_err(|e| Error::File {
                 path: path.into(),
                 cause: Box::new(e),
-            })
+            })?;
+        Ok(files)
     }
     /// Replace a complete inline graph with numeric root overrides.
     pub fn replace_inline(
@@ -140,10 +142,14 @@ impl Session {
         mut definition: Arc<Definition>,
         edits: &[(String, String)],
     ) -> Result<(), Error> {
+        let mut extreme = false;
         for (key, value) in edits {
+            extreme |= definition.is_end(key, value);
             Arc::make_mut(&mut definition).set(key, value)?;
         }
-        self.replace(definition)
+        self.replace(definition)?;
+        self.graph.extreme = extreme;
+        Ok(())
     }
     fn replace(&mut self, definition: Arc<Definition>) -> Result<(), Error> {
         self.commit(definition.compile()?, true)?;

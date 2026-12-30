@@ -100,6 +100,59 @@ pub(crate) fn mirror(ior: f32) -> f32 {
     ((ior - 1.) / (ior + 1.)).powi(2)
 }
 
+/// Where the light of a preview comes from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Light {
+    /// From the studio, with a checkered board behind transparent things.
+    #[default]
+    Front,
+    /// From a bright sky behind, seen from a dim room, as a window by day.
+    Behind,
+}
+impl Light {
+    pub fn parse(name: &str) -> Option<Self> {
+        match name {
+            "front" => Some(Self::Front),
+            "behind" => Some(Self::Behind),
+            _ => None,
+        }
+    }
+    /// Share of the studio light that reaches the front.
+    pub(crate) fn front(self) -> f32 {
+        match self {
+            Self::Front => 1.,
+            Self::Behind => 0.22,
+        }
+    }
+    /// What lies behind transparent things, `at` in the units of [`board`].
+    pub(crate) fn backdrop(self, at: [f32; 2], roughness: f32) -> V {
+        match self {
+            Self::Front => board(at, roughness),
+            Self::Behind => sky(at, roughness),
+        }
+    }
+    /// Linear light as the picture shows it. Against a sky the bright end rolls off as on
+    /// film, so that pale glass keeps its color.
+    pub(crate) fn expose(self, x: f32) -> f32 {
+        match self {
+            Self::Front => x,
+            Self::Behind => 1. - (-x.max(0.)).exp(),
+        }
+    }
+}
+
+/// An overcast sky with faint broad clouds. It repeats with the tile.
+fn sky(at: [f32; 2], roughness: f32) -> V {
+    use std::f32::consts::TAU;
+    let [x, y] = at.map(|t| t * TAU);
+    // Frost hides the clouds.
+    let clouds = 0.42 / (1. + 6. * roughness * roughness);
+    let shape = (2. * x + (y + 1.).sin() * 1.3).sin() * (3. * y + x.cos()).cos()
+        + 0.5 * (5. * x + 2. * y).sin() * (4. * y - x).sin();
+    let bright = 1.9 * (1. + clouds * shape);
+    [bright, bright * 1.01, bright * 1.05]
+}
+
 /// A checkered board behind transparent things, `at` in units of eight fields.
 pub(crate) fn board(at: [f32; 2], roughness: f32) -> V {
     use std::f32::consts::{PI, TAU};
@@ -117,7 +170,7 @@ pub(crate) struct Glass {
     /// Share of light let through instead of scattered.
     pub clear: f32,
     pub ior: f32,
-    /// The board as seen there.
+    /// The board or the sky as seen there.
     pub behind: V,
 }
 

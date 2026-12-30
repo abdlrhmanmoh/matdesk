@@ -110,3 +110,16 @@ fn pipe_and_named_values() {
     assert!(!r.evaluated().contains(&"grain"));
     assert!(!r.evaluated().contains(&"chipped"));
 }
+
+#[test]
+fn a_gray_input_can_be_a_way_across_the_tile() {
+    let mut s = matdesk::Session::default();
+    let text = "graph G(s: gray = u(), t: gray = v()) out x = s*.5+t";
+    s.replace_inline(&text.replace(") out", ")\nout"), &[])
+        .unwrap();
+    let steps = s.steps(64, 64).unwrap();
+    assert!(steps.warnings.is_empty(), "{steps}");
+    let run = s.evaluate(&["x"], 4, 4).unwrap();
+    let x = run.get("x").unwrap().pixels().to_vec();
+    assert!((x[7] - (0.875 * 0.5 + 0.375)).abs() < 1e-6, "{x:?}");
+}
