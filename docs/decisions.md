@@ -53,7 +53,9 @@ Placement uses an editable multi-output generator and ordinary gray coordinates.
 - `export::Material::new` checks the maps before a caller writes anything. `images()` quantizes one map at a time to bound memory.
 
 - `opacity`, `emissive` and `subsurface` join the six required maps only as declared outputs, so an internal binding with one of these names is never exported by surprise.
-- Normal maps keep 8 bits unless `--normal16` or `Material::with_normal16` asks for 16, so existing exports stay byte for byte the same.
+- Files keep 8 bits, and 16 for height, unless `--bits` or the graph asks otherwise, so existing exports stay byte for byte the same.
+- [Bit depth](pbr.md#bit-depth) is one node, `Precision` (`src/precision.rs`), that the parser puts behind any call with `bits=`. No kernel knows about it, so a new operation has the option at once. Integer depths cut to 0..1 and round exactly as the export does. Colors round as sRGB so that a step and the file saved from it agree.
+- A choice made when saving wins over the graph, because the person who saves knows what the file is for.
 - `--pbr` also writes `material.json` (`"format":1`). New fields may be added; existing ones keep their meaning.
 
 ## Tile size

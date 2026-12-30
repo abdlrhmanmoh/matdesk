@@ -67,6 +67,8 @@ builtins! {
  => |a| Node::PixelProcessor{input:a.field(0)?, seed:a.integer(1)?,program:crate::processor::parse(a)?};
  pattern_processor(input:"gray",columns:"integer"@(GRID_COUNT),rows:"integer"@(GRID_COUNT),seed:"integer";op:[add|mul|u|v|wave|random|tap_x|tap_y],value:"number") -> "layout","processor","Run 1..32 scalar steps at grid centers; clamp side to 0..1 cells, skip zero, row-major","0,8,5,7,random,.8,add,.2"
  => |a| Node::PatternProcessor{input:a.field(0)?, counts:a.pair(1)?,seed:a.integer(3)?,program:crate::processor::parse(a)?};
+   bits(input:"gray|color|normal",to:"integer"/data:[off|on]="off") -> "gray|color|normal","precision","Round to what an 8- or 16-bit file holds and cut to 0..1; 32 leaves everything as it is. The same as bits= on a call, for expressions. Colors round as sRGB, or as they are with data=on","noise(7,5),8"
+ => |a| Node::Precision{input:a.field(0)?,depth:crate::Depth::new(a.integer(1)?).ok_or("bits is 8, 16 or 32")?,data:a.option(0)?==1};
     u() -> "gray","pattern","Horizontal texel-center UV coordinate",""
  => |_| Node::Gradient;
  v() -> "gray","pattern","Vertical texel-center UV coordinate",""

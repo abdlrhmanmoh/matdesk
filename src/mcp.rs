@@ -2,8 +2,8 @@
 //! state: every call reads them again, so the person can edit them at any time.
 use crate::{Options, Result, encode, iteration::Image as Picture, write};
 use matdesk::{
-    ErrorReport, Session, discovery,
-    export::{self, Format, Image},
+    Depth, ErrorReport, Session, discovery,
+    export::{self, Depths, Format, Image},
     inspect::{MAPS, Material, View},
 };
 use png::{BitDepth, ColorType, Compression};
@@ -57,7 +57,11 @@ enum Incoming {
 }
 
 pub fn serve(folder: &Path, opts: &Options) -> Result<()> {
-    if opts.watch || opts.compare.is_some() || opts.normal16 {
+    if opts.watch
+        || opts.compare.is_some()
+        || !opts.depths.named.is_empty()
+        || opts.depths.every.is_some()
+    {
         return Err("--mcp takes only --threads".into());
     }
     if !opts.sets.is_empty() || !opts.bitmaps.is_empty() {
@@ -492,6 +496,9 @@ impl Server {
                 format!("no step {step}; there are {}", names.join(", "))
             })?;
             text += &format!("{step}, {:?}", found.kind);
+            if let Some(depth) = found.depth {
+                text += &format!(", {}-bit", depth.bits());
+            }
             if let Some([low, mean, high]) = found.values {
                 text += &format!(", {low:.3} to {high:.3}, mean {mean:.3}");
             }
@@ -580,52 +587,95 @@ impl Server {
         let path = args.required("path")?;
         let width = args.size("size", 16, 8192)?.unwrap_or(2048);
         let height = args.size("height", 16, 8192)?.unwrap_or(width);
-        let deep = match args.number("normal_bits")? {
-            None | Some(16.) => true,
-            Some(8.) => false,
-            Some(_) => return Err("normal_bits is 8 or 16".into()),
-        };
         let source = self.folder.read(path)?;
         let mut session = self.load(path, &args.set()?)?;
         let steps = session.steps(CHECK_SIZE, CHECK_SIZE)?;
+        let extra = args.steps(&steps)?;
         let missing = missing(&steps);
-        if !missing.is_empty() {
-            return Err(format!("not a complete material: it misses {missing}").into());
+        // Without the maps of a material, chosen steps are saved alone.
+        let maps = match missing.is_empty() {
+            true => session.maps(),
+            false if !extra.is_empty() => vec![],
+            false => {
+                return Err(format!(
+                    "not a complete material: it misses {missing}. Name steps to save those alone"
+                )
+                .into());
+            }
+        };
+        let extra: Vec<_> = extra
+            .into_iter()
+            .filter(|step| !maps.contains(step))
+            .collect();
+        if !maps.is_empty() && extra.contains(&"preview") {
+            return Err(
+                "preview is the name of the lit picture; rename that step to save it".into(),
+            );
         }
-        let (maps, manifest) = (session.maps(), session.manifest(width, height, deep));
-        let run = session.evaluate_outputs(&maps, width, height)?;
-        let material = export::Material::new(&run)?.with_normal16(deep);
+        let depths = args.depths(|name| maps.contains(&name) || extra.contains(&name))?;
+        let manifest = session.manifest(width, height, &depths);
+        let targets: Vec<_> = maps.iter().chain(&extra).copied().collect();
+        let run = session.evaluate_outputs(&targets, width, height)?;
+        // Every image is ready to compute before anything is written.
+        let material = match maps.is_empty() {
+            true => None,
+            false => Some(export::Material::new(&run)?.with_depths(depths.clone())),
+        };
+        let steps_only = extra.iter().map(|step| {
+            let depth = depths.of(step, run.depth(step));
+            (*step, export::field(&run, step, depth))
+        });
         let (dir, name) = self.folder.export(path)?;
         let mut files = vec![];
         let result = (|| -> Result<()> {
-            for (map, image) in material.images() {
-                files.push(format!("{map}.png"));
-                write(&dir.join(&files[files.len() - 1]), image)?;
+            let mut save = |name: &str, image: Image| {
+                let file = format!("{name}.png");
+                let bits = match image.format {
+                    Format::Gray8 | Format::Rgb8 => 8,
+                    Format::Gray16 | Format::Rgb16 => 16,
+                };
+                files.push((file, bits));
+                write(&dir.join(&files[files.len() - 1].0), image)
+            };
+            for (name, image) in material.iter().flat_map(|m| m.images()) {
+                save(name, image)?;
+            }
+            for (name, image) in steps_only {
+                save(name, image?)?;
             }
             fs::write(dir.join("source.matdesk"), &source)?;
-            // Last, so that it marks a complete export.
-            fs::write(dir.join("material.json"), &manifest)?;
+            if material.is_some() {
+                // Last, so that it marks a complete export.
+                fs::write(dir.join("material.json"), &manifest)?;
+            }
             Ok(())
         })();
         if let Err(e) = result {
             // Only what this call made. The directory is new and nobody else knows it yet.
-            for file in files
-                .iter()
-                .map(String::as_str)
-                .chain(["source.matdesk", "material.json"])
-            {
+            let made = files.iter().map(|(file, _)| file.as_str());
+            for file in made.chain(["source.matdesk", "material.json"]) {
                 let _ = fs::remove_file(dir.join(file));
             }
             let _ = fs::remove_dir(&dir);
             return Err(format!("export failed, nothing was kept: {e}").into());
         }
+        let list: Vec<_> = files
+            .iter()
+            .map(|(file, bits)| format!("{file} ({bits}-bit)"))
+            .collect();
         let mut text = format!(
-            "Exported {width}x{height} to {name}\nFull path: {}\n{}, material.json, source.matdesk\n\
-             Normal map: {} bits, OpenGL (green up). Load every map except base_color, emissive and preview as non-color data.\n",
+            "Exported {width}x{height} to {name}\nFull path: {}\n{}, source.matdesk{}\n",
             dir.display(),
-            files.join(", "),
-            if deep { 16 } else { 8 },
+            list.join(", "),
+            if maps.is_empty() {
+                ""
+            } else {
+                ", material.json"
+            },
         );
+        if !maps.is_empty() {
+            text += "Normal map: OpenGL (green up). Load every map except base_color, emissive and preview as non-color data.\n";
+        }
         for warning in &steps.warnings {
             text += &format!("warning: {warning}\n");
         }
@@ -739,6 +789,58 @@ impl<'a> Arguments<'a> {
             _ => None,
         }
         .ok_or_else(|| "center is [x, y] with both from 0 to 1".into())
+    }
+    fn steps<'s>(&'s self, known: &matdesk::Steps) -> Result<Vec<&'s str>> {
+        let Some(list) = self.get("steps") else {
+            return Ok(vec![]);
+        };
+        let Value::Array(list) = list else {
+            return Err("steps is a list of names".into());
+        };
+        let mut names: Vec<&str> = vec![];
+        for name in list {
+            let name = name.as_str().ok_or("steps is a list of names")?;
+            if !known
+                .steps
+                .iter()
+                .any(|s| s.name == name && s.values.is_some())
+            {
+                return Err(format!("no step {name} that can be saved as a picture").into());
+            }
+            if !names.contains(&name) {
+                names.push(name);
+            }
+        }
+        Ok(names)
+    }
+    fn depths(&self, saved: impl Fn(&str) -> bool) -> Result<Depths> {
+        let depth = |key: &str, value: &Value| {
+            value
+                .as_f64()
+                .filter(|bits| [8., 16.].contains(bits))
+                .and_then(|bits| Depth::new(bits as u64))
+                .ok_or_else(|| format!("{key}: PNG files have 8 or 16 bits"))
+        };
+        let mut depths = Depths {
+            fine_normals: true,
+            ..Depths::default()
+        };
+        if let Some(value) = self.get("bits") {
+            depths.every = Some(depth("bits", value)?);
+        }
+        match self.get("map_bits") {
+            None => (),
+            Some(Value::Object(members)) => {
+                for (name, value) in members {
+                    if !saved(name) {
+                        return Err(format!("map_bits: this export has no {name}").into());
+                    }
+                    depths.named.insert(name.clone(), depth(name, value)?);
+                }
+            }
+            Some(_) => return Err("map_bits is an object such as {\"roughness\": 16}".into()),
+        }
+        Ok(depths)
     }
     fn set(&self) -> Result<Vec<(String, String)>> {
         match self.get("set") {

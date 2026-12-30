@@ -1,6 +1,6 @@
 //! Every step of a graph at a glance: one picture, numbers and likely mistakes.
 use crate::{
-    Error, Kind, Run, Session,
+    Depth, Error, Kind, Run, Session,
     export::{self, Format, Image},
     json, label,
 };
@@ -58,6 +58,8 @@ pub struct Step {
     pub kind: Kind,
     /// Lowest, mean and highest value over all channels. `None` for paths and layouts.
     pub values: Option<[f32; 3]>,
+    /// Set by the graph. `None` is the usual 32-bit float.
+    pub depth: Option<Depth>,
 }
 
 #[derive(Debug)]
@@ -212,6 +214,7 @@ impl Session {
                 line: s.origin.as_ref().map(|o| o.line),
                 kind: self.graph().kind(&s.name),
                 values: None,
+                depth: self.graph().depth(&s.name),
             })
             .collect();
         steps.sort_by_key(|s| s.line);
@@ -398,10 +401,12 @@ impl Steps {
             json::string(out, &format!("{:?}", s.kind).to_ascii_lowercase());
             match s.values {
                 Some([low, mean, high]) => {
-                    out.push_str(&format!(",\"low\":{low},\"mean\":{mean},\"high\":{high}}}"))
+                    out.push_str(&format!(",\"low\":{low},\"mean\":{mean},\"high\":{high}"))
                 }
-                None => out.push_str(",\"low\":null,\"mean\":null,\"high\":null}"),
+                None => out.push_str(",\"low\":null,\"mean\":null,\"high\":null"),
             }
+            let bits = s.depth.map(|d| d.bits() as usize);
+            out.push_str(&format!(",\"bits\":{}}}", number(bits)));
         });
         out.push_str(",\"warnings\":");
         json::array(&mut out, &self.warnings, |out, w| {
@@ -416,6 +421,9 @@ impl fmt::Display for Steps {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         for s in &self.steps {
             write!(f, "{} {:?}", s.name, s.kind)?;
+            if let Some(depth) = s.depth {
+                write!(f, " {}-bit", depth.bits())?;
+            }
             match s.values {
                 Some([low, _, high]) if low == high => writeln!(f, " = {}", short(low))?,
                 Some([low, mean, high]) => {

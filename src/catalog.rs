@@ -49,6 +49,7 @@ impl NodeInfo {
     pub fn rules(&self) -> &'static str {
         match self.name {
             "min" | "max" => "2..=66 fields",
+            "bits" => "to is 8, 16 or 32",
             "clamp" => "min <= max",
             "smoothstep" | "histogram_compress" | "histogram_band" => "low <= high",
             "remap" => "from_min != from_max",
