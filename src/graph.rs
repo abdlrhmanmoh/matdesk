@@ -3,6 +3,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use crate::cache::{Cache, Key, TARGET};
+use crate::operation::Family;
 use crate::pbr::{Kind, RgbField, Value};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -48,6 +49,7 @@ pub enum BevelProfile {
 /// Scalar, linear color or tangent normal fields. Constants broadcast across the run domain;
 /// they and whatever follows from them alone are stored as one value.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub enum Node {
     PixelProcessor {
         input: String,
@@ -911,7 +913,7 @@ impl Graph {
             if outputs_only && targets.contains(&i) {
                 TARGET
             } else {
-                self.nodes[i].node.cost()
+                self.nodes[i].node.traits().cost
             }
         };
         let hit = |i: usize| cache.as_deref()?.get(key(i)?);
@@ -1011,9 +1013,6 @@ impl Graph {
                 Value::Region(r) if self.kinds[i] == Kind::Gray => Value::Gray(r.preview()),
                 _ => return Ok(Arc::clone(&run.fields[key.as_str()])),
             },
-            Node::FloodFill { .. } | Node::RegionRandom { .. } => {
-                self.kernel(i, width, height, run)?
-            }
             node => match node.texels(run) {
                 Some(texels) => self.kernel(i, 1, 1, &texels)?.spread(width, height)?,
                 None => self.kernel(i, width, height, run)?,
@@ -1038,144 +1037,95 @@ impl Graph {
     fn kernel(&self, i: usize, width: u32, height: u32, run: &Run<'_>) -> Result<Value, Error> {
         let node = self.nodes[i].node.as_ref();
         let gray = |k: &str| run.get(k).unwrap();
-        let region = |key: &str| run.region(key).unwrap();
-        let input = |key: &String| gray(key).pixels();
-        if let Node::NearestSource { mask, source } = node {
-            return crate::stone::nearest_source(gray(mask), &run.fields[source.as_str()]);
-        }
-        if let Some(value) = crate::path::evaluate(node, width, height, run)? {
-            return Ok(value);
-        }
-        if matches!(
-            node,
-            Node::PatternProcessor { .. }
-                | Node::GridLayout { .. }
-                | Node::ScatterLayout { .. }
-                | Node::CurveLayout { .. }
-                | Node::Splatter { .. }
-        ) {
-            return node.scatter(width, height, run);
-        }
-        if let Some(value) = crate::adjust::evaluate(node, width, height, run)? {
-            return Ok(value);
-        }
-        if let Some(value) = crate::transform::evaluate(node, width, height, run)? {
-            return Ok(value);
-        }
-        if !matches!(self.kinds[i], Kind::Gray | Kind::Region) {
-            return node.rgb_value(width, height, run);
-        }
-        let field = match node {
-            Node::PixelProcessor {
-                input,
-                seed,
-                program,
-            } => crate::processor::pixels(gray(input), width, height, *seed, program)?,
-            Node::PatternProcessor { .. }
-            | Node::GridLayout { .. }
-            | Node::ScatterLayout { .. }
-            | Node::Splatter { .. }
-            | Node::Rgb(_)
-            | Node::GradientMap { .. }
-            | Node::NormalEncode { .. }
-            | Node::NormalDecode { .. }
-            | Node::NormalMix { .. }
-            | Node::NormalCombine { .. }
-            | Node::SobelNormal { .. }
-            | Node::RgbChannels { .. }
-            | Node::Sample { .. }
-            | Node::AspectNormal { .. }
-            | Node::Normal { .. } => unreachable!(),
-            Node::Channel { input, component } => {
-                let color = run.color(input).unwrap().pixels();
-                Field::generate(width, height, |i| color[i][*component as usize])?
+        Ok(match node.traits().family {
+            Family::Source => unreachable!("resolved without a kernel"),
+            Family::Scalar => scalar(node, width, height, run)?,
+            Family::Color => node.rgb_value(width, height, run)?,
+            Family::Material if self.kinds[i] == Kind::Color => {
+                node.rgb_value(width, height, run)?
             }
-            Node::Ao { input, scale } | Node::Curvature { input, scale } => {
-                crate::pbr::relief(gray(input), *scale, 1., matches!(node, Node::Ao { .. }))?
-            }
-            Node::AspectRelief {
-                input,
-                scale,
-                aspect,
-                ao,
-            } => crate::pbr::relief(gray(input), *scale, *aspect, *ao)?,
-            Node::Cells { .. }
-            | Node::Distance { .. }
-            | Node::Bevel { .. }
-            | Node::AdvancedBevel { .. }
-            | Node::EdgeDetect { .. }
-            | Node::AxialEdges { .. }
-            | Node::SlopeWarp { .. }
-            | Node::SlopeExtrema { .. }
-            | Node::SlopeBlur { .. }
-            | Node::HistogramScan { .. } => node.stone(width, height, gray)?,
-            Node::FloodFill { input } => return Ok(Value::Region(Regions::fill(gray(input))?)),
-            Node::RegionRandom { input, seed } => region(input).shade(*seed)?,
-            Node::RegionArea { input } => region(input).area()?,
-            Node::RegionStat {
-                input,
-                source,
-                mode,
-            } => region(input).stat(gray(source), *mode)?,
-            Node::RegionGradient { input, degrees } => region(input).gradient(*degrees)?,
-            Node::RegionMap { input, pattern } => region(input).map(gray(pattern))?,
-            Node::Wave { .. }
-            | Node::Circle { .. }
-            | Node::RoundedBox { .. }
-            | Node::Fbm { .. }
-            | Node::Levels { .. }
-            | Node::HeightMask { .. }
-            | Node::Blend { .. }
-            | Node::Blur { .. }
-            | Node::Warp { .. }
-            | Node::FlowWarp { .. }
-            | Node::DirectionalBlur { .. }
-            | Node::DirectionalWarp { .. } => node.material(width, height, gray)?,
-            Node::Vertical => Field::generate(width, height, |i| {
-                ((i / width as usize) as f32 + 0.5) / height as f32
-            })?,
-            Node::Random { x, y, seed } => {
-                Field::pointwise(width, height, [input(x), input(y)], |[x, y]| {
-                    let index = |a: f32| a.floor() as i32 as u32 as u64;
-                    crate::field::random(*seed, index(x) << 32 | index(y))
-                })?
-            }
-            Node::GradientNoise {
-                seed,
-                periods,
-                octaves,
-            } => crate::gradient::render(width, height, *seed, *periods, *octaves)?,
-            Node::Gradient => Field::generate(width, height, |i| {
-                ((i % width as usize) as f32 + 0.5) / width as f32
-            })?,
-            Node::Invert(key) => {
-                let a = input(key);
-                Field::pointwise(width, height, [a], |[a]| 1. - a)?
-            }
-            Node::Noise(noise) => noise.render(width, height)?,
-            Node::Bitmap(_) => unreachable!("bitmap evaluated directly"),
-            Node::Constant(x) => Field::generate(width, height, |_| *x)?,
-            Node::Subtract(a, b) | Node::Add(a, b) | Node::Multiply(a, b) => {
-                let (a, b) = (input(a), input(b));
-                let inputs = [a, b];
-                match node {
-                    Node::Subtract(..) => Field::pointwise(width, height, inputs, |[a, b]| a - b)?,
-                    Node::Add(..) => Field::pointwise(width, height, inputs, |[a, b]| a + b)?,
-                    _ => Field::pointwise(width, height, inputs, |[a, b]| a * b)?,
+            Family::Material => Value::Gray(node.material(width, height, gray)?),
+            Family::Stone => match node {
+                Node::NearestSource { mask, source } => {
+                    crate::stone::nearest_source(gray(mask), &run.fields[source.as_str()])?
                 }
-            }
-            Node::Clamp {
-                input: key,
-                min,
-                max,
-            } => {
-                let values = input(key);
-                Field::pointwise(width, height, [values], |[a]| a.clamp(*min, *max))?
-            }
-            _ => unreachable!("extension node handled before scalar dispatch"),
-        };
-        Ok(Value::Gray(field))
+                _ => Value::Gray(node.stone(width, height, gray)?),
+            },
+            Family::Region => Value::Gray(crate::region::evaluate(node, run)?),
+            Family::Adjust => crate::adjust::evaluate(node, width, height, run)?,
+            Family::Transform => crate::transform::evaluate(node, width, height, run)?,
+            Family::Path => crate::path::evaluate(node, width, height, run)?,
+            Family::Scatter => node.scatter(width, height, run)?,
+        })
     }
+}
+
+fn scalar(node: &Node, width: u32, height: u32, run: &Run) -> Result<Value, Error> {
+    let gray = |k: &str| run.get(k).unwrap();
+    let input = |key: &String| gray(key).pixels();
+    let field = match node {
+        Node::PixelProcessor {
+            input,
+            seed,
+            program,
+        } => crate::processor::pixels(gray(input), width, height, *seed, program)?,
+        Node::Channel { input, component } => {
+            let color = run.color(input).unwrap().pixels();
+            Field::generate(width, height, |i| color[i][*component as usize])?
+        }
+        Node::Ao { input, scale } | Node::Curvature { input, scale } => {
+            crate::pbr::relief(gray(input), *scale, 1., matches!(node, Node::Ao { .. }))?
+        }
+        Node::AspectRelief {
+            input,
+            scale,
+            aspect,
+            ao,
+        } => crate::pbr::relief(gray(input), *scale, *aspect, *ao)?,
+        Node::FloodFill { input } => return Ok(Value::Region(Regions::fill(gray(input))?)),
+        Node::Vertical => Field::generate(width, height, |i| {
+            ((i / width as usize) as f32 + 0.5) / height as f32
+        })?,
+        Node::Random { x, y, seed } => {
+            Field::pointwise(width, height, [input(x), input(y)], |[x, y]| {
+                let index = |a: f32| a.floor() as i32 as u32 as u64;
+                crate::field::random(*seed, index(x) << 32 | index(y))
+            })?
+        }
+        Node::GradientNoise {
+            seed,
+            periods,
+            octaves,
+        } => crate::gradient::render(width, height, *seed, *periods, *octaves)?,
+        Node::Gradient => Field::generate(width, height, |i| {
+            ((i % width as usize) as f32 + 0.5) / width as f32
+        })?,
+        Node::Invert(key) => {
+            let a = input(key);
+            Field::pointwise(width, height, [a], |[a]| 1. - a)?
+        }
+        Node::Noise(noise) => noise.render(width, height)?,
+        Node::Constant(x) => Field::generate(width, height, |_| *x)?,
+        Node::Subtract(a, b) | Node::Add(a, b) | Node::Multiply(a, b) => {
+            let (a, b) = (input(a), input(b));
+            let inputs = [a, b];
+            match node {
+                Node::Subtract(..) => Field::pointwise(width, height, inputs, |[a, b]| a - b)?,
+                Node::Add(..) => Field::pointwise(width, height, inputs, |[a, b]| a + b)?,
+                _ => Field::pointwise(width, height, inputs, |[a, b]| a * b)?,
+            }
+        }
+        Node::Clamp {
+            input: key,
+            min,
+            max,
+        } => {
+            let values = input(key);
+            Field::pointwise(width, height, [values], |[a]| a.clamp(*min, *max))?
+        }
+        _ => unreachable!("not a scalar operation"),
+    };
+    Ok(Value::Gray(field))
 }
 
 #[cfg(test)]
