@@ -25,11 +25,13 @@ cargo build --release --example material_bench --bin matdesk
 mkdir target/phase2
 python scripts/benchmark.py target/phase2/workers-raw.csv --domains 384x256 512x512 --workers 1 4 default --edits > target/phase2/workers.csv
 python scripts/benchmark.py target/phase2/scale-raw.csv --domains 1024x1024 2048x2048 > target/phase2/scale.csv
+# Released recipe worker sweep:
+python scripts/benchmark.py target/phase2/recipes-raw.csv --graphs oak marble concrete --domains 384x256 512x512 --workers 1 4 default > target/phase2/recipes.csv
 # Optional high-memory stress check, NOT a timing distribution:
 python scripts/benchmark.py target/phase2/stress-raw.csv --domains 4096x4096 --trials 1 > target/phase2/stress.csv
 ```
 
-The first command sequence compares worker limits and edits at preview sizes. The second scales the default configuration. Pass `--graphs wall` or `--graphs trim` to isolate the [compact wall](../examples/brick_wall/compact.matdesk) or [braided trim](../examples/curve_map.matdesk). Avoid concurrent renders. The memory-intensive verification pass compares cold and warm float bits and reports changed maps on stderr; it runs in its own process, outside timing and RSS measurements.
+The first command sequence compares worker limits and edits at preview sizes. The second scales the default configuration. Pass `--graphs wall` or `--graphs trim` to isolate the [compact wall](../examples/brick_wall/compact.matdesk) or [braided trim](../examples/curve_map.matdesk). The default graph selection remains wall and trim so the original baseline command stays comparable. Avoid concurrent renders. The memory-intensive verification pass compares cold and warm float bits and reports changed maps on stderr; it runs in its own process, outside timing and RSS measurements.
 
 Each timed session starts empty, loads defaults and evaluates all targets twice. Each edit case repeats that setup in a new session before timing `load_with_parameters` plus evaluation. No previous edit can prime the cache. The `threads` column gives the resolved worker **limit**, not a guarantee of occupancy. `hits` and `evaluated` count visited names, not distinct kernels. Peak RSS is a process high-water mark, shared by load/cold/warm rows; an edit's peak includes setup. For export it is the maximum across measured child processes. Values include runtime overhead and may reflect the launcher's RSS floor for small jobs. Export writes to a temporary directory without forcing a disk flush. Raw rows retain nanoseconds and KiB, summaries use milliseconds and MiB.
 
@@ -68,3 +70,19 @@ Wall edits at 512² with eight workers, including reload:
 The 4096² stress check exposed a cache limit. The five non-uniform targets alone need 576 MiB (two RGB and three gray f32 fields), more than the 512 MiB default. The unchanged wall request evaluated 186 names and trim evaluated 23. A larger configured budget is worth measuring before changing eviction policy. The CSV's single-sample rows are observations only; their median and p95 columns have no statistical meaning.
 
 Worker comparisons and edit timings were limited to preview sizes to keep the run bounded. The larger domains use the default limit and unedited recipes. These local results are comparison points, not speed targets.
+
+### 2E.1 · Oak, marble and concrete preview matrix
+
+Measured 2026-12-30 (UTC host clock) on the 2D.1 host, engine at `c1c7ccb`, with the released recipes and harness. Standard release profile, six PBR targets, 512 MiB session cache, default limit 8 workers, 20 trials. The [raw trial rows](measurements/recipes-raw.csv) and [summaries](measurements/recipes.csv) cover 384×256 and 512² with 1, 4 and 8 workers. The larger 1024² and 2048² recipe domains remain for the profiling step; no 4096² recipe stress run was attempted.
+
+Selected 512² results with eight workers, median / p95 in milliseconds:
+
+| Material | Cold | Warm | Fresh export | Session peak MiB | Export peak MiB |
+|---|---:|---:|---:|---:|---:|
+| Oak | 141.96 / 143.57 | .144 / .150 | 181.63 / 187.13 | 212.7 | 214.2 |
+| Marble | 119.70 / 122.47 | .103 / .108 | 158.35 / 160.18 | 146.6 | 148.5 |
+| Concrete | 129.48 / 133.13 | .089 / .098 | 167.58 / 171.09 | 140.7 | 142.5 |
+
+Reducing the worker limit from eight to one raised 512² median cold time from 141.96 to 245.52 ms for oak, 119.70 to 276.33 ms for marble, and 129.48 to 347.92 ms for concrete. Every warm request resolved all six targets with 6 hits and 0 evaluated nodes. At 384×256 with eight workers, median cold times were 54.87, 46.27 and 46.39 ms for oak, marble and concrete. Oak retains the largest cache footprint because its board layout, fibers and masks produce more field values.
+
+The recipe exports matched decoded PNGs across worker limits. The [recipe tests](../tests/recipes.rs) separately verify worker independence and that a color-only control (`stain`, `pigment`, `dust`) reuses unaffected relief.

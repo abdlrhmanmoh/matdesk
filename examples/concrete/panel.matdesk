@@ -1,0 +1,30 @@
+# Cast concrete: connected shrinkage cracks, chipped edges and exposed aggregate.
+matdesk 1
+graph Concrete(seed=93,width=.016,depth=.27,wear=.7,aggregate=.8,dust=.6,aspect=1)
+import "../materials/fractures.matdesk"
+import "../materials/palette.matdesk"
+
+network = @Fractures(seed=$seed,width=$width,depth=$depth,wear=$wear)
+out crack = network.crack
+out branches = network.branches
+out chips = network.chips
+
+# Two grain scales; irregular larger pieces emerge through patches of cement.
+cast = fbm(51,7,7,5)-.5
+grit = gradient_noise(59,102,102,3)-.5
+fine = noise(60,423,423)-.5
+pits = smoothstep(grit+fine*.3,.25,.41)
+pebbles = cells(19,65,65,.95) | warp(grit,fine,.003)
+exposed = smoothstep(pebbles,.045,.14)*smoothstep(cast+chips*.44,-.035,.17)*clamp($aggregate,0,1)
+out aggregate = exposed
+
+# The same masks drive albedo and shallow relief; dust is color only.
+tone = .54+cast*.52+grit*.29+fine*.19-pits*.41-aggregate*.15-chips*.21
+cement = tone | @Palette(shadow=srgb(63,62,58),middle=srgb(145,142,134),light=srgb(211,209,200),pivot=.48,ease=.24)
+finish = blend(cement,srgb(207,192,163),network.shoulder*$dust*.71)
+out base_color = blend(finish,srgb(45,39,33),max(network.primary,branches*.69))
+out height = network.height+cast*.085+grit*.044+fine*.022-pits*.046+aggregate*.026 | clamp(0,1)
+out normal = normal(height,.014,filter=sobel,aspect=$aspect)
+out ao = ao(height,.021,aspect=$aspect)
+out roughness = .8+crack*.12+grit*.095-aggregate*.1 | clamp(0,1)
+out metallic = 0

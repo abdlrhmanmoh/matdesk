@@ -9,6 +9,9 @@ from PIL import Image
 MAPS = {
     'processors': ('height', 'base_color'),
     'curve_map': ('height', 'base_color', 'normal', 'ao', 'roughness'),
+    'oak/planks': ('height', 'base_color', 'normal'),
+    'marble/slab': ('height', 'base_color', 'normal'),
+    'concrete/panel': ('height', 'base_color', 'normal'),
 }
 with tempfile.TemporaryDirectory() as tmp:
     output = Path(tmp) / 'map.png'

@@ -1,6 +1,6 @@
 # Visual regression checks
 
-The [baseline](visual-baseline.txt) records decoded display pixels (Linux x86-64, rustc 1.100.1). The six original height checks from `72fd8a5` matched exactly when the suite expanded at `aaf214c`. Both examples cover height and base color; trim also covers normal, AO and roughness. It covers the [processor](../examples/processors.matdesk) and [trim](../examples/curve_map.matdesk) at 384×256, 512² and 2048². These checks are not timings or speed targets.
+The [baseline](visual-baseline.txt) records decoded display pixels (Linux x86-64, rustc 1.100.1). The six original height checks from `72fd8a5` matched exactly when the suite expanded at `aaf214c`; those 21 processor and trim checks remain unchanged. The suite now has 48 output/domain checks: the [processor](../examples/processors.matdesk) and [trim](../examples/curve_map.matdesk), plus height, base color and normal for [oak](../examples/oak/planks.matdesk), [marble](../examples/marble/slab.matdesk) and [concrete](../examples/concrete/panel.matdesk) at 384×256, 512² and 2048². These checks are not timings or speed targets.
 
 From the root, with Python 3 and Pillow installed:
 

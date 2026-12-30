@@ -31,7 +31,7 @@ For each task, inspect the current implementation and tests, try an editable gra
 
 ## 2E · Material library
 
-- [ ] **2E.1 — First releases (planned).** Build oak planks, white marble and cracked concrete after 2A.1–3 and 2B.1–2. Apply the [material acceptance checklist](material-library.md) to each. Add the graphs to the real-material benchmark set.
+- [x] **2E.1 — First releases.** [Oak planks](../examples/oak/README.md), [white marble](../examples/marble/README.md) and [cracked concrete](../examples/concrete/README.md) apply the [material acceptance checklist](material-library.md), have reviewed previews and [visual baselines](visual-regression.md), and pass [recipe tests](../tests/recipes.rs). [Worker sweeps](benchmarks.md#results-log) cover 384×256 and 512²; larger domains and stress runs remain for 2D.2.
 - [ ] **2E.2 — Expansion (proposed).** Use terrazzo and gravel to validate 2C, then prioritize the remaining recipes by the distinct workflow each demonstrates. Keep reusable generators separate from finished examples.
 
 ## Shared acceptance checks

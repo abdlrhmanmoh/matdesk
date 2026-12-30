@@ -1,0 +1,26 @@
+# Honed white marble. Mineral color and surface relief are independent.
+matdesk 1
+graph Marble(seed=47,width=.014,bend=.23,branches=.65,pigment=.88,relief=.38,polish=.65,aspect=1)
+import "../materials/mineral_veins.matdesk"
+import "../materials/palette.matdesk"
+
+stone = @MineralVeins(seed=$seed,width=$width,bend=$bend,branches=$branches)
+out veins = stone.veins
+out cloud = stone.cloud
+out secondary = stone.branches
+crystals = gradient_noise(72,134,134,2)-.5
+haze = fbm(75,14,14,4)-.5
+
+# Give the body a cool translucent-looking mottling and a warm inclusion rim.
+tone = cloud+haze*.32+crystals*.08 | clamp(0,1)
+body = tone | @Palette(shadow=srgb(190,195,201),middle=srgb(225,224,218),light=srgb(248,246,240),ease=.46)
+mineral = cloud | @Palette(shadow=srgb(51,58,66),middle=srgb(107,113,122),light=srgb(176,173,164))
+rim = max(0,stone.halo-stone.core)*smoothstep(haze,.06,.3)
+washed = blend(body,srgb(191,157,108),rim*$pigment*.36)
+out base_color = blend(washed,mineral,veins*$pigment)
+
+out height = .52+(cloud-.5)*.021+crystals*.006-veins*$relief*.084 | clamp(0,1)
+out normal = normal(height,.006,filter=sobel,aspect=$aspect)
+out ao = ao(height,.006,aspect=$aspect)
+out roughness = .49-$polish*.36+veins*.085+crystals*.036 | clamp(.1,1)
+out metallic = 0
