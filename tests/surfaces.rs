@@ -1,0 +1,133 @@
+//! Ready-made surfaces, weaves and sheet metal: bounded, seamless and complete materials.
+use matdesk::Session;
+
+const N: usize = 256;
+
+fn plane(text: &str, port: &str, size: usize) -> Vec<f32> {
+    let mut s = Session::default();
+    s.apply(text).unwrap();
+    let run = s.evaluate(&[port], size as u32, size as u32).unwrap();
+    run.get(port).unwrap().pixels().to_vec()
+}
+
+/// Largest mean step between neighboring columns and rows inside, and the ones at the seams.
+fn steps(field: &[f32]) -> [(f32, f32); 2] {
+    let line = |f: &dyn Fn(usize, usize) -> f32, at: usize| {
+        (0..N)
+            .map(|k| (f(at, k) - f((at + 1) % N, k)).abs())
+            .sum::<f32>()
+            / N as f32
+    };
+    let column = |x: usize, y: usize| field[y * N + x];
+    let row = |y: usize, x: usize| field[y * N + x];
+    let widest =
+        |f: &dyn Fn(usize, usize) -> f32| (0..N - 1).map(|i| line(f, i)).fold(0., f32::max);
+    [
+        (line(&column, N - 1), widest(&column)),
+        (line(&row, N - 1), widest(&row)),
+    ]
+}
+
+#[test]
+fn surfaces_are_bounded_and_tile() {
+    for call in [
+        "@Aggregate(count=1500,size=.06)",
+        "@Gravel(count=900,size=.08)",
+        "@Leather(columns=20,rows=15)",
+        "@Plaster(trowel=.3)",
+        "@Cloth(repeats=8)",
+        "@Cloth(repeats=5,over=3,under=1)",
+        "@Cloth(repeats=4,over=4,under=1,step=2)",
+        "@Knit(columns=9,rows=13)",
+        "@Perforated()",
+        "@Perforated(slot=3,columns=5,rows=12,size=.8)",
+        "@TreadPlate(repeats=5)",
+        "@Corrugated(panels=2)",
+        "@Corrugated(square=1)",
+        "@WireMesh()",
+    ] {
+        let height = plane(&format!("p={call}"), "p.height", N);
+        assert!(height.iter().all(|h| (0.0..=1.0).contains(h)), "{call}");
+        let mean = height.iter().sum::<f32>() / height.len() as f32;
+        assert!((0.03..0.97).contains(&mean), "{call} {mean}");
+        for (seam, inside) in steps(&height) {
+            assert!(seam <= inside * 1.15, "{call} {seam} {inside}");
+        }
+    }
+}
+
+/// A thread that passes over `over` crossings and under `under` shows about that share of the
+/// cloth, less where it bends down early.
+#[test]
+fn weave_shares_follow_over_and_under() {
+    for (over, under, step) in [(1, 1, 1), (2, 2, 1), (3, 1, 1), (4, 1, 2)] {
+        let call = format!("p=@Cloth(over={over},under={under},step={step},repeats=8,slub=0)");
+        let warp = plane(&call, "p.warp", N);
+        let share = warp.iter().sum::<f32>() / warp.len() as f32;
+        let expected = over as f32 / (over + under) as f32;
+        assert!((share - expected).abs() < 0.12, "{call} {share}");
+    }
+}
+
+#[test]
+fn holes_and_gaps_match_their_size() {
+    let hole = plane("p=@Perforated(columns=4,rows=4,size=.5)", "p.hole", N);
+    let share = hole.iter().sum::<f32>() / hole.len() as f32;
+    assert!(
+        (share - std::f32::consts::PI * 0.0625).abs() < 0.01,
+        "{share}"
+    );
+    let gap = plane("p=@WireMesh(columns=4,rows=4,wire=.3)", "p.gap", N);
+    let share = gap.iter().sum::<f32>() / gap.len() as f32;
+    assert!((share - 0.49).abs() < 0.03, "{share}");
+}
+
+/// Boards show different parts of the log, and the figure holds at another resolution.
+#[test]
+fn wood_differs_by_board_and_keeps_its_figure() {
+    let text = "p=@Planks(rows=4,pieces=1); w=@WoodGrain(id=p.id,px=p.px,py=p.py,board=.25)";
+    let small = plane(text, "w.late", 256);
+    let large = plane(text, "w.late", 512);
+    let mean = |f: &[f32], n: usize, row: usize| {
+        let h = n / 4;
+        f[row * h * n..(row + 1) * h * n].iter().sum::<f32>() / (h * n) as f32
+    };
+    let boards: Vec<f32> = (0..4).map(|r| mean(&small, 256, r)).collect();
+    for (row, value) in boards.iter().enumerate() {
+        assert!((value - mean(&large, 512, row)).abs() < 0.02, "{row}");
+    }
+    let (first, rest) = small.split_at(256 * 64);
+    let differ = first
+        .iter()
+        .zip(rest)
+        .filter(|(a, b)| (**a - **b).abs() > 0.2)
+        .count();
+    assert!(differ > first.len() / 20, "{differ}");
+}
+
+#[test]
+fn surface_materials_render_every_map() {
+    for name in [
+        "oak_floor",
+        "washed_concrete",
+        "gravel_ground",
+        "denim",
+        "worn_leather",
+        "tin_roof",
+    ] {
+        let mut s = Session::default();
+        s.load(format!("examples/{name}.matdesk")).unwrap();
+        let maps = [
+            "base_color",
+            "normal",
+            "ao",
+            "roughness",
+            "metallic",
+            "height",
+        ];
+        let run = s.evaluate(&maps, 128, 128).unwrap();
+        let height = run.get("height").unwrap().pixels();
+        let clipped = height.iter().filter(|h| **h == 0. || **h == 1.).count();
+        assert!(clipped < 330, "{name} {clipped}");
+    }
+}

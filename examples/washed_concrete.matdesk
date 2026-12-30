@@ -1,0 +1,22 @@
+# Concrete with its stones washed bare.
+matdesk 1
+graph WashedConcrete(
+  seed: int = 17 "Placement of the stones",
+  count: int 200..8192 = 4600 "Stones per tile",
+  size: number .01...06 = .024 "Largest stone",
+  washed: number 0..1 = .5 "How far the cement is washed away"
+)
+surface(width=.4,height=.4,depth=.004)
+a = @Aggregate(seed=$seed,count=$count,size=$size)
+skin = @Plaster(seed=$seed,trowel=.2,pits=.3)
+stones = gradient_stops(a.tone,0,srgb(58,58,58),.25,srgb(100,88,70),.5,srgb(124,96,70),.7,srgb(150,140,125),.85,srgb(200,150,80),.95,srgb(232,226,210))
+speckle = fractal(3,150,octaves=4,roughness=.8)
+cement = blend(srgb(116,108,92),srgb(80,73,62),speckle)
+show = a.mask*.92
+out height = blend(.3+(skin.height-.6)*.35,.3+a.height*(.15+$washed*.5),show)
+out normal = normal(height,$surface.scale,filter=sobel)
+out ao = occlusion(height,.012,$surface.scale)
+damp = @CavityDirt(height=height,depth=$surface.scale,reach=.01,amount=.4)
+out base_color = blend(blend(cement,stones,show),srgb(52,46,38),damp*.5)
+out roughness = blend(.88,.5+speckle*.25,show)
+out metallic = 0

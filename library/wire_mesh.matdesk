@@ -1,0 +1,24 @@
+# Round wires crossing over and under. gap is white between them. Counts per tile axis; even counts wrap.
+matdesk 1
+graph WireMesh(
+  columns: int 2..256 = 16 "Upright wires, even",
+  rows: int 2..256 = 16 "Lying wires, even",
+  wire: number .02...95 = .3 "Wire thickness in cell widths"
+)
+x = u()*$columns
+y = v()*$rows
+i = floor(x)
+j = floor(y)
+fx = x-i-.5
+fy = y-j-.5
+sign = modulo(i+j,2)*2-1
+climb_i = sign*sample(wave(1,0),fy*.5+.5,0)
+climb_j = -sign*sample(wave(1,0),fx*.5+.5,0)
+half = $wire*.5
+round_i = sqrt(clamp(1-fx*fx/(half*half),0,1))
+round_j = sqrt(clamp(1-fy*fy/(half*half),0,1))
+rise_i = (round_i*.5+climb_i*.25+.25)*smoothstep(round_i,0,.12)
+rise_j = (round_j*.5+climb_j*.25+.25)*smoothstep(round_j,0,.12)
+out upright = smoothstep(rise_i-rise_j,-.01,.01)
+out gap = 1-smoothstep(max(round_i,round_j),0,.12)
+out height = max(rise_i,rise_j)

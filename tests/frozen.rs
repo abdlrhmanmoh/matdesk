@@ -62,11 +62,16 @@ fn varied(entry: &Entry) -> String {
             };
             let default: f64 = default.parse().unwrap();
             let range = i.range.unwrap_or(matdesk::NumberRange::at_least(0.));
-            let value = [default * 0.7 + 0.1, default + 1., default - 1.]
-                .into_iter()
-                .map(|x| if i.kind == "integer" { x.round() } else { x })
-                .find(|x| *x != default && range.contains(*x))
-                .unwrap();
+            let value = [
+                default * 0.7 + 0.1,
+                default + 1.,
+                default - 1.,
+                default * 0.8,
+            ]
+            .into_iter()
+            .map(|x| if i.kind == "integer" { x.round() } else { x })
+            .find(|x| *x != default && range.contains(*x))
+            .unwrap();
             format!("{}={value}", i.name)
         })
         .collect();

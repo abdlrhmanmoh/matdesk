@@ -1,0 +1,60 @@
+# Wood sawn from a log: arched growth rings, fibers, pores and knots that bend the grain. Feed id, px and py of Planks, Herringbone and the like.
+matdesk 1
+graph WoodGrain(
+  id:gray, px:gray, py:gray,
+  seed: int = 11 "Which part of the log each board shows",
+  rings: number 1..64 = 17 "Growth rings per board width",
+  arch: number 0..1 = .5 "0 for straight quarter-sawn grain, 1 for wide arches",
+  knots: number 0..1 = .35 "Share of knots",
+  ragged: number 0..1 = .5 "How far pores and fibers fray the rings; high for oak, low for pine",
+  fibers: int 16..1024 = 300 "Fibers across the tile",
+  board: number .002..1 = .125 "Board width in tile heights, 1 divided by rows"
+)
+out tone = random(id,5,$seed)
+# Slow bends are measured in board widths, so they look alike on any board.
+sx = px*.045+random(id,1,$seed)
+sy = py*.045+random(id,2,$seed)
+drift = sample(fractal(21,5,octaves=3),sx,sy)-.5
+dive = sample(fractal(22,7,octaves=4,roughness=.4),sx,sy)-.5
+ripple = sample(fractal(23,18,60,octaves=4),sx,sy)-.5
+
+# The plane of the board cuts the log at this distance from its heart.
+heart = (random(id,3,$seed)-.5)*(2.6-$arch*1.9)+drift*1.1
+depth = .1+random(id,4,$seed)*.55+dive*1.9*$arch+(random(id,6,$seed)-.5)*px*.16*$arch
+offset = py-heart
+from_heart = sqrt(offset*offset+depth*depth)
+
+# Knots: a branch pushes the rings around it apart.
+kx = px*.052+random(id,7,$seed)
+ky = py*.07+random(id,8,$seed)
+near = sample(voronoi(31,7,output=near),kx,ky)*2.05
+which = sample(voronoi(31,7,output=shade),kx,ky,nearest)
+has = smoothstep($knots*.75-which,0,.0001)
+size = (.45+fract(which*97)*.75)*has
+pull = near/max(size,.2)
+push = 1/(1+pull*pull*pull*pull*16+pull*pull*7)
+swelling = push*size*.62
+out knot = 1-smoothstep(near-size*(.085+ripple*.05),-.012,.022) | multiply(has)
+rim = 1-smoothstep(near-size*.15,-.02,.09) | multiply(has)
+
+# Fibers and pores follow the bent grain at the finest scale of the image.
+bend = (from_heart-swelling-abs(offset))*.25
+ux = px*$board+random(id,9,$seed)
+uy = (py+bend*push*2)*$board+random(id,10,$seed)
+fiber = sample(fractal(24,16,$fibers,octaves=3,roughness=.7),ux,uy)
+dash = sample(fractal(25,96,$fibers,octaves=2,roughness=.8),ux,uy)
+long = sample(fractal(26,2,36,octaves=5),ux,uy)
+
+reach = from_heart-swelling+ripple*.05+(fiber-.5)*.06*$ragged+(dash-.5)*.035*$ragged
+years = sample(fractal(27,24,1,octaves=2),reach*.21,.5)-.5
+turns = reach*$rings+years*1.7
+f = turns-floor(turns)
+# A ring darkens slowly through the year and ends sharply.
+out late = smoothstep(f,.42,.88)*(1-smoothstep(f,.9,1))*(1-push*.55)
+early = 1-smoothstep(abs(f-.08),.05,.3)
+out pores = smoothstep(dash,.53,.72)*(.35+early*.65*$ragged+.2)
+out fiber_tone = fiber
+out grain = .3+late*.3+(fiber-.5)*.3+(long-.5)*.32+pores*.3+push*.05+rim*.24+knot*.36+(tone-.5)*.22 | clamp(0,1)
+# Pale sapwood shows on boards cut near the bark.
+out sap = smoothstep(reach+long*.25,1.3,1.42)
+out height = .62+late*.09-pores*.26+(fiber-.5)*.16-knot*.07+(long-.5)*.05 | clamp(0,1)

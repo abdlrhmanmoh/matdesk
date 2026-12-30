@@ -1,0 +1,23 @@
+# Steel tread plate: raised lozenges in alternating directions. mask is white on them.
+matdesk 1
+graph TreadPlate(
+  repeats: int 1..64 = 6 "Pattern repeats per tile axis",
+  length: number .1..1 = .72 "Lozenge length",
+  width: number .02...6 = .2 "Lozenge width",
+  worn: number 0..1 = .3 "Rounded, polished tops"
+)
+x = (u()+v())*$repeats
+y = (v()-u())*$repeats
+i = floor(x)
+j = floor(y)
+turn = modulo(i+j,2)
+a = blend(x-i,y-j,turn)-.5
+b = blend(y-j,x-i,turn)-.5
+# Two arcs meeting in points.
+half = $length*.5
+r = (half*half+$width*$width*.25)/$width
+arc = abs(b)+r-$width*.5
+out edge = r-sqrt(a*a+arc*arc)
+out mask = smoothstep(edge,-.008,.008)
+rise = smoothstep(edge/(.05+$worn*.07),0,1)
+out height = .35+rise*(.5-$worn*.08)

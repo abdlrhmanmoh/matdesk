@@ -1,0 +1,51 @@
+# Woven yarn: over and under set the weave. 1/1 plain, 2/2 twill, 3/1 denim, 4/1 with step 2 satin.
+matdesk 1
+graph Cloth(
+  seed: int = 24 "Yarn variation",
+  repeats: int 1..256 = 24 "Weave repeats per tile axis; threads = repeats * (over+under)",
+  over: int 1..8 = 1 "Crossings a lengthwise thread stays on top",
+  under: int 1..8 = 1 "Crossings it stays below",
+  step: int 1..8 = 1 "Shift from one thread to the next",
+  slub: number 0..1 = .4 "Thick and thin yarn",
+  fuzz: number 0..1 = .4 "Loose fibers"
+)
+n = ($over+$under)*$repeats
+sway = (fractal($seed,5,octaves=5)-.5)*.5*$slub
+swing = (fractal($seed,6,octaves=5)-.5)*.5*$slub
+x = u()*n+sway
+y = v()*n+swing
+i = floor(x)
+j = floor(y)
+fx = x-i-.5
+fy = y-j-.5
+period = $over+$under
+here = smoothstep(modulo(i+j*$step,period)-$over,-.5,-.4) | invert()
+sidey = smoothstep(fy,-.0001,.0001)*2-1
+sidex = smoothstep(fx,-.0001,.0001)*2-1
+next_y = smoothstep(modulo(i+(j+sidey)*$step,period)-$over,-.5,-.4) | invert()
+next_x = smoothstep(modulo(i+sidex+j*$step,period)-$over,-.5,-.4) | invert()
+# Yarn swells and thins along its length, differently on each thread.
+long_i = random(modulo(i,n),0,$seed)
+long_j = random(modulo(j,n),1,$seed)
+swell_i = sample(fractal($seed,31,9,octaves=4),long_i,v())-.5
+swell_j = sample(fractal($seed,9,31,octaves=4),u(),long_j)-.5
+wide_i = .44+swell_i*.42*$slub
+wide_j = .44+swell_j*.42*$slub
+# Each thread climbs halfway to its neighbor crossing.
+ease_y = fy*fy*4
+ease_x = fx*fx*4
+lift_i = blend(here,(here+next_y)*.5,ease_y)
+lift_j = 1-blend(here,(here+next_x)*.5,ease_x)
+round_i = sqrt(clamp(1-fx*fx/(wide_i*wide_i),0,1))
+round_j = sqrt(clamp(1-fy*fy/(wide_j*wide_j),0,1))
+rise_i = round_i*(.45+lift_i*.55)*smoothstep(round_i,0,.05)
+rise_j = round_j*(.45+lift_j*.55)*smoothstep(round_j,0,.05)
+out warp = smoothstep(rise_i-rise_j,-.02,.02)
+# Fibers are twisted into the yarn at a slant.
+twist_i = abs(fract(fy*1.5+fx*1.3+long_i)-.5)*2
+twist_j = abs(fract(fx*1.5-fy*1.3+long_j)-.5)*2
+twist = blend(twist_j,twist_i,warp)
+hair = fractal($seed,300,octaves=3,roughness=.8)-.5
+out fiber = clamp(twist*.55+hair*.9+.25,0,1)
+out tone = blend(long_j*.55+swell_j*.9+.22,long_i*.55+swell_i*.9+.22,warp) | clamp(0,1)
+out height = max(rise_i,rise_j)*.86+(twist-.5)*.07+hair*.34*$fuzz+.04 | clamp(0,1)

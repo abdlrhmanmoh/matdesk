@@ -1,0 +1,33 @@
+# Loose stones piled over the whole tile. height piles them up, tone is a random value per stone. Sizes in tile fractions.
+matdesk 1
+graph Gravel(
+  seed: int = 9 "Placement",
+  count: int 16..8192 = 5000 "Stones per tile",
+  size: number .02...08 = .05 "Largest stone; 3.5 divided by the square root of the count just covers the ground",
+  angular: number 0..1 = .7 "0 for river pebbles, 1 for crushed rock",
+  uneven: number 0..1 = .6 "How far stones sink below each other"
+)
+local Stone(seed=1, long=.7, angular=.7)
+    x = u()-.5
+    y = (v()-.5)/$long
+    lump = fractal($seed,3,octaves=5,roughness=.45)-.5
+    oval = sqrt(x*x+y*y)+lump*.12
+    cut = max(abs(x*.92+y*.38),abs(x*.3-y*.95),abs(x*-.62+y*.78)*1.08,abs(x*.75+y*.66)*.94)+lump*.04
+    d = blend(oval,cut*1.06,$angular)-.4
+    out mask = 1-smoothstep(d,-.015,.015)
+    # Broken faces are planes that meet in ridges.
+    face = min(.55-(x*.7+y*.3),.62+(x*.5-y*.6),.6+(y*.8+x*.1),.5)
+    round = sqrt(clamp(1-(d+.4)*(d+.4)*5.6,0,1))
+    skin = (fractal($seed,9,octaves=5,roughness=.6)-.5)*.16
+    out height = blend(round,face*1.7+round*.12,$angular)*(1-smoothstep(d,-.09,.01)*.35)+skin | clamp(0,1)
+end
+a = @Stone(seed=1,long=.95,angular=$angular)
+b = @Stone(seed=2,long=.75,angular=$angular)
+c = @Stone(seed=3,long=.6,angular=$angular)
+bed = scatter_layout($seed,$count,.02,$size,360)
+pile = splatter(bed,0,a.height,a.mask,b.height,b.mask,c.height,c.mask,filter=area,blend=max,vary=$uneven)
+piece = stamp_tops(bed,a.height,a.mask,b.height,b.mask,c.height,c.mask,filter=area,vary=$uneven)
+soil = fractal($seed,40,octaves=5,roughness=.65)
+out mask = smoothstep(pile,.03,.08)
+out height = max(pile,soil*.16)
+out tone = region_random(piece,5)
