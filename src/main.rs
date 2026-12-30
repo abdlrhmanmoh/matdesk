@@ -31,6 +31,7 @@ Options:
   --bitmap NAME MODE FILTER PNG    Bind gray, linear or srgb input
   --compare REFERENCE.png          Labeled pair for a node or view
   --crop X Y WIDTH HEIGHT          Compare matching windows
+  --normal16                       Write normal maps with 16 bits per channel
   --watch                          Re-render one PNG on dependency changes
   --threads N                      Worker count (1..256)
   --error-format text|json         Diagnostic format
@@ -54,6 +55,7 @@ struct Options {
     bitmaps: Vec<Binding>,
     threads: Option<usize>,
     error_format: ErrorFormat,
+    normal16: bool,
 }
 
 fn parse_threads(value: &str) -> std::result::Result<usize, String> {
@@ -85,6 +87,7 @@ fn parse_options(raw: Vec<String>) -> (Options, Vec<String>, Option<String>) {
         bitmaps: Vec::new(),
         threads: None,
         error_format: ErrorFormat::Text,
+        normal16: false,
     };
     let mut args = Vec::with_capacity(raw.len());
     let mut error = None;
@@ -97,6 +100,8 @@ fn parse_options(raw: Vec<String>) -> (Options, Vec<String>, Option<String>) {
         }
         if arg == "--watch" {
             options.watch = true
+        } else if arg == "--normal16" {
+            options.normal16 = true
         } else if arg == "--crop" {
             let [x, y, w, h, ..] = &raw[i + 1..] else {
                 set_error(&mut error, "--crop expects X Y WIDTH HEIGHT".into());
@@ -215,6 +220,7 @@ fn write(path: &Path, image: Image) -> Result<()> {
         Format::Gray8 => (ColorType::Grayscale, BitDepth::Eight),
         Format::Gray16 => (ColorType::Grayscale, BitDepth::Sixteen),
         Format::Rgb8 => (ColorType::Rgb, BitDepth::Eight),
+        Format::Rgb16 => (ColorType::Rgb, BitDepth::Sixteen),
     };
     png(path, image.dimensions, color, depth, image.bytes)
 }
@@ -304,8 +310,8 @@ fn warn(run: &Run, opts: &Options) {
         }
     }
 }
-fn export(run: &Run, manifest: &str, dir: &Path) -> Result<()> {
-    let material = usage(export::Material::new(run))?;
+fn export(run: &Run, manifest: &str, dir: &Path, opts: &Options) -> Result<()> {
+    let material = usage(export::Material::new(run))?.with_normal16(opts.normal16);
     fs::create_dir_all(dir)?;
     for (name, image) in material.images() {
         write(&dir.join(format!("{name}.png")), image)?;
@@ -330,6 +336,12 @@ fn render(args: &[String], opts: &Options, workspace: &mut Workspace) -> Result<
     }
     if (discovery || interface) && (opts.watch || opts.compare.is_some()) {
         return Err("expected a PNG render".into());
+    }
+    let sheet = args
+        .get(1)
+        .is_some_and(|s| matches!(s.as_str(), "--view" | "--steps"));
+    if opts.normal16 && (discovery || interface || sheet) {
+        return Err("--normal16 applies to --pbr or a normal node".into());
     }
 
     if args.first().map(String::as_str) == Some("--nodes") {
@@ -406,20 +418,25 @@ fn render(args: &[String], opts: &Options, workspace: &mut Workspace) -> Result<
     if target == "--pbr" && (opts.watch || opts.compare.is_some()) {
         return Err("--pbr requires a one-shot export".into());
     }
+    if opts.normal16 && linear {
+        return Err("--normal16 expects a normal, not --data".into());
+    }
     if linear && opts.compare.is_some() {
         return Err("--compare expects display output".into());
     }
     let session = load(file, opts, workspace, Some(path))?;
     if target == "--pbr" {
-        let (maps, manifest) = (session.maps(), session.manifest(w, h));
+        let (maps, manifest) = (session.maps(), session.manifest(w, h, opts.normal16));
         let run = session.evaluate_outputs(&maps, w, h)?;
         warn(&run, opts);
-        export(&run, &manifest, Path::new(path))?
+        export(&run, &manifest, Path::new(path), opts)?
     } else {
         let run = session.evaluate_outputs(&[target], w, h)?;
         warn(&run, opts);
         iteration::publish(path, opts, |p| {
-            let image = if linear {
+            let image = if opts.normal16 {
+                usage(export::normal16(&run, target))?
+            } else if linear {
                 export::data(&run, target).map_err(|_| DATA_KIND)?
             } else {
                 usage(export::display(&run, target))?
