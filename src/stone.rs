@@ -1,7 +1,11 @@
 #[cfg(test)]
 mod tests;
 
-use crate::{Error, Field, Node, RgbField, field::random, pbr::Value};
+use crate::{
+    Error, Field, Node, RgbField,
+    field::{Filter, random},
+    pbr::Value,
+};
 
 impl Node {
     pub(crate) fn stone<'a>(
@@ -80,13 +84,22 @@ impl Node {
                 guide,
                 radius,
                 samples,
-            } => slope(get(input), get(guide), *radius, *samples, Reduction::Mean),
+                ..
+            } => slope(
+                get(input),
+                get(guide),
+                *radius,
+                *samples,
+                Reduction::Mean,
+                self.filter(),
+            ),
             SlopeExtrema {
                 input,
                 guide,
                 radius,
                 samples,
                 mode,
+                ..
             } => slope(
                 get(input),
                 get(guide),
@@ -96,12 +109,21 @@ impl Node {
                     crate::Extremum::Min => Reduction::Min,
                     crate::Extremum::Max => Reduction::Max,
                 },
+                self.filter(),
             ),
             SlopeWarp {
                 input,
                 guide,
                 amount,
-            } => slope(get(input), get(guide), *amount, 1, Reduction::Warp),
+                ..
+            } => slope(
+                get(input),
+                get(guide),
+                *amount,
+                1,
+                Reduction::Warp,
+                self.filter(),
+            ),
             _ => unreachable!("not a stone operation"),
         }
     }
@@ -120,6 +142,7 @@ fn slope(
     amount: f32,
     samples: u8,
     reduction: Reduction,
+    filter: Filter,
 ) -> Result<Field, Error> {
     let [w, h] = src.dimensions();
     let g = guide.pixels();
@@ -142,7 +165,7 @@ fn slope(
         for k in 1..=n {
             let d = (k as f64 * step).copysign(amount as f64);
             let tap = src
-                .sample((x + d * dx) / w as f64, (y + d * dy) / h as f64)
+                .sample_with((x + d * dx) / w as f64, (y + d * dy) / h as f64, filter)
                 .expect("bounded offset") as f64;
             value = match reduction {
                 Reduction::Mean => value + tap,

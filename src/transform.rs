@@ -108,7 +108,8 @@ fn fold(t: f64) -> f64 {
 }
 
 impl Node {
-    /// Resampling code of a transform node; `None` for every other operation.
+    /// Code of the filter that reads the input between its texels; `None` where nothing does.
+    /// Stamps keep theirs as a `StampFilter`.
     pub(crate) fn resample(&self) -> Option<u8> {
         match self {
             Self::Sample { resample, .. }
@@ -122,8 +123,24 @@ impl Node {
             | Self::Polar { resample, .. }
             | Self::Cartesian { resample, .. }
             | Self::Tile { resample, .. }
-            | Self::Crop { resample, .. } => Some(*resample),
+            | Self::Crop { resample, .. }
+            | Self::Warp { resample, .. }
+            | Self::DirectionalWarp { resample, .. }
+            | Self::SlopeWarp { resample, .. }
+            | Self::FlowWarp { resample, .. }
+            | Self::SlopeBlur { resample, .. }
+            | Self::SlopeExtrema { resample, .. }
+            | Self::DirectionalBlur { resample, .. }
+            | Self::PixelProcessor { resample, .. }
+            | Self::RegionMap { resample, .. } => Some(*resample),
             _ => None,
+        }
+    }
+    pub(crate) fn filter(&self) -> Filter {
+        match self.resample() {
+            Some(1) => Filter::Nearest,
+            Some(2) => Filter::Bicubic,
+            _ => Filter::Bilinear,
         }
     }
 }
@@ -220,11 +237,7 @@ fn map_for(node: &Node) -> (&str, Map) {
 }
 
 pub(crate) fn evaluate(node: &Node, w: u32, h: u32, run: &Run) -> Result<Value, Error> {
-    let filter = match node.resample() {
-        Some(1) => Filter::Nearest,
-        Some(2) => Filter::Bicubic,
-        _ => Filter::Bilinear,
-    };
+    let filter = node.filter();
     if let Node::Sample { input, x, y, .. } = node {
         let [x, y] = [x, y].map(|key| run.get(key).unwrap().pixels());
         return lookup(run, input, w, h, filter, |i| {

@@ -148,7 +148,7 @@ pub(crate) fn evaluate(node: &Node, run: &Run) -> Result<Field, Error> {
             mode,
         } => region(input).stat(gray(source), *mode),
         Node::RegionGradient { input, degrees } => region(input).gradient(*degrees),
-        Node::RegionMap { input, pattern } => region(input).map(gray(pattern)),
+        Node::RegionMap { input, pattern, .. } => region(input).map(gray(pattern), node.filter()),
         _ => unreachable!("not a region operation"),
     }
 }

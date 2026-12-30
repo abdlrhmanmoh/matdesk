@@ -255,10 +255,10 @@ const STOPS: &[ArgInfo] = &[
 ];
 /// Trailing filter shared by every transform.
 const RESAMPLE: ArgInfo = ArgInfo {
-    accepts: "integer|name",
+    accepts: "bilinear|nearest|bicubic",
     choices: &["bilinear", "nearest", "bicubic"],
     range: Some(RESAMPLE_CODES),
-    ..integer_default("resample", "0")
+    ..integer_default("resample", "bilinear")
 };
 const BLEND_MODE: ArgInfo = ArgInfo {
     accepts: "integer|name",
@@ -295,7 +295,7 @@ pub(crate) static OPS: &[Op] = &[
     info(
         "sample",
         "sampling",
-        "Wrapped lookup at absolute tile UV; resample 0=bilinear, 1=nearest, 2=bicubic",
+        "Wrapped lookup at absolute tile UV",
         "gray|color",
         &[image("input"), field("x"), field("y"), RESAMPLE],
         "noise(47,5),v(),u()",
@@ -659,7 +659,7 @@ pub(crate) static OPS: &[Op] = &[
     info(
         "transform2d",
         "transform",
-        "scale, rotate clockwise in degrees and translate in UV around tile center; resample 0=bilinear, 1=nearest, 2=bicubic",
+        "scale, rotate clockwise in degrees and translate in UV around tile center",
         "gray|color",
         &[
             image("input"),
@@ -686,7 +686,7 @@ pub(crate) static OPS: &[Op] = &[
     info(
         "translate",
         "transform",
-        "translate features by (tx, ty) tile widths, wrapping edges; resample 0=bilinear, 1=nearest, 2=bicubic",
+        "translate features by (tx, ty) tile widths, wrapping edges",
         "gray|color",
         &[image("input"), number("tx"), number("ty"), RESAMPLE],
         "gradient(),.2,0",
@@ -702,7 +702,7 @@ pub(crate) static OPS: &[Op] = &[
     info(
         "rotate",
         "transform",
-        "clockwise rotate in degrees around optional UV center, wrapping edges; resample 0=bilinear, 1=nearest, 2=bicubic",
+        "clockwise rotate in degrees around optional UV center, wrapping edges",
         "gray|color",
         &[
             image("input"),
@@ -724,7 +724,7 @@ pub(crate) static OPS: &[Op] = &[
     info(
         "scale",
         "transform",
-        "scale around optional UV center; factors must be nonzero; negative mirrors; resample 0=bilinear, 1=nearest, 2=bicubic",
+        "scale around optional UV center; factors must be nonzero; negative mirrors",
         "gray|color",
         &[
             image("input"),
@@ -747,7 +747,7 @@ pub(crate) static OPS: &[Op] = &[
     info(
         "mirror",
         "transform",
-        "mirror axis 0=x flip, 1=y flip, 2=both; resample 0=bilinear, 1=nearest, 2=bicubic",
+        "mirror axis 0=x flip, 1=y flip, 2=both",
         "gray|color",
         &[
             image("input"),
@@ -766,7 +766,7 @@ pub(crate) static OPS: &[Op] = &[
     info(
         "symmetry",
         "transform",
-        "seamless mirror-fold repeat x by y times; integers 1..=64; resample 0=bilinear, 1=nearest, 2=bicubic",
+        "seamless mirror-fold repeat x by y times; integers 1..=64",
         "gray|color",
         &[
             image("input"),
@@ -786,7 +786,7 @@ pub(crate) static OPS: &[Op] = &[
     info(
         "skew",
         "transform",
-        "skew amount on axis 0=horizontal or 1=vertical; resample 0=bilinear, 1=nearest, 2=bicubic",
+        "skew amount on axis 0=horizontal or 1=vertical",
         "gray|color",
         &[
             image("input"),
@@ -807,7 +807,7 @@ pub(crate) static OPS: &[Op] = &[
     info(
         "polar",
         "transform",
-        "sample input in polar coordinates (angle, radius); inverse of cartesian; resample 0=bilinear, 1=nearest, 2=bicubic",
+        "sample input in polar coordinates (angle, radius); inverse of cartesian",
         "gray|color",
         CENTER,
         "gradient()",
@@ -822,7 +822,7 @@ pub(crate) static OPS: &[Op] = &[
     info(
         "cartesian",
         "transform",
-        "sample input disk at (center + radius*(cos,sin)); inverse of polar; resample 0=bilinear, 1=nearest, 2=bicubic",
+        "sample input disk at (center + radius*(cos,sin)); inverse of polar",
         "gray|color",
         CENTER,
         "gradient()",
@@ -837,7 +837,7 @@ pub(crate) static OPS: &[Op] = &[
     info(
         "tile",
         "transform",
-        "repeat input x by y times with optional UV offsets; resample 0=bilinear, 1=nearest, 2=bicubic",
+        "repeat input x by y times with optional UV offsets",
         "gray|color",
         &[
             image("input"),
@@ -860,7 +860,7 @@ pub(crate) static OPS: &[Op] = &[
     info(
         "crop",
         "transform",
-        "sample UV sub-rectangle (x,y,width,height) stretched to full tile; resample 0=bilinear, 1=nearest, 2=bicubic",
+        "sample UV sub-rectangle (x,y,width,height) stretched to full tile",
         "gray|color",
         &[
             image("input"),

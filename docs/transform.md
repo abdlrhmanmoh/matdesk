@@ -6,23 +6,40 @@ Only `Gray` and `Color` are accepted. Signed distance is stored as Gray, so it c
 
 ## Nodes
 
-- `translate(input,tx,ty,resample=0)` samples at `(u-tx, v-ty)`: positive `tx` moves features right and positive `ty` moves them down by tile widths/heights, wrapping at the edges.
-- `rotate(input,degrees,cx=.5,cy=.5,resample=0)` samples at
+- `translate(input,tx,ty,resample=bilinear)` samples at `(u-tx, v-ty)`: positive `tx` moves features right and positive `ty` moves them down by tile widths/heights, wrapping at the edges.
+- `rotate(input,degrees,cx=.5,cy=.5,resample=bilinear)` samples at
   `u' = cx + cos*du + sin*dv`, `v' = cy - sin*du + cos*dv`, where `(du,dv) = (u-cx, v-cy)` and angles are clockwise degrees.
-- `scale(input,sx,sy,cx=.5,cy=.5,resample=0)` samples at `(cx + (u-cx)/sx, cy + (v-cy)/sy)`. Factors must be nonzero; `sx=2` doubles feature size, and negative factors mirror that axis.
-- `mirror(input,axis=0,resample=0)` reflects with `u -> 1-u` when `axis` is `0` or `2`, and `v -> 1-v` when `axis` is `1` or `2` (`0` flips x, `1` flips y, `2` flips both).
-- `symmetry(input,x,y,resample=0)` mirror-folds with repeated triangular copies: `fold(u*x, 2)` and `fold(v*y, 2)`, where `fold(t,2)` is the triangle wave over period 2. `x` and `y` are integers in `1..=64`; `1,1` is identity.
-- `skew(input,amount,axis=0,resample=0)` samples at `(u - amount*(v-.5), v)` for `axis=0` (horizontal skew) or `(u, v - amount*(u-.5))` for `axis=1` (vertical skew).
-- `polar(input,cx=.5,cy=.5,resample=0)` samples at `(atan2(v-cy, u-cx)/tau, 2*hypot(u-cx, v-cy))`; the angle runs `[0,1)` around the tile and radius is scaled by 2 so the inscribed disk maps to the full `[0,1]` input height. The angle seam is at the positive-u ray.
-- `cartesian(input,cx=.5,cy=.5,resample=0)` samples at `(cx + (v/2)*cos(tau*u), cy + (v/2)*sin(tau*u))`. It is the coordinate inverse of `polar`: rows are radius `0..0.5` and columns are angle `0..1`. The center is sampled at the top row's angle `0`; like all transforms it wraps at tile edges.
-- `tile(input,x,y,offset_x=0,offset_y=0,resample=0)` repeats the input `x` by `y` times (integers `1..=64`) and samples at `(u*x + offset_x, v*y + offset_y)`. Offsets are added in input-tile units, so a positive offset moves the sampled pattern left/up in output space.
-- `crop(input,x,y,width,height,resample=0)` samples the sub-rectangle from `(x,y)` with size `(width,height)` in tile units and stretches it to the full output tile: `(x + u*width, y + v*height)`. `width` and `height` must be positive; coordinates outside `[0,1]` wrap because sampling is periodic.
-- `transform2d(input,tx,ty,degrees,sx,sy,resample=0)` combines scale, clockwise rotation and translation around the tile center `(.5,.5)`. It samples at
+- `scale(input,sx,sy,cx=.5,cy=.5,resample=bilinear)` samples at `(cx + (u-cx)/sx, cy + (v-cy)/sy)`. Factors must be nonzero; `sx=2` doubles feature size, and negative factors mirror that axis.
+- `mirror(input,axis=0,resample=bilinear)` reflects with `u -> 1-u` when `axis` is `0` or `2`, and `v -> 1-v` when `axis` is `1` or `2` (`0` flips x, `1` flips y, `2` flips both).
+- `symmetry(input,x,y,resample=bilinear)` mirror-folds with repeated triangular copies: `fold(u*x, 2)` and `fold(v*y, 2)`, where `fold(t,2)` is the triangle wave over period 2. `x` and `y` are integers in `1..=64`; `1,1` is identity.
+- `skew(input,amount,axis=0,resample=bilinear)` samples at `(u - amount*(v-.5), v)` for `axis=0` (horizontal skew) or `(u, v - amount*(u-.5))` for `axis=1` (vertical skew).
+- `polar(input,cx=.5,cy=.5,resample=bilinear)` samples at `(atan2(v-cy, u-cx)/tau, 2*hypot(u-cx, v-cy))`; the angle runs `[0,1)` around the tile and radius is scaled by 2 so the inscribed disk maps to the full `[0,1]` input height. The angle seam is at the positive-u ray.
+- `cartesian(input,cx=.5,cy=.5,resample=bilinear)` samples at `(cx + (v/2)*cos(tau*u), cy + (v/2)*sin(tau*u))`. It is the coordinate inverse of `polar`: rows are radius `0..0.5` and columns are angle `0..1`. The center is sampled at the top row's angle `0`; like all transforms it wraps at tile edges.
+- `tile(input,x,y,offset_x=0,offset_y=0,resample=bilinear)` repeats the input `x` by `y` times (integers `1..=64`) and samples at `(u*x + offset_x, v*y + offset_y)`. Offsets are added in input-tile units, so a positive offset moves the sampled pattern left/up in output space.
+- `crop(input,x,y,width,height,resample=bilinear)` samples the sub-rectangle from `(x,y)` with size `(width,height)` in tile units and stretches it to the full output tile: `(x + u*width, y + v*height)`. `width` and `height` must be positive; coordinates outside `[0,1]` wrap because sampling is periodic.
+- `transform2d(input,tx,ty,degrees,sx,sy,resample=bilinear)` combines scale, clockwise rotation and translation around the tile center `(.5,.5)`. It samples at
   `center + S^-1 * R(-degrees) * (p - center - (tx,ty))`, where `p=(u,v)` and `S=diag(sx,sy)`. Equivalently, in forward sampling order it scales by `(sx,sy)`, rotates clockwise by `degrees`, then translates by `(tx,ty)` in output tile widths. `sx` and `sy` must be nonzero; negative values mirror. This is the continuous coordinate composition of `scale(sx,sy) |> rotate(degrees) |> translate(tx,ty)`, though applying separate nodes re-samples between stages and can differ at high frequencies or wrap seams.
 
 ## Resampling
 
-Every transform accepts `resample=bilinear` (0, default), `nearest` (1) or `bicubic` (2). It changes only how the source is read, not the coordinate map, and applies identically to Gray and to each Color channel.
+A step that moves, scales, bends or stamps a picture has to read it between its texels. All of them take the same setting, `resample=bilinear` (0, default), `nearest` (1) or `bicubic` (2):
+
+- every transform above and `sample`;
+- `warp`, `directional_warp`, `slope_warp` and `flow_warp`, for `input` only: the fields that steer them are always read smoothly;
+- `region_map`, for the pattern;
+- `slope_blur`, `directional_blur` and `pixel_processor`, for each tap. With `mode=min` or `max` nearest keeps exact values; averaging still mixes them;
+- `splatter`, `stamp_tops` and `stamp_regions`, for patterns and masks. They also take [`resample=area`](splatter.md#small-stamps) (3), and `filter=` as an older spelling of the same setting.
+
+Everything else works texel by texel or on its own geometry, and refuses the setting with a message.
+
+**Which one:** keep bilinear for heights, noise and color. Use nearest for IDs, regions, hard masks and anything that goes into `edge_detect`, `flood_fill` or a comparison: bilinear puts shades between two cells that belong to neither, so an ID rotated by it gains thin false pieces along every border. Use bicubic to enlarge fine detail, followed by a clamp.
+
+```text
+id = voronoi(5,8,output=shade) | rotate(27,resample=nearest)
+lines = edge_detect(id,tolerance=.001)
+```
+
+It changes only how the source is read, not where, and applies identically to Gray and to each Color channel.
 
 | Code | Filter | Character |
 |---:|---|---|
@@ -50,7 +67,7 @@ c = crop(g, .125, .125, .75, .75, 2)
 
 `rotate(g,90,resample=1)` is equivalent to `a` above. Omitting `resample` and writing `0` give the same node, so switching between them keeps cached results; any other change recomputes that node and its descendants. Rust callers constructing transform `Node` variants directly must set the `resample` field.
 
-None of the filters widens when shrinking, so `scale` below 1 or a large `tile` count can alias in every mode. Lanczos, mipmaps/antialiasing, physical-aspect-aware sampling and a global default filter are deferred. The fixed filters inside `warp`, `slope_blur` and `splatter` are unaffected.
+None of the filters widens when shrinking, so `scale` below 1 or a large `tile` count can alias in every mode. Lanczos, mipmaps/antialiasing, physical-aspect-aware sampling and a global default filter are deferred. For stamps, `resample=area` does widen.
 
 ## Validation and examples
 

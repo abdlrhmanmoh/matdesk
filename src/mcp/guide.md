@@ -40,6 +40,7 @@ out metallic = 0
 - **Stretch.** Different periods per axis give directions: `fractal(5,60,2)` makes vertical streaks, `fractal(5,4,120)` brushed horizontal lines.
 - **Metal.** metallic is 1 on bare metal and 0 elsewhere. Steel is about srgb(180,178,174) with roughness .25 to .5. It looks dark in `view=flat`, so judge it on the sphere.
 - **Bit depth.** Every call takes `bits=8`, `16` or `32`, and `x | bits(16)` does it for an expression. Steps already work in 32-bit float, so a lower depth only loses precision for what follows, and 8 and 16 cut values to 0..1. Set `bits=16` on the step behind a map or mask to save that file with 16 bits: worth it for the roughness and normal of glossy surfaces and for maps that will be graded later. Choices in export_maps win over the graph.
+- **Sampling.** Steps that move, bend or stamp a picture take `resample=`. The default bilinear suits heights, noise and color. Use `nearest` for IDs, regions and hard masks, above all before `edge_detect` or `flood_fill`: it keeps edges sharp and invents no values in between. Use `area` for stamps drawn small.
 - **Limits.** Values are clamped to 0..1 when written. Keep height inside that range or flat patches appear.
 - **Fine detail** separates a real surface from a drawn one. Give color and roughness their own variation at 2 to 8 pixels, such as `fractal(5,220,octaves=3,roughness=.8)-.5` added with a small weight, and broad unevenness to the height. Colors within one real material differ less than one expects.
 

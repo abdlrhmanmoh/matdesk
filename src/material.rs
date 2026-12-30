@@ -605,14 +605,22 @@ impl Node {
                 degrees,
                 samples,
                 extrema,
-            } => directional::line(get(input), *radius, *degrees, *samples, *extrema),
+                ..
+            } => {
+                let filter = self.filter();
+                directional::line(get(input), *radius, *degrees, *samples, *extrema, filter)
+            }
             FlowWarp {
                 input,
                 x,
                 y,
                 amount,
                 steps,
-            } => directional::flow(get(input), get(x), get(y), *amount, *steps),
+                ..
+            } => {
+                let filter = self.filter();
+                directional::flow(get(input), get(x), get(y), *amount, *steps, filter)
+            }
             Blur { input, sigma } => {
                 let tmp = pass(get(input), *sigma, true)?;
                 pass(&tmp, *sigma, false)
@@ -628,10 +636,11 @@ impl Node {
                     unreachable!()
                 };
                 let (x, y) = (get(x).pixels(), get(y).pixels());
-                let k = *amount as f64;
+                let (k, filter) = (*amount as f64, self.filter());
                 Field::parallel(w, h, |i| {
                     let (u, v) = center_uv(i);
-                    src.sample(u + k * sx * x[i] as f64, v + k * sy * y[i] as f64)
+                    let (du, dv) = (k * sx * x[i] as f64, k * sy * y[i] as f64);
+                    src.sample_with(u + du, v + dv, filter)
                         .expect("finite offsets")
                 })
             }
