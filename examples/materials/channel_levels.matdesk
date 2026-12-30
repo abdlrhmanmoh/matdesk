@@ -1,0 +1,17 @@
+# Independent linear RGB correction. Preserve excursions beyond the unit range.
+matdesk 1
+graph ChannelLevels(input:color,
+    red_black=0, red_white=1, red_gamma=1,
+    green_black=0, green_white=1, green_gamma=1,
+    blue_black=0, blue_white=1, blue_gamma=1)
+
+local Tone(value:gray, black=0, white=1, gamma=1)
+    # Add only the correction, so identity never rounds a large HDR value.
+    unit = clamp(value,0,1)
+    out adjusted = value + (levels(unit,$black,$white,$gamma)-unit)
+end
+
+r = channel(input,red) | @Tone(black=$red_black,white=$red_white,gamma=$red_gamma)
+g = channel(input,green) | @Tone(black=$green_black,white=$green_white,gamma=$green_gamma)
+b = channel(input,blue) | @Tone(black=$blue_black,white=$blue_white,gamma=$blue_gamma)
+out color = rgb_channels(r,g,b)

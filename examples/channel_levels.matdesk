@@ -1,0 +1,9 @@
+# Inspect source and graded in turn; a root override changes only red.
+matdesk 1
+graph Grade(red_gamma=1)
+import "materials/channel_levels.matdesk"
+
+out height = gradient_noise(7,6,4,3)
+out normal = normal(height,.02)
+out source = rgb_channels(u(),height,v())
+out graded = source | @ChannelLevels(red_gamma=$red_gamma)

@@ -36,7 +36,7 @@ Baseline: Matdesk `c74d4ec` (1L), 88 tests and 68 discoverable entries: 30 origi
 
 ## Tone progress since baseline
 
-1M.6 separates [output compression and feathered selection](adjust.md#tone-controls) from the original input stretch and triangular selection. 1M.7 covers grayscale input/output levels and eased thresholds by [composing existing calls](adjust.md#shaping-comparison). Per-channel correction remains open.
+1M.6 separates [output compression and feathered selection](adjust.md#tone-controls) from the original input stretch and triangular selection. 1M.7 covers grayscale input/output levels and eased thresholds by [composing existing calls](adjust.md#shaping-comparison). [ChannelLevels](adjust.md#per-channel-levels) now applies independent black, white and gamma corrections to linear RGB.
 
 ## Masonry findings since baseline
 

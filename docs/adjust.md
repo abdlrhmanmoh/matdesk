@@ -58,7 +58,18 @@ Use `levels` before compression to set input black, white and gamma. Use `histog
 
 [Compare levels, scan and curves](../examples/shaping.matdesk) on the same ramp. For input black .25 and white .75, `levels(.25,.75,1)` matches `histogram_scan(.5,.5)`. Gamma .5 squares that normalized value; gamma 2 takes its square root. Add `histogram_compress(.125,.875)` after gamma for output black and white. This keeps the gamma stage reusable when only the endpoints change.
 
-For a hard cut, use a zero-width scan (equality stays black). For eased shoulders, feed a soft scan into `curve(.33333334,0,.6666667,1)`. This approximates cubic smoothstep while leaving the scan position and width independently editable. These combinations cover the grayscale comparison without changing any version 1 signatures. Per-channel corrections are a separate workflow.
+For a hard cut, use a zero-width scan (equality stays black). For eased shoulders, feed a soft scan into `curve(.33333334,0,.6666667,1)`. This approximates cubic smoothstep while leaving the scan position and width independently editable. These combinations cover the grayscale comparison without changing any version 1 signatures.
+
+## Per-channel levels
+
+Import [ChannelLevels](../examples/materials/channel_levels.matdesk) and pipe a linear color through it. The default is neutral. Each channel has independent `_black`, `_white` and `_gamma` parameters. The correction is `x + (levels(unit,black,white,gamma) - unit)` with `unit = clamp(x,0,1)`. The offset outside [0,1] is retained; this is not a display gamut clamp. Use `srgb` to decode picked bytes before grading, never on already linear fields.
+
+```sh
+target/release/matdesk examples/channel_levels.matdesk source 384 256 target/source.png
+target/release/matdesk examples/channel_levels.matdesk graded 384 256 target/graded.png --set red_gamma=.6 --compare target/source.png
+```
+
+Only red changes in this [example](../examples/channel_levels.matdesk); the original height and normal are reusable.
 
 ## Blend modes
 
