@@ -453,8 +453,8 @@ fn cli_discovery_and_target_errors() {
     let text = String::from_utf8(matdesk(&["--nodes", "path"]).stdout).unwrap();
     for signature in [
         "path(closed, smooth, x, y, ...) -> path",
-        "stroke(path, width) -> gray",
-        "curve_layout(path, seed, count, min, max, align=1) -> layout",
+        "stroke(path, width, start=1, end=1) -> gray",
+        "curve_layout(path, seed, count, min, max, align=1, step=0,",
     ] {
         assert!(text.contains(signature), "{text}");
     }
@@ -480,4 +480,126 @@ fn example_document_evaluates() {
     s.load("examples/curve_scatter.matdesk").unwrap();
     let run = s.evaluate(&matdesk::inspect::MAPS, 48, 32).unwrap();
     matdesk::inspect::Material::new(&run).unwrap();
+}
+
+/// Middle column and row, and width in texels, of every blob on a 200 by 200 tile.
+fn blobs(source: &str) -> Vec<[f64; 3]> {
+    let x = field(
+        &format!("{source}; x=splatter(l,0,shape(disc,1),resample=area)"),
+        200,
+        200,
+    );
+    let mut seen: Vec<bool> = x.iter().map(|v| *v <= 0.5).collect();
+    let mut out = Vec::new();
+    for start in 0..x.len() {
+        let mut stack = vec![start];
+        let mut found = Vec::new();
+        while let Some(i) = stack.pop() {
+            if !std::mem::replace(&mut seen[i], true) {
+                found.push([(i % 200) as f64 + 0.5, (i / 200) as f64 + 0.5]);
+                stack.extend([i.saturating_sub(1), i.saturating_sub(200)]);
+                stack.extend([i + 1, i + 200].into_iter().filter(|&j| j < x.len()));
+            }
+        }
+        if !found.is_empty() {
+            let n = found.len() as f64;
+            let middle = |a: usize| found.iter().map(|p| p[a]).sum::<f64>() / n;
+            out.push([middle(0), middle(1), 2. * (n / std::f64::consts::PI).sqrt()]);
+        }
+    }
+    out.sort_by(|a, b| a[0].total_cmp(&b[0]));
+    out
+}
+
+#[test]
+fn stamps_keep_a_distance_a_side_and_a_course_of_sizes() {
+    let line = "p=path(0,0,.1,.5,.9,.5)";
+    let columns = |settings: &str| -> Vec<f64> {
+        let found = blobs(&format!(
+            "{line}; l=curve_layout(p,1,99,.04,.04,{settings})"
+        ));
+        found.iter().map(|b| (b[0] / 2.).round() / 100.).collect()
+    };
+    // Seven gaps of .11 leave .03, half of it at each end.
+    let spaced: Vec<f64> = (0..8).map(|i| 0.115 + 0.11 * f64::from(i)).collect();
+    let found = columns("step=.11");
+    assert_eq!(found.len(), 8);
+    assert!(
+        found
+            .iter()
+            .zip(&spaced)
+            .all(|(a, b)| (a - b).abs() < 0.011),
+        "{found:?}"
+    );
+    assert_eq!(columns("step=.2,from=.25,to=.75"), [0.3, 0.5, 0.7]);
+    assert_eq!(columns("step=1"), [0.5]);
+    // The number is the most there can be.
+    let few = blobs(&format!("{line}; l=curve_layout(p,1,3,.04,.04,step=.1)"));
+    assert_eq!(few.len(), 3);
+    // Right of a line to the right is down, and sizes run evenly from end to end.
+    let beside = blobs(&format!(
+        "{line}; l=curve_layout(p,1,5,.1,.1,side=.2,scale_start=.4,scale_end=1)"
+    ));
+    for (i, [_, y, wide]) in beside.iter().enumerate() {
+        assert!((y - 140.).abs() < 0.5, "{y}");
+        let expected = 20. * (0.4 + 0.15 * i as f64);
+        assert!((wide - expected).abs() < 0.5, "{wide} {expected}");
+    }
+    let spread = blobs(&format!(
+        "{line}; l=curve_layout(p,1,9,.04,.04,random_side=.1)"
+    ));
+    assert!(spread.iter().all(|b| (b[1] - 100.).abs() < 20.5));
+    assert!(spread.iter().any(|b| b[1] < 95.) && spread.iter().any(|b| b[1] > 105.));
+}
+
+#[test]
+fn loops_and_paths_that_tile_close_evenly() {
+    // .3 does not divide a way of 1, so four stamps stand .25 apart, also over the border.
+    let found = blobs("p=path(0,0,0.1,.5,1.1,.5); l=curve_layout(p,1,99,.04,.04,step=.26)");
+    let columns: Vec<f64> = found.iter().map(|b| b[0].round()).collect();
+    assert_eq!(columns, [20., 70., 120., 170.]);
+    let square = "p=path(1,0,.3,.3,.7,.3,.7,.7,.3,.7); l=curve_layout(p,1,99,.04,.04,step=.19)";
+    assert_eq!(blobs(square).len(), 8);
+}
+
+#[test]
+fn random_turns_need_no_path_direction() {
+    let turned = |settings: &str| {
+        field(
+            &format!(
+                "p=path(0,0,.1,.5,.9,.5); l=curve_layout(p,1,4,.15,.15{settings}); x=splatter(l,0,shape(square,.9,height=.2))"
+            ),
+            96,
+            96,
+        )
+    };
+    let still = turned("");
+    assert_eq!(still, turned(",random_turn=0,step=0,from=0,to=1,side=0"));
+    assert_ne!(still, turned(",random_turn=40"));
+    assert_ne!(
+        turned(",random_turn=40"),
+        turned(",random_turn=40,align=0,step=.1")
+    );
+}
+
+#[test]
+fn strokes_run_out_to_a_point() {
+    let mut s = session("p=path(0,0,.2,.5,.8,.5); x=stroke(p,.2,start=1,end=0); y=stroke(p,.2)");
+    let run = s.evaluate(&["x", "y"], 160, 160).unwrap();
+    let (x, y) = (run.get("x").unwrap(), run.get("y").unwrap());
+    // Half the width in the middle, none at the end, all of it at the start.
+    for (u, half) in [(0.2, 0.1), (0.5, 0.05), (0.79, 0.0017)] {
+        let edge = at(x, u, 0.5 + half);
+        assert!(edge.abs() < 0.004, "{u} {edge}");
+    }
+    assert!(
+        x.pixels()
+            .iter()
+            .zip(y.pixels().iter())
+            .all(|(a, b)| a >= b)
+    );
+    same(
+        "x=path(0,1,.1,.2,.7,.4,.3,.8)|stroke(.1,start=.3,end=.9)",
+        "x=path(0,1,1.1,.2,1.7,.4,1.3,.8)|stroke(.1,start=.3,end=.9)",
+    );
 }

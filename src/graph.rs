@@ -197,6 +197,35 @@ pub enum LayoutChange {
 
 /// Scalar, linear color or tangent normal fields. Constants broadcast across the run domain;
 /// they and whatever follows from them alone are stored as one value.
+/// How stamps follow a path beyond their number.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Along {
+    /// Distance between stamps in tiles, instead of a number; 0 leaves the number.
+    pub step: f32,
+    /// The part of the path that is used, as shares of its length.
+    pub part: [f32; 2],
+    /// Factors on the size at the start and the end.
+    pub scale: [f32; 2],
+    /// Distance to the right of the path, seen along it, in tiles.
+    pub side: f32,
+    /// Largest random distance to either side.
+    pub random_side: f32,
+    /// Largest random turn either way, in degrees.
+    pub random_turn: f32,
+}
+impl Default for Along {
+    fn default() -> Self {
+        Self {
+            step: 0.,
+            part: [0., 1.],
+            scale: [1.; 2],
+            side: 0.,
+            random_side: 0.,
+            random_turn: 0.,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub enum Node {
@@ -221,6 +250,8 @@ pub enum Node {
     Stroke {
         path: String,
         width: f32,
+        /// Factors on the width at the start and the end.
+        ends: [f32; 2],
     },
     /// Continuous pattern along a path, with full UV width and whole repeats.
     CurveMap {
@@ -237,6 +268,7 @@ pub enum Node {
         min: f32,
         max: f32,
         align: u8,
+        along: Along,
     },
     GridLayout {
         counts: [u32; 2],
