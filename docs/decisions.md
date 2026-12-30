@@ -43,6 +43,11 @@ Placement uses an editable multi-output generator and ordinary gray coordinates.
 - Rust callers set a thread-local limit with `EngineConfig::new(n).run(|| ...)`; zero behaves like one, nested calls restore the previous limit, and helper threads inherit it. The CLI exposes `--threads N` for `N` in `1..=256` (larger requests are rejected to bound thread spawning). The effective count is also bounded by the amount of work.
 - A panic inside a worker chunk is caught and returned as `Error::WorkerPanic` (`kind: "worker_panic"`). The CLI reports it through the normal error path instead of aborting the process. Failure to spawn an optional helper only reduces parallelism.
 
+## Export
+
+- `matdesk::export` turns a finished `Run` into quantized samples (`Image`: dimensions, `Gray8`, `Gray16` or `Rgb8`, tightly packed bytes). It owns the display transfer, normal mapping, clamping, the six-map check, file stems and the flat preview, so every front end produces the same files. PNG encoding, paths and directories stay with the caller, and the library keeps no image codec.
+- `export::Material::new` checks all six maps before a caller writes anything. `images()` quantizes one map at a time to bound memory.
+
 ## Pointwise evaluation
 
 - Full-plane pointwise arithmetic (`field::pointwise`, including grayscale and color arithmetic) uses the same scoped row workers when the plane has at least 512² texels and more than one worker is configured. Smaller planes and one-worker runs keep the original serial block loop. Results remain independent of worker count; the parallel path still checks every output for finiteness and returns `Error::NonFinite`. It initializes one output plane before splitting, so peak memory is unchanged.
