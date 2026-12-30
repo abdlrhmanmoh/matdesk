@@ -41,20 +41,27 @@ Single-output instances work like ordinary fields. To use an edited copy immedia
 | [Herringbone](herringbone.matdesk), [Chevron](chevron.matdesk), [BasketWeave](basket_weave.matdesk) | the same and `turn` | Parquet and paving. `turn` tells which way the grain runs. |
 | [Hexagons](hexagons.matdesk) | the same | Honeycomb tiles. |
 | [Setts](setts.matdesk) | the same | Uneven rounded stones, straight or with `arches`. |
+| [Courses](courses.matdesk) | the same | Straight courses of bricks or cobbles with slight differences from piece to piece. Use it instead of Setts, whose courses bend. |
 | [Shingles](shingles.matdesk) | `height` and the same | Slates, roof tiles or scales (`round=1`) that truly overlap. |
 | [PieceRelief](piece_relief.matdesk) | `height`, `mask`, `tone` | Turns any of these layouts into worn relief: bevel, seat, tilt and broken borders. |
+| [PieceFace](piece_face.matdesk) | `height`, `mask`, `tone`, `old` | Crisp relief for the same layouts: clean borders, small chips and a minority of weathered pieces. Start here for bricks and tiles; PieceRelief is for rough broken stone. |
 
 | [WoodGrain](wood_grain.matdesk) | `grain`, `late`, `pores`, `fiber_tone`, `knot`, `sap`, `tone`, `height` | Boards cut from a log, on any layout above. `arch=0` is quarter-sawn, `ragged` is high for oak and low for pine. Color it with `gradient_stops(w.grain,...)`. |
+| [SplitWood](split_wood.matdesk) | `split`, `fray`, `fiber`, `knot`, `tone`, `height` | Old wood in the open: fibers that flow around knots, long splits, torn spots. |
 | [Aggregate](aggregate.matdesk) | `mask`, `large`, `tone`, `height` | Stones in a binder: concrete, terrazzo (`angular=1`), asphalt. |
+| [FlushStones](flush_stones.matdesk) | `mask`, `cover`, `tone`, `height` | Stones of every size worn level with the cement, some still under a film of it. Use it for concrete; Aggregate has separate round pebbles. |
 | [Gravel](gravel.matdesk) | `height`, `mask`, `tone` | Loose stones piled over the ground. Watch that `size` covers it: 3.5 divided by the square root of `count`. |
+| [Chippings](chippings.matdesk) | `mask`, `tone`, `face`, `height` | Crushed rock with flat faces lying at every angle and small stones in the gaps. Gravel has rounder stones. |
 | [Leather](leather.matdesk) | `crease`, `height` | Pebbled hide with folds. |
+| [Hide](hide.matdesk) | `line`, `strain`, `pores`, `height` | Fine leather with a direction: narrow pebbles between crossing creases, opened in bands by `stretch`. Leather has rounder, coarser pebbles. |
 | [Plaster](plaster.matdesk) | `pits`, `tone`, `height` | Trowelled plaster, stucco (`trowel=0`) and cast concrete. |
 | [Cloth](cloth.matdesk) | `warp`, `fiber`, `tone`, `height` | Yarn with twist and slubs. `over` and `under` set the weave: 1/1 plain, 2/2 twill, 3/1 denim, 4/1 with `step=2` satin. Use it instead of Fabric and Twill in new materials. |
+| [DenimWeave](denim_weave.matdesk) | `warp`, `slub`, `tone`, `height` | Even, fine denim as seen on worn cloth. Cloth shows the threads one by one. |
 | [Knit](knit.matdesk) | `tone`, `height` | Jersey stitches. |
 | [Perforated](perforated.matdesk), [WireMesh](wire_mesh.matdesk) | `hole` or `gap`, `height` | Punched sheet with round holes or slots, and woven wire. The masks also serve as opacity. |
 | [TreadPlate](tread_plate.matdesk), [Corrugated](corrugated.matdesk) | `mask` or `lap` and `dent`, `height` | Raised lozenges, and wavy or folded (`square=1`) sheet. |
 
-Complete materials on these: [oak floor](../examples/oak_floor.matdesk), [washed concrete](../examples/washed_concrete.matdesk), [gravel](../examples/gravel_ground.matdesk), [denim](../examples/denim.matdesk), [leather](../examples/worn_leather.matdesk), [tin roof](../examples/tin_roof.matdesk), [old brick](../examples/old_brick.matdesk), [quarry tiles](../examples/quarry_tiles.matdesk), [terrazzo](../examples/terrazzo_tiles.matdesk), [asphalt](../examples/asphalt_road.matdesk), [limestone](../examples/limestone_paving.matdesk) and [weathered boards](../examples/weathered_boards.matdesk). Start from the closest one and change its colors and layout.
+The reference brick is the [brick wall](../examples/brick_wall/wall.matdesk) and the reference clay floor is the [terracotta](../examples/terracotta/floor.matdesk). Complete materials on the graphs above: [oak floor](../examples/oak_floor.matdesk), [washed concrete](../examples/washed_concrete.matdesk), [stone chippings](../examples/stone_chippings.matdesk), [blue denim](../examples/blue_denim.matdesk), [saddle leather](../examples/saddle_leather.matdesk), [barn wood](../examples/barn_wood.matdesk), [tin roof](../examples/tin_roof.matdesk), [rusting paint](../examples/rusting_paint.matdesk), [painted steel](../examples/painted_steel.matdesk), [old brick](../examples/old_brick.matdesk), [quarry tiles](../examples/quarry_tiles.matdesk), [terrazzo tiles](../examples/terrazzo_tiles.matdesk), [asphalt road](../examples/asphalt_road.matdesk), [limestone paving](../examples/limestone_paving.matdesk), [cobbled street](../examples/cobbled_street.matdesk). Start from the closest one and change its colors, controls and layout. Any of them can be imported into another graph, see [subgraphs](../docs/subgraphs.md).
 
 ## Pieces
 

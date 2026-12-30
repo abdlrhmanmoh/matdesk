@@ -1,0 +1,51 @@
+# Stones of every size set in cement and worn level with it, down to sand. mask is stone, tone a random value per stone, cover the cement film left on it. Stones do not stand out unless relief is raised.
+matdesk 1
+graph FlushStones(
+  seed: int = 17 "Placement",
+  scale: int 1..8 = 1 "Repeats of the whole mix per tile; higher is finer",
+  density: number 0..1 = .55 "Share of stones against cement",
+  angular: number 0..1 = .35 "0 for river pebbles, 1 for crushed chips",
+  covered: number 0..1 = .45 "How much of the stones the cement film still hides",
+  relief: number 0..1 = .25 "How far stones stand out or lie below the cement"
+)
+local Stone(seed=1, long=.7, angular=.3)
+    x = (u()-.5)/.96
+    y = (v()-.5)/$long
+    lump = fractal($seed,4,octaves=5,roughness=.5)-.5
+    oval = sqrt(x*x+y*y)+lump*.12
+    cut = max(max(abs(x*.92+y*.38),abs(x*.3-y*.95)),max(x*-.62+y*.78,x*.75+y*.66))+lump*.06
+    d = blend(oval,cut*1.05,$angular)-.4
+    out mask = 1-smoothstep(d,-.03,.03)
+    out dome = 1-smoothstep(d,-.22,.02)
+end
+a = @Stone(seed=1,long=.9,angular=$angular)
+b = @Stone(seed=2,long=.6,angular=$angular)
+c = @Stone(seed=3,long=.4,angular=$angular)
+# Three sizes. The small ones are far more numerous, as in a real mix.
+big = scatter_layout($seed,1500,.012,.034,360,$density)
+mid = scatter_layout($seed,8192,.007,.015,360,$density)
+low = scatter_layout($seed,16384,.004,.008,360,$density)
+m_big = splatter(big,0,1,a.mask,1,b.mask,1,c.mask,filter=area)
+m_mid = splatter(mid,0,1,a.mask,1,b.mask,1,c.mask,filter=area)
+m_low = splatter(low,0,1,a.mask,1,b.mask,1,c.mask,filter=area)
+d_big = splatter(big,0,a.dome,a.mask,b.dome,b.mask,c.dome,c.mask,filter=area)
+d_mid = splatter(mid,0,a.dome,a.mask,b.dome,b.mask,c.dome,c.mask,filter=area)
+t_big = region_random(stamp_regions(big,a.mask,b.mask,c.mask,filter=area),5)
+t_mid = region_random(stamp_regions(mid,a.mask,b.mask,c.mask,filter=area),6)
+t_low = region_random(stamp_regions(low,a.mask,b.mask,c.mask,filter=area),7)
+# The larger stone wins outright, so tones never mix along an outline.
+tones = blend(blend(t_low,t_mid,smoothstep(m_mid,.449,.451)),t_big,smoothstep(m_big,.449,.451))
+stones = max(max(smoothstep(m_big,.45,.85),smoothstep(m_mid,.45,.9)),smoothstep(m_low,.45,1)*.85)
+# The film is thicker on some stones and wears through in patches.
+film = fractal($seed,30,octaves=7,roughness=.65)
+own = fract(tones*13.7)
+hidden = smoothstep(own*.8+(film-.5)*1.2-(1-$covered)*1.05+.02,0,.4)
+out tone = tile(tones,$scale,$scale)
+out cover = tile(hidden*stones,$scale,$scale)
+out mask = tile(stones*(1-hidden*.88),$scale,$scale)
+# Some stones sit a little proud, others lost their place in the cement.
+stand = (own-.35)*$relief
+sand = fractal($seed,230,octaves=3,roughness=.85)-.5
+skin = fractal($seed,60,octaves=6,roughness=.65)-.5
+wide = fractal($seed,3,octaves=5)-.5
+out height = .5+tile(max(d_big,d_mid*.6)*stand*.8+sand*.09*(1-stones*.7)+skin*.12*(1-stones*.6),$scale,$scale)+wide*.35 | clamp(0,1)
