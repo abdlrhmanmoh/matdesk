@@ -120,6 +120,8 @@ Placement uses an editable multi-output generator and ordinary gray coordinates.
 - Steps of called graphs are judged by their ports only. A shared graph may switch off parts of itself.
 - Captions use a small built-in bitmap font. The library stays free of image, font and file dependencies.
 
+- Previews reflect a computed studio instead of two lights. With lights alone wet and metallic areas came out black, which invites correcting maps that are right. The lobe of each roughness is blurred in closed form: no samples, no noise, no image file. It changes previews only.
+
 ## Operation table
 
 - `src/operation.rs` holds one exhaustive match from `Node` to the kernel module that computes it, when uniform inputs give a uniform result, and its eviction cost. `Node::kind` and `Node::parameters` are exhaustive too. There are no catch-all defaults: treating a position-dependent kernel as uniform by default would render a flat picture without any error.

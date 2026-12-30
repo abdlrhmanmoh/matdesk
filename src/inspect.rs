@@ -1,5 +1,5 @@
 //! Orthographic CPU inspection of an evaluated PBR run.
-use crate::{Error, Pixels, Run, linear_to_srgb};
+use crate::{Error, Pixels, Run, linear_to_srgb, studio};
 use std::f32::consts::{PI, TAU};
 
 pub const MAPS: [&str; 6] = [
@@ -168,6 +168,9 @@ impl<'a> Material<'a> {
             let d = cy * z - sy * x;
             [cy * x + sy * z, cx * y - sx * d, sx * y + cx * d]
         };
+        // Seen head-on, a plane would mirror nothing but the viewer. It then reflects like
+        // the floor of the studio, which also keeps the horizon out of the picture.
+        let lying = matches!(view, View::Plane | View::Tiled) && cx * cy > 0.8;
         let mut patches = Vec::new();
         let mut grid = |steps: usize, surface: &dyn Fn(f32, f32) -> Vertex| {
             let mut patch = Vec::with_capacity((steps + 1).pow(2));
@@ -178,6 +181,13 @@ impl<'a> Material<'a> {
                     let half = size as f32 * 0.5;
                     let scale = half * zoom * 0.94;
                     v.p = [w as f32 * 0.5 + x * scale, h as f32 * 0.5 - y * scale, z];
+                    // The eye is close enough for flat ground to mirror more than one spot.
+                    v.lying = lying;
+                    v.eye = if lying {
+                        add(studio::ABOVE, [-0.15 * x, -0.15 * y, 0.])
+                    } else {
+                        [-0.4 * x, -0.4 * y, 1.]
+                    };
                     v.n = rotate(v.n);
                     v.t = rotate(v.t);
                     v
@@ -194,6 +204,8 @@ impl<'a> Material<'a> {
                     p: n,
                     n,
                     t: [c, 0., -s],
+                    eye: Z,
+                    lying: false,
                     u: 2. * u,
                     v,
                 }
@@ -215,6 +227,8 @@ impl<'a> Material<'a> {
                             p: add(core, mul(n, 0.2)),
                             n,
                             t,
+                            eye: Z,
+                            lying: false,
                             u,
                             v,
                         }
@@ -259,6 +273,8 @@ impl<'a> Material<'a> {
             p: [2. * u - 1., 1. - 2. * v, (h - 0.5) * 0.044 / repeats],
             n: Z,
             t: X,
+            eye: Z,
+            lying: false,
             u: u * repeats,
             v: v * repeats,
         }
@@ -272,22 +288,19 @@ impl<'a> Material<'a> {
         let metal = taps.scalar(self.metal);
         let glow = self.emissive.map_or([0.; 3], |f| taps.rgb(f));
         let cover = self.opacity.map_or(1., |f| taps.scalar(f));
-        // Upper-left softbox, cool rim and a broad sky/ground reflection.
+        // Soft light from the window and the strip of the studio, which shiny surfaces mirror.
         let key = dot(n, [-0.6, 0.64, 0.48]).max(0.);
         let rim = dot(n, [0.85, 0.48, -0.21]).max(0.);
-        let gloss = 1. - rough;
-        let highlight = dot(n, [-0.349, 0.372, 0.86])
-            .max(0.)
-            .powf(5. + 320. * gloss.powi(4));
-        let reflection = 0.22
-            + 0.35 * (1. + 2. * n[1] * n[2])
-            + highlight * (0.55 + 5. * gloss * gloss)
-            + rim.powi(4);
+        let [facing, eye] = match v.lying {
+            true => [n, unit(v.eye)].map(studio::lay),
+            false => [n, unit(v.eye)],
+        };
+        let tint = base.map(|c| c.clamp(0., 1.));
+        let mirrored = studio::reflection(facing, eye, tint, rough, metal);
         std::array::from_fn(|i| {
             let c = base[i].clamp(0., 1.);
             let diffuse = c * (1. - metal) * (0.28 + 1.25 * key + [0.35, 0.46, 0.63][i] * rim);
-            let spec = (0.04 * (1. - metal) + c * metal) * reflection;
-            let shown = crate::export::show((diffuse + spec) * ao, glow[i], cover);
+            let shown = crate::export::show((diffuse + mirrored[i]) * ao, glow[i], cover);
             (255. * linear_to_srgb(shown.clamp(0., 1.))).round() as u8
         })
     }
@@ -297,6 +310,10 @@ struct Vertex {
     p: V,
     n: V,
     t: V,
+    /// Towards the viewer.
+    eye: V,
+    /// Mirrors the studio from its floor.
+    lying: bool,
     u: f32,
     v: f32,
 }
@@ -359,6 +376,8 @@ impl<'a> Frame<'a> {
                     p,
                     n: blend(a.n, b.n, c.n),
                     t: blend(a.t, b.t, c.t),
+                    eye: blend(a.eye, b.eye, c.eye),
+                    lying: a.lying,
                     u: dot(w, [a.u, b.u, c.u]),
                     v: dot(w, [a.v, b.v, c.v]),
                 });

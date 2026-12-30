@@ -1,6 +1,7 @@
 use crate::{
     Error, Field, Node, Regions, Run,
     field::{Filter, Pixels, bicubic, nearest, pointwise},
+    studio,
 };
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Kind {
@@ -739,19 +740,16 @@ pub fn srgb_to_linear(x: f32) -> f32 {
         ((x + 0.055) / 1.055).powf(2.4)
     }
 }
-/// Linear preview of a plane, viewed along +Z with a fixed upper-left light.
+/// Linear preview of a plane, lit from the upper left. Reflections are those of a floor seen
+/// at an angle, the same for every texel, so that the picture of a tile still repeats.
 pub fn shade(base: [f32; 3], n: [f32; 3], ao: f32, roughness: f32, metallic: f32) -> [f32; 3] {
     let dot = |v: [f32; 3]| (v[0] * n[0] + v[1] * n[1] + v[2] * n[2]).clamp(0., 1.);
     let nl = dot([-0.6, 0.48, 0.64]);
-    let nh = dot([-0.3313, 0.265, 0.90554]);
-    let r = roughness.clamp(0.05, 1.);
+    let r = roughness.clamp(0., 1.);
     let m = metallic.clamp(0., 1.);
     let a = ao.clamp(0., 1.);
-    let power = 2. / r.powi(4);
-    let spec = (power + 2.) / 8. * nh.powf(power);
-    base.map(|x| {
-        let c = x.clamp(0., 1.);
-        let f = 0.04 * (1. - m) + m * c;
-        a * (0.23 * c + 1.18 * nl * (c * (1. - m) + spec * f))
-    })
+    let base = base.map(|x| x.clamp(0., 1.));
+    let [n, eye] = [n, studio::ABOVE].map(studio::lay);
+    let mirrored = studio::reflection(n, eye, base, r, m);
+    std::array::from_fn(|i| a * (base[i] * (1. - m) * (0.23 + 1.18 * nl) + mirrored[i]))
 }

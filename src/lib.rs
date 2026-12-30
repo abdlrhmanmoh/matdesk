@@ -40,6 +40,7 @@ mod seam;
 mod session;
 mod steps;
 mod stone;
+mod studio;
 mod surface;
 mod transform;
 pub use bitmap::Bitmap;
