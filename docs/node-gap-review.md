@@ -28,7 +28,7 @@ Baseline: Matdesk `c74d4ec` (1L), 88 tests and 68 discoverable entries: 30 origi
 
 ## Region progress since baseline
 
-1O added [area, gray reductions, local gradients and mapping](regions.md) without changing label identity. Color mapping and per-component transforms remain outside this first set.
+1O added [area, gray reductions, local gradients and mapping](regions.md) without changing label identity. Color mapping, random directions, colors and per-piece turns, sizes and shifts [came later](regions.md#patterns-with-a-will-of-their-own).
 
 ## Border progress since baseline
 

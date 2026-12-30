@@ -164,6 +164,7 @@ fn surface_materials_render_every_map() {
         "terrazzo_tiles",
         "asphalt_road",
         "limestone_paving",
+        "crazy_paving",
         "painted_steel",
     ] {
         let mut s = Session::default();

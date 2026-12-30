@@ -330,15 +330,59 @@ impl Node {
             Self::NearestSource { .. } => Err(Error::InvalidParameter(
                 "nearest_source expects a gray mask and gray or color source",
             )),
-            Self::FloodFill { input } if k(input) == Gray => Ok(Region),
-            Self::RegionArea { input } | Self::RegionGradient { input, .. }
+            Self::FloodFill { input, .. } if k(input) == Gray => Ok(Region),
+            Self::RegionArea { input }
+            | Self::RegionGradient { input, .. }
+            | Self::RegionValue { input, .. }
                 if k(input) == Region =>
             {
                 Ok(Gray)
             }
-            Self::RegionArea { .. } | Self::RegionGradient { .. } => {
-                Err(Error::InvalidParameter("expected a region from flood_fill"))
+            Self::RegionTilt {
+                input, map, slope, ..
+            } if k(input) == Region && [map, slope].into_iter().flatten().all(|m| k(m) == Gray) => {
+                Ok(Gray)
             }
+            Self::RegionColor { input, color, .. }
+                if k(input) == Region && color.as_ref().is_none_or(|c| k(c) == Color) =>
+            {
+                Ok(Color)
+            }
+            Self::RegionColor { .. } => Err(Error::InvalidParameter(
+                "expected a region and a color to start from",
+            )),
+            Self::RegionLaid {
+                input,
+                patterns,
+                maps,
+                ..
+            } if k(input) == Region
+                && crate::constraints::SPLATTER_VARIANTS.contains(patterns.len() as f64)
+                && matches!(k(&patterns[0]), Gray | Color)
+                && patterns.iter().all(|p| k(p) == k(&patterns[0]))
+                && maps.iter().flatten().all(|m| k(m) == Gray) =>
+            {
+                Ok(k(&patterns[0]))
+            }
+            Self::RegionLaid { .. } => Err(Error::InvalidParameter(
+                "region_map expects a region, 1..16 patterns that are all gray or all color, and gray maps",
+            )),
+            Self::RegionArea { .. }
+            | Self::RegionGradient { .. }
+            | Self::RegionValue { .. }
+            | Self::RegionTilt { .. } => Err(Error::InvalidParameter(
+                "expected a region from flood_fill, stamp_regions or stamp_tops, and gray maps",
+            )),
+            Self::RegionStat {
+                input,
+                source,
+                mode: crate::RegionStatistic::Mean | crate::RegionStatistic::Middle,
+            }
+            | Self::RegionMap {
+                input,
+                pattern: source,
+                ..
+            } if k(input) == Region && k(source) == Color => Ok(Color),
             Self::RegionStat { input, source, .. }
             | Self::RegionMap {
                 input,
@@ -346,7 +390,7 @@ impl Node {
                 ..
             } if k(input) == Region && k(source) == Gray => Ok(Gray),
             Self::RegionStat { .. } | Self::RegionMap { .. } => Err(Error::InvalidParameter(
-                "expected a region and a gray field",
+                "expected a region and a gray field; region_stat also takes a color for mean and middle",
             )),
             Self::RegionRandom { input, .. } if k(input) == Region => Ok(Gray),
             Self::RegionRandom { .. } => Err(Error::InvalidParameter(

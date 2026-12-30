@@ -2,7 +2,7 @@
 use crate::{
     Error, Field, Node, Regions, Run, StampBlend, StampFilter, StampValue,
     field::{Filter, Pixels, catmull_rom, random},
-    minify::{Patch, Source, axis},
+    minify::{Patch, Source, axis, taps},
     parallel,
     pbr::Value,
 };
@@ -37,7 +37,7 @@ pub(crate) struct Stamp {
 }
 
 /// Sine and cosine, exact for quarter turns.
-fn turn(degrees: f64) -> (f64, f64) {
+pub(crate) fn turn(degrees: f64) -> (f64, f64) {
     match degrees.rem_euclid(360.) {
         0. => (0., 1.),
         90. => (1., 0.),
@@ -499,14 +499,7 @@ fn raster<T: Copy + Send + Sync, O: Send, const N: usize>(
         let step = [0, 1].map(|a: usize| along_x[a].hypot(along_y[a]) / stamp.stretch[a]);
         let spread = [step[0] * f64::from(w), step[1] * f64::from(h)];
         let (key, rest) = patches[variant(stamp)].prepare(spread)?;
-        // Two taps a side cover what the copy leaves, in the stamp's own axes.
-        let [u, v] = [0, 1].map(|a: usize| 0.25 * rest[a] * step[a]);
-        let taps = if rest == [0.; 2] {
-            vec![[0.; 2]]
-        } else {
-            vec![[-u, -v], [u, -v], [-u, v], [u, v]]
-        };
-        readings.push(Some((key, taps)));
+        readings.push(Some((key, taps(rest, step))));
     }
     let patches = &patches;
     parallel::rows(output, stride, GRAIN, |first, band| {

@@ -459,6 +459,7 @@ pub enum Node {
     },
     FloodFill {
         input: String,
+        diagonal: bool,
     },
     RegionArea {
         input: String,
@@ -471,6 +472,30 @@ pub enum Node {
     RegionGradient {
         input: String,
         degrees: f32,
+    },
+    /// `RegionGradient` with a direction and a slope of its own for each region.
+    RegionTilt {
+        input: String,
+        map: Option<String>,
+        slope: Option<String>,
+        steer: crate::RegionSteer,
+    },
+    RegionValue {
+        input: String,
+        what: crate::RegionNumber,
+    },
+    RegionColor {
+        input: String,
+        color: Option<String>,
+        plan: crate::RegionColors,
+    },
+    /// `RegionMap` with patterns to choose from, each turned, sized and moved by region.
+    RegionLaid {
+        input: String,
+        patterns: Vec<String>,
+        /// Turn, scale, shift along x and y, choice of pattern, and lift.
+        maps: Vec<Option<String>>,
+        plan: crate::RegionFit,
     },
     RegionMap {
         input: String,
@@ -802,6 +827,36 @@ macro_rules! visit_inputs {
                     visit(width_map);
                 }
             }
+            Node::RegionTilt {
+                input, map, slope, ..
+            } => {
+                visit(input);
+                for key in [map, slope].into_iter().flatten() {
+                    visit(key);
+                }
+            }
+            Node::RegionColor { input, color, .. } => {
+                visit(input);
+                if let Some(color) = color {
+                    visit(color);
+                }
+            }
+            Node::RegionLaid {
+                input,
+                patterns,
+                maps,
+                ..
+            } => {
+                visit(input);
+                for pattern in patterns {
+                    visit(pattern);
+                }
+                for map in maps {
+                    if let Some(map) = map {
+                        visit(map);
+                    }
+                }
+            }
             Node::GradientMap {
                 low: a,
                 high: b,
@@ -897,7 +952,8 @@ macro_rules! visit_inputs {
             | Node::EdgeDetect { input }
             | Node::AxialEdges { input, .. }
             | Node::HistogramScan { input, .. }
-            | Node::FloodFill { input }
+            | Node::FloodFill { input, .. }
+            | Node::RegionValue { input, .. }
             | Node::RegionArea { input }
             | Node::RegionGradient { input, .. }
             | Node::RegionRandom { input, .. }
@@ -1429,7 +1485,7 @@ impl Graph {
                 }
                 _ => Value::Gray(node.stone(width, height, gray)?),
             },
-            Family::Region => Value::Gray(crate::region::evaluate(node, run)?),
+            Family::Region => crate::region::evaluate(node, run)?,
             Family::Adjust => crate::adjust::evaluate(node, width, height, run)?,
             Family::Transform => crate::transform::evaluate(node, width, height, run)?,
             Family::Path => crate::path::evaluate(node, width, height, run)?,
@@ -1471,7 +1527,9 @@ fn scalar(node: &Node, width: u32, height: u32, run: &Run) -> Result<Value, Erro
             aspect,
             ao,
         } => crate::pbr::relief(gray(input), *scale, *aspect, *ao)?,
-        Node::FloodFill { input } => return Ok(Value::Region(Regions::fill(gray(input))?)),
+        Node::FloodFill { input, diagonal } => {
+            return Ok(Value::Region(Regions::fill(gray(input), *diagonal)?));
+        }
         Node::Vertical => Field::generate(width, height, |i| {
             ((i / width as usize) as f32 + 0.5) / height as f32 + run.origin[1] as f32
         })?,

@@ -96,7 +96,10 @@ impl Node {
     fn takes_patch(&self, input: &str) -> bool {
         match self {
             Node::Splatter { background, .. } => input != background,
-            Node::RegionMap { input: region, .. } => input != region,
+            Node::RegionMap { input: region, .. }
+            | Node::RegionLaid { input: region, .. }
+            | Node::RegionTilt { input: region, .. }
+            | Node::RegionColor { input: region, .. } => input != region,
             Node::StampTops { .. }
             | Node::StampRegions { .. }
             | Node::GridLayout { .. }

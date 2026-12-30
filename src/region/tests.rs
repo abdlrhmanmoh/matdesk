@@ -2,7 +2,7 @@ use super::*;
 
 fn mask(w: u32, h: u32, at: impl Fn(usize, usize) -> bool) -> Regions {
     let mask = Field::generate(w, h, |i| f32::from(at(i % w as usize, i / w as usize))).unwrap();
-    Regions::fill(&mask).unwrap()
+    Regions::fill(&mask, false).unwrap()
 }
 /// Periodic distance along one axis, in tiles.
 fn near(i: usize, n: u32, center: f64) -> f64 {

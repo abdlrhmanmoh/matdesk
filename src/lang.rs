@@ -533,6 +533,11 @@ impl<'a> Parser<'a> {
             }
         }
         for (source, arg) in options.into_iter().zip(op.info.options) {
+            if source.is_none() && arg.kind == ArgKind::Field {
+                // Implicit, as for fixed arguments.
+                args.options.push(None);
+                continue;
+            }
             self.rest = source.or(arg.default).expect("options have defaults");
             args.options.push(Some(self.value(name, arg, depth)?));
             if !self.rest.trim().is_empty() {
