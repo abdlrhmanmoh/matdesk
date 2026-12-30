@@ -21,6 +21,7 @@ impl Node {
             ScatterLayout {
                 min, max, degrees, ..
             } => vec![*min, *max, *degrees],
+            AspectNormal { scale, aspect, .. } => vec![*scale, *aspect],
             Rgb([r, g, b]) => vec![*r, *g, *b],
             SobelNormal { scale, .. }
             | Normal { scale, .. }
@@ -108,6 +109,10 @@ impl Node {
             Splatter { .. }
             | GradientMap { .. }
             | Noise(_)
+            | Vertical
+            | Random { .. }
+            | Sample { .. }
+            | GradientNoise { .. }
             | Gradient
             | NearestSource { .. }
             | EdgeDetect { .. }
@@ -295,6 +300,9 @@ impl Node {
             {
                 "scatter_layout: count <= 65536, 0 < min <= max <= 1, degrees 0..360, count * max² <= 64"
             }
+            AspectNormal { scale, aspect, .. } if scale < 0. || aspect <= 0. => {
+                "expected nonnegative scale and positive aspect"
+            }
             Channel { component, .. } if component > 2 => "channel component must be 0..=2",
             SobelNormal { scale, .. }
             | Normal { scale, .. }
@@ -363,13 +371,20 @@ impl Node {
             {
                 "positive box size; radius in 0..=half short side"
             }
-            Fbm {
+            GradientNoise {
+                periods, octaves, ..
+            }
+            | Fbm {
                 periods, octaves, ..
             } if !FBM_OCTAVES.contains(octaves as f64)
                 || periods.iter().any(|&p| !POSITIVE.contains(p as f64))
                 || periods.iter().any(|&p| p > u32::MAX >> (octaves - 1)) =>
             {
-                "fbm needs 1..=16 octaves and positive u32 periods at every octave"
+                if matches!(self, GradientNoise { .. }) {
+                    "gradient_noise needs 1..=16 octaves and positive u32 periods at every octave"
+                } else {
+                    "fbm needs 1..=16 octaves and positive u32 periods at every octave"
+                }
             }
             Levels {
                 black,

@@ -13,6 +13,7 @@ mod constraints;
 pub mod discovery;
 mod error;
 mod field;
+mod gradient;
 mod graph;
 pub mod inspect;
 mod lang;

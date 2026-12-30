@@ -1,0 +1,39 @@
+# A second wall built with the editable Bricks layout. See wall.matdesk for the original.
+matdesk 1
+graph Wall(seed=418, joint=.2, wear=1, dirt=1, aspect=1)
+
+local Grain(input:gray, amount=.1)
+    out detail = (input-.5)*$amount
+end
+
+brick = @Bricks(seed=$seed,joint=$joint,bow=.26)
+tone = random(brick.column,brick.row,101)
+age = random(brick.column,brick.row,202)
+seat = random(brick.column,brick.row,303)
+turn = random(brick.column,brick.row,404)
+grit = random(brick.column,brick.row,505)
+pick = random(brick.column,brick.row,606)
+
+old = smoothstep(age,.5,.95)*$wear
+crumb = gradient_noise(62,80,80,4) | @Grain(amount=.12)
+sand = gradient_noise(63,218,218,2) | @Grain(amount=.08)
+cloud = sample(fbm(71,20,30,4),u()+tone*.37,v()+age*.41) | @Grain(amount=.16)
+lean = brick.px*(turn-.5)*.03
+ex = brick.ex-(seat-.5)*.05
+ey = .5-abs(brick.py+lean)-$joint*.5-(grit-.5)*.04
+radius = blend(.06,.17,old)
+ax = max(0,radius-ex)
+ay = max(0,radius-ey)
+edge = radius-sqrt(ax*ax+ay*ay)+max(0,min(ex,ey)-radius)-crumb*(1+old)-sand
+clay = smoothstep(edge,-.02,.02)
+face = .68+smoothstep(edge,-.02,.25)*.08+(seat-.5)*.08+cloud
+mortar = .24+gradient_noise(82,126,126,3)*.1
+out height = blend(mortar,face,smoothstep(edge,-.03,.045))+crumb*.4+sand*.6 | clamp(0,1)
+out normal = normal(height,.0095,filter=sobel,aspect=$aspect)
+out ao = ao(height,.0095)
+out dirt = smoothstep(pick,.75,.98)*smoothstep(brick.py+cloud,-.2,.5)*$dirt
+fired = gradient_map(tone+cloud+crumb,srgb(127,72,56),srgb(186,128,95))
+clean = blend(srgb(183,174,158),fired,clay)
+out base_color = blend(clean,srgb(72,53,44),dirt*.65)
+out roughness = .94-clay*.16+sand+dirt*.04
+out metallic = 0

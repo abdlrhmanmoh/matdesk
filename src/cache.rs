@@ -207,6 +207,8 @@ impl Node {
             Self::DirectionalBlur { samples, .. } => 4 + 8 * u64::from(*samples),
             Self::FlowWarp { steps, .. } => 4 + 8 * u64::from(*steps),
             Self::AxialEdges { width, .. } => 4 * u64::from(*width),
+            Self::GradientNoise { octaves, .. } => 12 * u64::from(*octaves),
+            Self::AspectNormal { .. } => 8,
             Self::Fbm { octaves, .. } => 4 * u64::from(*octaves),
             Self::SlopeBlur { samples, .. } | Self::SlopeExtrema { samples, .. } => {
                 4 + 2 * u64::from(*samples)

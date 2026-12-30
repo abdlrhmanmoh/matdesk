@@ -30,13 +30,13 @@ fn parser_inventory_and_runnable_examples() {
             .evaluate(&["result"], 23, 17)
             .unwrap_or_else(|err| panic!("{}: {err}", e.example));
     }
-    assert_eq!(counts, [49, 38, 7]);
+    assert_eq!(counts, [54, 39, 8]);
     for spec in catalog() {
         let entry = inspect(spec.name).unwrap();
         assert_eq!(entry.origin, Origin::Catalog);
         assert_eq!(entry.signature(false), spec.signature());
     }
-    for name in "pixel_processor pattern_processor gradient wave noise fbm cells circle rounded_box add subtract multiply invert clamp levels histogram_scan edge_detect blur slope_blur slope_warp distance nearest_source bevel flood_fill region_area region_stat region_gradient region_map region_random warp flow_warp directional_warp directional_blur rgb gradient_map blend height_mask normal_mix channel rgb_channels normal_encode normal_decode normal_combine normal ao curvature grid_layout scatter_layout splatter".split_whitespace() {
+    for name in "u v random srgb gradient_noise pixel_processor pattern_processor gradient wave noise fbm cells circle rounded_box add subtract multiply invert clamp levels histogram_scan edge_detect blur slope_blur slope_warp distance nearest_source bevel flood_fill region_area region_stat region_gradient region_map region_random warp flow_warp directional_warp directional_blur rgb gradient_map blend height_mask normal_mix channel rgb_channels normal_encode normal_decode normal_combine normal ao curvature grid_layout scatter_layout splatter".split_whitespace() {
         assert_eq!(inspect(name).unwrap().origin, Origin::Builtin);
     }
 }
@@ -55,7 +55,7 @@ fn cli(args: &[&str]) -> String {
 fn search_and_inspect() {
     assert_eq!(cli(&["--nodes"]).lines().count(), nodes("").count());
     assert_eq!(cli(&["--nodes", "TrAnsForm"]).lines().count(), 11);
-    assert_eq!(cli(&["--nodes", "@"]).lines().count(), 7);
+    assert_eq!(cli(&["--nodes", "@"]).lines().count(), 8);
     assert_eq!(cli(&["--nodes", "@"]), cli(&["--nodes", "generator"]));
     assert_eq!(cli(&["--nodes", "dirT"]).lines().count(), 1);
     let weathering = cli(&["--nodes", "Weathering"]);
@@ -120,6 +120,7 @@ fn embedded_matches_sources_and_reuses_cache() {
         ("Fabric", "height"),
         ("Ridges", "height"),
         ("Studs", "height"),
+        ("Bricks", "edge"),
         ("Grunge", "mask"),
         ("Twill", "height"),
     ] {

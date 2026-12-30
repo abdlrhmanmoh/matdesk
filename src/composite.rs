@@ -170,6 +170,9 @@ impl Definition {
             )));
         }
         patch.version = self.version;
+        if !patch.imports.is_empty() {
+            return Err(err("local definitions require a complete graph"));
+        }
         patch.imports = self.imports.clone();
         patch.name = self.name.clone();
         patch.expand("", &self.defaults, &mut 65536)
@@ -214,7 +217,45 @@ impl Definition {
     }
     fn parse(source: &str, mut loader: Option<(&mut Loader, &Path)>) -> Result<Self, Error> {
         let mut def = Self::default();
+        let mut local: Option<Self> = None;
         for (i, (line, statement)) in statements(source).into_iter().enumerate() {
+            let s = statement.trim();
+            if let Some(header) = s
+                .strip_prefix("local ")
+                .filter(|h| !h.trim_start().starts_with('='))
+            {
+                if local.is_some() {
+                    return Err(Error::Syntax {
+                        line,
+                        message: "nested local graph".into(),
+                    });
+                }
+                let mut child = Self {
+                    version: def.version,
+                    ..Self::default()
+                };
+                child.header(header).map_err(|e| Error::Syntax {
+                    line,
+                    message: e.to_string(),
+                })?;
+                local = Some(child);
+                continue;
+            }
+            if s == "end"
+                && let Some(child) = local.take()
+            {
+                if child.outputs.is_empty() {
+                    return Err(Error::Syntax {
+                        line,
+                        message: "local graph needs an output".into(),
+                    });
+                }
+                let name = child.name.clone();
+                if def.imports.insert(name.clone(), Arc::new(child)).is_some() {
+                    return Err(Error::Duplicate(name));
+                }
+                continue;
+            }
             if let Some(version) = statement
                 .strip_prefix("matdesk ")
                 .filter(|s| !s.trim_start().starts_with('='))
@@ -222,7 +263,10 @@ impl Definition {
                 def.version = Some(version_header(i, line, version.trim())?);
                 continue;
             }
-            def.statement(line, &statement, &mut loader)
+            local
+                .as_mut()
+                .unwrap_or(&mut def)
+                .statement(line, &statement, &mut loader)
                 .map_err(|e| match e {
                     Error::Composite(message) => Error::Syntax { line, message },
                     Error::Duplicate(name) => {
@@ -230,6 +274,9 @@ impl Definition {
                     }
                     e => e,
                 })?;
+        }
+        if local.is_some() {
+            return Err(err("missing end for local graph"));
         }
         if !def.name.is_empty() && def.outputs.is_empty() {
             return Err(err(format!("{} has no outputs", def.name)));

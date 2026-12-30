@@ -1,0 +1,31 @@
+# Alternating masonry courses; local distances, joint and bow in course heights, slip and stagger in brick widths.
+matdesk 1
+graph Bricks(columns=7,alternate=14,rows=24,seed=418,stagger=.5,slip=.14,joint=.2,bow=0)
+
+out edge = min(ex,ey)
+n = clamp(round($rows),1,1024)
+a = clamp(round($columns),1,1024)
+b = clamp(round($alternate),1,1024)
+y = v()*n + (fbm(21,3,8,2)-.5)*$bow
+line = floor(y)
+out row = modulo(line,n)
+out header = modulo(row,2)
+count = blend(a,b,header)
+shift = header*$stagger
+x = u()*count - shift
+# Every boundary moves by at most .45 widths; the nearest nominal joint
+# is the only one that can change ownership. Wrap before hashing.
+reach = clamp($slip,0,.9)
+near = random(modulo(round(x),count),row,$seed)-.5
+piece = floor(x-near*reach)
+out column = modulo(piece,count)
+out id = row*max(a,b)+column
+left = (random(column,row,$seed)-.5)*reach
+right = 1+(random(modulo(piece+1,count),row,$seed)-.5)*reach
+center = (left+right)*.5
+out center_u = fract((piece+shift+center)/count)
+out center_v = (row+.5)/n
+out px = (x-piece-center)*n/count
+out py = y-line-.5
+out ex = (right-left)*.5*n/count-abs(px)-$joint*.5
+out ey = .5-abs(py)-$joint*.5

@@ -187,7 +187,16 @@ impl<'a> Parser<'a> {
         }
         self.rest = self.rest.trim_start();
         let at = self.rest;
-        let mut lhs = if self.eat("@") {
+        let mut lhs = if self
+            .rest
+            .strip_prefix('-')
+            .is_some_and(|tail| !tail.starts_with(|c: char| c.is_ascii_digit() || c == '.'))
+        {
+            self.eat("-");
+            let zero = self.emit(Node::Constant(0.), at, None);
+            let rhs = self.expr(4, depth + 1)?;
+            self.emit(Node::Subtract(zero, rhs), at, Some("-"))
+        } else if self.eat("@") {
             self.instance(None, depth)?
         } else if self.eat("(") {
             let value = self.expr(0, depth + 1)?;
@@ -217,6 +226,8 @@ impl<'a> Parser<'a> {
             let at = self.rest;
             let op = if min <= 3 && self.eat("*") {
                 '*'
+            } else if min <= 3 && self.eat("/") {
+                '/'
             } else if min <= 2 && self.eat("+") {
                 '+'
             } else if min <= 2 && self.eat("-") {
@@ -234,8 +245,16 @@ impl<'a> Parser<'a> {
             } else {
                 break;
             };
-            let rhs = self.expr(if op == '*' { 4 } else { 3 }, depth + 1)?;
+            let rhs = self.expr(if matches!(op, '*' | '/') { 4 } else { 3 }, depth + 1)?;
             let (node, call) = match op {
+                '/' => (
+                    Node::Binary {
+                        op: crate::BinaryOp::Divide,
+                        a: lhs,
+                        b: rhs,
+                    },
+                    "/",
+                ),
                 '*' => (Node::Multiply(lhs, rhs), "*"),
                 '+' => (Node::Add(lhs, rhs), "+"),
                 _ => (Node::Subtract(lhs, rhs), "-"),
@@ -448,7 +467,18 @@ impl<'a> Parser<'a> {
                 args.values.push(value);
             }
         }
-        let node = (op.build)(&args)?;
+        let mut node = (op.build)(&args)?;
+        // Fold additional extrema inputs into ordinary two-input nodes.
+        if let Node::Binary { op: binary, .. } = node {
+            for group in args.repeat {
+                let a = self.emit(node, name, Some(op.info.name));
+                node = Node::Binary {
+                    op: binary,
+                    a,
+                    b: group.field(0)?,
+                };
+            }
+        }
         Ok(self.emit(node, name, Some(op.info.name)))
     }
     fn value(&mut self, name: &str, arg: &ArgInfo, depth: u8) -> Parsed<Value> {

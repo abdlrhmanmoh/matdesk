@@ -26,9 +26,9 @@ Repeated stop pairs are written `position, color, position, color, ...`.
 
 Fields are row-major finite f32 grayscale. Arithmetic runs in f64 and casts back to f32; any non-finite output fails evaluation with `Error::NonFinite`. Binary inputs and scalar literals are broadcast.
 
-- `divide(a,b)` returns `a/b`; an exact zero denominator (including `-0`) returns `0`.
+- `divide(a,b)` or `a/b` returns `a/b`; an exact zero denominator (including `-0`) returns `0`.
 - `power(a,b)` raises `a` to finite `b` (`a.powf(b)`). Invalid domains such as negative base with fractional exponent, or `0` to a negative power, fail the run with `Error::NonFinite`.
-- `min(a,b)` and `max(a,b)` select componentwise.
+- `min(a,b,...)` and `max(a,b,...)` select componentwise over two or more fields.
 - `abs(input)` takes the absolute value. `sqrt(input)` returns `0` for negatives.
 - `modulo(a,b)` uses floor modulo `a - b*floor(a/b)` so the result follows the divisor's sign; an exact zero divisor returns `0`.
 - `fract(input)` is `input - floor(input)`, in `[0,1)`. `floor`, `ceil` and `round` round down, up, and to nearest; `round` sends midpoints away from zero.

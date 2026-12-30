@@ -46,6 +46,7 @@ impl NodeInfo {
     /// Cross-argument or count constraints that are not a single argument range.
     pub fn rules(&self) -> &'static str {
         match self.name {
+            "min" | "max" => "2..=66 fields",
             "clamp" => "min <= max",
             "smoothstep" | "histogram_compress" | "histogram_band" => "low <= high",
             "remap" => "from_min != from_max",
@@ -57,7 +58,7 @@ impl NodeInfo {
             "curve_layout" | "scatter_layout" => "min <= max; count * max² <= 64",
             "rounded_box" => "radius <= half the shorter side",
             "levels" => "black < white",
-            "fbm" => "periods fit u32 at every octave",
+            "fbm" | "gradient_noise" => "periods fit u32 at every octave",
             "splatter" => "1..=16 pattern/mask variants",
             _ => "",
         }
@@ -258,7 +259,28 @@ const CENTER: &[ArgInfo] = &[
     RESAMPLE,
 ];
 
+const fn variadic(mut op: Op) -> Op {
+    const EXTRA: &[ArgInfo] = &[field("extra")];
+    op.info.repeat = EXTRA;
+    op
+}
 pub(crate) static OPS: &[Op] = &[
+    info(
+        "sample",
+        "sampling",
+        "Wrapped lookup at absolute tile UV; resample 0=bilinear, 1=nearest, 2=bicubic",
+        "gray|color",
+        &[image("input"), field("x"), field("y"), RESAMPLE],
+        "noise(47,5),v(),u()",
+        |a| {
+            Ok(Node::Sample {
+                input: a.field(0)?,
+                x: a.field(1)?,
+                y: a.field(2)?,
+                resample: a.u8(3)?,
+            })
+        },
+    ),
     // Phase 1I: math and adjustments
     info(
         "divide",
@@ -290,10 +312,10 @@ pub(crate) static OPS: &[Op] = &[
             })
         },
     ),
-    info(
+    variadic(info(
         "min",
         "math",
-        "component minimum of a and b",
+        "component minimum of two or more fields",
         "gray",
         BINARY,
         "gradient(),.5",
@@ -304,11 +326,11 @@ pub(crate) static OPS: &[Op] = &[
                 b: a.field(1)?,
             })
         },
-    ),
-    info(
+    )),
+    variadic(info(
         "max",
         "math",
-        "component maximum of a and b",
+        "component maximum of two or more fields",
         "gray",
         BINARY,
         "gradient(),.5",
@@ -319,7 +341,7 @@ pub(crate) static OPS: &[Op] = &[
                 b: a.field(1)?,
             })
         },
-    ),
+    )),
     info(
         "abs",
         "math",

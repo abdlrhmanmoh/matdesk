@@ -1,7 +1,7 @@
 //! Native operations: signature, documentation, example and constructor in one entry.
 use crate::catalog::{ArgInfo, ArgKind, NodeInfo, Op, Parsed};
 use crate::constraints::{
-    AT_MOST_ONE, BLUR_SIGMA, CELL_PERIODS, DEGREES, EDGE_WIDTH, FBM_OCTAVES, FLOW_STEPS,
+    AT_MOST_ONE, BLUR_SIGMA, BYTE, CELL_PERIODS, DEGREES, EDGE_WIDTH, FBM_OCTAVES, FLOW_STEPS,
     GRID_COUNT, LINE_RADIUS, LINE_SAMPLES, NONNEGATIVE, POSITIVE, SCATTER_COUNT, SLOPE_RADIUS,
     SLOPE_SAMPLES, SLOPE_WARP_AMOUNT, UNIT_INTERVAL, WAVE_CYCLES,
 };
@@ -57,6 +57,16 @@ builtins! {
  => |a| Node::PixelProcessor{input:a.field(0)?, seed:a.integer(1)?,program:crate::processor::parse(a)?};
  pattern_processor(input:"gray",columns:"integer"@(GRID_COUNT),rows:"integer"@(GRID_COUNT),seed:"integer";op:[add|mul|u|v|wave|random|tap_x|tap_y],value:"number") -> "layout","processor","Run 1..32 scalar steps at grid centers; clamp side to 0..1 cells, skip zero, row-major","0,8,5,7,random,.8,add,.2"
  => |a| Node::PatternProcessor{input:a.field(0)?, counts:a.pair(1)?,seed:a.integer(3)?,program:crate::processor::parse(a)?};
+    u() -> "gray","pattern","Horizontal texel-center UV coordinate",""
+ => |_| Node::Gradient;
+ v() -> "gray","pattern","Vertical texel-center UV coordinate",""
+ => |_| Node::Vertical;
+ random(x:"gray",y:"gray",seed:"integer") -> "gray","pattern","Hash floored signed 32-bit coordinates to [0,1); wrap indices first","u()*8,v()*6,47"
+ => |a| Node::Random{x:a.field(0)?,y:a.field(1)?,seed:a.integer(2)?};
+ gradient_noise(seed:"integer",x:"integer"@(POSITIVE),y:"integer"@(POSITIVE),octaves:"integer"="1"@(FBM_OCTAVES)) -> "gray","noise","Periodic gradient noise with alternating lattice orientations; base cycles per tile","47,6,6,4"
+ => |a| Node::GradientNoise{seed:a.integer(0)?,periods:a.pair(1)?,octaves:a.u8(3)?};
+ srgb(r:"integer"@(BYTE),g:"integer"@(BYTE),b:"integer"@(BYTE)) -> "color","color","Constant sRGB bytes (0..255) converted to linear RGB","180,105,75"
+ => |a| Node::Rgb([a.u8(0)?,a.u8(1)?,a.u8(2)?].map(|c|crate::srgb_to_linear(c as f32/255.)));
     gradient() -> "gray", "pattern", "Horizontal UV ramp", ""
         => |_| Node::Gradient;
     wave(x:"integer"@(WAVE_CYCLES),y:"integer"@(WAVE_CYCLES),phase:"number"="0") -> "gray", "pattern", "Periodic cosine gradient; x,y cycles per tile, phase in turns; starts black", "3,2,phase=.125"
@@ -238,10 +248,12 @@ builtins! {
         => |a| Node::Channel {input:a.field(0)?,component:a.u8(1)?};
     rgb_channels(red:"gray",green:"gray",blue:"gray") -> "color", "color", "Assemble three gray fields as linear RGB", "gradient(),.25,noise(7,4)"
         => |a| Node::RgbChannels {red:a.field(0)?,green:a.field(1)?,blue:a.field(2)?};
-    normal(input:"gray",scale:"number"@(NONNEGATIVE),filter:[central|sobel]="central") -> "normal", "pbr", "Tangent normal (+Y up); scale in tile widths per height unit; central or smoothed Sobel differences", "noise(7,4),.02,filter=sobel"
+    normal(input:"gray",scale:"number"@(NONNEGATIVE),filter:[central|sobel]="central",aspect:"number"="1"@(POSITIVE)) -> "normal", "pbr", "Tangent normal (+Y up); scale in tile heights; aspect is physical width/height", "noise(7,4),.02,filter=sobel"
         => |a| {
             let (input,scale)=(a.field(0)?,a.number(1)?);
-            if a.integer(2)?==0 {return Ok(Node::Normal {input,scale});}
+            let aspect=a.number(3)?;
+ if aspect!=1. {return Ok(Node::AspectNormal{input,scale,aspect,sobel:a.integer(2)?!=0})}
+ if a.integer(2)?==0 {return Ok(Node::Normal {input,scale});}
             Node::SobelNormal {input,scale}
         };
     normal_encode(input:"normal",green:[up|down]="up") -> "color", "pbr", "Map tangent components to linear RGB in [0,1]; down reverses green", "normal(gradient(),.2),green=down"

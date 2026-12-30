@@ -11,6 +11,26 @@ type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 mod raster_cli;
 use raster_cli::Binding;
 
+mod iteration;
+const HELP: &str = "Usage: matdesk [OPTIONS] COMMAND
+  --nodes [FILTER]                 List operations and graphs
+  --inspect NAME                   Show a signature and example
+  FILE --interface                 Show graph inputs and outputs
+  FILE [--data] NODE WIDTH HEIGHT OUTPUT.png
+  FILE --pbr WIDTH HEIGHT DIR
+  FILE --view VIEW WIDTH [HEIGHT] OUTPUT.png [YAW PITCH ZOOM]
+    VIEW: sphere, cube, plane, tiled or quad; omit camera for quad
+
+Options:
+  --set NAME=VALUE                 Override a root parameter (repeatable)
+  --bitmap NAME MODE FILTER PNG    Bind gray, linear or srgb input
+  --compare REFERENCE.png          Labeled pair for a node or view
+  --crop X Y WIDTH HEIGHT          Compare matching windows
+  --watch                          Re-render one PNG on root file saves
+  --threads N                      Worker count (1..256)
+  --error-format text|json         Diagnostic format
+Use - for stdin; -- ends option parsing.";
+
 const MAX_CLI_THREADS: usize = 256;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -20,6 +40,10 @@ enum ErrorFormat {
 }
 
 struct Options {
+    sets: Vec<(String, String)>,
+    watch: bool,
+    compare: Option<String>,
+    crop: Option<[u32; 4]>,
     bitmaps: Vec<Binding>,
     threads: Option<usize>,
     error_format: ErrorFormat,
@@ -47,6 +71,10 @@ fn set_error(slot: &mut Option<String>, message: String) {
 /// appear before the command; `--` ends option parsing.
 fn parse_options(raw: Vec<String>) -> (Options, Vec<String>, Option<String>) {
     let mut options = Options {
+        sets: vec![],
+        watch: false,
+        compare: None,
+        crop: None,
         bitmaps: Vec::new(),
         threads: None,
         error_format: ErrorFormat::Text,
@@ -60,7 +88,32 @@ fn parse_options(raw: Vec<String>) -> (Options, Vec<String>, Option<String>) {
             args.extend(raw.iter().skip(i + 1).cloned());
             break;
         }
-        if arg == "--bitmap" {
+        if arg == "--watch" {
+            options.watch = true
+        } else if arg == "--crop" {
+            let [x, y, w, h, ..] = &raw[i + 1..] else {
+                set_error(&mut error, "--crop expects X Y WIDTH HEIGHT".into());
+                break;
+            };
+            match [x, y, w, h].map(|n| n.parse()) {
+                [Ok(x), Ok(y), Ok(w), Ok(h)] => options.crop = Some([x, y, w, h]),
+                _ => set_error(&mut error, "invalid crop".into()),
+            }
+            i += 4;
+        } else if matches!(arg, "--set" | "--compare") {
+            let Some(value) = raw.get(i + 1) else {
+                set_error(&mut error, format!("{arg} requires a value"));
+                break;
+            };
+            i += 1;
+            if arg == "--compare" {
+                options.compare = Some(value.clone())
+            } else if let Some((name, value)) = value.split_once('=') {
+                options.sets.push((name.into(), value.into()))
+            } else {
+                set_error(&mut error, "--set expects NAME=VALUE".into())
+            }
+        } else if arg == "--bitmap" {
             let [name, mode, filter, path, ..] = &raw[i + 1..] else {
                 set_error(&mut error, "--bitmap expects NAME MODE FILTER FILE".into());
                 break;
@@ -191,9 +244,14 @@ fn map(run: &Run, name: &str, path: &Path) -> Result<()> {
     }
 }
 use matdesk::inspect::{Camera, MAPS, Material, View};
-fn inspect(file: &str, args: &[String], bitmaps: &[Binding]) -> Result<()> {
-    let [name, size, path, options @ ..] = args else {
-        return Err("expected VIEW SIZE OUTPUT.png [YAW PITCH ZOOM]".into());
+fn inspect(file: &str, args: &[String], opts: &Options, session: &mut Session) -> Result<()> {
+    let [name, width, rest @ ..] = args else {
+        return Err("expected VIEW WIDTH [HEIGHT] OUTPUT.png".into());
+    };
+    let (height, path, options) = match rest {
+        [height, path, tail @ ..] if tail.is_empty() || tail.len() == 3 => (height, path, tail),
+        [path, tail @ ..] => (width, path, tail),
+        _ => return Err("expected output path".into()),
     };
     let view = match name.as_str() {
         "sphere" => View::Sphere,
@@ -212,25 +270,21 @@ fn inspect(file: &str, args: &[String], bitmaps: &[Binding]) -> Result<()> {
         },
         _ => return Err("expected YAW PITCH ZOOM for single views only".into()),
     };
-    let size = size.parse::<u32>()?;
-    if !(1..=4096).contains(&size) {
-        return Err("panel size must be 1..=4096".into());
+    let dims = [width.parse::<u32>()?, height.parse::<u32>()?];
+    if !dims.iter().all(|n| (1..=4096).contains(n)) {
+        return Err("panel dimensions must be 1..=4096".into());
     }
-    let session = load(file, bitmaps)?;
-    let run = session.graph().evaluate_outputs(&MAPS, size, size)?;
+    load(file, opts, session)?;
+    let run = session.evaluate_outputs(&MAPS, dims[0], dims[1])?;
     let mat = Material::new(&run)?;
     let start = std::time::Instant::now();
-    let pixels = mat.render(view, size, camera)?;
+    let pixels = mat.render_rect(view, dims, camera)?;
     let elapsed = start.elapsed();
-    let side = if view == View::Quad { 2 * size } else { size };
-    png(
-        Path::new(path),
-        [side, side],
-        ColorType::Rgb,
-        BitDepth::Eight,
-        pixels,
-    )?;
-    println!("{name} {side}x{side} -> {path} (render {elapsed:.2?})");
+    let [w, h] = dims.map(|n| if view == View::Quad { 2 * n } else { n });
+    iteration::publish(path, opts, |p| {
+        png(p, [w, h], ColorType::Rgb, BitDepth::Eight, pixels)
+    })?;
+    println!("{name} {w}x{h} -> {path} (render {elapsed:.2?})");
     Ok(())
 }
 fn export(run: &Run, dir: &Path) -> Result<()> {
@@ -276,7 +330,25 @@ fn export(run: &Run, dir: &Path) -> Result<()> {
         preview,
     )
 }
-fn render(args: &[String], bitmaps: &[Binding]) -> Result<()> {
+fn render(args: &[String], opts: &Options, session: &mut Session) -> Result<()> {
+    if args == ["--help"] || args == ["-h"] {
+        println!("{HELP}");
+        return Ok(());
+    }
+    if opts.crop.is_some() && opts.compare.is_none() {
+        return Err("--crop requires --compare".into());
+    }
+    let discovery = args
+        .first()
+        .is_some_and(|s| matches!(s.as_str(), "--nodes" | "--inspect"));
+    let interface = args.get(1).is_some_and(|s| s == "--interface");
+    if discovery && !opts.sets.is_empty() {
+        return Err("--set requires a graph".into());
+    }
+    if (discovery || interface) && (opts.watch || opts.compare.is_some()) {
+        return Err("expected a PNG render".into());
+    }
+
     if args.first().map(String::as_str) == Some("--nodes") {
         if args.len() > 2 {
             return Err("usage: matdesk --nodes [FILTER]".into());
@@ -298,13 +370,14 @@ fn render(args: &[String], bitmaps: &[Binding]) -> Result<()> {
     if let [file, flag] = args
         && flag == "--interface"
     {
-        println!("{}", load(file, bitmaps)?.interface());
+        load(file, opts, session)?;
+        println!("{}", session.interface());
         return Ok(());
     }
     if let [file, flag, rest @ ..] = args
         && flag == "--view"
     {
-        return inspect(file, rest, bitmaps);
+        return inspect(file, rest, opts, session);
     }
     let (file, target, width, height, path, linear) = match args {
         [file, flag, target, width, height, path] if flag == "--data" => {
@@ -312,48 +385,61 @@ fn render(args: &[String], bitmaps: &[Binding]) -> Result<()> {
         }
         [file, target, width, height, path] => (file, target, width, height, path, false),
         _ => {
-            return Err("usage: matdesk [--threads N] [--error-format text|json] --nodes [FILTER] | matdesk --inspect NAME | matdesk FILE|- --interface | matdesk [--bitmap NAME MODE FILTER PNG] FILE|- [--data] NODE WIDTH HEIGHT OUTPUT.png | matdesk FILE|- --pbr WIDTH HEIGHT DIR | matdesk FILE|- --view VIEW SIZE OUTPUT.png [YAW PITCH ZOOM]".into());
+            return Err("usage: matdesk --help".into());
         }
     };
     let (w, h) = (width.parse::<u32>()?, height.parse::<u32>()?);
     if !(1..=8192).contains(&w) || !(1..=8192).contains(&h) {
         return Err("dimensions must be 1..=8192".into());
     }
-    let session = load(file, bitmaps)?;
-    if linear {
-        raster_cli::data(
-            &session.graph().evaluate_outputs(&[target], w, h)?,
-            target,
-            Path::new(path),
-        )?
-    } else if target == "--pbr" {
-        export(
-            &session.graph().evaluate_outputs(&MAPS, w, h)?,
-            Path::new(path),
-        )?
+    if target == "--pbr" && (opts.watch || opts.compare.is_some()) {
+        return Err("--pbr requires a one-shot export".into());
+    }
+    if linear && opts.compare.is_some() {
+        return Err("--compare expects display output".into());
+    }
+    load(file, opts, session)?;
+    if target == "--pbr" {
+        export(&session.evaluate_outputs(&MAPS, w, h)?, Path::new(path))?
     } else {
-        map(
-            &session.graph().evaluate_outputs(&[target], w, h)?,
-            target,
-            Path::new(path),
-        )?
+        let run = session.evaluate_outputs(&[target], w, h)?;
+        iteration::publish(path, opts, |p| {
+            if linear {
+                raster_cli::data(&run, target, p)
+            } else {
+                map(&run, target, p)
+            }
+        })?
     }
     println!("{target} {w}x{h} -> {path}");
     Ok(())
 }
-fn load(file: &str, bitmaps: &[Binding]) -> Result<Session> {
-    let mut session = Session::default();
+fn load(file: &str, opts: &Options, session: &mut Session) -> Result<()> {
     if file == "-" {
         let mut s = String::new();
         io::stdin().read_to_string(&mut s)?;
-        session.apply(&s)?;
+        if opts.sets.is_empty() {
+            session.apply(&s)?
+        } else {
+            session.replace_inline(&s, &opts.sets)?
+        }
     } else {
-        session.load(file)?;
+        session.load_with_parameters(file, &opts.sets)?;
     }
-    for binding in bitmaps {
-        binding.bind(&mut session)?;
+    for binding in &opts.bitmaps {
+        binding.bind(session)?
     }
-    Ok(session)
+    Ok(())
+}
+fn diagnostic(error: Box<dyn std::error::Error>, format: ErrorFormat) {
+    let report = error
+        .downcast_ref::<matdesk::Error>()
+        .map(matdesk::Error::report)
+        .unwrap_or_else(|| ErrorReport::simple("cli", error.to_string()));
+    match format {
+        ErrorFormat::Text => eprintln!("matdesk: {}", report.text),
+        ErrorFormat::Json => eprintln!("{}", report.to_json()),
+    }
 }
 fn main() -> ExitCode {
     let raw: Vec<_> = env::args().skip(1).collect();
@@ -361,7 +447,7 @@ fn main() -> ExitCode {
     let result = match parse_error {
         Some(message) => Err(message.into()),
         None => {
-            let run = || render(&args, &options.bitmaps);
+            let run = || iteration::execute(&args, &options);
             match options.threads {
                 Some(threads) => EngineConfig::new(threads).run(run),
                 None => run(),
@@ -371,14 +457,7 @@ fn main() -> ExitCode {
     match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            let report = error
-                .downcast_ref::<matdesk::Error>()
-                .map(matdesk::Error::report)
-                .unwrap_or_else(|| ErrorReport::simple("cli", error.to_string()));
-            match options.error_format {
-                ErrorFormat::Text => eprintln!("matdesk: {}", report.text),
-                ErrorFormat::Json => eprintln!("{}", report.to_json()),
-            }
+            diagnostic(error, options.error_format);
             ExitCode::FAILURE
         }
     }

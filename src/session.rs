@@ -80,12 +80,49 @@ impl Session {
     }
     /// Replace the document and its imports atomically, retaining clean cached fields.
     pub fn load(&mut self, path: impl AsRef<std::path::Path>) -> Result<(), Error> {
+        self.load_with_parameters(path, &[])
+    }
+    /// Compile a file with numeric root overrides in one transaction.
+    pub fn load_with_parameters(
+        &mut self,
+        path: impl AsRef<std::path::Path>,
+        edits: &[(String, String)],
+    ) -> Result<(), Error> {
         let path = path.as_ref();
         let definition = Definition::load(path)?;
-        self.replace(definition).map_err(|e| Error::File {
-            path: path.into(),
-            cause: Box::new(e),
-        })
+        self.replace_with_parameters(definition, edits)
+            .map_err(|e| Error::File {
+                path: path.into(),
+                cause: Box::new(e),
+            })
+    }
+    /// Replace a complete inline graph with numeric root overrides.
+    pub fn replace_inline(
+        &mut self,
+        source: &str,
+        edits: &[(String, String)],
+    ) -> Result<(), Error> {
+        self.replace_with_parameters(Arc::new(Definition::inline(source)?), edits)
+    }
+    fn replace_with_parameters(
+        &mut self,
+        mut definition: Arc<Definition>,
+        edits: &[(String, String)],
+    ) -> Result<(), Error> {
+        // Keep literal spelling: integer sockets can exceed f32 precision.
+        for (key, value) in edits {
+            let slot = Arc::make_mut(&mut definition)
+                .defaults
+                .get_mut(key)
+                .ok_or_else(|| Error::Composite(format!("unknown parameter {key}")))?;
+            if !value.parse::<f32>().is_ok_and(f32::is_finite) {
+                return Err(Error::Composite(format!(
+                    "expected finite number for {key}"
+                )));
+            }
+            slot.clone_from(value);
+        }
+        self.replace(definition)
     }
     fn replace(&mut self, definition: Arc<Definition>) -> Result<(), Error> {
         self.commit(definition.compile()?, true)?;

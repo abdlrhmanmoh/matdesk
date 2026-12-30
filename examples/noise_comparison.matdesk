@@ -1,0 +1,8 @@
+# Render normal: value noise on the left, gradient noise on the right.
+matdesk 1
+graph Grain(seed=47)
+value = fbm($seed,16,16,4)
+gradients = gradient_noise($seed,16,16,4)
+out left = normal(value,.025)
+out right = normal(gradients,.025)
+out normal = normal_mix(left,right,floor(u()*2))
