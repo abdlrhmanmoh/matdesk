@@ -24,8 +24,18 @@ Three more maps are written when the graph declares them as outputs. A plain bin
 |`opacity`|linear gray8, white is solid|
 |`emissive`|RGB8, sRGB transfer from linear color; set the strength in the renderer|
 |`subsurface`|linear gray8, white lets the most light through|
+|`transmission`|linear gray8, white is as clear as glass|
 
 `preview.png` and the 3D views add the glow and show cutouts over a neutral gray. See the [leaf card](../examples/leaf_card.matdesk).
+
+Three maps deal with light that is not simply reflected. `opacity` cuts holes: where it is black there is nothing, as between the leaves of a card. `transmission` is glass, clear water, gems and clear plastic: the surface is there, mirrors the room and shows what lies behind it, tinted by `base_color` and blurred by `roughness`. `subsurface` is light that enters and leaves nearby, as in wax, skin, marble and leaves.
+
+```text
+surface(width=.5,height=.5,depth=.004,ior=1.5,thickness=.006)
+out transmission = 1-frame
+```
+
+`ior` is the refractive index, 1.5 if left out: 1.33 for water, 1.5 for glass, 1.77 for sapphire, 2.42 for diamond. `thickness` in meters is what lies behind the surface; zero, the default, is a thin sheet. Both go into `material.json` under `transmission` when the material has that map. The preview shows such materials in front of a checkered board. See the [window with raindrops](../examples/wet_window.matdesk).
 
 All channels clamp to [0,1] and round at output. Choose sRGB on import for base color and preview only; don't rely on PNG metadata. The preview uses the floating maps, not quantized files.
 

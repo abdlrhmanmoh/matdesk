@@ -1,6 +1,7 @@
 //! Finished runs quantized for image files. Encoding and file access belong to the caller,
 //! so every front end writes the same samples.
-use crate::{Depth, Error, Pixels, RgbField, Run, Session, inspect::MAPS, linear_to_srgb, shade};
+use crate::{Depth, Error, Pixels, RgbField, Run, Session, inspect::MAPS, linear_to_srgb};
+use crate::{pbr::shade_glass, studio, studio::Glass};
 
 use std::collections::BTreeMap;
 
@@ -8,7 +9,7 @@ mod layout;
 pub use layout::{File, Layout, Pack, Request, Target};
 
 /// Maps a graph may add to the six in [`MAPS`] by declaring an `out` of that name.
-pub const OPTIONAL_MAPS: [&str; 3] = ["opacity", "emissive", "subsurface"];
+pub const OPTIONAL_MAPS: [&str; 4] = ["opacity", "emissive", "subsurface", "transmission"];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Format {
@@ -129,6 +130,8 @@ pub struct Material<'a> {
     opacity: Option<Pixels<'a, f32>>,
     emissive: Option<&'a RgbField>,
     subsurface: Option<Pixels<'a, f32>>,
+    transmission: Option<Pixels<'a, f32>>,
+    ior: f32,
     /// Depths that the graph sets itself.
     own: BTreeMap<&'static str, Depth>,
     depths: Depths,
@@ -158,6 +161,8 @@ impl<'a> Material<'a> {
         Ok(Self {
             opacity: optional("opacity", "expected scalar opacity")?,
             subsurface: optional("subsurface", "expected scalar subsurface")?,
+            transmission: optional("transmission", "expected scalar transmission")?,
+            ior: 1.5,
             emissive,
             base,
             normal,
@@ -176,12 +181,18 @@ impl<'a> Material<'a> {
         self.depths = depths;
         self
     }
+    /// Refractive index where `transmission` lets light through; 1.5 is window glass.
+    pub fn with_ior(mut self, ior: f64) -> Self {
+        self.ior = ior as f32;
+        self
+    }
     /// File stems and samples, quantized one at a time to bound memory.
     pub fn images(&self) -> impl Iterator<Item = (&'static str, Image)> + '_ {
         let present = [
             self.opacity.is_some(),
             self.emissive.is_some(),
             self.subsurface.is_some(),
+            self.transmission.is_some(),
         ];
         let extra = OPTIONAL_MAPS.into_iter().zip(present);
         MAPS.into_iter()
@@ -207,12 +218,14 @@ impl<'a> Material<'a> {
             "opacity" => gray(self.opacity.expect("listed map")),
             "emissive" => rgb(self.emissive.expect("listed map"), depth, linear_to_srgb),
             "subsurface" => gray(self.subsurface.expect("listed map")),
+            "transmission" => gray(self.transmission.expect("listed map")),
             _ => unreachable!("not a map"),
         }
     }
     /// The tile seen straight on under one light.
     pub fn preview(&self) -> Image {
         let normals = self.normal.pixels();
+        let [w, h] = self.base.dimensions().map(|n| n as usize);
         Image {
             dimensions: self.base.dimensions(),
             format: Format::Rgb8,
@@ -222,13 +235,20 @@ impl<'a> Material<'a> {
                 .iter()
                 .enumerate()
                 .flat_map(|(i, &c)| {
-                    let lit = shade(
-                        c,
-                        normals[i],
-                        self.ao[i],
-                        self.roughness[i],
-                        self.metallic[i],
-                    );
+                    let (n, roughness) = (normals[i], self.roughness[i]);
+                    let glass = self.transmission.map(|f| Glass {
+                        clear: f[i].clamp(0., 1.),
+                        ior: self.ior,
+                        behind: {
+                            // The board repeats with the tile.
+                            let at = [i % w, i / w];
+                            let shift = studio::bend(n, [0., 0., 1.], self.ior);
+                            let u = (at[0] as f32 + 0.5) / w as f32 + 0.2 * shift[0];
+                            let v = (at[1] as f32 + 0.5) / h as f32 - 0.2 * shift[1];
+                            studio::board([u, v], roughness.clamp(0., 1.))
+                        },
+                    });
+                    let lit = shade_glass(c, n, self.ao[i], roughness, self.metallic[i], glass);
                     let glow = self.emissive.map_or([0.; 3], |f| f.pixels()[i]);
                     let cover = self.opacity.map_or(1., |o| o[i].clamp(0., 1.));
                     std::array::from_fn::<_, 3, _>(|j| {
