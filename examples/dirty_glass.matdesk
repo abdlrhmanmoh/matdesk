@@ -1,0 +1,34 @@
+# Old window pane: fingerprints, wiped smears, dried rain drops, dust toward the bottom of the runs and fine scratches.
+matdesk 1
+graph DirtyGlass(
+  seed: int = 4 "Layout of the dirt",
+  prints: int 0..512 = 26 "Fingerprints",
+  smudges: number 0..1 = .5 "Wiped, greasy smears",
+  rain: number 0..1 = .5 "Dried drops and runs",
+  dust: number 0..1 = .4 "Grey dust film",
+  scratches: int 0..4096 = 90 "Fine scratches"
+)
+surface(width=.8,height=.8,depth=.001)
+# Colors
+glass_tint = srgb(234,242,240)
+dust_color = srgb(168,158,138)
+rain_color = srgb(200,196,184)
+
+f = @Fingerprints(seed=$seed,count=$prints)
+s = @Smudges(seed=$seed,count=60,size=.36,amount=$smudges,streaks=.8)
+spots = scatter_layout($seed,520,.006,.035,360)
+r = sqrt((u()-.5)*(u()-.5)+(v()-.5)*(v()-.5))*2+(fractal(3,3,octaves=4)-.5)*.12
+rim = smoothstep(r,.55,.82)*(1-smoothstep(r,.86,.95))+(1-smoothstep(r,.1,.85))*.2
+drops = splatter(spots,0,rim,1-smoothstep(r,.93,.97),filter=area,blend=max,vary=.7)
+run = @Leaks(source=smoothstep(fractal($seed,40,octaves=4),.55,.7),length=.6,amount=.45,wander=.25,seed=$seed)
+grime = fractal(6,4,octaves=9,roughness=.6)
+speck = fractal(7,190,octaves=3,roughness=.9)
+film = smoothstep(grime+speck*.35+$dust*.3,.55,1.6)*$dust
+c = @Scratches(seed=$seed,count=$scratches,length=.25)
+marks = max(drops*.9,run*.5)*$rain
+out height = .5+marks*.12+film*speck*.2+f.mask*.05-c.mask*.3 | clamp(0,1)
+out normal = normal(height,$surface.scale,filter=sobel)
+out ao = 1
+out base_color = blend(blend(glass_tint,rain_color,marks*.6),dust_color,film*.8)
+out roughness = .04+max(max(f.mask*.38,s.mask*.22),max(marks*.45,film*.6))+c.mask*.3 | clamp(.04,1)
+out metallic = 0

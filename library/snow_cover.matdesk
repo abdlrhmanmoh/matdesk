@@ -1,0 +1,26 @@
+# Fresh to wind-packed snow: soft drifts, clumps and grains. glint marks the few crystals that catch the light, hollow is white in the dips.
+matdesk 1
+graph SnowCover(
+  seed: int = 8 "Which patch of snow",
+  drifts: number 0..1 = .5 "Broad soft waves",
+  wind: number 0..1 = .35 "0 for calm snowfall, 1 for wind-cut ridges",
+  clumps: number 0..1 = .4 "Fallen lumps and dents",
+  powder: number 0..1 = .5 "Visible grains",
+  glints: number 0..1 = .4 "Share of crystals that sparkle"
+)
+broad = fractal($seed,2,octaves=3,roughness=.4)-.5
+mid = fractal($seed,6,octaves=3,roughness=.45)-.5
+turnx = fractal($seed,3,octaves=3)-.5
+turny = fractal($seed,4,octaves=3)-.5
+# Wind carves overlapping tongues with a sharp upwind edge.
+tongue = fractal($seed,3,9,octaves=5,roughness=.42,style=ridged) | flow_warp(turnx,turny,.12,8)
+cut = blend(mid*.5,tongue-.5,$wind)
+lump = voronoi($seed,34,output=smooth)
+where = smoothstep(fractal($seed,7,octaves=5)+$clumps*.45,.62,.85)
+grain = fractal($seed,190,octaves=3,roughness=.85)-.5
+soft = fractal($seed,40,octaves=5,roughness=.55)-.5
+body = .5+broad*$drifts*.9+cut*(.1+$wind*.3)+(1-lump)*where*.09*$clumps+soft*.03*(.3+$clumps)
+out hollow = smoothstep(blur(body,.03)-body,0,.05)
+spark = random(floor(u()*640),floor(v()*640),$seed)
+out glint = smoothstep(spark+$glints*.006,1,1.001)
+out height = body+grain*.022*$powder | clamp(0,1)

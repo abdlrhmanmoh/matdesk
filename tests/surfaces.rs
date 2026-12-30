@@ -49,6 +49,18 @@ fn surfaces_are_bounded_and_tile() {
         "@FlushStones()",
         "@FlushStones(scale=3,relief=1)",
         "@Water()",
+        "@Rock()",
+        "@Rock(layered=0,erosion=1)",
+        "@Rock(scale=2,layers=5,layered=1,fracture=1)",
+        "@WindRipples()",
+        "@WindRipples(rows=9,wander=1,steep=1,strength=1)",
+        "@DriedMud()",
+        "@SnowCover()",
+        "@SnowCover(wind=1,drifts=1,clumps=1)",
+        "@MossClumps()",
+        "@CastGlass()",
+        "@CastGlass(ribs=7,reeded=0,hammered=1,bubbles=200)",
+        "@LeadedPanes()",
         "@Water(waves=1,choppiness=1,scale=2,across=1)",
         "@Water(waves=0,drops=200)",
         "@Hide()",
@@ -122,6 +134,18 @@ fn surface_materials_render_every_map() {
     for name in [
         "oak_floor",
         "water_surface",
+        "rock_cliff",
+        "desert_sand",
+        "cracked_mud",
+        "fresh_snow",
+        "forest_moss",
+        "snowy_cobbles",
+        "mossy_brick",
+        "dusty_tiles",
+        "frosted_glass",
+        "reeded_glass",
+        "stained_glass",
+        "dirty_glass",
         "wet_asphalt",
         "washed_concrete",
         "stone_chippings",
@@ -185,4 +209,62 @@ fn waves_are_sharper_on_top() {
     sorted.sort_by(f32::total_cmp);
     let at = |share: f32| sorted[(share * (sorted.len() - 1) as f32) as usize];
     assert!(at(0.98) - at(0.5) > (at(0.5) - at(0.02)) * 1.15);
+}
+
+/// The layer grows with the amount, prefers flat ground and hollows on a floor and upper edges on a wall.
+#[test]
+fn settle_lies_where_it_can_rest() {
+    let share = |text: &str, port: &str| {
+        let mask = plane(text, port, N);
+        mask.iter().sum::<f32>() / mask.len() as f32
+    };
+    let mut last = -1.;
+    for amount in ["0", ".35", ".6", "1"] {
+        let now = share(
+            &format!("g=fractal(3,4); p=@Settle(ground=g,amount={amount})"),
+            "p.mask",
+        );
+        assert!(now > last, "amount {amount}: {now} after {last}");
+        last = now;
+    }
+    assert!(share("g=fractal(3,4); p=@Settle(ground=g,amount=0)", "p.mask") < 0.02);
+    assert!(last > 0.95);
+    // A wall of smooth bumps: the half that faces the top of the tile holds more.
+    let wall = "g=wave(1,1); p=@Settle(ground=g,amount=.5,upright=1,breakup=0,grit=0,hollows=0)";
+    let [mask, ground] = ["p.mask", "g"].map(|port| plane(wall, port, N));
+    let (mut upper, mut lower) = (0., 0.);
+    for y in 0..N {
+        for x in 0..N {
+            let above = ground[((y + N - 1) % N) * N + x];
+            let below = ground[((y + 1) % N) * N + x];
+            if above < below - 1e-4 {
+                upper += mask[y * N + x];
+            } else if above > below + 1e-4 {
+                lower += mask[y * N + x];
+            }
+        }
+    }
+    assert!(upper > lower * 3., "{upper} against {lower}");
+}
+
+/// Sand drops faster behind a crest than it climbs before it.
+#[test]
+fn ripples_are_steeper_on_the_sheltered_side() {
+    let height = plane(
+        "p=@WindRipples(steep=1,dunes=0,grain=0,wander=.2)",
+        "p.height",
+        256,
+    );
+    let (mut rise, mut fall) = (0usize, 0usize);
+    for y in 0..256 {
+        for x in 0..256 {
+            let step = height[((y + 1) % 256) * 256 + x] - height[y * 256 + x];
+            if step > 0. {
+                rise += 1;
+            } else {
+                fall += 1;
+            }
+        }
+    }
+    assert!(rise.abs_diff(fall) > 256 * 256 / 12, "{rise} {fall}");
 }
