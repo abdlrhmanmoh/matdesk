@@ -4,7 +4,7 @@
 <h1 align="center">Matdesk</h1>
 <p align="center"><strong>Materials written as text, baked into seamless PBR maps.<br>Made for AI agents to use, readable for people.</strong></p>
 <p align="center">
-  <a href="#made-by-an-agent">Made by an agent</a> ·
+  <a href="#gallery">Gallery</a> ·
   <a href="#try-it">Try it</a> ·
   <a href="#connect-an-agent">Connect an agent</a> ·
   <a href="#what-is-in-it">What is in it</a> ·
@@ -16,55 +16,61 @@
 
 <p align="center"><sub><a href="examples/weathered_steel.matdesk">Weathered steel</a>. No photos and no scans went into it, only the graph.</sub></p>
 
-<table>
-  <tr>
-    <td align="center" width="25%"><a href="examples/brick_wall/wall.matdesk"><img src="docs/images/brick.jpg" alt="Brick wall on a sphere"></a><br><sub>Brick wall</sub></td>
-    <td align="center" width="25%"><a href="examples/terracotta/floor.matdesk"><img src="docs/images/terracotta.jpg" alt="Terracotta floor on a sphere"></a><br><sub>Terracotta floor</sub></td>
-    <td align="center" width="25%"><a href="examples/oak_floor.matdesk"><img src="docs/images/oak.jpg" alt="Oak floor on a sphere"></a><br><sub>Oak floor</sub></td>
-    <td align="center" width="25%"><a href="examples/blue_denim.matdesk"><img src="docs/images/denim.jpg" alt="Blue denim on a sphere"></a><br><sub>Blue denim</sub></td>
-  </tr>
-  <tr>
-    <td align="center" width="25%"><a href="examples/broken_plaster.matdesk"><img src="docs/images/plaster.jpg" alt="Broken plaster on a sphere"></a><br><sub>Broken plaster</sub></td>
-    <td align="center" width="25%"><a href="examples/marked_crate.matdesk"><img src="docs/images/crate.jpg" alt="Marked crate on a sphere"></a><br><sub>Marked crate</sub></td>
-    <td align="center" width="25%"><a href="examples/stained_glass.matdesk"><img src="docs/images/glass.jpg" alt="Stained glass on a sphere"></a><br><sub>Stained glass</sub></td>
-    <td align="center" width="25%"><a href="examples/saddle_leather.matdesk"><img src="docs/images/leather.jpg" alt="Saddle leather on a sphere"></a><br><sub>Saddle leather</sub></td>
-  </tr>
-</table>
-
 Matdesk is a command-line tool, a Rust library and a small server for AI agents. A material is a text file: each line is one step, and steps feed each other like nodes in a graph. Matdesk runs it on the CPU and writes tiling texture maps. There is no editor window, and none is planned. The agent writes the graph, looks at the picture, fixes it and exports.
 
-The spheres on this page come from Matdesk's own preview renderer, rendered larger and scaled down. Click one above to see its graph.
-
-## Made by an agent
-
-An agent made these materials through Matdesk's MCP server, one prompt each. The graphs are exactly as it left them. The first five came from words alone, the [cable knit](#from-a-photo) below from a photo.
+## Gallery
 
 <table>
+  <tr><th colspan="12">Ready materials</th></tr>
   <tr>
-    <td align="center" width="50%" rowspan="2"><a href="examples/agent/brass_hatch.matdesk"><img src="docs/images/agent_brass_hatch.jpg" alt="Brass hatch on a sphere"></a><br><sub>Brass hatch</sub></td>
-    <td align="center" width="25%"><a href="examples/agent/walnut_parquet.matdesk"><img src="docs/images/agent_walnut_parquet.jpg" alt="Walnut parquet on a sphere"></a><br><sub>Walnut parquet</sub></td>
-    <td align="center" width="25%"><a href="examples/agent/sandstone_wall.matdesk"><img src="docs/images/agent_sandstone_wall.jpg" alt="Sandstone wall on a sphere"></a><br><sub>Sandstone wall</sub></td>
+    <td align="center" colspan="3" width="25%"><a href="examples/brick_wall/wall.matdesk"><img src="docs/images/brick.jpg" alt="Brick wall on a sphere"></a><br><sub>Brick wall</sub></td>
+    <td align="center" colspan="3" width="25%"><a href="examples/terracotta/floor.matdesk"><img src="docs/images/terracotta.jpg" alt="Terracotta floor on a sphere"></a><br><sub>Terracotta floor</sub></td>
+    <td align="center" colspan="3" width="25%"><a href="examples/oak_floor.matdesk"><img src="docs/images/oak.jpg" alt="Oak floor on a sphere"></a><br><sub>Oak floor</sub></td>
+    <td align="center" colspan="3" width="25%"><a href="examples/blue_denim.matdesk"><img src="docs/images/denim.jpg" alt="Blue denim on a sphere"></a><br><sub>Blue denim</sub></td>
   </tr>
   <tr>
-    <td align="center" width="25%"><a href="examples/agent/wool_blanket.matdesk"><img src="docs/images/agent_wool_blanket.jpg" alt="Wool blanket on a sphere"></a><br><sub>Wool blanket</sub></td>
-    <td align="center" width="25%"><a href="examples/agent/arabic_sign.matdesk"><img src="docs/images/agent_arabic_sign.jpg" alt="Arabic street sign on a sphere"></a><br><sub>Arabic street sign</sub></td>
+    <td align="center" colspan="3" width="25%"><a href="examples/broken_plaster.matdesk"><img src="docs/images/plaster.jpg" alt="Broken plaster on a sphere"></a><br><sub>Broken plaster</sub></td>
+    <td align="center" colspan="3" width="25%"><a href="examples/marked_crate.matdesk"><img src="docs/images/crate.jpg" alt="Marked crate on a sphere"></a><br><sub>Marked crate</sub></td>
+    <td align="center" colspan="3" width="25%"><a href="examples/cobbled_street.matdesk"><img src="docs/images/cobbles.jpg" alt="Cobbled street on a sphere"></a><br><sub>Cobbled street</sub></td>
+    <td align="center" colspan="3" width="25%"><a href="examples/saddle_leather.matdesk"><img src="docs/images/leather.jpg" alt="Saddle leather on a sphere"></a><br><sub>Saddle leather</sub></td>
+  </tr>
+  <tr><th colspan="12">Made by an agent, one prompt each</th></tr>
+  <tr>
+    <td align="center" colspan="4" width="33%"><a href="examples/agent/brass_hatch.matdesk"><img src="docs/images/agent_brass_hatch.jpg" alt="Brass hatch on a sphere"></a><br><sub>Brass hatch</sub></td>
+    <td align="center" colspan="4" width="33%"><a href="examples/agent/cable_knit.matdesk"><img src="docs/images/agent_cable_knit.jpg" alt="Cable knit on a sphere"></a><br><sub>Cable knit</sub></td>
+    <td align="center" colspan="4" width="33%"><a href="examples/agent/broken_tiles.matdesk"><img src="docs/images/agent_broken_tiles.jpg" alt="Broken tiles on a sphere"></a><br><sub>Broken tiles</sub></td>
+  </tr>
+  <tr>
+    <td align="center" colspan="3" width="25%"><a href="examples/agent/walnut_parquet.matdesk"><img src="docs/images/agent_walnut_parquet.jpg" alt="Walnut parquet on a sphere"></a><br><sub>Walnut parquet</sub></td>
+    <td align="center" colspan="3" width="25%"><a href="examples/agent/sandstone_wall.matdesk"><img src="docs/images/agent_sandstone_wall.jpg" alt="Sandstone wall on a sphere"></a><br><sub>Sandstone wall</sub></td>
+    <td align="center" colspan="3" width="25%"><a href="examples/agent/wool_blanket.matdesk"><img src="docs/images/agent_wool_blanket.jpg" alt="Wool blanket on a sphere"></a><br><sub>Wool blanket</sub></td>
+    <td align="center" colspan="3" width="25%"><a href="examples/agent/arabic_sign.matdesk"><img src="docs/images/agent_arabic_sign.jpg" alt="Arabic street sign on a sphere"></a><br><sub>Arabic street sign</sub></td>
   </tr>
 </table>
 
-| Material | Minutes | Versions | Started from |
-| --- | --- | --- | --- |
-| [Brass hatch](examples/agent/brass_hatch.matdesk) | 5.9 | 4 | New graph, with the ready graphs TreadPlate, Grime, CavityDirt, Scratches and Smudges |
-| [Walnut parquet](examples/agent/walnut_parquet.matdesk) | 12.8 | 6, one of them refused | The complete material `oak_floor`, adapted, with WoodGrain and Smudges |
-| [Sandstone wall](examples/agent/sandstone_wall.matdesk) | 8.1 | 4 | New graph on Courses, after reading `limestone_paving` |
-| [Wool blanket](examples/agent/wool_blanket.matdesk) | 8.7 | 4 | New graph on Cloth |
-| [Arabic street sign](examples/agent/arabic_sign.matdesk) | 7.8 | 4 | New graph with Scratches and Grime, and the rust runs of `rusting_paint`, adapted |
+Click a picture to see its graph. All of them come from Matdesk's own preview renderer, rendered larger and scaled down.
 
-**Model:** Astra 6.3. **Thinking level:** High.
+### How the agent worked
 
-Minutes run from the first call to Matdesk to the last step, by the computer's clock, checks and export included. The brass was made alone. The other four were made in parallel, so their times overlap. Versions count every graph the agent sent, refused ones too.
+The agent worked through Matdesk's MCP server, from one prompt for each material. The graphs are exactly as it left them.
+
+| Material | Made from | Minutes | Versions | Model | Thinking level | Built on |
+| --- | --- | --- | --- | --- | --- | --- |
+| [Brass hatch](examples/agent/brass_hatch.matdesk) | words | 5.9 | 4 | Astra&nbsp;6.3 | High | TreadPlate, Grime, CavityDirt, Scratches, Smudges |
+| [Walnut parquet](examples/agent/walnut_parquet.matdesk) | words | 12.8 | 6 (1 refused) | Astra&nbsp;6.3 | High | the material `oak_floor`, adapted |
+| [Sandstone wall](examples/agent/sandstone_wall.matdesk) | words | 8.1 | 4 | Astra&nbsp;6.3 | High | Courses |
+| [Wool blanket](examples/agent/wool_blanket.matdesk) | words | 8.7 | 4 | Astra&nbsp;6.3 | High | Cloth |
+| [Arabic street sign](examples/agent/arabic_sign.matdesk) | words | 7.8 | 4 | Astra&nbsp;6.3 | High | Scratches, Grime and the rust runs of `rusting_paint` |
+| [Cable knit](examples/agent/cable_knit.matdesk) | photo | 26.5 | 14 | Astra&nbsp;6.3 | High | an empty graph |
+| [Broken tiles](examples/agent/broken_tiles.matdesk) | photo | 30.0 | 22 (3 refused) | Opus&nbsp;5.6 | High | Tiles, Plaster, MossClumps, Leaks |
+
+- **Minutes** run from the first call to Matdesk to the last step, by the computer's clock. Walnut, sandstone, wool and the sign were made in parallel, so their times overlap.
+- **Versions** count every graph the agent sent, refused ones too. The broken tiles took 13 of the main graph, the rest are a crack graph and a scratch file, and the agent also tried out changes on the command line in between.
+- **Built on** names [ready graphs](library/README.md) and materials that come with Matdesk.
+- **Photos** served only for comparison. They are not an input of the graphs and are not included here.
 
 <details>
-<summary>The prompts</summary>
+<summary>Prompts for the five from words</summary>
 
 **Brass hatch**
 
@@ -101,34 +107,7 @@ For the sign, the picture was also turned so that the words face the viewer, wit
 </details>
 
 <details>
-<summary>What the agent still found weak</summary>
-
-- **Brass hatch:** the same dark patches and screw angles come back on every plate, and some raised treads look too evenly polished.
-- **Walnut parquet:** the warmer blocks repeat visibly over a large floor, and the walking marks are easy to miss in soft light.
-- **Sandstone wall:** a small pale block gives away the repeat on a wide wall, and some broken corners look rounded.
-- **Wool blanket:** the fuzz is only in the maps, so no fibers stand out at the outline, and the weave is more regular than handwoven wool.
-- **Arabic street sign:** some rust runs end in similar tips, and the sphere hides the border and the screws.
-
-</details>
-
-The letters of the sign are outlines of [Noto Naskh Arabic](THIRD_PARTY.md#lettering-in-an-example), adjusted by the agent.
-
-### From a photo
-
-[![Cream cable knit made of wool stitches, one flat tile and on a sphere](docs/images/agent_cable_knit.jpg)](examples/agent/cable_knit.matdesk)
-
-Here the agent got a photo of a cream sweater and was asked to match it. It counted the stitches in the photo, then built the knit from an empty graph, without the ready `@Knit`: 48 by 48 stitches that follow the cables as they cross. The photo served only for comparison. It is not an input of the graph and is not included here.
-
-| Material | Minutes | Versions | Started from |
-| --- | --- | --- | --- |
-| [Cable knit](examples/agent/cable_knit.matdesk) | 26.5 | 14 | Empty graph |
-
-**Model:** Astra 6.3. **Thinking level:** High.
-
-The left picture is one tile seen from the front. The agent put it together from sixteen close views of the preview. That took about three more minutes, which are not counted above.
-
-<details>
-<summary>The prompt</summary>
+<summary>Prompt for the cable knit</summary>
 
 ```text
 Use the matdesk MCP server to make a seamless material called cable_knit that matches the attached photo: a cream wool cable-knit sweater.
@@ -164,14 +143,60 @@ If matdesk itself lacks something you need, say exactly what in the log instead 
 </details>
 
 <details>
-<summary>What the agent still found weak</summary>
+<summary>Prompt for the broken tiles</summary>
 
-- The knit is more regular than the photo, above all the purl loops and the repeated bends.
-- The gaps look grayer than the wool in the photo.
-- The height map has one height per point, so there is no air under a crossing, and loose fibers do not stand out at the outline.
-- The finest twists of the yarn soften at 2048 pixels.
+```text
+Use the matdesk MCP server to make a seamless material called broken_tiles that matches the attached photo: old glazed ceramic wall tiles, stained, crazed and chipped down to the red clay.
+
+First save the photo unchanged as references/broken_tiles.png inside the matdesk materials folder. Use it only to compare with look, never as an input of the graph: the material must be fully procedural.
+
+Study the photo before you write anything. Write down: the width to height ratio of one tile, the joint width compared with a tile, how many tiles are chipped, how large the chips are compared with a tile, and which kinds of crack you see. Ignore the lighting and the crop of the photo: the material is evenly lit and seen from the front.
+
+What must be right:
+- Straight, nearly square tiles in a plain grid, flat, with thin slightly rounded edges. Only tiny differences in height and tilt between tiles. Straight means straight: no wavy edges.
+- Deep, narrow joints: dark dirty cement, uneven, with a little dry moss and dirt caught in places.
+- Chips that start at corners and edges, never in the middle of a tile. Several meet at one joint crossing, so neighbouring tiles are broken around the same point. Rounded, shell-shaped outlines with a sharp glaze edge.
+- Inside a chip: rough orange-red clay, clearly lower than the glaze, with broken facets and small pits, and a thin pale line of glaze thickness around the rim. A few shallow chips lose only the glaze and show pale grey instead of clay.
+- Two separate kinds of crack: a very fine crazing net in the glaze, faint and different on every tile, stronger on some and almost absent on others; and a few longer, darker, branching cracks that run from a chip or an edge across one tile. Cracks belong to their tile and stop at the joint.
+- Stains with a cause: soft yellow-brown ageing, stronger near the joints, and thin grey and rust drips that run straight down from joints and chips.
+- Base color: warm off-white glaze with small tone differences from tile to tile. No shadows or lighting baked in.
+- Roughness: worn glaze is semi-gloss, dirt and drips are duller, clay and cement are fully matte. These must read as different surfaces. Metallic 0.
+- Height: glaze, chip and joint at clearly different depths. Cracks are thin and shallow.
+- At least 5 by 4 whole tiles, so the damage does not repeat too obviously. Vary it: some tiles nearly clean, some badly broken. The tile must repeat without a seam, and no chip, crack or drip may be cut at the border. Set a real size in meters that fits your tile count.
+- Expose at least: glaze color, clay color, chip amount, crack amount, crazing amount, dirt amount and seed.
+
+Before you build, look with find_nodes for ready graphs that fit, and use them only where they match the photo.
+
+Work in this order: tiles and joints, then chips and clay, then the two kinds of crack, then stains and drips, then color and roughness. Check each stage with look before the next one. Compare flat with the photo at the same scale, and also check the sphere, tiled 3x3 and up close on one chip. Also try chip, crack and dirt amount at 0 and at maximum. Fix every warning. Do not stop at the first version that looks acceptable: list the three biggest differences from the photo, fix them, and do that at least twice.
+
+Keep an honest log. Read the computer's clock for the start time before your first matdesk call and for the end time after the last one. Count every version you sent, refused ones included.
+
+When finished: export the maps at 2048 for blender. Then make the folder readme/broken_tiles in the matdesk materials folder and put in it:
+- broken_tiles.matdesk, the final graph, with any file it needs
+- render.png, the sphere, made with the same matdesk program that your MCP server is set to run (look up its path in your MCP config and put it in place of MATDESK):
+  MATDESK broken_tiles.matdesk --view sphere 1440 render.png
+- flat.png, one flat tile seen from the front, lit. Try --view flat first; if your matdesk does not have it, use look.
+- log.txt: this whole prompt, start time, end time, minutes, number of versions, what you measured in the photo, which ready graphs you used, and what is still weak compared with the photo. Write "unknown" for anything you did not measure. Leave two empty lines for me: "model:" and "thinking level:".
+
+If matdesk itself lacks something you need, or you had to build by hand something that should be ready-made, say exactly what in the log instead of hiding it.
+```
 
 </details>
+
+<details>
+<summary>What the agent still found weak</summary>
+
+- **Brass hatch:** the same dark patches and screw angles come back on every plate, and some raised treads look too evenly polished.
+- **Walnut parquet:** the warmer blocks repeat visibly over a large floor, and the walking marks are easy to miss in soft light.
+- **Sandstone wall:** a small pale block gives away the repeat on a wide wall, and some broken corners look rounded.
+- **Wool blanket:** the fuzz is only in the maps, so no fibers stand out at the outline, and the weave is more regular than handwoven wool.
+- **Arabic street sign:** some rust runs end in similar tips, and the sphere hides the border and the screws.
+- **Cable knit:** the knit is more regular than the photo, the gaps look grayer, and there is no air under a crossing because the height map has one height per point.
+- **Broken tiles:** more tiles are damaged than in the photo, the broken clay is more even, the rims of the chips are a little too regular, and the finest cracks fade in small pictures.
+
+</details>
+
+The letters of the sign are outlines of [Noto Naskh Arabic](THIRD_PARTY.md#lettering-in-an-example), adjusted by the agent.
 
 ## A whole material
 

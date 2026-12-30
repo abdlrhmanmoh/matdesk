@@ -1,0 +1,45 @@
+# One long crack with three side branches, drawn along s, for use on any piece layout. Needed by broken_tiles.matdesk.
+matdesk 1
+graph TileCrack(
+  s: gray = 0 "Way along the crack from its start, in pieces",
+  t: gray = 0 "Way across the crack, in pieces",
+  key: gray = 0 "Random value of this crack, 0 to 1",
+  length: gray = .8 "Length of the crack, in pieces",
+  width: gray = .04 "Half the width at the start, in pieces",
+  preview: number 0..1 = 1 "1 draws a sample when this file is opened alone; callers pass 0"
+)
+way = s+(.95-abs(u()*2-1))*$preview
+across = t+(v()-.5)*$preview
+bends = fractal(31,12,octaves=6,roughness=.44)-.5
+# A little unevenness from the place itself, so that no crack looks ruled.
+grit = (fractal(33,40,octaves=4)-.5)*.002
+row = key*.71+.1+grit
+w = sample(bends,way*.2+key,row)*.46
+w_next = sample(bends,way*.2+key+.002,row)*.46
+turn = (w_next-w)*100
+off = across-w+sample(bends,key,row)*.46
+left = clamp(1-way/length,0,1)
+main_d = abs(off)/sqrt(1+turn*turn)/(width*(.35+.65*left))
+main = (1-smoothstep(main_d,.5,1.4))*smoothstep(way,0,.002)*smoothstep(length-way,0,.002)
+
+r = floor(key*10000)
+side = floor(random(r,1,9)*2)*2-1
+b1 = length*(.12+.2*random(r,2,9))
+b2 = length*(.38+.15*random(r,3,9))
+b3 = length*(.62+.15*random(r,4,9))
+s1 = .45+.9*random(r,5,9)
+s2 = .4+.8*random(r,6,9)
+s3 = .4+.7*random(r,7,9)
+e1 = length*(.18+.3*random(r,8,9))
+e2 = length*(.15+.3*random(r,10,9))
+e3 = length*(.12+.2*random(r,11,9))
+v1 = (sample(bends,way*.23+key+.31,row)-sample(bends,b1*.23+key+.31,row))*.4
+v2 = (sample(bends,way*.23+key+.57,row)-sample(bends,b2*.23+key+.57,row))*.4
+v3 = (sample(bends,way*.23+key+.83,row)-sample(bends,b3*.23+key+.83,row))*.4
+d1 = abs(off-side*s1*(way-b1)-v1)/sqrt(1+s1*s1)/(width*.62)
+d2 = abs(off+side*s2*(way-b2)-v2)/sqrt(1+s2*s2)/(width*.55)
+d3 = abs(off-side*s3*(way-b3)-v3)/sqrt(1+s3*s3)/(width*.45)
+m1 = (1-smoothstep(d1,.5,1.5))*smoothstep(way-b1,0,.002)*smoothstep(b1+e1-way,0,.15)
+m2 = (1-smoothstep(d2,.5,1.5))*smoothstep(way-b2,0,.002)*smoothstep(b2+e2-way,0,.15)
+m3 = (1-smoothstep(d3,.5,1.5))*smoothstep(way-b3,0,.002)*smoothstep(b3+e3-way,0,.12)
+out mask = max(main,m1*.85,m2*.8,m3*.7)
