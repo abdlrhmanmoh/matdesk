@@ -103,14 +103,14 @@ builtins! {
             roughness: a.number(4)?,
             style: [FractalStyle::Smooth, FractalStyle::Billow, FractalStyle::Ridged][a.integer(5)? as usize],
         };
-    voronoi(seed:"integer",x:"integer"@(CELL_PERIODS),y:"integer"="x"@(CELL_PERIODS),jitter:"number"="1"@(UNIT_INTERVAL),output:[near|second|gap|smooth|shade|facet]="near") -> "gray", "noise", "Random cells: distance to the nearest or second point in cell units, their gap, rounded distance, one shade per cell, or tilted facets", "47,7,5,output=shade"
+    voronoi(seed:"integer",x:"integer"@(CELL_PERIODS),y:"integer"="x"@(CELL_PERIODS),jitter:"number"="1"@(UNIT_INTERVAL),output:[near|second|gap|smooth|shade|facet|border]="near") -> "gray", "noise", "Random cells: distance to the nearest or second point or to the border in cell units, one shade per cell, or tilted facets", "47,7,5,output=shade"
         => |a| {
             use VoronoiOutput::*;
             Node::Voronoi {
                 seed: a.integer(0)?,
                 periods: a.pair(1)?,
                 jitter: a.number(3)?,
-                output: [Near, Second, Gap, Smooth, Shade, Facet][a.integer(4)? as usize],
+                output: [Near, Second, Gap, Smooth, Shade, Facet, Border][a.integer(4)? as usize],
             }
         };
     circle(x:"number",y:"number",radius:"number"@(POSITIVE)) -> "gray", "shape", "Signed UV distance to disc; negative inside", ".5,.5,.3"

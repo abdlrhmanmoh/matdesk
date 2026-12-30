@@ -1,0 +1,39 @@
+# Old painted steel: chipped paint over rust, runs below the chips, scratches and grime. Try --set paint_loss=.7.
+matdesk 1
+graph PaintedSteel(
+  seed: int = 21 "Placement of the damage",
+  paint_loss: number 0..1 = .4 "Paint chipped away",
+  rusting: number 0..1 = .6 "Rust on the bare metal",
+  runs: number 0..1 = .55 "Rust water below the chips",
+  scratching: number 0..1 = .5 "Deep scratches",
+  dirt: number 0..1 = .4 "Grime on the paint"
+)
+surface(width=1,height=1,depth=.004)
+paint = @Peeling(seed=$seed,amount=$paint_loss,curl=.7)
+rust = @Rust(seed=$seed,scale=5,amount=.85)
+cuts = @Scratches(seed=$seed,deep=$scratching)
+grime = @Grime(seed=$seed,amount=$dirt,scale=3)
+greasy = @Smudges(seed=$seed)
+
+# Scratches reach the metal only where they are deep.
+bare = max(paint.bare,smoothstep(cuts,.35,.6))
+corroded = bare*smoothstep(rust.tone*-.4+rust.height+$rusting,.25,.55)
+weep = @Leaks(source=paint.bare,seed=$seed,length=.32,amount=.45)*(1-bare)*$runs
+halo = smoothstep(distance(paint.bare,.03)*33,0,1) | invert()
+stain = max(weep,halo*halo*.55*$rusting)*(1-bare)
+
+old = fractal($seed,3,octaves=8)
+coat = gradient_stops(old,.2,srgb(44,88,92),.5,srgb(58,108,110),.85,srgb(86,132,128))
+coat_dirty = blend(coat,srgb(52,50,42),grime*.62)
+coat_scuffed = blend(coat_dirty,srgb(140,166,160),cuts*.5)
+coat_stained = blend(coat_scuffed,srgb(112,58,26),stain*.85)
+scale_color = gradient_stops(rust.tone,.1,srgb(38,24,20),.35,srgb(82,42,26),.6,srgb(132,66,32),.85,srgb(176,98,46))
+steel = gradient_stops(old,.2,srgb(120,120,118),.8,srgb(168,168,165))
+ground = blend(steel,scale_color,corroded)
+out base_color = blend(coat_stained,ground,bare)
+out metallic = bare*(1-corroded)
+out height = paint.height*.55*(1-cuts*.25)+rust.height*corroded*.5+.12 | clamp(0,1)
+out normal = normal(height,$surface.scale,filter=sobel)
+out ao = occlusion(height,.02,$surface.scale)
+coat_gloss = .34+grime*.3+greasy*.2+stain*.28+cuts*.12
+out roughness = blend(coat_gloss,blend(.36+greasy*.2,.82+rust.tone*.12,corroded),bare) | clamp(.05,1)

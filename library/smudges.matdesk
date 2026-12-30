@@ -1,0 +1,20 @@
+# Overlapping cloth wipes and greasy touches for roughness. White = more smudged. Size in tile fractions.
+matdesk 1
+graph Smudges(
+  seed: int = 3 "Placement",
+  count: int 1..256 = 70 "Wipes per tile",
+  size: number .05...5 = .42 "Largest wipe",
+  amount: number 0..1 = .5 "Coverage",
+  streaks: number 0..1 = .6 "Fine lines left by the cloth"
+)
+wipes = scatter_layout($seed,$count,.12,$size,360)
+# One wipe: a bent band of threads that lifts off at both ends.
+bow = (u()-.5)*(u()-.5)*.55-.06
+across = v()-.5+bow
+band = 1-smoothstep(abs(across)+(fractal(5,3,9,octaves=4)-.5)*.12,.04,.17)
+ends = smoothstep(wave(1,0),.08,.7)
+threads = sample(fractal(7,2,70,octaves=3),u(),v()+bow)
+wipe = band*ends*(1-$streaks+threads*$streaks*1.5)
+touches = splatter(wipes,0,wipe,filter=area,blend=add,vary=.8)
+cloud = fractal($seed,4,octaves=7)
+out mask = touches*.42*(.4+cloud)*(.3+$amount*1.4)+(cloud-.5)*.35+($amount-.35)*.4 | smoothstep(0,.9)
