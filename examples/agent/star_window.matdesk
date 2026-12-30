@@ -1,0 +1,144 @@
+matdesk 1
+graph StarWindow(
+  seed: int = 21 "Which sheets the pieces were cut from",
+  lead_width: number .004...01 = .007 "Lead strip in meters, the star outline a little wider and the small pieces a little narrower",
+  waviness: number 0..1 = .5 "Waves and reams of hand-made glass",
+  variation: number 0..1 = .5 "Difference between pieces of one color and unevenness inside each",
+  bubbles: number 0..1 = .5 "Seed bubbles",
+  dirt: number 0..1 = .45 "Cement line, dust in the corners and oxide on the lead",
+  cobalt: color = srgb(16,40,150) "Points of the big star",
+  azure: color = srgb(40,92,186) "Wedges behind the points",
+  ruby: color = srgb(164,14,26) "Kites of the big star",
+  amber: color = srgb(238,150,28) "Heart of the big star, small star of the cross",
+  emerald: color = srgb(12,112,64) "Cross: heart and square arms",
+  white: color = srgb(230,226,196) "Old white glass: kites of the cross, small star"
+)
+surface(width=1,height=1,depth=.008,ior=1.52)
+
+# --- Line design ---------------------------------------------------------
+# Cell of half a tile, folded about the centre of a star: hi and lo are the larger and
+# smaller distance from the axes, so one eighth of a star is drawn and the rest is its mirror.
+ax = abs(fract(u()*2)-.5)
+ay = abs(fract(v()*2)-.5)
+hi = max(ax,ay)
+lo = min(ax,ay)
+sum = (hi+lo)*.70710678
+dif = (hi-lo)*.70710678
+# Two squares, one turned by 45 degrees, make the eight-pointed star of radius .5
+upright = abs(hi-.35355339)
+turned = abs(sum-.35355339)
+# The same upright lines run on through the cross
+through = abs(lo-.35355339)
+# Slanted lines cross the whole window from notch to notch
+slant = min(abs(dif-.14644661),abs(sum-.14644661),abs(sum-.56066017))
+# Upright sides of the small star, ending on the notches of the big one
+small = min(max(abs(lo-.14644661),hi-.35355339),abs(hi-.14644661))
+outline = min(max(upright,.14644661-lo,lo-.35355339),max(turned,lo-.14644661))
+lines = min(upright,turned,through,slant,small)
+# 0 on the middle of a strip, 1 on its edge. Half a tile per cell and half a width per side cancel
+strip = min(lines/($lead_width*.9),outline/($lead_width*1.14))
+
+# --- Role of each piece, read from the design --------------------------
+in_star = smoothstep(min(hi,sum),.35355339,.35355339)
+in_ring = smoothstep(max(hi,sum),.35355339,.35355339)
+heart_a = smoothstep(max(hi,sum),.14644661,.14644661)
+points_a = smoothstep(min(hi,sum),.14644661,.14644661)
+wedge = max(smoothstep(dif,.14644661,.14644661),smoothstep(lo,.14644661,.14644661))
+chi = .5-lo
+csum = .70710678-sum
+heart_b = smoothstep(max(chi,csum),.14644661,.14644661)
+points_b = smoothstep(min(chi,csum),.14644661,.14644661)
+square = smoothstep(dif,.14644661,.14644661)
+star_glass = blend(blend(blend(blend(amber,white,heart_a),ruby,points_a),azure,wedge),cobalt,in_ring)
+cross_glass = blend(blend(blend(emerald,amber,heart_b),white,points_b),emerald,square)
+role = blend(star_glass,cross_glass,in_star)
+
+# --- Joints --------------------------------------------------------------
+# Every crossing of the design in one eighth of the cell, divided by the radius of its solder pad in cells
+wob = fractal(17,64,octaves=3,roughness=.5)-.5
+# Pads grow with the strips
+size = (.98+(fractal(23,9,octaves=2)-.5)*.75)*(.4+$lead_width*86)
+j1 = sqrt((hi-.35355339)*(hi-.35355339)+(lo-.14644661)*(lo-.14644661))/.0185
+j2 = sqrt((hi-.5)*(hi-.5)+lo*lo)/.0125
+j3 = sqrt((hi-.35355339)*(hi-.35355339)+(lo-.35355339)*(lo-.35355339))/.0125
+j4 = sqrt((hi-.20710678)*(hi-.20710678)+lo*lo)/.0102
+j5 = sqrt((hi-.14644661)*(hi-.14644661)+(lo-.14644661)*(lo-.14644661))/.0102
+j6 = sqrt((hi-.14644661)*(hi-.14644661)+(lo-.06066017)*(lo-.06066017))/.0088
+j7 = sqrt((hi-.5)*(hi-.5)+(lo-.29289322)*(lo-.29289322))/.0102
+j8 = sqrt((hi-.43933983)*(hi-.43933983)+(lo-.35355339)*(lo-.35355339))/.0088
+joint = min(min(j1,j2,j3,j4),min(j5,j6,j7,j8))/size+wob*.55
+# Solder fills the corners between the strips: a soft union of the strip and a round pad
+mix_h = clamp(.5+(joint-strip)*.7,0,1)
+edge = joint+(strip-joint)*mix_h-mix_h*(1-mix_h)*.7
+lead = 1-smoothstep(edge,.94,1.06)
+solder = lead*(1-smoothstep(joint,1.15,1.75))
+# Bare distance from the lead into the glass, in meters
+gap = max(min(lines-$lead_width*.9,outline-$lead_width*1.14),0)*.5
+
+
+# --- Glass: every piece is cut from its own place of a sheet ------------
+pane = flood_fill(smoothstep(strip,.5,.5))
+own = region_random(pane,$seed)
+own2 = fract(own*57.31)
+own3 = fract(own*191.7)
+# Sheets, drawn once with the pull of the glass from left to right
+drift_x = fractal(3,4,octaves=3)-.5
+drift_y = fractal(4,4,octaves=3)-.5
+swirl_sheet = fractal(5,4,22,octaves=7,roughness=.55) | flow_warp(drift_x,drift_y,.12,10) | auto_levels() | smoothstep(.1,.9)
+wave_sheet = fractal(6,11,20,octaves=2,roughness=.3) | flow_warp(drift_x,drift_y,.08,6) | auto_levels()
+ream_sheet = fractal(8,3,58,octaves=2,roughness=.35) | flow_warp(drift_x,drift_y,.06,8) | auto_levels()
+seeds = scatter_layout(41,620,.003,.0115,14)
+bubble_sheet = splatter(seeds,0,shape(disc,.9,parabola,height=.3),shape(disc,.9,height=.3),blend=max,vary=.5)
+swirl = region_map(pane,swirl_sheet,fit=tile,random_turn=360,random_shift=1,random_scale=.3,seed=$seed)
+wave_own = region_map(pane,wave_sheet,fit=tile,random_turn=360,random_shift=1,random_scale=.3,seed=$seed)
+ream = region_map(pane,ream_sheet,fit=tile,random_turn=360,random_shift=1,random_scale=.3,seed=$seed)
+bubble = region_map(pane,bubble_sheet,fit=tile,random_turn=360,random_shift=1,random_scale=.3,seed=$seed)*smoothstep(own3,.1,.7)*(.0005+$bubbles*2)
+tilt = region_gradient(pane,random=360,fit=even,seed=$seed)-.5
+relief = ((wave_own-.5)*.075+(ream-.5)*.0095)*(.45+own2*1.1)*(.0005+$waviness*(.67+$waviness*2*.67))
+thick = clamp(.5+((swirl-.5)*.85+tilt*(.5+own3)*.9+(ream-.5)*.22)*(.0005+$variation*1.6),0,1)
+face = .38+tilt*(.3+own2)*.09+relief+bubble*.03
+
+# --- Height, 8 mm from 0 to 1 -------------------------------------------
+grain = fractal(31,260,octaves=3,roughness=.6)-.5
+dent = fractal(32,30,octaves=3,roughness=.45)-.5
+# Marks of the lead mill and the wire brush
+brush = @Scratches(seed=77,count=1000,length=.05,spread=360,deep=.25)
+crown = sqrt(clamp(1-edge*edge,0,1))
+came = .47+crown*.19+dent*.02*crown-brush*.006
+plateau = edge*edge*edge*edge
+pad = .47+sqrt(clamp(1-plateau,0,1))*.2+dent*.012+(1-smoothstep(joint,.5,1.8))*.028
+metal_top = blend(came,pad,solder)+grain*.003
+# A thin cement line in the angle between lead and glass, a little uneven
+uneven = gap-dent*.0016
+cement = 1-smoothstep(uneven,.0002,.0013)
+putty = 1-smoothstep(uneven,.0008,.0026)
+
+# --- Age ----------------------------------------------------------------
+patch = fractal(51,9,octaves=6,roughness=.6)
+speck = fractal(52,150,octaves=4,roughness=.75)
+corner = (1-smoothstep(joint,.9,3.4))*(1-smoothstep(gap,.001,.011))
+rim = 1-smoothstep(gap,.0005,.006)
+dust = smoothstep(corner*.9+rim*.35+(patch-.5)*.7+(speck-.5)*.35+$dirt*.7,.62,1.35)*(1-putty)*min(1,.0005+$dirt*1.8)
+film = smoothstep(rim*.35+(patch-.5)*1.1+(speck-.5)*.3+$dirt*.6,.3,1.15)*(.0005+$dirt)
+line_dirt = putty*clamp(.4+$dirt*.75+(speck-.5)*.5,0,1)
+tarnish = fractal(53,10,octaves=4,roughness=.45) | auto_levels()
+oxide = smoothstep(tarnish+(speck-.5)*.45+$dirt*.4,.5,1.15)*(1-smoothstep(crown,.75,1)*.4)*(1-solder*.7)*min(1,.0005+$dirt*1.8)
+worn = smoothstep(crown+dent*.2+grain*.1+brush*.12,.74,1.08)
+
+out height = blend(face-cement*.09+dust*(.012+(speck-.5)*.02),metal_top,lead)
+out normal = normal(height,$surface.scale,filter=sobel)
+out ao = occlusion(height,.012,$surface.scale)
+
+# --- Color --------------------------------------------------------------
+tinted = blend(role,region_color(pane,$seed,color=role,hue=.035,saturation=.12,brightness=.3),$variation)
+pale = blend(tinted,blend_mode(tinted,tinted,1,2),.6)
+deep = blend(tinted,blend_mode(tinted,tinted,1,1),.8)
+glass = gradient_stops(thick,0,pale,.5,tinted,1,deep)
+soiled = blend(blend(glass,srgb(74,64,50),dust*.6),srgb(30,25,20),line_dirt*.92)
+bare = blend(srgb(54,54,56),srgb(134,134,133),worn*.85)
+strip_metal = blend(bare,srgb(116,113,107),oxide*.5)
+joint_metal = blend(srgb(106,106,105),srgb(146,146,143),clamp(.5+dent*1.1+grain*.4,0,1))
+out base_color = blend(soiled,blend(strip_metal,joint_metal,solder),lead)
+out roughness = blend(.03+film*.14+dust*.35+line_dirt*.7,.62-worn*.12+oxide*.16-solder*.1+grain*.12+brush*.06,lead) | clamp(.03,1) | bits(16)
+out metallic = lead*(1-oxide*.25)
+out transmission = (1-lead)*(1-line_dirt*.95)*(1-dust*.35)
