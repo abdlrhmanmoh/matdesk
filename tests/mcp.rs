@@ -186,6 +186,33 @@ fn find_nodes_covers_everything_the_program_has() {
         c.good("find_nodes", r#"{"query":"zzz"}"#)
             .contains("Nothing matches")
     );
+    // Older nodes name their successor, and a plain word finds more than the node of that name.
+    for (query, answer) in [
+        ("fabric", "Cloth is the natural-looking successor"),
+        ("rust", "See also @RustBloom("),
+        ("rust", "Complete material rusting_paint"),
+        ("wood", "oak_floor"),
+        ("oak_floor", "graph OakFloor("),
+    ] {
+        let text = c.good("find_nodes", &format!(r#"{{"query":"{query}"}}"#));
+        assert!(text.contains(answer), "{query}: {text}");
+    }
+    // A material fetched by name can be saved as it came.
+    let answer = c.good("find_nodes", r#"{"query":"denim"}"#);
+    let text = &answer[answer.find("# Indigo").unwrap()..];
+    let source = &text[..text.find("metallic = 0").unwrap() + 12];
+    let rest = text[source.len()..].split('"').next().unwrap();
+    assert!(rest.replace("\\n", "").is_empty(), "{rest}");
+    c.good(
+        "write_graph",
+        &format!(r#"{{"path":"denim.matdesk","source":"{source}"}}"#),
+    );
+    // The guide names every bundled graph, so that an agent knows what is ready.
+    let guide = include_str!("../src/mcp/guide.md");
+    for entry in matdesk::discovery::nodes("@") {
+        let known = guide.contains(entry.name.trim_start_matches('@'));
+        assert!(known, "{} is missing in src/mcp/guide.md", entry.name);
+    }
     c.close();
     fs::remove_dir_all(dir).unwrap();
 }
