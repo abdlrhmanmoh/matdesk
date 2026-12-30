@@ -60,6 +60,9 @@ fn varied(entry: &Entry) -> String {
             let Some(default) = i.default else {
                 return format!("{}={}", i.name, socket(i.kind));
             };
+            if i.kind == "gray" || i.kind == "color" {
+                return format!("{}={}", i.name, socket(i.kind));
+            }
             let default: f64 = default.parse().unwrap();
             let range = i.range.unwrap_or(matdesk::NumberRange::at_least(0.));
             let value = [

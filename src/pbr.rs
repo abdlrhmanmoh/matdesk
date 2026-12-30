@@ -729,6 +729,9 @@ pub fn linear_to_srgb(x: f32) -> f32 {
         1.055 * x.powf(1. / 2.4) - 0.055
     }
 }
+pub(crate) fn srgb_byte(x: u8) -> f32 {
+    srgb_to_linear(f32::from(x) / 255.)
+}
 pub fn srgb_to_linear(x: f32) -> f32 {
     if x <= 0.04045 {
         x / 12.92

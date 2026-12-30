@@ -1,7 +1,7 @@
 //! File-local graph definitions lowered to ordinary session nodes, not runtime kernels.
 use crate::graph::{Origin, Stage};
 use crate::surface::{Declaration, Surface};
-use crate::{Error, Kind, Node, Parameter, json, lang, lang::Batch, parameter};
+use crate::{Error, Kind, Node, Parameter, ParameterKind, json, lang, lang::Batch, parameter};
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
     fs,
@@ -51,6 +51,7 @@ pub(crate) struct Definition {
     /// as the version of the document.
     pub version: Option<u32>,
     pub name: String,
+    /// Fields from the caller. Those with an entry in `defaults` can be left out.
     pub inputs: Vec<(String, Kind)>,
     pub defaults: Params,
     /// Declarations behind `defaults`, in header order.
@@ -61,12 +62,18 @@ pub(crate) struct Definition {
     body: Vec<(usize, String)>,
     outputs: Vec<String>,
 }
-/// Header arguments. Commas inside a quoted description do not separate.
+/// Header arguments. Commas inside a quoted description or a color do not separate.
 fn arguments(text: &str) -> impl Iterator<Item = &str> {
     let mut quoted = false;
+    let mut depth = 0;
     text.split(move |c| {
         quoted ^= c == '"';
-        c == ',' && !quoted
+        match c {
+            '(' if !quoted => depth += 1,
+            ')' if !quoted => depth -= 1,
+            _ => {}
+        }
+        c == ',' && !quoted && depth == 0
     })
 }
 struct Loader<'a> {
@@ -285,6 +292,11 @@ impl Definition {
                 self.inputs.push((key.into(), kind));
             } else {
                 let parameter = Parameter::parse(key, typed, value).map_err(err)?;
+                match parameter.kind {
+                    Some(ParameterKind::Color) => self.inputs.push((key.into(), Kind::Color)),
+                    Some(ParameterKind::Gray) => self.inputs.push((key.into(), Kind::Gray)),
+                    _ => {}
+                }
                 self.defaults.insert(key.into(), parameter.default.clone());
                 self.parameters.push(parameter);
             }
@@ -428,7 +440,8 @@ impl Definition {
     pub fn compile(&self) -> Result<Batch, Error> {
         let mut batch = self.expand("", &self.defaults, &mut 65536)?;
         for (key, kind) in &self.inputs {
-            batch.push((key.clone(), vec![Stage::new(key, Node::Input(*kind))]));
+            let node = self.fallback(key).unwrap_or(Node::Input(*kind));
+            batch.push((key.clone(), vec![Stage::new(key, node)]));
         }
         Ok(batch)
     }
@@ -469,6 +482,17 @@ impl Definition {
         }
         Ok(batch)
     }
+    /// Fields that a caller has to supply.
+    pub fn required(&self) -> impl Iterator<Item = &(String, Kind)> {
+        self.inputs
+            .iter()
+            .filter(|(key, _)| !self.defaults.contains_key(key))
+    }
+    /// What a field input holds when nothing is supplied.
+    pub fn fallback(&self, key: &str) -> Option<Node> {
+        let parameter = self.parameters.iter().find(|p| p.name == key)?;
+        parameter::constant(parameter.kind?, &parameter.default)
+    }
     /// The declared tile size with the document's own parameter values.
     pub fn sized(&self) -> Option<Surface> {
         self.surface.as_ref()?.resolve(&self.defaults).ok()
@@ -487,7 +511,7 @@ impl Definition {
             .iter_mut()
             .find(|p| p.name == key)
             .ok_or_else(|| err(format!("unknown parameter {key}")))?;
-        if !parameter::finite(value) {
+        if !parameter.is_field() && !parameter::finite(value) {
             return Err(err(format!("expected finite number for {key}")));
         }
         parameter.check(value)?;
@@ -507,7 +531,7 @@ impl Definition {
         let mut out = String::from("{\"name\":");
         json::optional(&mut out, self.named().then_some(self.name.as_str()));
         out.push_str(",\"inputs\":");
-        json::array(&mut out, &self.inputs, |out, (name, kind)| {
+        json::array(&mut out, self.required(), |out, (name, kind)| {
             port(out, name, *kind);
         });
         out.push_str(",\"parameters\":");
@@ -533,8 +557,7 @@ impl Definition {
     }
     pub fn interface(&self, graph: &crate::Graph) -> String {
         let args = self
-            .inputs
-            .iter()
+            .required()
             .map(|(key, kind)| format!("{key}:{kind:?}"))
             .chain(self.defaults.iter().map(|(k, v)| format!("{k}={v}")))
             .collect::<Vec<_>>()

@@ -147,6 +147,9 @@ impl<'a> Parser<'a> {
                 ));
             }
         }
+        if self.definition.inputs.iter().any(|(k, _)| k == key) {
+            return Err(format!("{key} is a field: write it without $"));
+        }
         self.params
             .get(key)
             .map(String::as_str)
@@ -341,7 +344,9 @@ impl<'a> Parser<'a> {
                     return Err(format!("duplicate {name}.{key}"));
                 }
                 self.expect("=")?;
-                if let Some(value) = params.get_mut(key) {
+                if child.inputs.iter().any(|(k, _)| k == key) {
+                    sources.insert(key, self.argument()?);
+                } else if let Some(value) = params.get_mut(key) {
                     let literal = if self.eat("$") {
                         self.parameter()?
                     } else {
@@ -361,8 +366,6 @@ impl<'a> Parser<'a> {
                         return Err(String::new());
                     }
                     *value = literal.into();
-                } else if child.inputs.iter().any(|(k, _)| k == key) {
-                    sources.insert(key, self.argument()?);
                 } else if key == BITS {
                     bits = Some(self.argument()?);
                 } else if key == RESAMPLE {
@@ -390,16 +393,18 @@ impl<'a> Parser<'a> {
             }
         }
         self.rest = tail;
-        // Every field is required: exactly one socket must remain for the pipe.
+        // One socket must remain for the pipe. A required one comes first.
         if let Some(source) = pipe {
-            let mut open = child
-                .inputs
-                .iter()
-                .filter(|(k, _)| !fields.contains_key(k.as_str()));
+            let free = |(k, _): &&(String, crate::Kind)| !fields.contains_key(k.as_str());
+            let required: Vec<_> = child.required().filter(free).collect();
+            let open = match required.as_slice() {
+                [] => child.inputs.iter().filter(free).collect(),
+                _ => required,
+            };
             let (key, _) = open
-                .next()
+                .first()
                 .ok_or_else(|| format!("no free input for pipe into {name}"))?;
-            if open.next().is_some() {
+            if open.len() > 1 {
                 return Err(format!("ambiguous pipe into {name}: name all other inputs"));
             }
             fields.insert(key.as_str(), source);
@@ -412,15 +417,13 @@ impl<'a> Parser<'a> {
         };
         let inner = format!("{owner}#");
         for (key, kind) in &child.inputs {
-            let source = fields
-                .remove(key.as_str())
-                .ok_or_else(|| format!("missing input {name}.{key}"))?;
-            self.push(
-                format!("{inner}{key}"),
-                Node::Socket(source, *kind),
-                name,
-                None,
-            );
+            let node = match fields.remove(key.as_str()) {
+                Some(source) => Node::Socket(source, *kind),
+                None => child
+                    .fallback(key)
+                    .ok_or_else(|| format!("missing input {name}.{key}"))?,
+            };
+            self.push(format!("{inner}{key}"), node, name, None);
         }
         let batch = child
             .expand(&inner, &params, self.budget)

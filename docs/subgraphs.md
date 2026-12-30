@@ -67,6 +67,26 @@ The version pins defaults and algorithms, so a later release can change either w
 
 Nodes built with the Rust API are already lowered and have no version.
 
+## Colors and optional maps
+
+A header parameter can be a color, or a gray map with a value to fall back on:
+
+```text
+graph PaintedPlate(
+  paint: color = srgb(150,40,30) "Paint",
+  dirt: gray = 0 "Where dirt gathers",
+  wear: number 0..1 = .3 "Chipped paint"
+)
+out base_color = blend(paint,srgb(60,52,44),dirt)
+```
+
+- Write the default as in any expression: `srgb(150,40,30)` takes the 0..255 values of a color picker, `rgb(.45,.14,.07)` takes linear numbers. Both name the same colors, and fields are linear in either case. A gray default is one number. They take no range.
+- Inside the graph use the bare name, `paint`, since it is a field. `$paint` is an error.
+- A caller can give another constant, `@PaintedPlate(paint=srgb(20,60,120))`, or a whole field, `paint=other.base_color` or `dirt=fractal(7,5)`. Pass an own parameter on with `paint=paint`. Left out, the default holds.
+- From outside use `--set "paint=srgb(20,60,120)"` or `set: {"paint": "srgb(20,60,120)"}` in the MCP tools. `--bitmap` can replace either kind with a picture.
+- A pipe goes to the required input. When all are optional, name all but one.
+- `--interface` lists them with the parameters, and `material.json` stores the values used.
+
 ## Required fields
 
 For root gray and color inputs, [bind bitmap snapshots](raster.md) with `--bitmap` or `Session::bind_bitmap`. A graph file itself does not read raster paths.
@@ -89,7 +109,7 @@ out shape = @EdgeDamage(mask=disc, noise=grain)
 out chipped = leaf.mask | @EdgeDamage(noise=grain,amount=.7) | blur(.002)
 ```
 
-- Declare required inputs as `name:gray`, `name:color`, `name:normal`, `name:region` (a [flood fill result](cobblestone.md#region-identity)) or `name:path` (a [path value](path.md), not a field; it can also be piped, aliased and exported). Reference them by bare name, not `$`. Fields and numeric settings cannot share a key. No automatic color, normal or grayscale conversion. The one exception: a region bound to a `gray` input is read as its preview shade and stops being a region.
+- Declare required inputs as `name:gray`, `name:color`, `name:normal`, `name:region` (a [flood fill result](cobblestone.md#region-identity)) or `name:path` (a [path value](path.md), not a field; it can also be piped, aliased and exported). Reference them by bare name, not `$`. Give a gray or color input a default to make it [optional](#colors-and-optional-maps). Fields and numeric settings cannot share a key. No automatic color, normal or grayscale conversion. The one exception: a region bound to a `gray` input is read as its preview shade and stops being a region.
 - Bind fields by name to any field expression, including `noise=noise(17,48,52)`, `mask=child.mask` or a forwarded input. The expression resolves in the caller, not the imported graph. Numbers in field expressions make Gray constants.
 - A pipe fills the first unbound field input after named arguments. Since all field inputs are required, leave exactly one open; zero or multiple openings are errors. The type must match. Numeric parameters never consume a pipe.
 - Use `shape` or `shape.damaged` interchangeably. Inside expressions, `@Leaf().mask` selects a port without naming the instance. To retain all ports assign the call directly to a binding.
