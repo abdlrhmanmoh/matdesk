@@ -4,12 +4,7 @@
 
 ## Connect it
 
-Build the program once and create a folder for the agent's work:
-
-```sh
-cargo build --release
-mkdir -p ~/materials
-```
+The quickest way is the [ready program for Linux](connect.md), with the steps to connect and to update it. To use your own build instead, run `cargo build --release` once and create a folder for the agent's work.
 
 The agent's program starts the server itself. Most read a JSON file with this shape; use absolute paths:
 
@@ -24,7 +19,7 @@ The agent's program starts the server itself. Most read a JSON file with this sh
 }
 ```
 
-Clients that add servers from a terminal take the same command after their own `mcp add matdesk --`. After an update, build again and restart the agent.
+Clients that add servers from a terminal take the same command after their own `mcp add matdesk --`. After an update, restart the agent.
 
 ## Tools
 
