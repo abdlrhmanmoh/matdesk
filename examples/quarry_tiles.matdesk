@@ -7,19 +7,17 @@ graph QuarryTiles(
   dirt: number 0..1 = .55 "Grime along the joints",
   polish: number 0..1 = .55 "Shine on the tops",
   color_variation: number 0..1 = .5 "Difference between pieces",
-  wear: number 0..1 = .2 "Tiles with worn borders"
+  wear: number 0..1 = .2 "Tiles with worn borders",
+  clay_dark: color = srgb(66,28,18) "Clay, dark",
+  clay_low: color = srgb(80,36,21) "Clay, low",
+  clay_mid: color = srgb(91,43,25) "Clay, mid",
+  clay_light: color = srgb(104,54,32) "Clay, light",
+  clay_shadow: color = srgb(60,28,20) "Clay shadow",
+  pit_color: color = srgb(38,24,18) "Pit",
+  joint_dark: color = srgb(30,23,18) "Joint, dark",
+  joint_light: color = srgb(62,50,40) "Joint, light"
 )
 surface(width=1.8,height=1.8,depth=.006)
-# Colors
-clay_dark = srgb(66,28,18)
-clay_low = srgb(80,36,21)
-clay_mid = srgb(91,43,25)
-clay_light = srgb(104,54,32)
-clay_shadow = srgb(60,28,20)
-pit_color = srgb(38,24,18)
-joint_dark = srgb(30,23,18)
-joint_light = srgb(62,50,40)
-
 t = @Tiles(columns=$columns,rows=$rows,joint=.03)
 r = @PieceFace(edge=t.edge,id=t.id,px=t.px,py=t.py,seed=$seed,weathered=$wear,bevel=.035,chips=.13,level=.5,tilt=.35,joint=.4,detail=14)
 drag = blend(sample(fractal(9,20,130,octaves=5),u()+random(t.id,9,$seed),v()),sample(fractal(9,130,20,octaves=5),u(),v()+random(t.id,9,$seed)),smoothstep(random(t.id,12,$seed),.4,.6))-.5

@@ -9,24 +9,22 @@ graph CobbledStreet(
   wear: number 0..1 = .2 "Broken borders",
   dirt: number 0..1 = .55 "Soil on the stones",
   color_variation: number 0..1 = .5 "Difference between pieces",
-  roughness: number 0..1 = .74 "Overall roughness"
+  roughness: number 0..1 = .74 "Overall roughness",
+  stone_dark: color = srgb(112,104,94) "Stone, dark",
+  stone_mid: color = srgb(146,134,118) "Stone, mid",
+  stone_light: color = srgb(166,148,128) "Stone, light",
+  stone_gray: color = srgb(130,134,132) "Stone gray",
+  stone_warm: color = srgb(180,158,134) "Stone warm",
+  stone_shadow: color = srgb(88,80,70) "Stone shadow",
+  stone_dust: color = srgb(196,186,170) "Stone dust",
+  soil_dark: color = srgb(44,36,26) "Soil, dark",
+  soil_light: color = srgb(96,82,60) "Soil, light",
+  moss_dark: color = srgb(40,38,18) "Moss, dark",
+  moss_mid: color = srgb(76,72,28) "Moss, mid",
+  moss_light: color = srgb(112,114,46) "Moss, light",
+  dirt_color: color = srgb(80,70,54) "Dirt"
 )
 surface(width=2,height=2,depth=.05)
-# Colors
-stone_dark = srgb(112,104,94)
-stone_mid = srgb(146,134,118)
-stone_light = srgb(166,148,128)
-stone_gray = srgb(130,134,132)
-stone_warm = srgb(180,158,134)
-stone_shadow = srgb(88,80,70)
-stone_dust = srgb(196,186,170)
-soil_dark = srgb(44,36,26)
-soil_light = srgb(96,82,60)
-moss_dark = srgb(40,38,18)
-moss_mid = srgb(76,72,28)
-moss_light = srgb(112,114,46)
-dirt_color = srgb(80,70,54)
-
 s = @Courses(seed=$seed,rows=$rows,columns=$columns,arches=$arches,joint=.12,round=.2,uneven=.42,wander=.12,outline=.45)
 r = @PieceRelief(edge=s.edge,id=s.id,px=s.px,py=s.py,seed=$seed,bevel=.3,dome=.75,level=.6,tilt=.6,chips=$wear,joint=.6,bites=26)
 

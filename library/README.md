@@ -58,9 +58,11 @@ Single-output instances work like ordinary fields. To use an edited copy immedia
 | [Plaster](plaster.matdesk) | `pits`, `tone`, `height` | Trowelled plaster, stucco (`trowel=0`) and cast concrete. |
 | [Water](water.matdesk) | `crest`, `height` | Wind waves with sharp crests, from a calm pool (`waves=0`) to steep chop, with rings of raindrops (`drops`). |
 | [WaterLevel](water_level.matdesk) | `water`, `wet`, `deep`, `surface`, `height` | Floods the low parts of any height, also that of another material: pools, a damp band and depth for the tint. |
+| [Ledges](ledges.matdesk) | `crack`, `bed`, `face`, `height` | Bedded rock: slabs that step in and out, straight breaks and chipped edges. First choice for cliffs and slate. |
 | [Rock](rock.matdesk) | `crack`, `bed`, `face`, `height` | Broken rock with flat faces and hard ridges, massive (`layered=0`) or in beds with ledges. |
 | [WindRipples](wind_ripples.matdesk) | `crest`, `grain`, `height` | Wind-combed sand with ripples that fork and join, over low dunes. |
-| [DriedMud](dried_mud.matdesk) | `crack`, `tone`, `rim`, `height` | Mud plates with raised rims, crumbled gaps and hair cracks. |
+| [MudPlates](mud_plates.matdesk) | `crack`, `tone`, `rim`, `height` | Dried mud with clean cracks, a soft lip and raised rims. First choice. |
+| [DriedMud](dried_mud.matdesk) | `crack`, `tone`, `rim`, `height` | The crumbled variant: plates with raised rims, crumbled gaps and hair cracks. |
 | [SnowCover](snow_cover.matdesk) | `hollow`, `glint`, `height` | Snow from calm and soft to cut by the wind, with single bright crystals. |
 | [MossClumps](moss_clumps.matdesk) | `clump`, `tone`, `tip`, `height` | Cushions of thousands of leafy shoots. |
 | [Settle](settle.matdesk) | `mask`, `deep`, `height` | Lets moss, snow, dust or sand gather on any height, also that of another material. Lies flat or, with `upright`, on the upper edges of a wall. |

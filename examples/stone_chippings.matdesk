@@ -8,19 +8,17 @@ graph StoneChippings(
   color_variation: number 0..1 = .35 "Rare pale and brown stones",
   dust: number 0..1 = .35 "Pale fines in the gaps",
   wet: number 0..1 = 0 "Damp and darker",
-  roughness: number 0..1 = .8 "Overall roughness"
+  roughness: number 0..1 = .8 "Overall roughness",
+  rock_dark: color = srgb(58,58,57) "Rock, dark",
+  rock_mid: color = srgb(75,75,74) "Rock, mid",
+  rock_light: color = srgb(94,94,92) "Rock, light",
+  rock_edge: color = srgb(132,131,126) "Rock edge",
+  brown_stone: color = srgb(106,82,58) "Brown stone",
+  pale_stone: color = srgb(158,157,151) "Stone, pale",
+  gap_color: color = srgb(50,49,47) "Gap",
+  dust_color: color = srgb(104,102,96) "Dust"
 )
 surface(width=.5,height=.5,depth=.0055)
-# Colors
-rock_dark = srgb(58,58,57)
-rock_mid = srgb(75,75,74)
-rock_light = srgb(94,94,92)
-rock_edge = srgb(132,131,126)
-brown_stone = srgb(106,82,58)
-pale_stone = srgb(158,157,151)
-gap_color = srgb(50,49,47)
-dust_color = srgb(104,102,96)
-
 g = @Chippings(seed=$seed,count=$count,size=$size)
 relief = tile(g.height,$scale,$scale)
 tone = tile(g.tone,$scale,$scale)

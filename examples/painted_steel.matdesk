@@ -8,23 +8,21 @@ graph PaintedSteel(
   scratching: number 0..1 = .5 "Deep scratches",
   dirt: number 0..1 = .4 "Grime on the paint",
   scale: int 1..16 = 4 "Bare patches per tile axis",
-  paint_roughness: number 0..1 = .34 "Lower is shinier"
+  paint_roughness: number 0..1 = .34 "Lower is shinier",
+  paint_dark: color = srgb(44,88,92) "Paint, dark",
+  paint_mid: color = srgb(58,108,110) "Paint, mid",
+  paint_light: color = srgb(86,132,128) "Paint, light",
+  grime_color: color = srgb(52,50,42) "Grime",
+  scuff_color: color = srgb(140,166,160) "Scuff",
+  stain_color: color = srgb(112,58,26) "Stain",
+  rust_dark: color = srgb(38,24,20) "Rust, dark",
+  rust_low: color = srgb(82,42,26) "Rust, low",
+  rust_mid: color = srgb(132,66,32) "Rust, mid",
+  rust_light: color = srgb(176,98,46) "Rust, light",
+  steel_dark: color = srgb(120,120,118) "Steel, dark",
+  steel_light: color = srgb(168,168,165) "Steel, light"
 )
 surface(width=1,height=1,depth=.004)
-# Colors
-paint_dark = srgb(44,88,92)
-paint_mid = srgb(58,108,110)
-paint_light = srgb(86,132,128)
-grime_color = srgb(52,50,42)
-scuff_color = srgb(140,166,160)
-stain_color = srgb(112,58,26)
-rust_dark = srgb(38,24,20)
-rust_low = srgb(82,42,26)
-rust_mid = srgb(132,66,32)
-rust_light = srgb(176,98,46)
-steel_dark = srgb(120,120,118)
-steel_light = srgb(168,168,165)
-
 paint = @Peeling(seed=$seed,scale=$scale,amount=$paint_loss,curl=.7)
 rust = @Rust(seed=$seed,scale=5,amount=.85)
 cuts = @Scratches(seed=$seed,deep=$scratching)

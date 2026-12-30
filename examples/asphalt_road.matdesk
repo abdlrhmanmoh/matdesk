@@ -6,18 +6,16 @@ graph AsphaltRoad(
   cracks: number 0..1 = .6 "Depth and dirt of the cracks",
   scale: int 1..8 = 1 "Cracked plates per tile axis",
   brightness: number 0..1 = .5 "Fresh dark tar or old gray",
-  roughness: number 0..1 = .88 "Overall roughness"
+  roughness: number 0..1 = .88 "Overall roughness",
+  tar_dark: color = srgb(60,62,60) "Tar, dark",
+  tar_light: color = srgb(90,91,88) "Tar, light",
+  stone_dark: color = srgb(70,72,72) "Stone, dark",
+  stone_mid: color = srgb(98,100,98) "Stone, mid",
+  stone_light: color = srgb(132,132,128) "Stone, light",
+  stone_pale: color = srgb(182,180,172) "Stone, pale",
+  crack_color: color = srgb(24,25,24) "Crack"
 )
 surface(width=1.5,height=1.5,depth=.008)
-# Colors
-tar_dark = srgb(60,62,60)
-tar_light = srgb(90,91,88)
-stone_dark = srgb(70,72,72)
-stone_mid = srgb(98,100,98)
-stone_light = srgb(132,132,128)
-stone_pale = srgb(182,180,172)
-crack_color = srgb(24,25,24)
-
 g = @Gravel(seed=$seed,count=8192,size=.034,angular=.8,uneven=.5)
 a = @Aggregate(seed=$seed,count=8000,size=.02,sand=.7,angular=1)
 chips = tile(a.mask,2,2)

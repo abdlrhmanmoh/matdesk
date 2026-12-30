@@ -8,15 +8,13 @@ graph WaterSurface(
   direction: number 0..1 = .7 "Waves from every side to crests lined up",
   drops: int 0..2048 = 0 "Raindrops",
   murky: number 0..1 = .3 "Clear blue-green to brown",
-  roughness: number .02..1 = .05 "Overall roughness"
+  roughness: number .02..1 = .05 "Overall roughness",
+  water_deep: color = srgb(20,44,50) "Water, deep",
+  water_shallow: color = srgb(48,88,92) "Water shallow",
+  mud_color: color = srgb(70,66,46) "Mud",
+  crest_color: color = srgb(116,148,148) "Crest"
 )
-surface(width=2,height=2,depth=.12)
-# Colors
-water_deep = srgb(20,44,50)
-water_shallow = srgb(48,88,92)
-mud_color = srgb(70,66,46)
-crest_color = srgb(116,148,148)
-
+surface(width=2,height=2,depth=.054)
 w = @Water(seed=$seed,scale=$scale,waves=$waves,choppiness=$choppiness,direction=$direction,drops=$drops)
 out height = w.height
 out normal = normal(height,$surface.scale,filter=sobel)
