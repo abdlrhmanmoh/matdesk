@@ -63,6 +63,12 @@ Placement uses an editable multi-output generator and ordinary gray coordinates.
 - A violation is `Error::Argument` (`kind: "invalid_parameter"`), located at the call that passed the value rather than inside the called graph.
 - JSON for `--interface` and `--inspect` has a fixed field order and shares one parameter shape. New fields may be added; existing ones keep their meaning. Discovery reads types from declarations and no longer guesses them from names.
 
+## Operation table
+
+- `src/operation.rs` holds one exhaustive match from `Node` to the kernel module that computes it, when uniform inputs give a uniform result, and its eviction cost. `Node::kind` and `Node::parameters` are exhaustive too. There are no catch-all defaults: treating a position-dependent kernel as uniform by default would render a flat picture without any error.
+- `Node` is `#[non_exhaustive]`, so adding an operation does not break Rust callers that match on it. Removing or changing a variant still does.
+- `tests/operations.rs` derives its cases from descriptors: uniform inputs against planes of the same value, both sides of every documented range, and one worker against four.
+
 ## Discovery and verification
 
 - Bitmap files are supplied by the CLI or Rust caller as [explicit snapshots](raster.md), not opened from a graph expression. Resampling and decoded sample values are part of node identity. Binding paths are not. Linear RGB8 data packing is opt-in; ordinary Color PNG output retains the sRGB transfer.

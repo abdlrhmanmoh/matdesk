@@ -128,7 +128,7 @@ impl Node {
     }
 }
 
-fn map_for(node: &Node) -> Option<(&str, Map)> {
+fn map_for(node: &Node) -> (&str, Map) {
     match node {
         Node::Transform2D {
             input,
@@ -138,7 +138,7 @@ fn map_for(node: &Node) -> Option<(&str, Map)> {
             sx,
             sy,
             ..
-        } => Some((
+        } => (
             input,
             Map::Transform2D {
                 tx: f64::from(*tx),
@@ -147,83 +147,79 @@ fn map_for(node: &Node) -> Option<(&str, Map)> {
                 sx: f64::from(*sx),
                 sy: f64::from(*sy),
             },
-        )),
+        ),
         Node::Translate { input, x, y, .. } => {
-            Some((input, Map::Translate(f64::from(*x), f64::from(*y))))
+            (input, Map::Translate(f64::from(*x), f64::from(*y)))
         }
         Node::Rotate {
             input,
             degrees,
             center,
             ..
-        } => Some((
+        } => (
             input,
             Map::Rotate {
                 degrees: f64::from(*degrees),
                 center: center.map(f64::from),
             },
-        )),
+        ),
         Node::Scale {
             input,
             factor,
             center,
             ..
-        } => Some((
+        } => (
             input,
             Map::Scale {
                 factor: factor.map(f64::from),
                 center: center.map(f64::from),
             },
-        )),
-        Node::Mirror { input, axis, .. } => Some((input, Map::Mirror(*axis))),
-        Node::Symmetry { input, repeats, .. } => {
-            Some((input, Map::Symmetry(repeats.map(f64::from))))
-        }
+        ),
+        Node::Mirror { input, axis, .. } => (input, Map::Mirror(*axis)),
+        Node::Symmetry { input, repeats, .. } => (input, Map::Symmetry(repeats.map(f64::from))),
         Node::Skew {
             input,
             amount,
             axis,
             ..
-        } => Some((
+        } => (
             input,
             Map::Skew {
                 amount: f64::from(*amount),
                 axis: *axis,
             },
-        )),
-        Node::Polar { input, center, .. } => Some((input, Map::Polar(center.map(f64::from)))),
-        Node::Cartesian { input, center, .. } => {
-            Some((input, Map::Cartesian(center.map(f64::from))))
-        }
+        ),
+        Node::Polar { input, center, .. } => (input, Map::Polar(center.map(f64::from))),
+        Node::Cartesian { input, center, .. } => (input, Map::Cartesian(center.map(f64::from))),
         Node::Tile {
             input,
             repeats,
             offset,
             ..
-        } => Some((
+        } => (
             input,
             Map::Tile {
                 repeats: repeats.map(f64::from),
                 offset: offset.map(f64::from),
             },
-        )),
+        ),
         Node::Crop {
             input,
             origin,
             size,
             ..
-        } => Some((
+        } => (
             input,
             Map::Crop {
                 origin: origin.map(f64::from),
                 size: size.map(f64::from),
             },
-        )),
-        _ => None,
+        ),
+        _ => unreachable!("not a transform"),
     }
 }
 
-pub(crate) fn evaluate(node: &Node, w: u32, h: u32, run: &Run) -> Result<Option<Value>, Error> {
+pub(crate) fn evaluate(node: &Node, w: u32, h: u32, run: &Run) -> Result<Value, Error> {
     let filter = match node.resample() {
         Some(1) => Filter::Nearest,
         Some(2) => Filter::Bicubic,
@@ -235,9 +231,7 @@ pub(crate) fn evaluate(node: &Node, w: u32, h: u32, run: &Run) -> Result<Option<
             (f64::from(x[i]), f64::from(y[i]))
         });
     }
-    let Some((input, map)) = map_for(node) else {
-        return Ok(None);
-    };
+    let (input, map) = map_for(node);
     lookup(run, input, w, h, filter, |i| {
         map.apply(
             ((i % w as usize) as f64 + 0.5) / w as f64,
@@ -252,7 +246,7 @@ fn lookup(
     h: u32,
     filter: Filter,
     uv: impl Fn(usize) -> (f64, f64) + Sync,
-) -> Result<Option<Value>, Error> {
+) -> Result<Value, Error> {
     if let Some(field) = run.get(input) {
         let out = Field::parallel(w, h, |i| {
             let (u, v) = uv(i);
@@ -260,7 +254,7 @@ fn lookup(
                 .sample_with(u, v, filter)
                 .expect("finite transformed coordinates")
         })?;
-        Ok(Some(Value::Gray(out)))
+        Ok(Value::Gray(out))
     } else {
         let field = run.color(input).unwrap();
         let out = RgbField::parallel(w, h, |i| {
@@ -269,6 +263,6 @@ fn lookup(
                 .sample_with(u, v, filter)
                 .expect("finite transformed coordinates")
         })?;
-        Ok(Some(Value::Color(out)))
+        Ok(Value::Color(out))
     }
 }

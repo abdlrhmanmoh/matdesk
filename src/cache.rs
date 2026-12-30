@@ -1,5 +1,5 @@
 //! Content-keyed results: what a value is computed from, never what it is called.
-use crate::{BinaryOp, Node, pbr::Value};
+use crate::{Node, operation::KEEP, pbr::Value};
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
     fmt::Write,
@@ -96,8 +96,6 @@ struct Entry {
     rank: (u64, u64),
 }
 
-/// Highest retention weight; also given to values too small to be worth evicting.
-const KEEP: u64 = 64;
 /// Fixed cost of an entry besides its buffers, including its identity.
 const OVERHEAD: usize = size_of::<Value>()
     + size_of::<(Key, Entry)>()
@@ -160,6 +158,7 @@ impl Cache {
         if let Some(entry) = self.entries.get_mut(&key) {
             self.queue.remove(&entry.rank);
             self.clock += 1;
+            // Values too small to be worth evicting stay too.
             let cost = if entry.value.compact() { KEEP } else { cost };
             entry.rank = (self.floor + cost, self.clock);
             self.queue.insert(entry.rank, key);
@@ -182,58 +181,6 @@ impl Cache {
 
 fn weight(value: &Value) -> usize {
     value.buffer_bytes() + OVERHEAD
-}
-
-impl Node {
-    /// Rough time to recompute relative to memory held: 1 is simple arithmetic, 16 a
-    /// distance transform. Only decides what to evict, so estimates are fine.
-    pub(crate) fn cost(&self) -> u64 {
-        let cost = match self {
-            Self::Curve { .. } => KEEP,
-            Self::PixelProcessor { program, .. } | Self::PatternProcessor { program, .. } => {
-                8 + program.len() as u64 * 4
-            }
-            Self::Bitmap(_) => 8,
-            Self::Splatter { .. } => 32,
-            Self::GridLayout { .. } | Self::SobelNormal { .. } | Self::NormalCombine { .. } => 8,
-            Self::Cells { .. }
-            | Self::Blur { .. }
-            | Self::Distance { .. }
-            | Self::Bevel { .. }
-            | Self::AdvancedBevel { .. }
-            | Self::NearestSource { .. }
-            | Self::CurveMap { .. }
-            | Self::Stroke { .. } => 16,
-            Self::DirectionalBlur { samples, .. } => 4 + 8 * u64::from(*samples),
-            Self::FlowWarp { steps, .. } => 4 + 8 * u64::from(*steps),
-            Self::AxialEdges { width, .. } => 4 * u64::from(*width),
-            Self::GradientNoise { octaves, .. } => 12 * u64::from(*octaves),
-            Self::AspectNormal { .. } => 8,
-            Self::Fbm { octaves, .. } => 4 * u64::from(*octaves),
-            Self::SlopeBlur { samples, .. } | Self::SlopeExtrema { samples, .. } => {
-                4 + 2 * u64::from(*samples)
-            }
-            Self::RegionGradient { .. } | Self::RegionMap { .. } => 16,
-            Self::RegionArea { .. } | Self::RegionStat { .. } => 4,
-            Self::FloodFill { .. }
-            | Self::Binary {
-                op: BinaryOp::Power,
-                ..
-            } => 8,
-            Self::NormalMix { .. }
-            | Self::HeightMask { .. }
-            | Self::Wave { .. }
-            | Self::Noise(_)
-            | Self::Warp { .. }
-            | Self::DirectionalWarp { .. }
-            | Self::SlopeWarp { .. }
-            | Self::AspectRelief { ao: true, .. }
-            | Self::Ao { .. } => 4,
-            _ if self.resample().is_some() => 4,
-            _ => 1,
-        };
-        cost.min(KEEP)
-    }
 }
 
 /// Retention weight of a value the caller asked for by name: with it cached, none of

@@ -1,5 +1,5 @@
 //! Connected foreground components and an identity that survives a change of resolution.
-use crate::{Error, Field, field::random, stone::neighbors};
+use crate::{Error, Field, Node, Run, field::random, stone::neighbors};
 use std::{cmp::Reverse, collections::HashMap};
 
 /// Center grid per axis.
@@ -120,6 +120,23 @@ impl Regions {
             *rank += 1;
         }
         Ok(Self { dims, labels, keys })
+    }
+}
+
+pub(crate) fn evaluate(node: &Node, run: &Run) -> Result<Field, Error> {
+    let region = |key: &str| run.region(key).unwrap();
+    let gray = |key: &str| run.get(key).unwrap();
+    match node {
+        Node::RegionRandom { input, seed } => region(input).shade(*seed),
+        Node::RegionArea { input } => region(input).area(),
+        Node::RegionStat {
+            input,
+            source,
+            mode,
+        } => region(input).stat(gray(source), *mode),
+        Node::RegionGradient { input, degrees } => region(input).gradient(*degrees),
+        Node::RegionMap { input, pattern } => region(input).map(gray(pattern)),
+        _ => unreachable!("not a region operation"),
     }
 }
 

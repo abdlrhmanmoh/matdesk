@@ -2,7 +2,6 @@ use crate::{
     Error, Field, Node, Regions, Run,
     field::{Filter, Pixels, bicubic, nearest, pointwise},
 };
-use std::sync::Arc;
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Kind {
     Path,
@@ -211,50 +210,6 @@ impl RgbField {
 mod normals;
 
 impl Node {
-    /// Whether region inputs arrive as such rather than as their gray preview.
-    pub(crate) fn takes_regions(&self) -> bool {
-        matches!(
-            self,
-            Self::RegionRandom { .. }
-                | Self::RegionArea { .. }
-                | Self::RegionStat { .. }
-                | Self::RegionGradient { .. }
-                | Self::RegionMap { .. }
-                | Self::Copy(_)
-                | Self::Socket(..)
-        )
-    }
-    /// Uniform inputs give a uniform result, equal bit for bit to evaluating a single
-    /// texel. Position-dependent operations must opt out here. Paths and layouts are
-    /// never uniform, so strokes and splatter need no entry.
-    fn spreads(&self, run: &Run) -> bool {
-        match self {
-            Self::Gradient
-            | Self::Vertical
-            | Self::GradientNoise { .. }
-            | Self::PixelProcessor { .. }
-            | Self::PatternProcessor { .. }
-            | Self::GridLayout { .. }
-            | Self::ScatterLayout { .. }
-            | Self::RegionGradient { .. }
-            | Self::RegionMap { .. }
-            | Self::RegionArea { .. }
-            | Self::CurveMap { .. }
-            | Self::RegionStat { .. } => false,
-            // Summing or transforming zeros can change their sign.
-            Self::Blur { input, .. } => run.get(input).unwrap().pixels().uniform() != Some(0.),
-            Self::Constant(_) | Self::Rgb(_) => true,
-            _ => self.inputs().next().is_some(),
-        }
-    }
-    /// One-texel inputs, if this node can be evaluated once for the whole domain.
-    pub(crate) fn texels<'a>(&'a self, run: &Run) -> Option<Run<'a>> {
-        if !self.spreads(run) {
-            return None;
-        }
-        let texel = |key: &'a str| Some((key, Arc::new(run.fields[key].texel()?)));
-        Some(Run::of(self.inputs().map(texel).collect::<Option<_>>()?))
-    }
     pub(crate) fn kind(&self, k: impl Fn(&str) -> Kind) -> Result<Kind, Error> {
         use Kind::*;
         match self {
@@ -470,8 +425,73 @@ impl Node {
             Self::BlendMode { .. } => Err(Error::InvalidParameter(
                 "blend_mode expects matching gray or color inputs and a gray mask",
             )),
-            _ if self.inputs().all(|x| k(x) == Gray) => Ok(Gray),
-            _ => Err(Error::InvalidParameter(
+            Self::Constant(_)
+            | Self::Gradient
+            | Self::Vertical
+            | Self::Noise(_)
+            | Self::GradientNoise { .. }
+            | Self::Fbm { .. }
+            | Self::Wave { .. }
+            | Self::Cells { .. }
+            | Self::Circle { .. }
+            | Self::RoundedBox { .. } => Ok(Gray),
+            Self::Blend { .. }
+            | Self::HeightMask { .. }
+            | Self::Random { .. }
+            | Self::Invert(_)
+            | Self::Subtract(..)
+            | Self::Add(..)
+            | Self::Multiply(..)
+            | Self::Clamp { .. }
+            | Self::Levels { .. }
+            | Self::AspectRelief { .. }
+            | Self::Ao { .. }
+            | Self::Curvature { .. }
+            | Self::Distance { .. }
+            | Self::Bevel { .. }
+            | Self::AdvancedBevel { .. }
+            | Self::EdgeDetect { .. }
+            | Self::AxialEdges { .. }
+            | Self::HistogramScan { .. }
+            | Self::SlopeWarp { .. }
+            | Self::SlopeExtrema { .. }
+            | Self::SlopeBlur { .. }
+            | Self::Blur { .. }
+            | Self::DirectionalBlur { .. }
+            | Self::Warp { .. }
+            | Self::FlowWarp { .. }
+            | Self::DirectionalWarp { .. }
+                if self.inputs().all(|x| k(x) == Gray) =>
+            {
+                Ok(Gray)
+            }
+            Self::FloodFill { .. }
+            | Self::Blend { .. }
+            | Self::HeightMask { .. }
+            | Self::Random { .. }
+            | Self::Invert(_)
+            | Self::Subtract(..)
+            | Self::Add(..)
+            | Self::Multiply(..)
+            | Self::Clamp { .. }
+            | Self::Levels { .. }
+            | Self::AspectRelief { .. }
+            | Self::Ao { .. }
+            | Self::Curvature { .. }
+            | Self::Distance { .. }
+            | Self::Bevel { .. }
+            | Self::AdvancedBevel { .. }
+            | Self::EdgeDetect { .. }
+            | Self::AxialEdges { .. }
+            | Self::HistogramScan { .. }
+            | Self::SlopeWarp { .. }
+            | Self::SlopeExtrema { .. }
+            | Self::SlopeBlur { .. }
+            | Self::Blur { .. }
+            | Self::DirectionalBlur { .. }
+            | Self::Warp { .. }
+            | Self::FlowWarp { .. }
+            | Self::DirectionalWarp { .. } => Err(Error::InvalidParameter(
                 "expected scalar inputs or two colors and scalar blend mask",
             )),
         }

@@ -4,7 +4,7 @@ use crate::{
     pbr::{RgbField, Value},
 };
 
-pub(crate) fn evaluate(node: &Node, w: u32, h: u32, run: &Run) -> Result<Option<Value>, Error> {
+pub(crate) fn evaluate(node: &Node, w: u32, h: u32, run: &Run) -> Result<Value, Error> {
     let gray = |name: &str| run.get(name).unwrap().pixels();
     let value = match node {
         Node::Unary { op, input } => {
@@ -228,9 +228,9 @@ pub(crate) fn evaluate(node: &Node, w: u32, h: u32, run: &Run) -> Result<Option<
                 Value::Color(out)
             }
         }
-        _ => return Ok(None),
+        _ => unreachable!("not an adjustment"),
     };
-    Ok(Some(value))
+    Ok(value)
 }
 
 fn blend_mix(mode: &u8, a: f32, b: f32, mask: f32) -> f32 {
