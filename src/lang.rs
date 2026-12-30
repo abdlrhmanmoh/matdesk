@@ -119,7 +119,23 @@ impl<'a> Parser<'a> {
         }
     }
     fn parameter(&mut self) -> Parsed<&'a str> {
-        let key = self.name()?;
+        let start = self.rest.trim_start();
+        let mut key = self.name()?;
+        if key == "surface" && self.rest.starts_with('.') {
+            self.rest = &self.rest[1..];
+            let field = self.name()?;
+            key = &start[..key.len() + 1 + field.len()];
+            if !matches!(field, "scale" | "aspect") {
+                return Err(format!(
+                    "unknown ${key}; use $surface.scale or $surface.aspect"
+                ));
+            }
+            if !self.params.contains_key(key) {
+                return Err(format!(
+                    "${key} needs surface(width=1, height=1, depth=.01)"
+                ));
+            }
+        }
         self.params
             .get(key)
             .map(String::as_str)

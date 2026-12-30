@@ -44,6 +44,10 @@ out height = noise($seed,$rows)*$joint + $lift*.01
 - `name=value` still declares an untyped parameter that takes any finite number. A declaration never changes pixels, so typing an existing header is safe as long as its callers stay inside the limits.
 - `FILE --interface` lists declared parameters under the signature. `--interface --json` and `--inspect NAME --json` print one JSON object with `type`, `min`, `max`, `default` and `description` for every parameter. Defaults are strings holding the literal as written, since a seed can exceed what a float holds; undeclared types and limits are `null`.
 
+## Tile size
+
+`surface(width=1.2,height=.8,depth=.01)` states the [real-world size](pbr.md#real-world-size) of one tile and gives the graph `$surface.scale` and `$surface.aspect`.
+
 ## File version
 
 A file may start with `matdesk 1`, the version of the language it was written for:
