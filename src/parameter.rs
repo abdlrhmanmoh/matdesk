@@ -34,11 +34,17 @@ impl fmt::Display for ParameterKind {
     }
 }
 
-/// The value behind the default of a field: a number, or `srgb(r,g,b)` with bytes or
+/// The value behind the default of a field: a number, `u()`, `v()`, or `srgb(r,g,b)` with bytes or
 /// `rgb(r,g,b)` with linear numbers, as in any expression.
 pub(crate) fn constant(kind: ParameterKind, text: &str) -> Option<Node> {
     let text = text.trim();
     if kind == ParameterKind::Gray {
+        // Ways across and down the tile, for graphs that draw along a field.
+        match text {
+            "u()" => return Some(Node::Gradient),
+            "v()" => return Some(Node::Vertical),
+            _ => {}
+        }
         return finite(text).then(|| text.parse().map(Node::Constant).ok())?;
     }
     let (name, tail) = text.split_once('(')?;
@@ -175,7 +181,7 @@ impl Parameter {
     pub fn accepts(&self) -> String {
         match (self.kind, self.range) {
             (Some(ParameterKind::Color), _) => "color, srgb(180,105,75) or rgb(.45,.14,.07)".into(),
-            (Some(ParameterKind::Gray), _) => "gray, a number".into(),
+            (Some(ParameterKind::Gray), _) => "gray, a number, u() or v()".into(),
             (Some(ParameterKind::Text), _) => "text in quotes".into(),
             (Some(kind), Some(range)) => format!("{kind} {range}"),
             (Some(kind), None) => kind.to_string(),

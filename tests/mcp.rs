@@ -1,4 +1,5 @@
 //! Drives the real process the way a client does.
+use matdesk::Session;
 use std::{
     fs,
     io::{BufRead, BufReader, Write},
@@ -388,6 +389,43 @@ fn a_material_is_written_changed_seen_and_exported() {
     );
     assert!(answer.contains("no such file"), "{answer}");
     fs::remove_file(work.join("sign.matdesk")).unwrap();
+
+    // An export holds every file that its graph needs, in the same places.
+    c.good(
+        "write_graph",
+        r#"{"path":"parts/grit.matdesk","source":"graph Grit()\nout x = noise(4,9)"}"#,
+    );
+    let uses = PLAIN.replace(
+        "graph Plain(level=.5)",
+        r#"graph Uses(level=.5)\nimport \"parts/grit.matdesk\""#,
+    );
+    let uses = uses.replace("noise(3,8)", "@Grit()") + "out transmission = .8\\n";
+    c.good(
+        "write_graph",
+        &format!(r#"{{"path":"uses.matdesk","source":"{uses}"}}"#),
+    );
+    let answer = c.good("export_maps", r#"{"path":"uses.matdesk","size":16}"#);
+    assert!(answer.contains("source/uses.matdesk"), "{answer}");
+    let copy = work.join("exports/uses-001");
+    assert!(copy.join("preview_backlit.png").is_file());
+    Session::default()
+        .load(copy.join("source/uses.matdesk"))
+        .unwrap();
+    // Glass is lit from the front unless asked, and the answer says what else there is.
+    let look = |light: &str| format!(r#"{{"path":"uses.matdesk","size":128{light}}}"#);
+    let front = c.good("look", &look(""));
+    assert!(front.contains("light=behind shows"), "{front}");
+    assert_ne!(front, c.good("look", &look(r#","light":"behind""#)));
+    assert!(
+        c.bad("look", &look(r#","light":"above""#))
+            .contains("front or behind")
+    );
+    // Ready materials can be seen without saving them, also those built from others.
+    c.good("look", r#"{"path":"dusty_tiles","size":128,"view":"flat"}"#);
+    assert!(!work.join("dusty_tiles.matdesk").exists());
+    fs::remove_file(work.join("uses.matdesk")).unwrap();
+    fs::remove_dir_all(work.join("parts")).unwrap();
+    fs::remove_dir_all(&copy).unwrap();
 
     let header = |file: &str| fs::read(work.join("exports").join(file)).unwrap()[16..26].to_vec();
     let export = r#"{"path":"set/plain.matdesk","size":64,"height":32}"#;

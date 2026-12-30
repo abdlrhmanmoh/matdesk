@@ -116,3 +116,31 @@ fn nested_files_and_stdin() {
     assert!(dir.join("z.png").is_file());
     fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn numbers_can_be_calculated() {
+    let mut s = Session::default();
+    s.replace_inline(
+        "graph G(seed: int = 18446744073709551614, w: number 0..1 = .2)
+        a = fractal($seed+1,2*3-(1+1)); b = fractal(18446744073709551615,4)
+        c = smoothstep(a,.5-$w*.5,(.5+$w/2)); d = smoothstep(a,.4,.6)
+        t = @Tiles(columns=2*3,rows=6,joint=$w/4); v = @Tiles(columns=6,rows=6,joint=.05)
+        out x = abs(a-b)+abs(c-d)+abs(t.edge-v.edge)",
+        &[],
+    )
+    .unwrap();
+    let run = s.evaluate(&["x"], 32, 32).unwrap();
+    assert!(run.get("x").unwrap().pixels().iter().all(|x| *x < 1e-6));
+    let mut s = Session::default();
+    for (bad, why) in [
+        ("smoothstep(u(),v(),1)", "no field can stand here"),
+        ("fractal(1,2-3)", "negative"),
+        ("fractal(1,4/2)", "not /"),
+        ("smoothstep(u(),0,1/0)", "no finite result"),
+        ("smoothstep(u(),0,(1+1)", "expected )"),
+        ("@Tiles(columns=100*9)", "expected integer 1..=256"),
+    ] {
+        let e = s.apply(&format!("x={bad}")).unwrap_err().to_string();
+        assert!(e.contains(why), "{bad}: {e}");
+    }
+}

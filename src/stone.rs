@@ -22,6 +22,7 @@ impl Node {
                 jitter,
             } => cells(w, h, *seed, *periods, *jitter),
             Distance { input, cap } => distance(get(input), *cap, false),
+            LineDistance { input, cap } => line_distance(get(input), *cap),
             Bevel { input, radius } => distance(get(input), *radius, true),
             AdvancedBevel {
                 input,
@@ -181,6 +182,33 @@ fn slope(
     })
 }
 
+/// The field over its slope. Of the steps around a texel the second steepest counts, so that
+/// neither the fold at the line itself nor a jump between two pieces misleads it.
+fn line_distance(field: &Field, cap: f32) -> Result<Field, Error> {
+    let [w, h] = field.dimensions();
+    let a = &field.pixels().to_slice();
+    let [wide, high] = [w as usize, h as usize];
+    let unit = w.min(h) as f32;
+    Field::parallel(w, h, |i| {
+        let (x, y) = (i % wide, i / wide);
+        let slope = |line: [usize; 5]| {
+            let mut steps = [0, 1, 2, 3].map(|k| (a[line[k]] - a[line[k + 1]]).abs());
+            steps.sort_by(f32::total_cmp);
+            steps[2]
+        };
+        let across = slope(
+            [-2, -1, 0, 1, 2].map(|d| y * wide + (x as i64 + d).rem_euclid(wide as i64) as usize),
+        );
+        let down = slope(
+            [-2, -1, 0, 1, 2].map(|d| (y as i64 + d).rem_euclid(high as i64) as usize * wide + x),
+        );
+        let rise = across.hypot(down) * unit;
+        match a[i].abs() {
+            0. => 0.,
+            value => (value / rise.max(f32::MIN_POSITIVE)).min(cap),
+        }
+    })
+}
 pub(crate) fn neighbors(i: usize, w: usize, len: usize) -> [usize; 4] {
     let x = i % w;
     [

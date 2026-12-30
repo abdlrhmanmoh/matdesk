@@ -1,5 +1,5 @@
 //! Orthographic CPU inspection of an evaluated PBR run.
-use crate::{Error, Pixels, Run, linear_to_srgb, studio};
+use crate::{Error, Light, Pixels, Run, linear_to_srgb, studio};
 
 pub const MAPS: [&str; 6] = [
     "base_color",
@@ -130,6 +130,7 @@ pub struct Material<'a> {
     emissive: Option<Pixels<'a, V>>,
     transmission: Option<Pixels<'a, f32>>,
     ior: f32,
+    light: Light,
     relief: Relief,
 }
 impl<'a> Material<'a> {
@@ -157,6 +158,7 @@ impl<'a> Material<'a> {
             emissive: run.color("emissive").map(|f| f.pixels()),
             transmission: run.get("transmission").map(|f| f.pixels()),
             ior: 1.5,
+            light: Light::Front,
             relief: Relief::default(),
         })
     }
@@ -167,6 +169,11 @@ impl<'a> Material<'a> {
     /// Shown depth in tile heights.
     fn rise(&self) -> f32 {
         (self.relief.depth * self.relief.scale).clamp(0., 0.3) as f32
+    }
+    /// Where the light comes from. `Light::Behind` shows glass as a window by day.
+    pub fn with_light(mut self, light: Light) -> Self {
+        self.light = light;
+        self
     }
     /// Refractive index where `transmission` lets light through; 1.5 is window glass.
     pub fn with_ior(mut self, ior: f64) -> Self {
@@ -297,7 +304,8 @@ impl<'a> Material<'a> {
                 for (i, texel) in rgb.as_chunks_mut::<3>().0.iter_mut().enumerate() {
                     let x = (i % width) as f32 + 0.5 - w as f32 * 0.5;
                     let y = h as f32 * 0.5 - (top + i / width) as f32 - 0.5;
-                    let board = studio::board([x / half, y / half], 0.);
+                    let board = self.light.backdrop([x / half, y / half], 0.);
+                    let board = board.map(|c| self.light.expose(c));
                     *texel = board.map(|c| (255. * linear_to_srgb(c)).round() as u8);
                 }
             }
@@ -387,7 +395,8 @@ impl<'a> Material<'a> {
         let behind = if clear > 0. {
             let eye = if v.lying { Z } else { eye };
             let shift = studio::bend(n, eye, self.ior);
-            studio::board([0, 1].map(|a| v.at[a] + 0.45 * shift[a]), rough)
+            self.light
+                .backdrop([0, 1].map(|a| v.at[a] + 0.45 * shift[a]), rough)
         } else {
             [0.; 3]
         };
@@ -399,7 +408,8 @@ impl<'a> Material<'a> {
         std::array::from_fn(|i| {
             let c = base[i].clamp(0., 1.);
             let diffuse = c * (1. - metal) * (0.28 + 1.25 * key + [0.35, 0.46, 0.63][i] * rim);
-            let lit = (diffuse * (1. - clear) + mirrored[i]) * ao + clear * c * behind[i];
+            let front = (diffuse * (1. - clear) + mirrored[i]) * ao * self.light.front();
+            let lit = self.light.expose(front + clear * c * behind[i]);
             let shown = crate::export::show(lit, glow[i], cover);
             (255. * linear_to_srgb(shown.clamp(0., 1.))).round() as u8
         })

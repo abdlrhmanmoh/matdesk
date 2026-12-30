@@ -66,6 +66,7 @@ pub use picture::{Picture, PictureFit, PictureOutput, PictureUse};
 pub use session::{Edit, Session};
 pub use shape::{Cube, CubeOutput, Outline, Shape, Top};
 pub use steps::{Step, Steps, Warning};
+pub use studio::Light;
 pub use surface::{Surface, Volume};
 pub use vector::{Drawing, DrawingOutput, Placement};
 

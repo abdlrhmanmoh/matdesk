@@ -1,7 +1,7 @@
 //! Finished runs quantized for image files. Encoding and file access belong to the caller,
 //! so every front end writes the same samples.
 use crate::{Depth, Error, Pixels, RgbField, Run, Session, inspect::MAPS, linear_to_srgb};
-use crate::{pbr::shade_glass, studio, studio::Glass};
+use crate::{Light, pbr::shade_glass, studio, studio::Glass};
 
 use std::collections::BTreeMap;
 
@@ -132,6 +132,7 @@ pub struct Material<'a> {
     subsurface: Option<Pixels<'a, f32>>,
     transmission: Option<Pixels<'a, f32>>,
     ior: f32,
+    light: Light,
     /// Depths that the graph sets itself.
     own: BTreeMap<&'static str, Depth>,
     depths: Depths,
@@ -163,6 +164,7 @@ impl<'a> Material<'a> {
             subsurface: optional("subsurface", "expected scalar subsurface")?,
             transmission: optional("transmission", "expected scalar transmission")?,
             ior: 1.5,
+            light: Light::Front,
             emissive,
             base,
             normal,
@@ -179,6 +181,11 @@ impl<'a> Material<'a> {
     /// Save with other depths than those of the graph.
     pub fn with_depths(mut self, depths: Depths) -> Self {
         self.depths = depths;
+        self
+    }
+    /// Where the light comes from. `Light::Behind` shows glass as a window by day.
+    pub fn with_light(mut self, light: Light) -> Self {
+        self.light = light;
         self
     }
     /// Refractive index where `transmission` lets light through; 1.5 is window glass.
@@ -222,8 +229,15 @@ impl<'a> Material<'a> {
             _ => unreachable!("not a map"),
         }
     }
+    /// The preview with a bright sky behind, for glass.
+    pub fn backlit(&self) -> Image {
+        self.lit(Light::Behind)
+    }
     /// The tile seen straight on under one light.
     pub fn preview(&self) -> Image {
+        self.lit(self.light)
+    }
+    fn lit(&self, light: Light) -> Image {
         let normals = self.normal.pixels();
         let [w, h] = self.base.dimensions().map(|n| n as usize);
         Image {
@@ -245,10 +259,11 @@ impl<'a> Material<'a> {
                             let shift = studio::bend(n, [0., 0., 1.], self.ior);
                             let u = (at[0] as f32 + 0.5) / w as f32 + 0.2 * shift[0];
                             let v = (at[1] as f32 + 0.5) / h as f32 - 0.2 * shift[1];
-                            studio::board([u, v], roughness.clamp(0., 1.))
+                            light.backdrop([u, v], roughness.clamp(0., 1.))
                         },
                     });
-                    let lit = shade_glass(c, n, self.ao[i], roughness, self.metallic[i], glass);
+                    let lit =
+                        shade_glass(c, n, self.ao[i], roughness, self.metallic[i], glass, light);
                     let glow = self.emissive.map_or([0.; 3], |f| f.pixels()[i]);
                     let cover = self.opacity.map_or(1., |o| o[i].clamp(0., 1.));
                     std::array::from_fn::<_, 3, _>(|j| {

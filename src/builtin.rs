@@ -341,6 +341,15 @@ builtins! {
             input: a.field(0)?,
             cap: a.number(1)?,
         };
+    line_distance(input:"gray",cap:"number"="0.05"@(POSITIVE)) -> "gray", "distance", "Distance to the line where a field touches or crosses 0, measured from its slope there, up to cap in fractions of the shorter side. Warped cell borders, ridges and coordinates give lines of an even width this way: 1-smoothstep(line_distance(x),.001,.003)", "warp(voronoi(7,6,output=border),noise(3,4)-.5,0,.1),.05"
+        => |a| Node::LineDistance {
+            input: a.field(0)?,
+            cap: a.number(1)?,
+        };
+    smooth_min(a:"gray",b:"gray",soft:"number"@(POSITIVE)) -> "gray", "math", "The smaller of two fields, with a round join where they differ by less than soft. Joins two shapes given as distances, or the edges of a relief, without a crease", "u(),v(),.2"
+        => |a| Node::SmoothExtremum { a: a.field(0)?, b: a.field(1)?, soft: a.number(2)?, larger: false };
+    smooth_max(a:"gray",b:"gray",soft:"number"@(POSITIVE)) -> "gray", "math", "The larger of two fields, with a round join where they differ by less than soft", "u(),v(),.2"
+        => |a| Node::SmoothExtremum { a: a.field(0)?, b: a.field(1)?, soft: a.number(2)?, larger: true };
     bevel(input:"gray",radius:"number"@(POSITIVE),side:[inward|outward]="inward",profile:[linear|round|smooth|concave|convex]="smooth",smoothing:"number"="0"@(UNIT_INTERVAL),width_map:"gray"="1") -> "gray", "distance", "Radius > 0 in shorter-side units; smoothing and width map 0..1", "noise(7,4),.06,side=outward,profile=round"
         => |a| {
             use {BevelProfile::*, BevelSide::*};

@@ -1,0 +1,37 @@
+# Single thin runs, as of rust or dirty water, straight down from a source mask. Some start lower than their source and some end in a dark bead. For broad curtains use Leaks.
+matdesk 1
+graph Trickles(
+  source: gray,
+  seed: int = 6 "Which runs flow, and how far",
+  lanes: int 4..1024 = 90 "Places across the tile where a run can flow",
+  amount: number 0..1 = .3 "Share of them that do",
+  length: number .01..1 = .2 "Longest run, as a share of the tile",
+  width: number .05...9 = .3 "Width of a run in its lane",
+  late: number 0..1 = .4 "How far below the source some of them start",
+  beads: number 0..1 = .35 "Share that end in a bead",
+  wander: number 0..1 = .25 "Sideways drift"
+)
+drift = (fractal($seed,8,14,octaves=5,roughness=.45)-.5)*.02*$wander
+x = u()+drift
+n = modulo(floor(x*$lanes),$lanes)
+off = abs(x*$lanes-floor(x*$lanes)-.5+(random(n,1,$seed)-.5)*clamp(1-$width*1.6,0,1))
+# Where a run begins it is decided once for its whole way.
+# Runs gather in some places and leave others clean.
+gather = fractal($seed,7,octaves=3) | auto_levels()
+draw = random(n,floor(v()*24),$seed)
+flows = smoothstep($amount*(.4+gather*1.2)-draw,0,.01)*smoothstep($amount,0,.02)
+column = smoothstep(clamp(source,0,1),.4,.6)*flows
+reach = .25+.75*random(n,2,$seed)
+way = extend(column,$length,90,none,map=reach,output=distance)
+runs = extend(column,$length,90,none,map=reach)
+begin = smoothstep(random(n,3,$seed)-.45,0,.001)*random(n,4,$seed)*.7*$late
+along = clamp((way-begin)/(1-begin),0,1)
+flow = runs*smoothstep(way-begin,0,.12)
+ragged = (fractal($seed,150,60,octaves=3)-.5)*.35
+round = smoothstep($beads-random(n,5,$seed),0,.001)
+thin = $width*.5*(1-along*.65)*(1+ragged)
+fat = $width*.62*sqrt(clamp(1-(along-.93)*(along-.93)*330,0,1))
+body = 1-smoothstep(off-thin,-.05,.05)
+drop = (1-smoothstep(off-fat,-.05,.05))*smoothstep(fat,.02,.06)*round
+out bead = flow*drop
+out mask = flow*max(body*(1-along*.75)*(.6+.8*fractal($seed,130,30,octaves=3)),drop) | clamp(0,1)

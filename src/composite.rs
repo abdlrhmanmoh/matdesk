@@ -247,7 +247,12 @@ impl Definition {
     }
     /// Load `path` below the canonical `root`, refusing files outside it. `draft` replaces
     /// the text of the file, which need not exist yet.
-    pub fn load_within(root: &Path, path: &Path, draft: Option<&str>) -> Result<Arc<Self>, Error> {
+    /// The graph and every file that it reads, itself included, sorted.
+    pub fn load_within(
+        root: &Path,
+        path: &Path,
+        draft: Option<&str>,
+    ) -> Result<(Arc<Self>, Vec<PathBuf>), Error> {
         let path = root.join(path);
         let draft = match (draft, path.parent(), path.file_name()) {
             (Some(text), Some(dir), Some(name)) => {
@@ -262,15 +267,19 @@ impl Definition {
             _ => None,
         };
         let path = draft.as_ref().map_or(path, |(key, _)| key.clone());
-        Loader {
+        let mut loader = Loader {
             observe: &mut |_| {},
             root: Some(root.into()),
             draft,
             active: Vec::new(),
             loaded: HashMap::new(),
             assets: HashMap::new(),
-        }
-        .file(&path)
+        };
+        let definition = loader.file(&path)?;
+        let assets = loader.assets.into_keys();
+        let mut files: Vec<_> = loader.loaded.into_keys().chain(assets).collect();
+        files.sort_unstable();
+        Ok((definition, files))
     }
     pub fn inline(source: &str) -> Result<Self, Error> {
         Self::parse(source, None)
@@ -581,6 +590,16 @@ impl Definition {
             Some(parameter) => parameter.check(value),
             None => Ok(()),
         }
+    }
+    /// Whether a value turns a parameter fully off or up, other than by its default.
+    pub fn is_end(&self, key: &str, value: &str) -> bool {
+        let parameter = self.parameters.iter().find(|p| p.name == key);
+        let ends = parameter.and_then(|p| Some((p.range?, p.default.parse::<f64>().ok()?)));
+        ends.zip(value.parse::<f64>().ok())
+            .is_some_and(|((range, usual), x)| {
+                let end = |e: Option<(f64, bool)>| e.is_some_and(|(e, _)| e == x);
+                x != usual && (end(range.min()) || end(range.max()))
+            })
     }
     /// Override one default, keeping its spelling: integers can exceed f32 precision.
     pub fn set(&mut self, key: &str, value: &str) -> Result<(), Error> {
