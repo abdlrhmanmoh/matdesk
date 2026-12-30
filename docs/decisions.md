@@ -78,6 +78,11 @@ Placement uses an editable multi-output generator and ordinary gray coordinates.
 - Settings on calls with a repeated tail are name-only options (`NodeInfo::options`, `Entry::options`). They always have a default and never take a position, so adding one cannot change an existing call.
 - Stamps carry their candidate index. `stamp_regions` returns it as a region identity instead of adding a new field type, so every region tool works on stamps. Identities use a value range of their own, apart from the draws a layout makes with the same seed.
 
+## Published graphs
+
+- A bundled or shared graph keeps its pixels, control types and defaults once it is on `main`. Improvements get a new name. Saved materials call these graphs by name and hold no copy, so an edit would change them without a trace.
+- `tests/frozen/results.txt` stores the mean and 48 samples per channel of a 96x72 render in thousandths, with a slack of 2, because math libraries differ in the last bits. It complements the exact [visual baseline](visual-regression.md), which needs the reference platform. The rows were checked against `c639cc8`, before any of the agent-facing work.
+
 ## Operation table
 
 - `src/operation.rs` holds one exhaustive match from `Node` to the kernel module that computes it, when uniform inputs give a uniform result, and its eviction cost. `Node::kind` and `Node::parameters` are exhaustive too. There are no catch-all defaults: treating a position-dependent kernel as uniform by default would render a flat picture without any error.
