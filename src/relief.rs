@@ -29,7 +29,7 @@ impl Node {
 }
 
 /// Gaussian with one physical radius on both axes. Wide tiles need fewer texels per unit.
-fn soften(src: &Field, radius: f64, aspect: f32) -> Result<Field, Error> {
+pub(crate) fn soften(src: &Field, radius: f64, aspect: f32) -> Result<Field, Error> {
     let across = (radius / f64::from(aspect)).min(0.25) as f32;
     pass(&pass(src, across, true)?, radius as f32, false)
 }

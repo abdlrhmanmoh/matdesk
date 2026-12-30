@@ -42,6 +42,7 @@ pub use precision::Depth;
 pub use region::{
     RegionColors, RegionFit, RegionLay, RegionNumber, RegionStatistic, RegionSteer, Regions,
 };
+mod runoff;
 mod scatter;
 mod seam;
 mod session;
@@ -69,6 +70,7 @@ pub use organic::{FractalStyle, VoronoiOutput};
 pub use parallel::{DEFAULT_MAX_THREADS, EngineConfig};
 pub use parameter::{Parameter, ParameterKind};
 pub use picture::{Picture, PictureFit, PictureOutput, PictureUse};
+pub use runoff::Runoff;
 pub use session::{Edit, Session};
 pub use shape::{Cube, CubeOutput, Outline, Shape, Top};
 pub use sheet::sheet;

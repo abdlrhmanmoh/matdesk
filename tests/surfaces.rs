@@ -146,6 +146,7 @@ fn surface_materials_render_every_map() {
         "desert_sand",
         "cracked_mud",
         "fresh_snow",
+        "weathered_concrete",
         "settled_snow",
         "river_stones",
         "autumn_leaves",

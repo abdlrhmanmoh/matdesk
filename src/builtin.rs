@@ -2,12 +2,12 @@
 use crate::asset::Asset;
 use crate::catalog::{ArgInfo, ArgKind, Args, NodeInfo, Op, Parsed};
 use crate::constraints::{
-    AT_MOST_ONE, BLUR_SIGMA, BYTE, CELL_PERIODS, CUBE_TILT, DEGREES, EDGE_WIDTH, EXTEND_LENGTH,
-    FBM_OCTAVES, FLOW_STEPS, GRID_COUNT, LINE_RADIUS, LINE_SAMPLES, NONNEGATIVE, PACKED_GAP,
-    POSITIVE, RELIEF_RADIUS, REPEATS, RESAMPLE_CODES, RING_COUNT, SCATTER_COUNT, SHAPE_HOLLOW,
-    SHAPE_INNER, SHAPE_SIDES, SHAPE_SIZE, SIGNED_DEGREES, SLOPE_RADIUS, SLOPE_SAMPLES,
-    SLOPE_WARP_AMOUNT, STAMP_RESAMPLE_CODES, STAMP_SHIFT, STAMP_SIZE, STREAK_LENGTH, TEXT_LEADING,
-    TEXT_SPACING, TWIST, UNIT_INTERVAL, VARIANT_COUNT, WAVE_CYCLES,
+    AT_MOST_ONE, BLUR_SIGMA, BYTE, CELL_PERIODS, CUBE_TILT, DEGREES, DROP_SIZE, EDGE_WIDTH,
+    EXTEND_LENGTH, FBM_OCTAVES, FLOW_STEPS, GRID_COUNT, LINE_RADIUS, LINE_SAMPLES, NONNEGATIVE,
+    PACKED_GAP, POSITIVE, RELIEF_RADIUS, REPEATS, RESAMPLE_CODES, RING_COUNT, RUN_LENGTH,
+    SCATTER_COUNT, SHAPE_HOLLOW, SHAPE_INNER, SHAPE_SIDES, SHAPE_SIZE, SIGNED_DEGREES,
+    SLOPE_RADIUS, SLOPE_SAMPLES, SLOPE_WARP_AMOUNT, STAMP_RESAMPLE_CODES, STAMP_SHIFT, STAMP_SIZE,
+    STREAK_LENGTH, TEXT_LEADING, TEXT_SPACING, TWIST, UNIT_INTERVAL, VARIANT_COUNT, WAVE_CYCLES,
 };
 use crate::vector::{
     layout::{self, Align},
@@ -294,6 +294,14 @@ builtins! {
             radius: a.number(1)?,
             scale: a.number(2)?,
             aspect: a.number(3)?,
+        };
+    runoff(input:"gray",scale:"number"@(NONNEGATIVE),seed:"integer"="1",count:"integer"="1500"@(SCATTER_COUNT),length:"number"="0.5"@(RUN_LENGTH),drop:"number"="0.006"@(DROP_SIZE),fall:"number"="1"@(UNIT_INTERVAL),degrees:"number"="90"@(SIGNED_DEGREES),join:"number"="0.5"@(UNIT_INTERVAL),source:"gray"="1",aspect:"number"="1"@(POSITIVE)) -> "color", "filter", "Drops that run over a height field and go around what sticks out: red is where water ran, green where it stood on ledges and in hollows, blue where it dried and left its dirt. fall=1 is a wall, 0 a level floor, between them a slope; degrees is the way down. length is how far a drop gets, drop its size, below which relief does not steer it, join how much drops follow each other into streams, source where the drops start, more of them where it is brighter. scale and aspect as in normal. WaterPaths gives the three as masks", "noise(7,4),.1,count=60"
+        => |a| Node::Runoff {
+            input: a.field(0)?, source: a.optional_field(9),
+            plan: crate::Runoff {
+                scale: a.number(1)?, seed: a.integer(2)?, count: a.u32(3)?, length: a.number(4)?, drop: a.number(5)?,
+                fall: a.number(6)?, degrees: a.number(7)?, join: a.number(8)?, aspect: a.number(10)?,
+            },
         };
     occlusion(input:"gray",radius:"number"@(RELIEF_RADIUS),scale:"number"@(NONNEGATIVE),aspect:"number"="1"@(POSITIVE)) -> "gray", "pbr", "Soft ambient occlusion from sixteen directions within radius; white is open. Prefer it over ao; radius in tile heights, scale and aspect as in normal", "noise(7,4),.1,.1"
         => |a| Node::Occlusion {
