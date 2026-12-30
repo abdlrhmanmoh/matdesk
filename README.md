@@ -15,6 +15,7 @@
 <p align="center">
   <a href="examples/stitched_canvas.matdesk">Stitched canvas</a> ·
   <a href="examples/terracotta/README.md">Terracotta</a> ·
+  <a href="examples/brick_wall/README.md">Brick wall</a> ·
   <a href="examples/layers.matdesk">Layered plates</a> ·
   <a href="examples/cobblestone.matdesk">Cobblestone</a>
 </p>

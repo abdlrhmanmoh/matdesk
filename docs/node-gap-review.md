@@ -38,6 +38,10 @@ Baseline: Matdesk `c74d4ec` (1L), 88 tests and 68 discoverable entries: 30 origi
 
 1M.6 separates [output compression and feathered selection](adjust.md#tone-controls) from the original input stretch and triangular selection. 1M.7 covers grayscale input/output levels and eased thresholds by [composing existing calls](adjust.md#shaping-comparison). Per-channel correction remains open.
 
+## Masonry findings since baseline
+
+Building the [original brick wall](../examples/brick_wall/README.md) exposed gaps in piece IDs, local coordinates, noise direction, non-square relief and CLI iteration. The [authoring backlog](authoring-backlog.md) records the original workarounds. The [compact wall](../examples/brick_wall/compact.matdesk) demonstrates the resulting [authoring tools](authoring.md), including the editable `@Bricks` layout.
+
 ## How to close gaps
 
 Follow the [roadmap](roadmap.md). Favor short, editable artist graphs with useful defaults, named controls and inspectable intermediate masks. Build reusable primitives only where composition falls short. Keep CPU evaluation deterministic, test periodic rectangular domains and retain old signatures and outputs. Ship compact discovery examples with each change. Use independent implementations; do not vendor the reference or proprietary assets.
