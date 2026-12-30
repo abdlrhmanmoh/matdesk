@@ -10,7 +10,7 @@ This file records decisions that are not already fixed by the research snapshots
 ## Cache scope
 
 - The engine cache belongs to one `Session` and lives in memory. It holds content-keyed evaluated fields and has a default budget of 512 MiB (`Session::set_cache_budget`, with zero disabling storage). Eviction is GreedyDual-Size with deterministic tie handling; see [sessions and cache](incremental.md#cache).
-- There is no disk cache, serialized cache, cross-process cache or whole-file digest. Dropping a session drops its cache. `Graph::evaluate` and `Graph::evaluate_outputs` called directly do not cache; the CLI starts a fresh `Session` on every invocation.
+- There is no disk cache, serialized cache, cross-process cache or whole-file digest. Dropping a session drops its cache. `Graph::evaluate` and `Graph::evaluate_outputs` called directly do not cache; the CLI starts a fresh `Session` on every invocation. Without `--watch` its budget is zero: no later run could reuse the fields, so each is released after its last reader. Pixels do not depend on the budget. Repeated expressions under different names are then evaluated once per name.
 - The budget covers cached entry buffers and bookkeeping, not live runs, temporary allocations or the previous cache held during a failed/pending run.
 
 ## Authoring additions
