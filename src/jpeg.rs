@@ -240,7 +240,7 @@ impl Photo {
             return Err("only gray and color photos are read, not print colors (CMYK)".into());
         }
         self.size = size;
-        for part in rest.chunks_exact(3).take(usize::from(*count)) {
+        for part in rest.as_chunks::<3>().0.iter().take(usize::from(*count)) {
             let sampling = [part[1] >> 4, part[1] & 15].map(usize::from);
             if !sampling.iter().all(|n| (1..=4).contains(n)) || part[2] > 3 {
                 return Err(bad());
@@ -312,7 +312,7 @@ impl Photo {
             return Err(bad());
         }
         let mut components = vec![];
-        for pair in rest[..2 * count].chunks_exact(2) {
+        for pair in rest[..2 * count].as_chunks::<2>().0 {
             let found = self.components.iter().position(|c| c.id == pair[0]);
             let index = found.filter(|i| !components.contains(i)).ok_or_else(bad)?;
             let table = [pair[1] >> 4, pair[1] & 15].map(usize::from);
