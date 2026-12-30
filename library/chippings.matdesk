@@ -1,0 +1,45 @@
+# Crushed rock with flat broken faces that lie at every angle. tone is a random value per stone, face the light and dark of its rock.
+matdesk 1
+graph Chippings(
+  seed: int = 9 "Placement",
+  count: int 64..8192 = 8192 "Stones per tile",
+  size: number .025...08 = .036 "Largest stone; smaller ones fill the gaps",
+  uneven: number 0..1 = .55 "How far stones sink below each other"
+)
+local Chip(seed=1, long=.7, tiltx=.3, tilty=.2, cut=.36)
+    x = (u()-.5)/.98
+    y = (v()-.5)/$long
+    lump = (fractal($seed,7,octaves=4,roughness=.5)-.5)*.012
+    # Straight breaks, never two alike.
+    side = max(max(x*.97+y*.24,x*-.88+y*.47),max(x*.32-y*.95,x*-.35-y*.94))
+    corner = max(x*.55+y*.84,x*-.42+y*.91)*1.06
+    d = max(side,max(corner,x*.8-y*.6-.05))-$cut+lump
+    out mask = 1-smoothstep(d,-.012,.012)
+    # One broad face, and two smaller ones that break it off.
+    top = .58+x*$tiltx*1.5+y*$tilty*1.5
+    second = .74-x*1.2*$tiltx-y*1.7-lump
+    third = .72+x*1.8-y*.8*$tilty+lump
+    skirt = .3-d*22
+    skin = (fractal($seed,14,octaves=5,roughness=.65)-.5)*.018
+    out height = min(min(top,skirt),min(second,third))+skin | clamp(.02,1)
+end
+a = @Chip(seed=1,long=.9,tiltx=.55,tilty=.25,cut=.36)
+b = @Chip(seed=2,long=.62,tiltx=-.35,tilty=.5,cut=.38)
+c = @Chip(seed=3,long=.48,tiltx=.2,tilty=-.6,cut=.38)
+d = @Chip(seed=4,long=.75,tiltx=-.6,tilty=-.2,cut=.34)
+bed = scatter_layout($seed,$count,.012,$size,360)
+top = splatter(bed,0,a.height,a.mask,b.height,b.mask,c.height,c.mask,d.height,d.mask,filter=area,blend=max,vary=$uneven)
+top_piece = stamp_tops(bed,a.height,a.mask,b.height,b.mask,c.height,c.mask,d.height,d.mask,filter=area,vary=$uneven)
+# The same stones at half the size fill the gaps below.
+low = tile(top,2,2)*.55
+pile = max(top,low)
+over = smoothstep(top-low,-.001,.001)
+top_tone = region_random(top_piece,5)
+top_turn = region_random(top_piece,8)
+dust = fractal($seed,60,octaves=5,roughness=.65)
+out mask = smoothstep(pile,.03,.08)
+out height = max(pile,dust*.2)
+out tone = blend(tile(top_tone,2,2),top_tone,over)
+# Bands and specks inside the rock, turned another way in every stone.
+turn = blend(tile(top_turn,2,2),top_turn,over)
+out face = sample(fractal($seed,46,120,octaves=6,roughness=.7),u()+turn,v()+tone)

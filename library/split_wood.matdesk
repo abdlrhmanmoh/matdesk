@@ -1,0 +1,52 @@
+# Old wood in the open: fibers that flow around knots, long splits and torn spots. The grain runs down the tile.
+matdesk 1
+graph SplitWood(
+  seed: int = 19 "Which piece of wood",
+  knots: int 0..64 = 5 "Knots per tile",
+  knot_size: number .05...5 = .3 "Reach of a knot in tile widths",
+  splits: number 0..1 = .55 "Long open cracks",
+  torn: number 0..1 = .5 "Broken fibers and rough spots",
+  wander: number 0..1 = .5 "How far the fibers sway"
+)
+# A knot pushes the fibers aside as a stone parts a stream.
+local Knot(seed=1)
+    x = u()-.5
+    y = (v()-.5)*.8
+    r2 = x*x+y*y
+    fade = 1-smoothstep(sqrt(r2),.12,.46)
+    out push = .5-x*.0075/(r2+.0055)*fade
+    r = sqrt(r2)+(fractal($seed,5,octaves=4)-.5)*.03
+    out core = 1-smoothstep(r,.035,.06)
+    out ring = fract(r*30)*(1-smoothstep(r,.05,.1))
+end
+k = @Knot(seed=1)
+places = scatter_layout($seed,$knots,$knot_size,$knot_size,12)
+aside = (splatter(places,.5,k.push,filter=area)-.5)*$knot_size
+out knot = splatter(places,0,1,k.core,filter=area)
+rings = splatter(places,0,k.ring,k.core,filter=area)
+drift = (fractal($seed,2,1,octaves=4,roughness=.4)-.5)*.12*$wander
+flow = u()+drift+aside
+# Everything that follows the grain is read along these bent lines.
+fine = sample(fractal($seed,190,3,octaves=2,roughness=.75),flow,v())
+cord = sample(fractal($seed,47,2,octaves=4,roughness=.62),flow,v())
+lane = sample(fractal($seed,9,1,octaves=4),flow,v())
+# Splits run between fibers. Each has its own place to open and close.
+lines = flow*17+(sample(fractal($seed,14,2,octaves=4,roughness=.42),flow,v())-.5)*1.5
+which = round(lines)
+share = random(modulo(which,17),1,$seed)
+open = sample(fractal($seed,37,3,octaves=6,roughness=.55),share,v()+share)
+gape = smoothstep(open+$splits*.4-share*.4,.56,.8)
+crack = 1-smoothstep(abs(lines-which)/(.003+gape*.07),.3,1)
+thin = flow*61+(sample(fractal($seed,33,3,octaves=3,roughness=.42),flow,v())-.5)*1.4
+which_thin = round(thin)
+share_thin = random(modulo(which_thin,61),2,$seed)
+open_thin = sample(fractal($seed,71,5,octaves=5,roughness=.55),share_thin,v()+share_thin)
+gape_thin = smoothstep(open_thin+$splits*.35-share_thin*.5,.52,.75)
+hairline = 1-smoothstep(abs(thin-which_thin)/(.01+gape_thin*.12),.3,1)
+out split = max(crack*gape,hairline*gape_thin*.75)*(1-knot*.8)*smoothstep(u()*0+$splits,0,.05) | clamp(0,1)
+patch = fractal($seed,4,3,octaves=7)
+rough = fractal($seed,260,45,octaves=2,roughness=.7)
+out fray = smoothstep(patch+(rough-.5)*.5+(cord-.5)*.3,.58,.82)*$torn
+out fiber = fine*.6+cord*.4+(rough-.5)*.25*fray | clamp(0,1)
+out tone = .5+(lane-.5)*.5+(cord-.5)*.6+(fine-.5)*.75+(rough-.5)*.3-rings*.2 | clamp(0,1)
+out height = .62+(cord-.5)*.26+(fine-.5)*.16+(lane-.5)*.25+(rough-.5)*.22*fray-fray*.05+knot*.07-rings*.1-split*.55 | clamp(0,1)

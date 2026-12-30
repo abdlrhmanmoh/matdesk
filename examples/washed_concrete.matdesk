@@ -1,22 +1,43 @@
-# Concrete with its stones washed bare.
+# Worn concrete with its stones level in the surface, many sizes down to sand, some still under a film of cement.
 matdesk 1
 graph WashedConcrete(
   seed: int = 17 "Placement of the stones",
-  count: int 200..8192 = 4600 "Stones per tile",
-  size: number .01...06 = .024 "Largest stone",
-  washed: number 0..1 = .5 "How far the cement is washed away"
+  scale: int 1..8 = 1 "Finer mix",
+  density: number 0..1 = .55 "Share of stones",
+  covered: number 0..1 = .45 "Cement film left on the stones",
+  relief: number 0..1 = .25 "How far stones stand out",
+  color_variation: number 0..1 = .6 "Odd pale, orange and dark stones",
+  stains: number 0..1 = .4 "Damp and darker patches",
+  roughness: number 0..1 = .6 "Overall roughness"
 )
-surface(width=.4,height=.4,depth=.004)
-a = @Aggregate(seed=$seed,count=$count,size=$size)
-skin = @Plaster(seed=$seed,trowel=.2,pits=.3)
-stones = gradient_stops(a.tone,0,srgb(58,58,58),.25,srgb(100,88,70),.5,srgb(124,96,70),.7,srgb(150,140,125),.85,srgb(200,150,80),.95,srgb(232,226,210))
-speckle = fractal(3,150,octaves=4,roughness=.8)
-cement = blend(srgb(116,108,92),srgb(80,73,62),speckle)
-show = a.mask*.92
-out height = blend(.3+(skin.height-.6)*.35,.3+a.height*(.15+$washed*.5),show)
+surface(width=.5,height=.5,depth=.004)
+# Colors
+cement_dark = srgb(84,76,62)
+cement_light = srgb(136,125,106)
+stone_dark = srgb(72,64,52)
+stone_mid = srgb(108,95,77)
+stone_light = srgb(140,126,105)
+stone_white = srgb(214,203,180)
+stone_orange = srgb(178,132,76)
+stone_slate = srgb(62,64,66)
+stain_color = srgb(66,58,46)
+
+s = @FlushStones(seed=$seed,scale=$scale,density=$density,covered=$covered,relief=$relief)
+grain = fractal(3,240,octaves=3,roughness=.9)-.5
+sand = fractal(5,110,octaves=5,roughness=.75)-.5
+clouds = fractal(4,3,octaves=8,roughness=.55)-.5
+cement = blend(cement_dark,cement_light,clamp(.5+grain*1.1+sand*1.1+clouds*.45,0,1))
+common = gradient_stops(fract(s.tone*7.3)+sand*.3,0,stone_dark,.55,stone_mid,1,stone_light)
+pick = fract(s.tone*31.7)
+white = smoothstep(pick+$color_variation*.13,1,1.01)
+orange = smoothstep(fract(s.tone*53.1)+$color_variation*.09,1,1.01)
+slate = smoothstep(fract(s.tone*71.9)+$color_variation*.16,1,1.01)
+stone = blend(blend(blend(common,stone_slate,slate*.8),stone_orange,orange*.8),stone_white,white*.9)
+speckled = blend(stone,cement_dark,clamp(sand*.7+grain*.4,0,.4))
+damp = smoothstep(clouds+sand*.25,.02,.3)*$stains
+out height = s.height
 out normal = normal(height,$surface.scale,filter=sobel)
-out ao = occlusion(height,.012,$surface.scale)
-damp = @CavityDirt(height=height,depth=$surface.scale,reach=.01,amount=.4)
-out base_color = blend(blend(cement,stones,show),srgb(52,46,38),damp*.5)
-out roughness = blend(.88,.5+speckle*.25,show)
+out ao = occlusion(height,.01,$surface.scale)
+out base_color = blend(blend(cement,speckled,s.mask),stain_color,max(damp*.4,(1-ao)*.4))
+out roughness = $roughness+.22+grain*.16-s.mask*.14-damp*.12 | clamp(.05,1)
 out metallic = 0

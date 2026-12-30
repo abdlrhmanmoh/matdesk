@@ -6,10 +6,26 @@ graph PaintedSteel(
   rusting: number 0..1 = .6 "Rust on the bare metal",
   runs: number 0..1 = .55 "Rust water below the chips",
   scratching: number 0..1 = .5 "Deep scratches",
-  dirt: number 0..1 = .4 "Grime on the paint"
+  dirt: number 0..1 = .4 "Grime on the paint",
+  scale: int 1..16 = 4 "Bare patches per tile axis",
+  paint_roughness: number 0..1 = .34 "Lower is shinier"
 )
 surface(width=1,height=1,depth=.004)
-paint = @Peeling(seed=$seed,amount=$paint_loss,curl=.7)
+# Colors
+paint_dark = srgb(44,88,92)
+paint_mid = srgb(58,108,110)
+paint_light = srgb(86,132,128)
+grime_color = srgb(52,50,42)
+scuff_color = srgb(140,166,160)
+stain_color = srgb(112,58,26)
+rust_dark = srgb(38,24,20)
+rust_low = srgb(82,42,26)
+rust_mid = srgb(132,66,32)
+rust_light = srgb(176,98,46)
+steel_dark = srgb(120,120,118)
+steel_light = srgb(168,168,165)
+
+paint = @Peeling(seed=$seed,scale=$scale,amount=$paint_loss,curl=.7)
 rust = @Rust(seed=$seed,scale=5,amount=.85)
 cuts = @Scratches(seed=$seed,deep=$scratching)
 grime = @Grime(seed=$seed,amount=$dirt,scale=3)
@@ -23,17 +39,17 @@ halo = smoothstep(distance(paint.bare,.03)*33,0,1) | invert()
 stain = max(weep,halo*halo*.55*$rusting)*(1-bare)
 
 old = fractal($seed,3,octaves=8)
-coat = gradient_stops(old,.2,srgb(44,88,92),.5,srgb(58,108,110),.85,srgb(86,132,128))
-coat_dirty = blend(coat,srgb(52,50,42),grime*.62)
-coat_scuffed = blend(coat_dirty,srgb(140,166,160),cuts*.5)
-coat_stained = blend(coat_scuffed,srgb(112,58,26),stain*.85)
-scale_color = gradient_stops(rust.tone,.1,srgb(38,24,20),.35,srgb(82,42,26),.6,srgb(132,66,32),.85,srgb(176,98,46))
-steel = gradient_stops(old,.2,srgb(120,120,118),.8,srgb(168,168,165))
+coat = gradient_stops(old,.2,paint_dark,.5,paint_mid,.85,paint_light)
+coat_dirty = blend(coat,grime_color,grime*.62)
+coat_scuffed = blend(coat_dirty,scuff_color,cuts*.5)
+coat_stained = blend(coat_scuffed,stain_color,stain*.85)
+scale_color = gradient_stops(rust.tone,.1,rust_dark,.35,rust_low,.6,rust_mid,.85,rust_light)
+steel = gradient_stops(old,.2,steel_dark,.8,steel_light)
 ground = blend(steel,scale_color,corroded)
 out base_color = blend(coat_stained,ground,bare)
 out metallic = bare*(1-corroded)
 out height = paint.height*.55*(1-cuts*.25)+rust.height*corroded*.5+.12 | clamp(0,1)
 out normal = normal(height,$surface.scale,filter=sobel)
 out ao = occlusion(height,.02,$surface.scale)
-coat_gloss = .34+grime*.3+greasy*.2+stain*.28+cuts*.12
+coat_gloss = $paint_roughness+grime*.3+greasy*.2+stain*.28+cuts*.12
 out roughness = blend(coat_gloss,blend(.36+greasy*.2,.82+rust.tone*.12,corroded),bare) | clamp(.05,1)

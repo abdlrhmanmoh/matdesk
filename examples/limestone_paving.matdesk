@@ -5,9 +5,20 @@ graph LimestonePaving(
   rows: int 1..32 = 4 "Rows per tile",
   pieces: int 1..16 = 3 "Slabs per row",
   veins: number 0..1 = .5 "Brown veins and fossils",
-  polish: number 0..1 = .45 "Shine"
+  polish: number 0..1 = .45 "Shine",
+  color_variation: number 0..1 = .5 "Difference between pieces",
+  dirt: number 0..1 = .75 "Dark joints"
 )
 surface(width=2,height=2,depth=.004)
+# Colors
+rock_dark = srgb(172,150,112)
+rock_mid = srgb(184,164,124)
+rock_light = srgb(204,188,150)
+fossil_color = srgb(222,204,164)
+vein_color = srgb(116,94,62)
+grain_color = srgb(154,126,82)
+joint_color = srgb(112,88,56)
+
 p = @Planks(seed=$seed,rows=$rows,pieces=$pieces,joint=.008)
 ox = u()+random(p.id,1,$seed)
 oy = v()+random(p.id,2,$seed)
@@ -20,11 +31,11 @@ where = sample(fractal(7,6,octaves=4),ox,oy)
 vein = smoothstep(ridge,.92,.99)*smoothstep(where,.44,.56)*$veins
 stylolite = smoothstep(sample(fractal(8,14,octaves=6,style=ridged),ox,oy),.86,1)*smoothstep(where,.5,.62)*$veins
 fossil = smoothstep(sample(fractal(9,26,octaves=5),ox,oy),.66,.8)*smoothstep(cloud,.45,.65)
-rock = gradient_stops(random(p.id,3,$seed)*.6+cloud*.4,.15,srgb(172,150,112),.5,srgb(184,164,124),.85,srgb(204,188,150))
-marked = blend(blend(rock,srgb(222,204,164),fossil*.16),srgb(116,94,62),max(vein*.8,stylolite*.6))
-grained = blend(marked,srgb(154,126,82),clamp(fine*.7+.08,0,1))
+rock = gradient_stops(.3+(random(p.id,3,$seed)-.5)*1.2*$color_variation+cloud*.4,.15,rock_dark,.5,rock_mid,.85,rock_light)
+marked = blend(blend(rock,fossil_color,fossil*.16),vein_color,max(vein*.8,stylolite*.6))
+grained = blend(marked,grain_color,clamp(fine*.7+.08,0,1))
 joint = 1-smoothstep(p.edge,-.001,.005)
-out base_color = blend(grained,srgb(112,88,56),joint*.75)
+out base_color = blend(grained,joint_color,joint*$dirt)
 bevel = smoothstep(p.edge,-.002,.012)
 wide = fractal(10,2,octaves=4)-.5
 out height = .15+bevel*(.5+(random(p.id,4,$seed)-.5)*.16)+(cloud-.5)*.1+wide*.16-max(vein,stylolite)*.09+fine*.025 | clamp(0,1)

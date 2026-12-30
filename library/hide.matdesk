@@ -1,0 +1,35 @@
+# Fine leather stretched one way: narrow pebbles between crossing creases, tighter where the hide folds. line is white in the creases.
+matdesk 1
+graph Hide(
+  seed: int = 13 "Skin variation",
+  columns: int 4..512 = 118 "Creases across",
+  rows: int 1..512 = 28 "Crossings down; fewer rows stretch the pebbles further",
+  stretch: number 0..1 = .6 "How much the creases open in bands",
+  grain: number 0..1 = .5 "Pores and fine wrinkles"
+)
+# Two families of creases lean against each other and leave narrow pebbles between them.
+bend = fractal($seed,17,4,octaves=3,roughness=.45)-.5
+sway = fractal($seed,19,5,octaves=3,roughness=.45)-.5
+one = u()*$columns+v()*$rows+bend*3.4
+two = u()*$columns-v()*$rows+sway*3.4
+near_one = abs(fract(one)-.5)*2
+near_two = abs(fract(two)-.5)*2
+# Creases fade in and out along their length.
+keep_one = smoothstep(fractal($seed,60,24,octaves=4),.3,.6)
+keep_two = smoothstep(fractal($seed,63,25,octaves=4),.3,.6)
+band = fractal($seed,4,2,octaves=4)
+pull = smoothstep(band,.2,.8)*$stretch
+reach = .3+pull*.1
+line_one = (1-smoothstep((1-near_one)/reach,.08,1))*(.25+keep_one*.75)
+line_two = (1-smoothstep((1-near_two)/reach,.08,1))*(.25+keep_two*.75)
+# Short ties cross the pebbles.
+tie = smoothstep(fractal($seed,30,130,octaves=4,style=ridged,roughness=.5),.9,.99)*smoothstep(fractal($seed,30,octaves=4),.48,.6)
+fine = 1-smoothstep(tile(1-max(near_one,near_two),2,2),.03,.22)
+out line = max(max(line_one,line_two),max(tie*.6,fine*.3)) | clamp(0,1)
+out strain = pull
+puff = sqrt(clamp((1-near_one)*(1-near_two),0,1))
+hair = fractal($seed,280,octaves=3,roughness=.8)-.5
+pore = 1-smoothstep(voronoi($seed,190,output=near),.05,.26)
+broad = fractal($seed,4,2,octaves=5)-.5
+out pores = pore*$grain
+out height = .5+puff*.16-line*.28-pore*.05*$grain+hair*.08*$grain-pull*.08+broad*.35 | clamp(0,1)

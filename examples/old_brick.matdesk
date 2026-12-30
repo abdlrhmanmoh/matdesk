@@ -1,38 +1,57 @@
-# Handmade bricks with old paint and mortar smeared over their faces.
+# Dark reclaimed bricks in straight courses, a few with leftover paint, in pale lime mortar. brick_wall is the finer everyday brick.
 matdesk 1
 graph OldBrick(
   seed: int = 41 "Bricks and wear",
-  rows: int 2..64 = 16 "Courses per tile, even",
+  rows: int 2..64 = 20 "Courses per tile, even",
   columns: int 1..64 = 6 "Bricks per course",
-  paint: number 0..1 = .3 "Leftover paint",
-  smear: number 0..1 = .45 "Mortar left on the faces",
-  wear: number 0..1 = .35 "Broken borders"
+  paint: number 0..1 = .2 "Bricks with leftover paint",
+  smear: number 0..1 = .12 "Mortar left on the faces",
+  weathered: number 0..1 = .4 "Share of worn bricks",
+  color_variation: number 0..1 = .5 "Difference between pieces",
+  dirt: number 0..1 = .55 "Dark corners and joints",
+  roughness: number 0..1 = .84 "Overall roughness"
 )
-surface(width=1.4,height=1.4,depth=.025)
-s = @Setts(seed=$seed,rows=$rows,columns=$columns,joint=.24,round=.1,uneven=.45)
-r = @PieceRelief(edge=s.edge,id=s.id,px=s.px,py=s.py,seed=$seed,bevel=.12,dome=.2,level=.55,tilt=.5,chips=$wear,joint=.4,bites=30)
+surface(width=1.5,height=1.5,depth=.014)
+# Colors
+brick_dark = srgb(100,52,42)
+brick_low = srgb(122,62,48)
+brick_mid = srgb(140,74,54)
+brick_light = srgb(156,90,62)
+brick_orange = srgb(170,108,72)
+burnt_color = srgb(70,48,42)
+dust_color = srgb(190,132,100)
+grime_color = srgb(58,34,28)
+paint_dark = srgb(192,148,126)
+paint_light = srgb(206,176,156)
+mortar_dark = srgb(118,110,92)
+mortar_mid = srgb(168,159,136)
+mortar_light = srgb(204,197,176)
+shadow_color = srgb(48,42,35)
+
+s = @Courses(seed=$seed,rows=$rows,columns=$columns,joint=.2,round=.05,uneven=.16)
+r = @PieceFace(edge=s.edge,id=s.id,px=s.px,py=s.py,seed=$seed,weathered=$weathered,detail=30)
 own = random(s.id,8,$seed)
 ox = u()+random(s.id,9,$seed)
 oy = v()+random(s.id,10,$seed)
-clay = sample(fractal(5,24,40,octaves=6,roughness=.6),ox,oy)
-pits = sample(fractal(6,90,octaves=4,roughness=.7),ox,oy)
-grain = fractal(7,230,octaves=3,roughness=.85)-.5
-sand = fractal(8,120,octaves=4,roughness=.75)
-wide = fractal(9,3,octaves=6)
-# Fired clay runs from orange to nearly black.
-fired = gradient_stops(r.tone,0,srgb(70,42,35),.35,srgb(100,50,38),.65,srgb(122,62,44),.88,srgb(142,82,54),1,srgb(96,72,62))
-burnt = blend(fired,srgb(62,42,36),clamp((clay-.52)*1.9+(own-.7)*.8,0,.8))
-face = blend(burnt,srgb(178,112,84),clamp((pits-.55)*1.5+grain*.7,0,.6))
-flake = @Peeling(seed=$seed,scale=9,amount=.6,flake=.7)
-coat = (1-flake.bare)*smoothstep(own*.7+wide*.3+$paint*.8,.9,.94)*r.mask
-painted = blend(face,blend(srgb(188,122,98),srgb(206,164,142),sand*.8),coat*.85)
-lime = smoothstep(clay*.55+pits*.35+wide*.35-smoothstep(s.edge,0,.4)*.25+$smear*.6,.94,1.08)
-mortar = gradient_stops(sand+grain*.6,.2,srgb(112,106,86),.6,srgb(160,152,126),1,srgb(190,184,160))
-smeared = blend(painted,mortar,lime*.75)
-soot = @Grime(seed=$seed,scale=5,amount=.35)
-out height = r.height*.85+(clay-.5)*.1*r.mask-smoothstep(pits,.6,.8)*.07*r.mask+(sand-.5)*(1-r.mask)*.14+lime*r.mask*.04+grain*.03+.04 | clamp(0,1)
-out ao = occlusion(height,.02,$surface.scale)
-out base_color = blend(blend(mortar,smeared,r.mask),srgb(54,50,42),max((1-ao)*.6,soot*.35))
+clay = sample(fractal(5,24,40,octaves=6,roughness=.6),ox,oy)-.5
+drag = sample(fractal(6,30,110,octaves=5,roughness=.65),ox,oy)-.5
+sand = fractal(7,230,octaves=3,roughness=.85)-.5
+crumb = fractal(8,90,octaves=5,roughness=.65)-.5
+wide = fractal(9,3,octaves=6)-.5
+# Fired clay: most bricks sit close together in color, some were burnt dark in the kiln.
+fired = gradient_stops(.5+(r.tone-.5)*2*$color_variation+clay*.22,0,brick_dark,.3,brick_low,.6,brick_mid,.85,brick_light,1,brick_orange)
+burnt = blend(fired,burnt_color,smoothstep(own+clay*.5,.72,.9)*.8)
+grained = blend(blend(burnt,dust_color,clamp(sand*.6+drag*.45,0,.5)),grime_color,clamp(crumb*-.8-drag*.4+sand*-.4,0,.5))
+flake = @Peeling(seed=$seed,scale=11,amount=.55,flake=.7)
+coat = (1-flake.bare)*smoothstep(random(s.id,13,$seed)+wide*.2-(1-$paint),0,.02)*r.mask
+painted = blend(grained,blend(paint_dark,paint_light,sand+.5),coat*.8)
+mortar = gradient_stops(.5+crumb*.7+sand*.7,.1,mortar_dark,.5,mortar_mid,.9,mortar_light)
+lime = smoothstep(clay+crumb*.8+sand*.4+wide*.5+$smear*.5-smoothstep(s.edge,0,.3)*.12,.2,.55)
+smeared = blend(painted,mortar,lime*.6)
+out height = r.height+(clay*.04+drag*.05)*r.mask+sand*.03+coat*.012+lime*r.mask*.02 | clamp(0,1)
+out ao = occlusion(height,.012,$surface.scale)
+shadow = (1-r.mask)*smoothstep(s.py,.3,.48)*.35
+out base_color = blend(blend(mortar,smeared,r.mask),shadow_color,max((1-ao)*$dirt,shadow))
 out normal = normal(height,$surface.scale,filter=sobel)
-out roughness = .84+(sand-.5)*.14-coat*.12+grain*.08 | clamp(0,1)
+out roughness = blend(.94,$roughness+crumb*.14+sand*.12-coat*.14,r.mask) | clamp(0,1)
 out metallic = 0

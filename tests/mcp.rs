@@ -198,15 +198,56 @@ fn find_nodes_covers_everything_the_program_has() {
         assert!(text.contains(answer), "{query}: {text}");
     }
     // A material fetched by name can be saved as it came.
-    let answer = c.good("find_nodes", r#"{"query":"denim"}"#);
-    let text = &answer[answer.find("# Indigo").unwrap()..];
+    let answer = c.good("find_nodes", r#"{"query":"blue_denim"}"#);
+    let text = &answer[answer.find("# Even blue").unwrap()..];
     let source = &text[..text.find("metallic = 0").unwrap() + 12];
     let rest = text[source.len()..].split('"').next().unwrap();
     assert!(rest.replace("\\n", "").is_empty(), "{rest}");
     c.good(
         "write_graph",
-        &format!(r#"{{"path":"denim.matdesk","source":"{source}"}}"#),
+        &format!(r#"{{"path":"blue_denim.matdesk","source":"{source}"}}"#),
     );
+    // Finished materials go inside another one, as the guide shows.
+    for name in ["brick_wall", "rusting_paint"] {
+        let answer = c.good("find_nodes", &format!(r#"{{"query":"{name}"}}"#));
+        let start = answer.find("complete material:\\n").unwrap() + 20;
+        let source = answer[start..].split(r#""}"#).next().unwrap();
+        c.good(
+            "write_graph",
+            &format!(r#"{{"path":"{name}.matdesk","source":"{source}"}}"#),
+        );
+    }
+    let wall = include_str!("../src/mcp/guide.md")
+        .split("```\n")
+        .find(|b| b.contains("StainedWall"))
+        .unwrap();
+    let wall = wall.replace('"', r#"\""#).replace('\n', r"\n");
+    c.good(
+        "write_graph",
+        &format!(r#"{{"path":"stained_wall.matdesk","source":"{wall}"}}"#),
+    );
+    assert!(
+        c.good(
+            "look",
+            r#"{"path":"stained_wall.matdesk","size":128,"set":{"rust":0.8}}"#
+        )
+        .contains("image/png")
+    );
+    // The best material of its subject comes first.
+    for (query, best) in [
+        ("brick wall", "brick_wall"),
+        ("terracotta", "terracotta_floor"),
+    ] {
+        let text = c.good("find_nodes", &format!(r#"{{"query":"{query}"}}"#));
+        let listed = text.split("to get the text:").nth(1).unwrap();
+        assert!(
+            listed
+                .trim_start_matches("\\n")
+                .trim_start()
+                .starts_with(best),
+            "{listed}"
+        );
+    }
     // The guide names every bundled graph, so that an agent knows what is ready.
     let guide = include_str!("../src/mcp/guide.md");
     for entry in matdesk::discovery::nodes("@") {

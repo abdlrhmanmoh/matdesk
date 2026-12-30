@@ -76,6 +76,8 @@ fn joints_take_the_same_width_off_every_piece() {
 fn setts_and_shingles_wrap_and_keep_their_pieces() {
     for (call, count) in [
         ("@Setts(rows=6,columns=5)", 30),
+        ("@Courses(rows=6,columns=5)", 30),
+        ("@Courses(rows=8,columns=6,arches=2)", 48),
         ("@Setts(rows=8,columns=6,arches=2)", 48),
         ("@Shingles(rows=6,columns=5)", 30),
         ("@Shingles(rows=6,columns=5,round=1)", 30),
@@ -144,4 +146,22 @@ fn cobbled_street_renders_every_map() {
     let run = s.evaluate(&maps, 128, 96).unwrap();
     let height = run.get("height").unwrap().pixels();
     assert!(height.iter().filter(|h| **h == 0. || **h == 1.).count() < 60);
+}
+
+/// Bricks are laid to a line: a course of Courses hardly bends across the tile.
+#[test]
+fn courses_run_straight() {
+    let [py] = planes("@Courses(rows=6,columns=5,joint=0)", ["py"]);
+    // The height of the first joint in every column, in course heights.
+    let joints: Vec<f32> = (0..N)
+        .map(|x| {
+            let row = (N / 12..N / 3)
+                .find(|y| py[y * N + x] > py[(y + 1) * N + x] + 0.5)
+                .unwrap();
+            row as f32 * 6. / N as f32
+        })
+        .collect();
+    let lowest = joints.iter().copied().fold(f32::MAX, f32::min);
+    let highest = joints.iter().copied().fold(0., f32::max);
+    assert!(highest - lowest < 0.12, "{lowest} {highest}");
 }
