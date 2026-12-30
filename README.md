@@ -37,7 +37,7 @@ The spheres on this page come from Matdesk's own preview renderer, rendered larg
 
 ## Made by an agent
 
-An agent made these five materials through Matdesk's MCP server, one prompt each. All five are shown, and the graphs are exactly as it left them.
+An agent made these materials through Matdesk's MCP server, one prompt each. The graphs are exactly as it left them. The first five came from words alone, the [cable knit](#from-a-photo) below from a photo.
 
 <table>
   <tr>
@@ -59,7 +59,7 @@ An agent made these five materials through Matdesk's MCP server, one prompt each
 | [Wool blanket](examples/agent/wool_blanket.matdesk) | 8.7 | 4 | New graph on Cloth |
 | [Arabic street sign](examples/agent/arabic_sign.matdesk) | 7.8 | 4 | New graph with Scratches and Grime, and the rust runs of `rusting_paint`, adapted |
 
-**Model:** Astra 6.3. **Thinking level:** High. The same for all five.
+**Model:** Astra 6.3. **Thinking level:** High.
 
 Minutes run from the first call to Matdesk to the last step, by the computer's clock, checks and export included. The brass was made alone. The other four were made in parallel, so their times overlap. Versions count every graph the agent sent, refused ones too.
 
@@ -112,6 +112,66 @@ For the sign, the picture was also turned so that the words face the viewer, wit
 </details>
 
 The letters of the sign are outlines of [Noto Naskh Arabic](THIRD_PARTY.md#lettering-in-an-example), adjusted by the agent.
+
+### From a photo
+
+[![Cream cable knit made of wool stitches, one flat tile and on a sphere](docs/images/agent_cable_knit.jpg)](examples/agent/cable_knit.matdesk)
+
+Here the agent got a photo of a cream sweater and was asked to match it. It counted the stitches in the photo, then built the knit from an empty graph, without the ready `@Knit`: 48 by 48 stitches that follow the cables as they cross. The photo served only for comparison. It is not an input of the graph and is not included here.
+
+| Material | Minutes | Versions | Started from |
+| --- | --- | --- | --- |
+| [Cable knit](examples/agent/cable_knit.matdesk) | 26.5 | 14 | Empty graph |
+
+**Model:** Astra 6.3. **Thinking level:** High.
+
+The left picture is one tile seen from the front. The agent put it together from sixteen close views of the preview. That took about three more minutes, which are not counted above.
+
+<details>
+<summary>The prompt</summary>
+
+```text
+Use the matdesk MCP server to make a seamless material called cable_knit that matches the attached photo: a cream wool cable-knit sweater.
+
+First save the photo unchanged as references/cable_knit.png inside the matdesk materials folder. Use it only to compare with look, never as an input of the graph: the material must be fully procedural.
+
+Study the photo before you write anything. Count the stitches across one flat rib and one cable, and the rows between two crossings, and write those counts down. Ignore the perspective, lens blur and lighting of the photo: the material is straight, evenly lit and seen from the front.
+
+What must be right:
+- Real knit structure: columns of interlocking V stitches, not a noise or a weave that looks like knitting.
+- Each cable is two strands that cross in the same direction every time. The upper strand clearly passes over the lower one, which disappears under it and comes back out.
+- The stitches follow the strands: they turn, stretch and pack together with the crossing. A straight knit laid over a bump is a failure.
+- The flat ribs between the cables, and the deep narrow grooves with sideways purl loops at their edges.
+- Rounded strands with believable height: ribs, cable and groove at clearly different depths.
+- Soft wool: twisted yarn inside each stitch, fine fuzz, slight unevenness from stitch to stitch. Warm cream, darker only slightly in the gaps. No shading baked into the base color. Roughness high, metallic 0.
+- Whole cables, whole crossings and whole stitches in the tile, so it repeats without a seam. Set a real tile size in meters that fits your stitch count.
+- Expose at least: yarn color, fuzz amount, cable depth and unevenness.
+
+Work in this order: the paths and heights of the strands, then the stitches along them, then the yarn and fuzz, then color and roughness. Check each stage with look before the next one. Compare flat with the photo at the same scale, and also check the sphere, tiled 3x3 and up close. Fix every warning. Do not stop at the first version that looks acceptable: list the three biggest differences from the photo, fix them, and do that at least twice.
+
+Keep an honest log. Read the computer's clock for the start time before your first matdesk call and for the end time after the last one. Count every version you sent, refused ones included.
+
+When finished: export the maps at 2048 for blender. Then make the folder readme/cable_knit in the matdesk materials folder and put in it:
+- cable_knit.matdesk, the final graph, with any file it needs
+- render.png, the sphere, made with the same matdesk program that your MCP server is set to run (look up its path in your MCP config and put it in place of MATDESK):
+  MATDESK cable_knit.matdesk --view sphere 1440 render.png
+- flat.png, one flat tile seen from the front, lit
+- log.txt: this whole prompt, start time, end time, minutes, number of versions, your stitch counts, what you started from, and what is still weak compared with the photo. Write "unknown" for anything you did not measure. Leave two empty lines for me: "model:" and "thinking level:".
+
+If matdesk itself lacks something you need, say exactly what in the log instead of hiding it.
+```
+
+</details>
+
+<details>
+<summary>What the agent still found weak</summary>
+
+- The knit is more regular than the photo, above all the purl loops and the repeated bends.
+- The gaps look grayer than the wool in the photo.
+- The height map has one height per point, so there is no air under a crossing, and loose fibers do not stand out at the outline.
+- The finest twists of the yarn soften at 2048 pixels.
+
+</details>
 
 ## A whole material
 
