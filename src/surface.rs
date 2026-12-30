@@ -20,6 +20,41 @@ impl Surface {
     pub fn aspect(&self) -> f64 {
         self.width / self.height
     }
+    /// What a graph reads as `$surface.name`.
+    pub(crate) const FIELDS: [&str; 5] = ["scale", "aspect", "width", "height", "depth"];
+
+    fn fields(&self) -> [(&'static str, f64); 5] {
+        let values = [
+            self.scale(),
+            self.aspect(),
+            self.width,
+            self.height,
+            self.depth,
+        ];
+        std::array::from_fn(|i| (Self::FIELDS[i], values[i]))
+    }
+    /// What a graph reads about a material that it calls `name`: its size, how often its
+    /// tile goes into that of the graph, and the depth in units of the graph's own.
+    pub(crate) fn seen_from(&self, name: &str, outer: &Params) -> Vec<(String, String)> {
+        let mut out: Vec<_> = self
+            .fields()
+            .map(|(key, value)| (format!("{name}.surface.{key}"), value.to_string()))
+            .into();
+        let own = |key: &str| -> Option<f64> { outer.get(&format!("surface.{key}"))?.parse().ok() };
+        if let (Some(width), Some(height), Some(depth)) =
+            (own("width"), own("height"), own("depth"))
+        {
+            for (key, ratio) in [
+                ("across", width / self.width),
+                ("down", height / self.height),
+            ] {
+                let count = ratio.round().clamp(1., 64.);
+                out.push((format!("{name}.surface.{key}"), count.to_string()));
+            }
+            out.push((format!("{name}.relief"), (self.depth / depth).to_string()));
+        }
+        out
+    }
     pub(crate) fn write_json(this: Option<Self>, out: &mut String) {
         match this {
             Some(s) => write!(
@@ -142,11 +177,8 @@ impl Declaration {
         let surface = self.resolve(params).map_err(wrong)?;
         self.volume(params).map_err(wrong)?;
         let mut params = params.clone();
-        for (key, value) in [
-            ("surface.scale", surface.scale()),
-            ("surface.aspect", surface.aspect()),
-        ] {
-            params.insert(key.into(), value.to_string());
+        for (key, value) in surface.fields() {
+            params.insert(format!("surface.{key}"), value.to_string());
         }
         Ok(params)
     }

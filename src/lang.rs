@@ -3,6 +3,7 @@ use crate::{Depth, Error, Node};
 
 use crate::composite::{Definition, Params};
 use crate::graph::{Origin, Stage};
+use crate::surface::Surface;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
@@ -24,13 +25,13 @@ pub(crate) type Binding = (String, Vec<Stage>);
 pub(crate) type Batch = Vec<Binding>;
 
 pub(crate) fn parse(
-    statement: &str,
-    line: usize,
+    (statement, line): (&str, usize),
     scope: &str,
     params: &Params,
     definition: &Definition,
     graph: Option<&Arc<str>>,
     budget: &mut usize,
+    sizes: &mut Vec<(String, String)>,
 ) -> Result<Binding, Error> {
     let mut p = Parser {
         statement,
@@ -43,6 +44,7 @@ pub(crate) fn parse(
         params,
         definition,
         budget,
+        sizes,
         nodes: vec![],
     };
     p.assignment().map_err(|message| {
@@ -78,6 +80,8 @@ struct Parser<'a> {
     params: &'a Params,
     definition: &'a Definition,
     budget: &'a mut usize,
+    /// Parameters that a called material adds for the statements after it.
+    sizes: &'a mut Vec<(String, String)>,
     nodes: Vec<Stage>,
 }
 impl<'a> Parser<'a> {
@@ -132,13 +136,29 @@ impl<'a> Parser<'a> {
     fn parameter(&mut self) -> Parsed<&'a str> {
         let start = self.rest.trim_start();
         let mut key = self.name()?;
+        if key != "surface" && self.rest.starts_with(".surface.") {
+            let owner = key;
+            self.rest = &self.rest[".surface.".len()..];
+            let field = self.name()?;
+            key = &start[..owner.len() + ".surface.".len() + field.len()];
+            return self.params.get(key).map(String::as_str).ok_or_else(|| {
+                let known = Surface::FIELDS.contains(&field);
+                if !known && !matches!(field, "across" | "down") {
+                    return format!("unknown ${key}; use scale, aspect, width, height, depth, across or down");
+                }
+                if self.params.contains_key(&format!("{owner}.surface.scale")) {
+                    return format!("${key} needs surface(width=1, height=1, depth=.01) in this graph");
+                }
+                format!("${key} needs a material called before as {owner} = @Name(...) that states its surface")
+            });
+        }
         if key == "surface" && self.rest.starts_with('.') {
             self.rest = &self.rest[1..];
             let field = self.name()?;
             key = &start[..key.len() + 1 + field.len()];
-            if !matches!(field, "scale" | "aspect") {
+            if !Surface::FIELDS.contains(&field) {
                 return Err(format!(
-                    "unknown ${key}; use $surface.scale or $surface.aspect"
+                    "unknown ${key}; use $surface.scale, aspect, width, height or depth"
                 ));
             }
             if !self.params.contains_key(key) {
@@ -248,10 +268,23 @@ impl<'a> Parser<'a> {
             } else {
                 let mut key = format!("{}{name}", self.scope);
                 if self.eat(".") {
-                    key.push('.');
-                    key.push_str(self.name()?);
+                    let port = self.name()?;
+                    let ratio = self.params.get(&format!("{name}.{port}"));
+                    if port == "relief"
+                        && let Some(ratio) = ratio
+                    {
+                        // The height of a called material in the depth of this graph.
+                        let ratio = ratio.parse().map_err(|_| "expected a depth")?;
+                        let ratio = self.emit(Node::Constant(ratio), at, None);
+                        self.emit(Node::Multiply(format!("{key}.height"), ratio), at, None)
+                    } else {
+                        key.push('.');
+                        key.push_str(port);
+                        key
+                    }
+                } else {
+                    key
                 }
-                key
             }
         };
         loop {
@@ -416,6 +449,15 @@ impl<'a> Parser<'a> {
             format!("{}#{name}@{}", self.owner, self.nodes.len())
         };
         let inner = format!("{owner}#");
+        if direct && let Some(declared) = &child.surface {
+            let surface = declared.resolve(&params)?;
+            let mut seen = surface.seen_from(&owner[self.scope.len()..], self.params);
+            let has = |port: &str| child.outputs().iter().any(|o| o == port);
+            if has("relief") || !has("height") {
+                seen.retain(|(key, _)| !key.ends_with(".relief"));
+            }
+            self.sizes.extend(seen);
+        }
         for (key, kind) in &child.inputs {
             let node = match fields.remove(key.as_str()) {
                 Some(source) => Node::Socket(source, *kind),

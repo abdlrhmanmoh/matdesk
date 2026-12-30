@@ -1,0 +1,40 @@
+# Plaster that fell off an old brick wall: two complete materials, laid over each other by their real depth.
+matdesk 1
+graph BrokenPlaster(
+  seed: int = 12 "Where plaster is missing",
+  fallen: number 0..1 = .45 "How much plaster is gone",
+  coat: number .2..1 = .7 "Thickness of the plaster over the bricks",
+  plaster_color: color = srgb(206,196,178) "Plaster",
+  stain_color: color = srgb(120,108,90) "Dirt on the plaster"
+)
+import "old_brick.matdesk"
+local Render(color: color = srgb(206,196,178), stain: color = srgb(120,108,90))
+surface(width=1.5,height=1.5,depth=.006)
+p = @Plaster(seed=8,trowel=.55,pits=.35)
+dirt = @Grime(seed=5)
+out height = p.height
+out base_color = blend(blend(color,stain,(1-p.tone)*.35),stain,dirt*.35+p.pits*.4)
+out roughness = .82+(p.tone-.5)*.15
+end
+surface(width=3,height=3,depth=.03)
+wall = @OldBrick(weathered=.5)
+render = @Render(color=plaster_color,stain=stain_color)
+# relief is their height in the depth of this material. A tile of each is 1.5 m, so it goes twice into this one.
+brick = tile(wall.relief,$wall.surface.across,$wall.surface.down)
+skim = tile(render.relief,$render.surface.across,$render.surface.down)
+# Plaster breaks off in plates, with a crumbling edge.
+break = fractal($seed,3,octaves=8,roughness=.62) + (voronoi($seed,9,output=shade)-.5)*.1
+left = smoothstep(break-$fallen*.35,.29,.31)
+thick = 1-smoothstep(distance(1-left,.03)/.03,0,1)
+face = ($coat*.62 + skim - thick*.05)*left
+out height = max(brick,face)
+over = smoothstep(face-brick,0,.02)
+out ao = occlusion(height,.02,$surface.scale)
+bricks = tile(wall.base_color,$wall.surface.across,$wall.surface.down)
+paint = tile(render.base_color,$render.surface.across,$render.surface.down)
+dusty = blend(bricks,plaster_color,(1-over)*.18+fractal(4,40)*.12)
+fresh = blend(paint,srgb(168,152,130),thick*.8)
+out base_color = blend(blend(dusty,fresh,over),srgb(40,34,28),(1-ao)*.6)
+out normal = normal(height,$surface.scale,filter=sobel)
+out roughness = blend(.88,tile(render.roughness,$render.surface.across,$render.surface.down),over)
+out metallic = 0

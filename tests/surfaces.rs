@@ -160,6 +160,7 @@ fn surface_materials_render_every_map() {
         "tin_roof",
         "rusting_paint",
         "old_brick",
+        "broken_plaster",
         "quarry_tiles",
         "terrazzo_tiles",
         "asphalt_road",
