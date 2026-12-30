@@ -461,6 +461,7 @@ impl Node {
             Self::GradientStops { .. } => Err(Error::InvalidParameter(
                 "gradient_stops expects gray input and color stop fields",
             )),
+            Self::Quantize { input, .. } if k(input) == Color => Ok(Color),
             Self::Unary { .. }
             | Self::Binary { .. }
             | Self::Smoothstep { .. }
@@ -586,6 +587,8 @@ impl Node {
             | Self::Wave { .. }
             | Self::Cells { .. }
             | Self::Circle { .. }
+            | Self::Shape(_)
+            | Self::Cube(_)
             | Self::RoundedBox { .. } => Ok(Gray),
             Self::Blend { .. }
             | Self::HeightMask { .. }

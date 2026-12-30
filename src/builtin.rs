@@ -1,11 +1,12 @@
 //! Native operations: signature, documentation, example and constructor in one entry.
 use crate::catalog::{ArgInfo, ArgKind, Args, NodeInfo, Op, Parsed};
 use crate::constraints::{
-    AT_MOST_ONE, BLUR_SIGMA, BYTE, CELL_PERIODS, DEGREES, EDGE_WIDTH, EXTEND_LENGTH, FBM_OCTAVES,
-    FLOW_STEPS, GRID_COUNT, LINE_RADIUS, LINE_SAMPLES, NONNEGATIVE, POSITIVE, RELIEF_RADIUS,
-    REPEATS, RESAMPLE_CODES, RING_COUNT, SCATTER_COUNT, SIGNED_DEGREES, SLOPE_RADIUS,
-    SLOPE_SAMPLES, SLOPE_WARP_AMOUNT, STAMP_RESAMPLE_CODES, STAMP_SHIFT, STAMP_SIZE, STREAK_LENGTH,
-    TWIST, UNIT_INTERVAL, VARIANT_COUNT, WAVE_CYCLES,
+    AT_MOST_ONE, BLUR_SIGMA, BYTE, CELL_PERIODS, CUBE_TILT, DEGREES, EDGE_WIDTH, EXTEND_LENGTH,
+    FBM_OCTAVES, FLOW_STEPS, GRID_COUNT, LINE_RADIUS, LINE_SAMPLES, NONNEGATIVE, POSITIVE,
+    RELIEF_RADIUS, REPEATS, RESAMPLE_CODES, RING_COUNT, SCATTER_COUNT, SHAPE_HOLLOW, SHAPE_INNER,
+    SHAPE_SIDES, SHAPE_SIZE, SIGNED_DEGREES, SLOPE_RADIUS, SLOPE_SAMPLES, SLOPE_WARP_AMOUNT,
+    STAMP_RESAMPLE_CODES, STAMP_SHIFT, STAMP_SIZE, STREAK_LENGTH, TWIST, UNIT_INTERVAL,
+    VARIANT_COUNT, WAVE_CYCLES,
 };
 use crate::{
     BevelProfile, BevelSide, Extremum, FractalStyle, LayoutChange, Node, Noise, StampBlend,
@@ -125,6 +126,28 @@ builtins! {
                 jitter: a.number(3)?,
                 output: [Near, Second, Gap, Smooth, Shade, Facet, Border][a.integer(4)? as usize],
             }
+        };
+    shape(kind:[disc|square|capsule|polygon|star|cross|crescent|drop],size:"number"=".9"@(SHAPE_SIZE),top:[flat|slope|dome|parabola|bell|wedge]="flat",width:"number"="1"@(SHAPE_SIZE),height:"number"="1"@(SHAPE_SIZE),degrees:"number"="0"@(SIGNED_DEGREES),sides:"integer"="0"@(SHAPE_SIDES),inner:"number"=".5"@(SHAPE_INNER),hollow:"number"="0"@(SHAPE_HOLLOW),soft:"number"="0"@(UNIT_INTERVAL),x:"number"=".5",y:"number"=".5",output:[relief|mask]="relief") -> "gray", "shape", "White shape on black with a clean edge, ready as a stamp, and with relief: top=dome makes a disc a ball or hemisphere, slope a cone, and a square a pyramid; parabola, bell (gaussian) and wedge (a ramp from left to right) work on every outline. sides counts the corners of a polygon (6) or star (5), inner is the waist of a star, the arms of a cross or the thickness of a capsule or crescent, hollow cuts out the middle and leaves a ring or frame, whose top then runs over its rim, soft fades the edge inwards. size, width and height are shares of the tile", "star,.8,slope,sides=6"
+        => |a| {
+            use crate::{Outline::*, Top::*};
+            Node::Shape(crate::Shape {
+                outline: [Disc, Square, Capsule, Polygon, Star, Cross, Crescent, Drop][a.integer(0)? as usize],
+                size: a.number(1)?,
+                top: [Flat, Slope, Dome, Parabola, Bell, Wedge][a.integer(2)? as usize],
+                stretch: [a.number(3)?, a.number(4)?], degrees: a.number(5)?, sides: a.u32(6)?,
+                inner: a.number(7)?, hollow: a.number(8)?, soft: a.number(9)?,
+                center: [a.number(10)?, a.number(11)?], mask: a.integer(12)? == 1,
+            })
+        };
+    cube(degrees:"number"="45"@(SIGNED_DEGREES),tilt:"number"="35"@(CUBE_TILT),size:"number"="1"@(SHAPE_SIZE),bevel:"number"="0"@(UNIT_INTERVAL),top:"number"="1",left:"number"=".35",right:"number"=".65",top_ramp:"number"="0",left_ramp:"number"="0",right_ramp:"number"="0",roll:"number"="0"@(SIGNED_DEGREES),x:"number"=".5",y:"number"=".5",output:[shade|mask|face|u|v|height]="shade") -> "gray", "shape", "Cube in three dimensions, drawn on black: turned by degrees, seen from tilt degrees above, 0 from the side and 90 from the top. Each face has its shade at the upper edge and a ramp added towards the lower one; bevel rounds the edges. size is the width of the ball around it, so no turn leaves it. output=mask is its outline, face is 1/3 on top, 2/3 left and 1 right, u and v run from 0 to 1 over each face to place patterns, height is how far it comes forward", "45,35,bevel=.15,left_ramp=-.2"
+        => |a| {
+            use crate::CubeOutput::*;
+            Node::Cube(crate::Cube {
+                degrees: a.number(0)?, tilt: a.number(1)?, size: a.number(2)?, bevel: a.number(3)?,
+                shades: [a.number(4)?, a.number(5)?, a.number(6)?], ramps: [a.number(7)?, a.number(8)?, a.number(9)?],
+                roll: a.number(10)?, center: [a.number(11)?, a.number(12)?],
+                output: [Shade, Mask, Face, U, V, Height][a.integer(13)? as usize],
+            })
         };
     circle(x:"number",y:"number",radius:"number"@(POSITIVE)) -> "gray", "shape", "Signed UV distance to disc; negative inside", ".5,.5,.3"
         => |a| Node::Circle {
