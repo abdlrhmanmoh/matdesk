@@ -2,7 +2,7 @@
   {
     "name": "find_nodes",
     "title": "Find nodes",
-    "description": "Search the operations and ready-made graphs that a material can use. Call it once without a query first: that returns the guide to the graph language with a full example, and every operation with its arguments. Exact names, several at a time, return limits, meaning and an example. Other words search names, categories and descriptions.",
+    "description": "Search the operations and ready-made graphs that a material can use. Call it once without a query first: that returns the guide to the graph language with a full example, the complete materials to start from, and every operation with its arguments. Exact names, several at a time, return limits, meaning and an example. A name of a complete material returns its whole text to start from. Other words search names, categories and descriptions.",
     "inputSchema": {
       "type": "object",
       "properties": {
