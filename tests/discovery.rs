@@ -30,13 +30,13 @@ fn parser_inventory_and_runnable_examples() {
             .evaluate(&["result"], 23, 17)
             .unwrap_or_else(|err| panic!("{}: {err}", e.example));
     }
-    assert_eq!(counts, [73, 39, 60]);
+    assert_eq!(counts, [74, 39, 60]);
     for spec in catalog() {
         let entry = inspect(spec.name).unwrap();
         assert_eq!(entry.origin, Origin::Catalog);
         assert_eq!(entry.signature(false), spec.signature());
     }
-    for name in "u v random srgb gradient_noise pixel_processor pattern_processor gradient wave noise fbm fractal voronoi cells circle rounded_box add subtract multiply invert clamp levels histogram_scan edge_detect blur slope_blur slope_warp distance nearest_source bevel flood_fill region_area region_stat region_value region_color region_gradient region_map region_random warp flow_warp directional_warp directional_blur rgb gradient_map blend height_mask normal_mix channel rgb_channels normal_encode normal_decode normal_combine normal ao curvature convexity occlusion streak grid_layout scatter_layout splatter stamp_regions stamp_tops".split_whitespace() {
+    for name in "u v random srgb gradient_noise pixel_processor pattern_processor gradient wave noise fbm fractal voronoi cells circle rounded_box add subtract multiply invert clamp levels histogram_scan edge_detect blur slope_blur slope_warp distance nearest_source bevel flood_fill region_area region_stat region_value region_color region_gradient region_map region_random warp flow_warp directional_warp directional_blur extend rgb gradient_map blend height_mask normal_mix channel rgb_channels normal_encode normal_decode normal_combine normal ao curvature convexity occlusion streak grid_layout scatter_layout splatter stamp_regions stamp_tops".split_whitespace() {
         assert_eq!(inspect(name).unwrap().origin, Origin::Builtin);
     }
 }
