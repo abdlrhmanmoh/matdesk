@@ -515,7 +515,7 @@ impl Server {
                 text += &format!(", {low:.3} to {high:.3}, mean {mean:.3}");
             }
             let run = session.evaluate_outputs(&[step], fine, fine)?;
-            crop(color(export::display(&run, step)?), cut, center)
+            crop(color(export::display(&run, step)?), [cut; 2], center)
         } else if view == "steps" {
             text += "Every step, in the order of the text. A colored frame marks a warning. Steps with little contrast are stretched to black and white; the caption gives the real range.";
             let tile = (size / 4).clamp(96, 256);
@@ -542,13 +542,16 @@ impl Server {
                 view => format!("View {view}."),
             };
             // A curved surface needs more detail than its panel has pixels.
-            let texels = if shape.is_none() { fine } else { 2 * size };
+            let texels = match shape {
+                Some(_) => [2 * size; 2],
+                None => session.surface().map_or([fine; 2], |s| s.picture(fine)),
+            };
             let maps = session.maps();
             let ior = session.volume().ior;
             let mut relief = session.relief();
             relief.scale = displacement.unwrap_or(relief.scale);
             relief.detail = detail.unwrap_or(relief.detail);
-            let run = session.evaluate_outputs(&maps, texels, texels)?;
+            let run = session.evaluate_outputs(&maps, texels[0], texels[1])?;
             if let Some((kind, panel)) = shape {
                 let material = Material::new(&run)?.with_ior(ior).with_relief(relief);
                 let bytes = material.render_rect(kind, [panel; 2], kind.camera())?;
@@ -559,9 +562,10 @@ impl Server {
                     bytes,
                 }
             } else {
+                let part = texels.map(|n| (f64::from(n) / zoom).round() as u32);
                 crop(
                     export::Material::new(&run)?.with_ior(ior).preview(),
-                    cut,
+                    part,
                     center,
                 )
             }
@@ -734,6 +738,7 @@ impl Server {
                 layout.normals(),
                 colors.join(", ")
             );
+            text += "preview.png is the lit tile seen straight on, at the size of the maps.\n";
         }
         text += &notes;
         for warning in &steps.warnings {
@@ -998,7 +1003,7 @@ fn edit(mut text: String, edits: &Value) -> Result<String> {
 }
 
 /// Complete materials an agent can start from, as name and text.
-const MATERIALS: [(&str, &str); 34] = [
+const MATERIALS: [(&str, &str); 35] = [
     (
         "brick_wall",
         include_str!("../examples/brick_wall/wall.matdesk"),
@@ -1013,6 +1018,10 @@ const MATERIALS: [(&str, &str); 34] = [
     ),
     ("barn_wood", include_str!("../examples/barn_wood.matdesk")),
     ("blue_denim", include_str!("../examples/blue_denim.matdesk")),
+    (
+        "cable_sweater",
+        include_str!("../examples/cable_sweater.matdesk"),
+    ),
     (
         "cobbled_street",
         include_str!("../examples/cobbled_street.matdesk"),
@@ -1251,24 +1260,27 @@ fn color(image: Image) -> Image {
     }
 }
 
-/// A square of `side` pixels around `center`, across the seam where needed.
-fn crop(image: Image, side: u32, center: [f64; 2]) -> Image {
+/// A part of `size` pixels around `center`, across the seam where needed.
+fn crop(image: Image, size: [u32; 2], center: [f64; 2]) -> Image {
     let [w, h] = image.dimensions.map(|n| n as usize);
-    let side = (side as usize).clamp(1, w.min(h));
-    if side == w && side == h {
+    let cut = [
+        (size[0] as usize).clamp(1, w),
+        (size[1] as usize).clamp(1, h),
+    ];
+    if cut == [w, h] {
         return image;
     }
-    let start = |n: usize, c: f64| ((c * n as f64) as usize + n - side / 2) % n;
-    let (x, y) = (start(w, center[0]), start(h, center[1]));
-    let mut bytes = Vec::with_capacity(3 * side * side);
-    for row in 0..side {
-        for col in 0..side {
+    let start = |n: usize, c: f64, part: usize| ((c * n as f64) as usize + n - part / 2) % n;
+    let (x, y) = (start(w, center[0], cut[0]), start(h, center[1], cut[1]));
+    let mut bytes = Vec::with_capacity(3 * cut[0] * cut[1]);
+    for row in 0..cut[1] {
+        for col in 0..cut[0] {
             let i = 3 * ((y + row) % h * w + (x + col) % w);
             bytes.extend(&image.bytes[i..i + 3]);
         }
     }
     Image {
-        dimensions: [side as u32; 2],
+        dimensions: cut.map(|n| n as u32),
         format: Format::Rgb8,
         bytes,
     }
@@ -1414,7 +1426,7 @@ fn crops_wrap_and_pictures_shrink_to_fit() {
         format: Format::Rgb8,
         bytes: (0..16).flat_map(|i| [i; 3]).collect(),
     };
-    let part = crop(image, 2, [0., 0.]);
+    let part = crop(image, [2, 2], [0., 0.]);
     assert_eq!(part.dimensions, [2, 2]);
     assert_eq!(
         part.bytes.chunks(3).map(|p| p[0]).collect::<Vec<_>>(),

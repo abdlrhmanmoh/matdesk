@@ -1524,6 +1524,19 @@ impl Graph {
             return;
         }
         blank.insert(&stage.name);
+        // Times a parameter at 0 is a control that is turned off, not a mistake.
+        let off = |input: &String| {
+            let stage = self.indices.get(input.as_str()).map(|&i| &self.nodes[i]);
+            stage.is_some_and(|stage| {
+                matches!(stage.node.as_ref(), Node::Constant(x) if *x == 0.)
+                    && stage.origin.as_ref().is_some_and(|o| o.call == Some("$"))
+            })
+        };
+        if let Node::Multiply(a, b) = stage.node.as_ref()
+            && (off(a) || off(b))
+        {
+            return;
+        }
         let node = binding(&stage.name).split('#').next().unwrap();
         if !inherited && !warnings.iter().any(|w| w.node == node && w.kind == "flat") {
             warnings.push(stage.warning("flat", format!("{what}, although its inputs vary")));

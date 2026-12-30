@@ -47,6 +47,7 @@ fn samples(run: &Run, name: &str) -> Vec<i64> {
 fn socket(kind: &str) -> &'static str {
     match kind {
         "gray" => "noise(7,4)",
+        "path" => "path(0,1,0,.5,.3,.3,.7,.7,1,.5)",
         _ => "rgb_channels(noise(7,4),u(),v())",
     }
 }

@@ -207,3 +207,15 @@ fn cli_warns_on_stderr_and_draws_the_sheet() {
     }
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn a_control_turned_off_is_no_mistake() {
+    let mut s = Session::default();
+    let graph = "graph G(fuzz: number 0..1 = 0)\nh=noise(3,5)*$fuzz\nout x=h+u()";
+    s.replace_inline(graph, &[]).unwrap();
+    assert!(s.steps(64, 64).unwrap().warnings.is_empty());
+    // A mask that comes out empty still counts, also when it is multiplied.
+    s.replace_inline("m=smoothstep(noise(3,5),2,3)\nx=m*noise(4,5)+u()", &[])
+        .unwrap();
+    assert_eq!(s.steps(64, 64).unwrap().warnings.len(), 1);
+}

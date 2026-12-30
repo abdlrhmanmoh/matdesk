@@ -8,6 +8,8 @@ target/release/matdesk examples/cobblestone.matdesk --view plane 512 target/plan
 
 `FILE|- --view sphere|cube|plane|tiled|quad WIDTH [HEIGHT] OUTPUT.png [YAW PITCH ZOOM]` uses the [six PBR bindings](pbr.md). Each dimension (1–4096) applies to textures and panels; omitted height defaults to width. Quad produces a 2×2 grid of panels, in reading order: sphere, rounded cube, grazing displaced plane, overhead 3×3 repeat. Output is sRGB8; use an existing parent directory. The render timer excludes loading, graph evaluation and PNG encoding.
 
+`--view flat WIDTH [HEIGHT] OUTPUT.png` is the lit tile seen straight on, up to 8192 pixels per side, without camera, background or displacement. From the width alone it takes the proportions of `surface(width=,height=)`; both numbers together are used as they are. It is the picture that `look` shows with `view=flat`.
+
 Single views accept all three camera numbers together. Orthographic camera at +Z, +Y up; rotate the object about Y then X in degrees, then scale the framing (0.01–20, may crop). Positive yaw moves the front right, positive pitch moves it down. Defaults: cube `32 24 .67`, plane `0 -61 1`, otherwise `0 0 1`. Back faces are culled; a plane seen from behind may disappear.
 
 For camera sweeps, keep one evaluated run alive in Rust:
@@ -43,7 +45,7 @@ Renders every binding of the document at SIZE×SIZE and puts them on one sheet i
 | `seam` | The edges of an output do not meet when the tile repeats. Names the outputs, the sides, the step that breaks it and what would keep it. See [below](#seams). |
 | `unused` | No declared output needs the binding. |
 
-An orange frame marks the step on the sheet. `flat` is also checked on every ordinary render at its real size, and printed to stderr as `matdesk: warning: line 26, rust_mask (*): 0 everywhere, although its inputs vary`, or as one `{"warning":{...}}` object per line with `--error-format json`. The render still succeeds. A constant such as `metallic = 0` never warns.
+An orange frame marks the step on the sheet. `flat` is also checked on every ordinary render at its real size, and printed to stderr as `matdesk: warning: line 26, rust_mask (*): 0 everywhere, although its inputs vary`, or as one `{"warning":{...}}` object per line with `--error-format json`. The render still succeeds. A constant such as `metallic = 0` never warns, and neither does a product with a parameter at 0, such as `hairs*$fuzz` with the control turned off.
 
 `seam` is checked on every render too, for the outputs of that render.
 
