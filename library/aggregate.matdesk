@@ -1,0 +1,39 @@
+# Stones set in a binder, for concrete, terrazzo and asphalt. mask is stone, tone a random value per stone. Sizes in tile fractions.
+matdesk 1
+graph Aggregate(
+  seed: int = 17 "Placement",
+  count: int 1..8192 = 1400 "Stones per tile",
+  size: number .004...08 = .036 "Largest stone",
+  sand: number 0..1 = .5 "Fine grains between them",
+  angular: number 0..1 = .3 "0 for river pebbles, 1 for crushed chips"
+)
+local Stone(seed=1, long=.7, angular=.3)
+    # A stretched, uneven oval against a cut polygon.
+    x = u()-.5
+    y = (v()-.5)/$long
+    lump = fractal($seed,3,octaves=4,roughness=.45)-.5
+    oval = sqrt(x*x+y*y)+lump*.17
+    cut = max(abs(x*.92+y*.38),abs(x*.3-y*.95),abs(x*-.62+y*.78)*1.08,abs(x*.75+y*.66)*.94)+lump*.07
+    d = blend(oval,cut*1.08,$angular)-.36
+    out mask = 1-smoothstep(d,-.02,.02)
+    out dome = smoothstep(d,-.3,0) | invert()
+end
+a = @Stone(seed=1,long=.95,angular=$angular)
+b = @Stone(seed=2,long=.7,angular=$angular)
+c = @Stone(seed=3,long=.5,angular=$angular)
+# Mostly small stones, with a third as many large ones over them.
+few = scatter_layout($seed,$count,.012,$size,360,.3)
+many = scatter_layout($seed,$count,.005,.019,360,1)
+out large = splatter(few,0,1,a.mask,1,b.mask,1,c.mask,filter=area)
+small = splatter(many,0,1,a.mask,1,b.mask,1,c.mask,filter=area)
+large_tone = region_random(stamp_regions(few,a.mask,b.mask,c.mask,filter=area),5)
+small_tone = region_random(stamp_regions(many,a.mask,b.mask,c.mask,filter=area),6)
+grains = voronoi($seed,190,output=near)
+grain_size = voronoi($seed,190,output=shade)
+grain_tone = random(grain_size*1048576,0,9)
+fine = smoothstep(grain_size*.8*$sand-grains-.08,-.02,.2)
+stones = max(large,small)
+out mask = max(stones,fine*.9)
+out tone = blend(blend(grain_tone,small_tone,small),large_tone,large)
+domes = splatter(few,splatter(many,fine*.25,a.dome*.6,a.mask,b.dome*.6,b.mask,c.dome*.6,c.mask,filter=area),a.dome,a.mask,b.dome,b.mask,c.dome,c.mask,filter=area)
+out height = clamp(domes,0,1)

@@ -106,6 +106,47 @@ pub(crate) static GENERATORS: LazyLock<Vec<Generator>> = LazyLock::new(|| {
             "generator/placement",
             include_str!("../library/piece_relief.matdesk"),
         ),
+        (
+            "generator/surface",
+            include_str!("../library/wood_grain.matdesk"),
+        ),
+        (
+            "generator/surface",
+            include_str!("../library/aggregate.matdesk"),
+        ),
+        (
+            "generator/surface",
+            include_str!("../library/gravel.matdesk"),
+        ),
+        (
+            "generator/surface",
+            include_str!("../library/leather.matdesk"),
+        ),
+        (
+            "generator/surface",
+            include_str!("../library/plaster.matdesk"),
+        ),
+        (
+            "generator/textile",
+            include_str!("../library/cloth.matdesk"),
+        ),
+        ("generator/textile", include_str!("../library/knit.matdesk")),
+        (
+            "generator/metal",
+            include_str!("../library/perforated.matdesk"),
+        ),
+        (
+            "generator/metal",
+            include_str!("../library/tread_plate.matdesk"),
+        ),
+        (
+            "generator/metal",
+            include_str!("../library/corrugated.matdesk"),
+        ),
+        (
+            "generator/metal",
+            include_str!("../library/wire_mesh.matdesk"),
+        ),
         ("generator/noise", include_str!("../library/ridges.matdesk")),
         ("generator/shape", include_str!("../library/studs.matdesk")),
         (

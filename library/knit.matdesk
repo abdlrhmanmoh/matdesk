@@ -1,0 +1,28 @@
+# Knitted jersey: columns of interlocking V stitches. tone varies per stitch and yarn. Counts per tile.
+matdesk 1
+graph Knit(
+  seed: int = 7 "Yarn variation",
+  columns: int 1..256 = 18 "Stitches across",
+  rows: int 1..256 = 24 "Stitches down",
+  fuzz: number 0..1 = .5 "Loose fibers"
+)
+sway = (fractal($seed,6,octaves=4)-.5)*.3
+x = u()*$columns+sway
+y = v()*$rows+(fractal($seed,7,octaves=4)-.5)*.3
+i = floor(x)
+side = smoothstep(x-i-.5,-.0001,.0001)
+# Each half of a stitch is a leaning drop; the right half mirrors the left.
+fx = blend(x-i,1-x+i,side)
+s = y-(fx-.25)*1.5
+j = floor(s)
+fy = s-j-.5
+across = (fx-.25+fy*fy*.16-.02)/.235
+along = fy/.6
+body = 1-across*across-along*along*.72
+round = sqrt(clamp(body,0,1))
+# The upper stitch tucks behind the one below it.
+tuck = smoothstep(fy,-.5,.1)*.4+.6
+strand = abs(fract(across*1.4+fy*2.2)-.5)*2
+hair = fractal($seed,280,octaves=3,roughness=.8)-.5
+out tone = random(modulo(j,$rows)*2+side,modulo(i,$columns),$seed)*.4+strand*.35+.12+hair*.5 | clamp(0,1)
+out height = round*tuck*.9+(strand-.5)*.07*round+hair*.3*$fuzz+.05 | clamp(0,1)
