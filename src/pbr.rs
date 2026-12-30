@@ -480,6 +480,9 @@ impl Node {
             | Self::AspectRelief { .. }
             | Self::Ao { .. }
             | Self::Curvature { .. }
+            | Self::Convexity { .. }
+            | Self::Occlusion { .. }
+            | Self::Streak { .. }
             | Self::Distance { .. }
             | Self::Bevel { .. }
             | Self::AdvancedBevel { .. }
@@ -511,6 +514,9 @@ impl Node {
             | Self::AspectRelief { .. }
             | Self::Ao { .. }
             | Self::Curvature { .. }
+            | Self::Convexity { .. }
+            | Self::Occlusion { .. }
+            | Self::Streak { .. }
             | Self::Distance { .. }
             | Self::Bevel { .. }
             | Self::AdvancedBevel { .. }

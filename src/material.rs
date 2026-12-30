@@ -29,6 +29,21 @@ impl Node {
             | Normal { scale, .. }
             | Ao { scale, .. }
             | Curvature { scale, .. } => vec![*scale],
+            Convexity {
+                radius,
+                scale,
+                aspect,
+                ..
+            }
+            | Occlusion {
+                radius,
+                scale,
+                aspect,
+                ..
+            } => vec![*radius, *scale, *aspect],
+            Streak {
+                length, degrees, ..
+            } => vec![*length, *degrees],
             HeightMask { contrast, .. } => vec![*contrast],
             RegionGradient { degrees, .. } => vec![*degrees],
             Wave { phase, .. } => vec![*phase],
@@ -155,9 +170,9 @@ impl Node {
         use crate::constraints::{
             AT_MOST_ONE, BLEND_MODES, BLUR_SIGMA, CELL_PERIODS, CURVE_LAYOUT_COUNT, DEGREES,
             FBM_OCTAVES, GRADIENT_STOPS_COUNT, LAYOUT_BUDGET, MIRROR_AXES, NONNEGATIVE,
-            PATH_COORDS, PATH_POINTS_COUNT, POSITIVE, QUANTIZE_STEPS, REPEATS, RESAMPLE_CODES,
-            SCATTER_COUNT, SKEW_AXES, SLOPE_RADIUS, SLOPE_SAMPLES, SLOPE_WARP_AMOUNT,
-            UNIT_INTERVAL,
+            PATH_COORDS, PATH_POINTS_COUNT, POSITIVE, QUANTIZE_STEPS, RELIEF_RADIUS, REPEATS,
+            RESAMPLE_CODES, SCATTER_COUNT, SKEW_AXES, SLOPE_RADIUS, SLOPE_SAMPLES,
+            SLOPE_WARP_AMOUNT, STREAK_LENGTH, UNIT_INTERVAL,
         };
         use Node::*;
         if !self.parameters().into_iter().all(f32::is_finite) {
@@ -344,6 +359,28 @@ impl Node {
                     .any(|&p| p == 0 || p > u32::MAX >> (octaves - 1)) =>
             {
                 "fractal needs 1..=16 octaves, positive u32 periods at every octave and roughness 0..=1"
+            }
+            Convexity {
+                radius,
+                scale,
+                aspect,
+                ..
+            }
+            | Occlusion {
+                radius,
+                scale,
+                aspect,
+                ..
+            } if !RELIEF_RADIUS.contains(radius as f64)
+                || !NONNEGATIVE.contains(scale as f64)
+                || !POSITIVE.contains(aspect as f64) =>
+            {
+                "relief radius .0001..=.25, scale nonnegative and aspect positive"
+            }
+            Streak {
+                length, degrees, ..
+            } if !STREAK_LENGTH.contains(length as f64) || !DEGREES.contains(degrees as f64) => {
+                "streak length .0001..=1 and degrees 0..=360"
             }
             AdvancedBevel { smoothing, .. } if !UNIT_INTERVAL.contains(smoothing as f64) => {
                 "bevel smoothing must be 0..=1"
@@ -600,7 +637,7 @@ impl Node {
 mod blur;
 mod directional;
 
-fn pass(src: &Field, sigma: f32, horizontal: bool) -> Result<Field, Error> {
+pub(crate) fn pass(src: &Field, sigma: f32, horizontal: bool) -> Result<Field, Error> {
     let [w, h] = src.dimensions();
     let (n, stride) = if horizontal { (w, 1) } else { (h, w as usize) };
     let s = sigma as f64 * n as f64;

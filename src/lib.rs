@@ -29,6 +29,7 @@ mod parameter;
 mod path;
 mod pbr;
 mod region;
+mod relief;
 pub use pbr::{Kind, RgbField, linear_to_srgb, shade, srgb_to_linear};
 pub use region::{RegionStatistic, Regions};
 mod scatter;
