@@ -1,0 +1,41 @@
+# Weathered cliff: broken faces and beds, dark splits, iron stain, pale edges and lichen.
+matdesk 1
+graph RockCliff(
+  seed: int = 12 "Which piece of cliff",
+  layers: int 1..64 = 9 "Beds down the tile",
+  layered: number 0..1 = .35 "0 for massive rock, 1 for bedded rock with ledges",
+  fracture: number 0..1 = .5 "Splits and broken corners",
+  erosion: number 0..1 = .3 "0 for fresh breaks, 1 for worn round edges",
+  stain: number 0..1 = .45 "Iron stain and dark runs",
+  lichen: number 0..1 = .15 "Pale lichen on the faces",
+  color_variation: number 0..1 = .5 "Difference between beds",
+  roughness: number 0..1 = .62 "Overall roughness"
+)
+surface(width=2,height=2,depth=.3)
+# Colors
+rock_dark = srgb(84,74,64)
+rock_mid = srgb(136,120,102)
+rock_light = srgb(180,164,142)
+warm = srgb(146,96,58)
+soot = srgb(44,42,38)
+lichen_pale = srgb(180,176,150)
+
+r = @Rock(seed=$seed,layers=$layers,layered=$layered,fracture=$fracture,erosion=$erosion)
+clouds = fractal(4,3,octaves=9,roughness=.55)-.5
+speck = fractal(3,150,octaves=4,roughness=.85)-.5
+mottle = fractal(5,24,octaves=7,roughness=.65)-.5
+out height = r.height
+out normal = normal(height,$surface.scale,filter=sobel)
+open = occlusion(height,.03,$surface.scale)
+out ao = open
+tone = .48+(r.bed-.5)*$color_variation*.5+(r.face-.5)*.25+clouds*.35+mottle*.4+speck*.35
+base = gradient_stops(clamp(tone,0,1),0,rock_dark,.5,rock_mid,1,rock_light)
+edge = @EdgeWear(height=height,depth=.1,width=.008,amount=.5)
+iron = smoothstep(fractal(8,4,octaves=8)+(r.bed-.5)*.3+mottle*.3,.52,.8)*$stain
+drip = @Leaks(source=smoothstep(r.crack+(1-open)*.6,.45,.7),length=.35,amount=.5)
+patch = smoothstep(fractal(9,9,octaves=8,roughness=.6)+$lichen*.35+mottle*.5,.82,.86)*smoothstep(open,.55,.8)*smoothstep(speck+mottle,-.25,.05)
+aged = blend(blend(base,warm,iron*.65),rock_light,edge*.4)
+dirty = blend(aged,soot,clamp((1-open)*.75+drip*$stain*.5,0,.9))
+out base_color = blend(dirty,lichen_pale,patch*.75)
+out roughness = $roughness+.2+speck*.15-drip*.12 | clamp(.05,1)
+out metallic = 0

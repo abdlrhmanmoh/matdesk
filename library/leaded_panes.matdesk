@@ -1,0 +1,26 @@
+# Stained glass panes held by lead strips with solder at the joints. lead is white on the metal, solder on the joints, id is a random value per pane, edge grows from the lead into the pane.
+matdesk 1
+graph LeadedPanes(
+  seed: int = 9 "Cut of the panes",
+  columns: int 1..64 = 5 "Panes across",
+  rows: int 1..64 = 5 "Panes down",
+  uneven: number 0..1 = .85 "0 for a regular grid, 1 for freely cut panes",
+  width: number .01...4 = .11 "Lead strip, in panes",
+  bend: number 0..1 = .35 "Curved cuts"
+)
+bx = (fractal($seed,2,octaves=2,roughness=.35)-.5)*$bend*.25
+by = (fractal($seed,3,octaves=2,roughness=.35)-.5)*$bend*.25
+x = u()+bx
+y = v()+by
+border = sample(voronoi($seed,$columns,$rows,jitter=$uneven,output=border),x,y)
+out id = sample(voronoi($seed,$columns,$rows,jitter=$uneven,output=shade),x,y,nearest)
+strip = 1-smoothstep(border/$width,.44,.52)
+# Solder pools where strips meet, and makes them a little wider there.
+join = smoothstep(blur(strip,.02),.42,.66)
+near = border/($width*(1+join*.55))
+out lead = 1-smoothstep(near,.44,.52)
+out edge = clamp((border-$width*.5)*3,0,1)
+lumps = fractal($seed,40,octaves=5,roughness=.6)-.5
+out solder = smoothstep(join+lumps*.35,.35,.6)*lead
+round = sqrt(clamp(1-near*near*3.6,0,1))
+out height = .3+lead*(.15+round*.3+solder*.16+lumps*.05) | clamp(0,1)
