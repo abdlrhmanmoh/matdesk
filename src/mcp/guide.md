@@ -38,6 +38,7 @@ out metallic = 0
 - **Repetition.** With 2 or 3 periods one big shape dominates and the eye finds it in every tile. Use 4 or more for the largest shapes, and check `view=tiled`.
 - **Stretch.** Different periods per axis give directions: `fbm(5,60,2,5)` makes vertical streaks, `fbm(5,4,120,5)` brushed horizontal lines.
 - **Metal.** metallic is 1 on bare metal and 0 elsewhere. Steel is about srgb(180,178,174) with roughness .25 to .5. It looks dark in `view=flat`, so judge it on the sphere.
+- **Bit depth.** Every call takes `bits=8`, `16` or `32`, and `x | bits(16)` does it for an expression. Steps already work in 32-bit float, so a lower depth only loses precision for what follows, and 8 and 16 cut values to 0..1. Set `bits=16` on the step behind a map or mask to save that file with 16 bits: worth it for the roughness and normal of glossy surfaces and for maps that will be graded later. Choices in export_maps win over the graph.
 - **Limits.** Values are clamped to 0..1 when written. Keep height inside that range or flat patches appear.
 
 ## Masks from a mask

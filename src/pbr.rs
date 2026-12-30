@@ -100,6 +100,9 @@ impl Value {
         }
     }
 }
+pub(crate) fn decode_normal(rgb: [f32; 3]) -> [f32; 3] {
+    normals::decode(rgb, false)
+}
 /// Row-major finite triples: linear RGB or signed XYZ, distinguished by Run accessor.
 #[derive(Debug, Clone)]
 pub struct RgbField {
@@ -329,6 +332,10 @@ impl Node {
                 "region_random expects a region from flood_fill; declare graph inputs that carry one as region",
             )),
             Self::Copy(a) => Ok(k(a)),
+            Self::Precision { input, .. } if crate::precision::applies(k(input)) => Ok(k(input)),
+            Self::Precision { .. } => Err(Error::InvalidParameter(
+                "bits is for gray, color and normal results; set it on the step that draws this one",
+            )),
             Self::Bitmap(bitmap) => Ok(bitmap.kind()),
             Self::Input(kind) | Self::Socket(_, kind) => Ok(*kind),
             Self::Rgb(_) => Ok(Color),

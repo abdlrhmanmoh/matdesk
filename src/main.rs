@@ -1,6 +1,6 @@
 use matdesk::{
-    EngineConfig, ErrorReport, Run, Session,
-    export::{self, Format, Image},
+    Depth, EngineConfig, ErrorReport, Run, Session,
+    export::{self, Depths, Format, Image},
 };
 use png::{BitDepth, ColorType};
 use std::{
@@ -34,7 +34,8 @@ Options:
   --bitmap NAME MODE FILTER PNG    Bind gray, linear or srgb input
   --compare REFERENCE.png          Labeled pair for a node or view
   --crop X Y WIDTH HEIGHT          Compare matching windows
-  --normal16                       Write normal maps with 16 bits per channel
+  --bits 8|16                      Bit depth of saved files; NAME=16 for one map
+  --normal16                       Same as --bits normal=16
   --watch                          Re-render one PNG on dependency changes
   --threads N                      Worker count (1..256)
   --error-format text|json         Diagnostic format
@@ -59,6 +60,7 @@ struct Options {
     threads: Option<usize>,
     error_format: ErrorFormat,
     normal16: bool,
+    depths: Depths,
 }
 
 fn parse_threads(value: &str) -> std::result::Result<usize, String> {
@@ -91,6 +93,7 @@ fn parse_options(raw: Vec<String>) -> (Options, Vec<String>, Option<String>) {
         threads: None,
         error_format: ErrorFormat::Text,
         normal16: false,
+        depths: Depths::default(),
     };
     let mut args = Vec::with_capacity(raw.len());
     let mut error = None;
@@ -115,6 +118,27 @@ fn parse_options(raw: Vec<String>) -> (Options, Vec<String>, Option<String>) {
                 _ => set_error(&mut error, "invalid crop".into()),
             }
             i += 4;
+        } else if arg == "--bits" {
+            let Some(value) = raw.get(i + 1) else {
+                set_error(&mut error, "--bits requires a value".into());
+                break;
+            };
+            i += 1;
+            let (name, bits) = match value.split_once('=') {
+                Some((name, bits)) => (Some(name), bits),
+                None => (None, value.as_str()),
+            };
+            let depths = &mut options.depths;
+            match (bits.parse().ok().and_then(Depth::new), name) {
+                (Some(Depth::Full) | None, _) => set_error(
+                    &mut error,
+                    format!("--bits {value}: PNG files have 8 or 16"),
+                ),
+                (depth, None) => depths.every = depth,
+                (Some(depth), Some(name)) => {
+                    depths.named.insert(name.into(), depth);
+                }
+            }
         } else if matches!(arg, "--set" | "--compare") {
             let Some(value) = raw.get(i + 1) else {
                 set_error(&mut error, format!("{arg} requires a value"));
@@ -197,6 +221,13 @@ fn parse_options(raw: Vec<String>) -> (Options, Vec<String>, Option<String>) {
             args.push(raw[i].clone());
         }
         i += 1;
+    }
+    if options.normal16 {
+        options
+            .depths
+            .named
+            .entry("normal".into())
+            .or_insert(Depth::Sixteen);
     }
     (options, args, error)
 }
@@ -331,7 +362,7 @@ fn warn(run: &Run, opts: &Options) {
     }
 }
 fn export(run: &Run, manifest: &str, dir: &Path, opts: &Options) -> Result<()> {
-    let material = usage(export::Material::new(run))?.with_normal16(opts.normal16);
+    let material = usage(export::Material::new(run))?.with_depths(opts.depths.clone());
     fs::create_dir_all(dir)?;
     for (name, image) in material.images() {
         write(&dir.join(format!("{name}.png")), image)?;
@@ -360,8 +391,9 @@ fn render(args: &[String], opts: &Options, workspace: &mut Workspace) -> Result<
     let sheet = args
         .get(1)
         .is_some_and(|s| matches!(s.as_str(), "--view" | "--steps"));
-    if opts.normal16 && (discovery || interface || sheet) {
-        return Err("--normal16 applies to --pbr or a normal node".into());
+    let saved = opts.depths.every.is_some() || !opts.depths.named.is_empty();
+    if saved && (discovery || interface || sheet) {
+        return Err("--bits applies to --pbr or one node".into());
     }
 
     if args.first().map(String::as_str) == Some("--nodes") {
@@ -438,6 +470,12 @@ fn render(args: &[String], opts: &Options, workspace: &mut Workspace) -> Result<
     if target == "--pbr" && (opts.watch || opts.compare.is_some()) {
         return Err("--pbr requires a one-shot export".into());
     }
+    let other = |name: &&String| *name != target && !opts.normal16;
+    if target != "--pbr"
+        && let Some(name) = opts.depths.named.keys().find(other)
+    {
+        return Err(format!("--bits {name}: this saves {target}").into());
+    }
     if opts.normal16 && linear {
         return Err("--normal16 expects a normal, not --data".into());
     }
@@ -446,20 +484,34 @@ fn render(args: &[String], opts: &Options, workspace: &mut Workspace) -> Result<
     }
     let session = load(file, opts, workspace, Some(path))?;
     if target == "--pbr" {
-        let (maps, manifest) = (session.maps(), session.manifest(w, h, opts.normal16));
+        let (maps, manifest) = (session.maps(), session.manifest(w, h, &opts.depths));
+        if let Some(name) = opts
+            .depths
+            .named
+            .keys()
+            .find(|n| !maps.contains(&n.as_str()))
+        {
+            return Err(format!("--bits {name}: expected one of {}", maps.join(", ")).into());
+        }
         let run = session.evaluate_outputs(&maps, w, h)?;
         warn(&run, opts);
         export(&run, &manifest, Path::new(path), opts)?
     } else {
         let run = session.evaluate_outputs(&[target], w, h)?;
         warn(&run, opts);
+        if opts.normal16 && run.normal(target).is_none() {
+            return Err("expected tangent normal".into());
+        }
+        // A single node keeps to 8 bits, even height, unless somebody says otherwise.
+        let chosen = (opts.depths.named.values().next().copied())
+            .or(opts.depths.every)
+            .or(run.depth(target));
+        let depth = chosen.map_or(Depth::Eight, Depth::in_file);
         iteration::publish(path, opts, |p| {
-            let image = if opts.normal16 {
-                usage(export::normal16(&run, target))?
-            } else if linear {
-                export::data(&run, target).map_err(|_| DATA_KIND)?
+            let image = if linear {
+                export::data(&run, target, depth).map_err(|_| DATA_KIND)?
             } else {
-                usage(export::display(&run, target))?
+                usage(export::field(&run, target, depth))?
             };
             write(p, image)
         })?

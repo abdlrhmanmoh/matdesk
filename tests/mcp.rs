@@ -306,9 +306,10 @@ fn a_material_is_written_changed_seen_and_exported() {
     let first = fs::read(work.join("exports/set-plain-001/height.png")).unwrap();
     c.good(
         "export_maps",
-        &export
-            .replace("64", "16")
-            .replace("\"height\":32", "\"normal_bits\":8,\"set\":{\"level\":0.1}"),
+        &export.replace("64", "16").replace(
+            "\"height\":32",
+            "\"map_bits\":{\"normal\":8},\"set\":{\"level\":0.1}",
+        ),
     );
     assert_eq!(
         header("set-plain-002/normal.png"),

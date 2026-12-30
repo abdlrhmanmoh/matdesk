@@ -72,7 +72,9 @@
         "path": { "type": "string", "description": "Graph file inside the folder" },
         "size": { "type": "integer", "minimum": 16, "maximum": 8192, "description": "Width of the maps in pixels, 2048 by default" },
         "height": { "type": "integer", "minimum": 16, "maximum": 8192, "description": "Height in pixels, the same as size by default" },
-        "normal_bits": { "type": "integer", "enum": [8, 16], "description": "16 by default, which keeps reflections smooth. 8 makes a smaller file." },
+        "bits": { "type": "integer", "enum": [8, 16], "description": "Bit depth of all files. Leave out for the usual: what the graph sets with bits=, else 16 for height and normal and 8 for the rest. 16 suits glossy surfaces and maps that will be graded or baked again; files grow several times." },
+        "map_bits": { "type": "object", "additionalProperties": { "type": "integer", "enum": [8, 16] }, "description": "Bit depth of single files by name, such as {\"roughness\": 16}. Goes before bits." },
+        "steps": { "type": "array", "items": { "type": "string" }, "description": "Also save these steps, such as a mask. A graph that is not a complete material saves only them." },
         "set": { "type": "object", "additionalProperties": { "type": "number" }, "description": "Parameter values for this export only" }
       },
       "required": ["path"],
