@@ -1,0 +1,513 @@
+//! Drives the real process the way a client does.
+use std::{
+    fs,
+    io::{BufRead, BufReader, Write},
+    path::{Path, PathBuf},
+    process::{Child, ChildStdin, ChildStdout, Command, Stdio},
+};
+
+struct Client {
+    child: Child,
+    input: Option<ChildStdin>,
+    output: BufReader<ChildStdout>,
+}
+impl Client {
+    fn new(folder: &Path) -> Self {
+        let mut child = Command::new(env!("CARGO_BIN_EXE_matdesk"))
+            .arg("--mcp")
+            .arg(folder)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::inherit())
+            .spawn()
+            .unwrap();
+        Self {
+            input: child.stdin.take(),
+            output: BufReader::new(child.stdout.take().unwrap()),
+            child,
+        }
+    }
+    fn send(&mut self, line: &str) {
+        writeln!(self.input.as_mut().unwrap(), "{line}").unwrap();
+    }
+    fn read(&mut self) -> String {
+        let mut line = String::new();
+        assert!(self.output.read_line(&mut line).unwrap() > 0, "no answer");
+        line
+    }
+    fn ask(&mut self, line: &str) -> String {
+        self.send(line);
+        self.read()
+    }
+    /// One call in the revision without a handshake.
+    fn call(&mut self, tool: &str, arguments: &str) -> String {
+        self.ask(&format!(
+            r#"{{"jsonrpc":"2.0","id":"c","method":"tools/call","params":{{"name":"{tool}","arguments":{arguments},{META}}}}}"#
+        ))
+    }
+    fn good(&mut self, tool: &str, arguments: &str) -> String {
+        let answer = self.call(tool, arguments);
+        assert!(
+            answer.contains(r#""isError":false"#),
+            "{arguments}: {answer}"
+        );
+        answer
+    }
+    fn bad(&mut self, tool: &str, arguments: &str) -> String {
+        let answer = self.call(tool, arguments);
+        assert!(
+            answer.contains(r#""isError":true"#),
+            "{arguments}: {answer}"
+        );
+        answer
+    }
+    /// Closing the input ends the server.
+    fn close(mut self) {
+        drop(self.input.take());
+        assert!(self.child.wait().unwrap().success());
+    }
+}
+
+const META: &str = r#""_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}"#;
+
+fn folder(name: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("matdesk-mcp-{name}-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(dir.join("work")).unwrap();
+    dir.canonicalize().unwrap()
+}
+
+#[test]
+fn both_protocol_eras_are_served() {
+    let dir = folder("eras");
+    let mut c = Client::new(&dir.join("work"));
+    // Nothing is assumed before the client says what it speaks.
+    let answer = c.ask(r#"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#);
+    assert!(answer.contains("-32602") && answer.contains("initialize"));
+
+    let answer = c.ask(&format!(
+        r#"{{"jsonrpc":"2.0","id":2,"method":"server/discover","params":{{{META}}}}}"#
+    ));
+    for part in [
+        r#""id":2"#,
+        r#""supportedVersions":["2026-07-28"]"#,
+        r#""resultType":"complete""#,
+        r#""tools":{}"#,
+        r#""ttlMs""#,
+        r#""cacheScope":"public""#,
+        r#""io.modelcontextprotocol/serverInfo":{"name":"matdesk""#,
+    ] {
+        assert!(answer.contains(part), "{part}: {answer}");
+    }
+    let listed = c.ask(&format!(
+        r#"{{"jsonrpc":"2.0","id":"l","method":"tools/list","params":{{{META}}}}}"#
+    ));
+    for tool in ["find_nodes", "write_graph", "look", "export_maps"] {
+        assert!(listed.contains(&format!(r#""name":"{tool}""#)));
+    }
+    let other = META.replace("2026-07-28", "2099-01-01");
+    let answer = c.ask(&format!(
+        r#"{{"jsonrpc":"2.0","id":3,"method":"tools/list","params":{{{other}}}}}"#
+    ));
+    assert!(answer.contains("-32022") && answer.contains(r#""supported":["2026-07-28"]"#));
+    let partial = r#""_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28"}"#;
+    let answer = c.ask(&format!(
+        r#"{{"jsonrpc":"2.0","id":4,"method":"tools/list","params":{{{partial}}}}}"#
+    ));
+    assert!(answer.contains("-32602"));
+
+    // The handshake: a known revision is kept, an unknown one gets the newest.
+    let hello = |v: &str| {
+        format!(
+            r#"{{"jsonrpc":"2.0","id":5,"method":"initialize","params":{{"protocolVersion":"{v}","capabilities":{{}},"clientInfo":{{"name":"t","version":"0"}}}}}}"#
+        )
+    };
+    assert!(
+        c.ask(&hello("2025-06-18"))
+            .contains(r#""protocolVersion":"2025-06-18""#)
+    );
+    assert!(
+        c.ask(&hello("1999-01-01"))
+            .contains(r#""protocolVersion":"2025-11-25""#)
+    );
+    c.send(r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#);
+    let answer = c.ask(r#"{"jsonrpc":"2.0","id":6,"method":"tools/list"}"#);
+    assert!(answer.contains("find_nodes") && !answer.contains("resultType"));
+    assert_eq!(
+        c.ask(r#"{"jsonrpc":"2.0","id":7,"method":"ping"}"#).trim(),
+        r#"{"jsonrpc":"2.0","id":7,"result":{}}"#
+    );
+
+    // Bad messages are answered and do not end the session.
+    assert!(c.ask("{oops").contains("-32700"));
+    assert!(c.ask("[]").contains("-32600"));
+    assert!(
+        c.ask(r#"{"jsonrpc":"2.0","id":null,"method":"ping"}"#)
+            .contains("-32600")
+    );
+    let long = format!(
+        r#"{{"jsonrpc":"2.0","id":8,"method":"{}"}}"#,
+        "x".repeat(5 << 20)
+    );
+    assert!(c.ask(&long).contains("larger than 4 MiB"));
+    assert!(
+        c.ask(r#"{"jsonrpc":"2.0","id":9,"method":"no/such"}"#)
+            .contains("-32601")
+    );
+    assert!(
+        c.ask(r#"{"jsonrpc":"2.0","id":10,"method":"tools/call","params":{"name":"rm"}}"#)
+            .contains("Unknown tool: rm")
+    );
+    // A cancelled call that is still waiting is dropped without an answer.
+    c.send(r#"{"jsonrpc":"2.0","id":11,"method":"tools/call","params":{"name":"find_nodes"}}"#);
+    c.send(r#"{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":99}}"#);
+    c.send(r#"{"jsonrpc":"2.0","id":12,"method":"ping"}"#);
+    assert!(c.read().contains(r#""id":11"#));
+    assert!(c.read().contains(r#""id":12"#));
+    c.close();
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn find_nodes_covers_everything_the_program_has() {
+    let dir = folder("find");
+    let mut c = Client::new(&dir.join("work"));
+    let all = c.good("find_nodes", "{}");
+    for entry in matdesk::discovery::nodes("") {
+        assert!(all.contains(entry.name), "{}", entry.name);
+        let one = c.good("find_nodes", &format!(r#"{{"query":"{}"}}"#, entry.name));
+        assert!(one.contains("result"), "{}: {one}", entry.name);
+    }
+    assert!(
+        c.good("find_nodes", r#"{"query":"brick courses"}"#)
+            .contains("@Bricks(")
+    );
+    assert!(
+        c.good("find_nodes", r#"{"query":"zzz"}"#)
+            .contains("Nothing matches")
+    );
+    c.close();
+    fs::remove_dir_all(dir).unwrap();
+}
+
+const PLAIN: &str = r"graph Plain(level=.5)\nh = noise(3,8)*$level\nout height = h\nout normal = normal(h,.02)\nout ao = ao(h,.02)\nout base_color = rgb(.2,.1,.05)\nout roughness = h\nout metallic = 0\n";
+
+#[test]
+fn a_material_is_written_changed_seen_and_exported() {
+    let dir = folder("loop");
+    let work = dir.join("work");
+    let mut c = Client::new(&work);
+    assert!(c.good("look", "{}").contains("no graphs yet"));
+
+    // Nothing broken is saved.
+    let answer = c.bad(
+        "write_graph",
+        r#"{"path":"a.matdesk","source":"b=1\na=nosie(1,2)"}"#,
+    );
+    assert!(
+        answer.contains("Not saved") && answer.contains("line 2"),
+        "{answer}"
+    );
+    assert!(!work.join("a.matdesk").exists());
+    let answer = c.good(
+        "write_graph",
+        r#"{"path":"a.matdesk","source":"a=noise(1,4)|smoothstep(2,3)\nout height=a*.5"}"#,
+    );
+    assert!(
+        answer.contains("warning: line 1, a (smoothstep)"),
+        "{answer}"
+    );
+    assert!(answer.contains("Still missing for a material"));
+    assert!(
+        c.bad("look", r#"{"path":"a.matdesk"}"#)
+            .contains("still misses")
+    );
+
+    let write = format!(r#"{{"path":"set/plain.matdesk","source":"{PLAIN}"}}"#);
+    c.good("write_graph", &write);
+    let file = work.join("set/plain.matdesk");
+    let saved = fs::read_to_string(&file).unwrap();
+    assert!(c.bad("write_graph", &write).contains("replace=true"));
+    c.good(
+        "write_graph",
+        &write.replace("\"path\"", "\"replace\":true,\"path\""),
+    );
+    for (edit, reason) in [
+        (r#"[{"old":"absent","new":"x"}]"#, "occurs 0 times"),
+        (r#"[{"old":"out ","new":""}]"#, "occurs 6 times"),
+        (
+            r#"[{"old":"metallic = 0","new":"metallic = 1"},{"old":"noise(","new":"nosie("}]"#,
+            "Not saved",
+        ),
+    ] {
+        let edits = format!(r#"{{"path":"set/plain.matdesk","edits":{edit}}}"#);
+        let answer = c.bad("write_graph", &edits);
+        assert!(answer.contains(reason), "{answer}");
+        assert_eq!(fs::read_to_string(&file).unwrap(), saved);
+    }
+    c.good(
+        "write_graph",
+        r#"{"path":"set/plain.matdesk","edits":[{"old":"metallic = 0","new":"metallic = 1"}]}"#,
+    );
+    assert!(
+        c.good("look", r#"{"path":"set/plain.matdesk","view":"source"}"#)
+            .contains("metallic = 1")
+    );
+
+    // A change made by the person outside the server is seen at once.
+    let mine = fs::read_to_string(&file)
+        .unwrap()
+        .replace("level=.5", "level=.4");
+    fs::write(&file, mine).unwrap();
+    assert!(
+        c.good("look", r#"{"path":"set/plain.matdesk","view":"source"}"#)
+            .contains("level=.4")
+    );
+
+    for look in [
+        "",
+        r#","view":"sphere","size":256"#,
+        r#","view":"cube","size":128"#,
+        r#","view":"tiled","size":128"#,
+        r#","view":"steps""#,
+        r#","view":"flat","zoom":4,"center":[0,1]"#,
+        r#","step":"h","zoom":8"#,
+        r#","step":"normal","set":{"level":0.9}"#,
+    ] {
+        let answer = c.good("look", &format!(r#"{{"path":"set/plain.matdesk"{look}}}"#));
+        assert!(answer.contains(r#""type":"image","data":"iVBOR"#), "{look}");
+        assert!(answer.len() < 1_000_000);
+    }
+    for (look, reason) in [
+        (
+            r#""step":"nothing""#,
+            "no step nothing; there are h, height",
+        ),
+        (r#""zoom":3"#, "zoom works with"),
+        (r#""size":5000"#, "128 to 1024"),
+        (r#""set":{"levle":1}"#, "levle"),
+        (r#""set":{"level":"1"}"#, "parameters are numbers"),
+        (r#""veiw":"quad""#, "unknown argument veiw"),
+        (r#""view":"quad","step":"h""#, "either"),
+        (r#""center":[2,0]"#, "from 0 to 1"),
+    ] {
+        let answer = c.bad("look", &format!(r#"{{"path":"set/plain.matdesk",{look}}}"#));
+        assert!(answer.contains(reason), "{look}: {answer}");
+    }
+
+    let header = |file: &str| fs::read(work.join("exports").join(file)).unwrap()[16..26].to_vec();
+    let export = r#"{"path":"set/plain.matdesk","size":64,"height":32}"#;
+    let answer = c.good("export_maps", export);
+    assert!(answer.contains("exports/set-plain-001"), "{answer}");
+    assert_eq!(
+        header("set-plain-001/normal.png"),
+        [0, 0, 0, 64, 0, 0, 0, 32, 16, 2]
+    );
+    let first = fs::read(work.join("exports/set-plain-001/height.png")).unwrap();
+    c.good(
+        "export_maps",
+        &export
+            .replace("64", "16")
+            .replace("\"height\":32", "\"normal_bits\":8,\"set\":{\"level\":0.1}"),
+    );
+    assert_eq!(
+        header("set-plain-002/normal.png"),
+        [0, 0, 0, 16, 0, 0, 0, 16, 8, 2]
+    );
+    assert_eq!(
+        fs::read(work.join("exports/set-plain-001/height.png")).unwrap(),
+        first
+    );
+    let manifest = fs::read_to_string(work.join("exports/set-plain-001/material.json")).unwrap();
+    assert!(manifest.contains(r#""bits":16"#));
+    // A number never comes back, and an existing directory is never written into.
+    fs::remove_dir_all(work.join("exports/set-plain-001")).unwrap();
+    fs::create_dir(work.join("exports/set-plain-007")).unwrap();
+    assert!(
+        c.good("export_maps", export)
+            .contains("exports/set-plain-008")
+    );
+    assert_eq!(
+        fs::read_dir(work.join("exports/set-plain-007"))
+            .unwrap()
+            .count(),
+        0
+    );
+    assert!(
+        c.bad("export_maps", r#"{"path":"a.matdesk"}"#)
+            .contains("not a complete material")
+    );
+    let listed = c.good("look", "{}");
+    assert!(
+        listed.contains(r"a.matdesk\nexports/set-plain-002/\nexports/set-plain-007/"),
+        "{listed}"
+    );
+
+    // The picture beside the render, wider than it.
+    fs::copy(
+        work.join("exports/set-plain-002/preview.png"),
+        work.join("ref.png"),
+    )
+    .unwrap();
+    let pair = c.good(
+        "look",
+        r#"{"path":"set/plain.matdesk","view":"flat","size":128,"reference":"ref.png"}"#,
+    );
+    assert!(pair.contains("reference on the right"));
+    assert!(
+        c.bad(
+            "look",
+            r#"{"path":"set/plain.matdesk","reference":"a.matdesk"}"#
+        )
+        .contains("PNG")
+    );
+    c.close();
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn nothing_outside_the_folder_is_read_or_written() {
+    let dir = folder("jail");
+    let work = dir.join("work");
+    let secret = "graph Secret(); out height = .123";
+    fs::write(dir.join("secret.matdesk"), secret).unwrap();
+    fs::create_dir(dir.join("elsewhere")).unwrap();
+    fs::write(work.join("ok.matdesk"), "graph Ok(); out height = .5").unwrap();
+    let mut c = Client::new(&work);
+    let outside = dir.join("secret.matdesk").display().to_string();
+    for path in [
+        "../secret.matdesk",
+        "./../secret.matdesk",
+        "sub/../../secret.matdesk",
+        &outside,
+        "",
+        ".",
+        "/",
+        "..",
+        ".hidden.matdesk",
+        ".git/x.matdesk",
+        "a/",
+        "x\\\\..\\\\y.matdesk",
+        "C:x.matdesk",
+        "a\\u0000b.matdesk",
+        "a\\nb.matdesk",
+        "x.txt",
+        ".matdesk",
+    ] {
+        for (tool, rest) in [
+            ("look", ""),
+            ("look", r#","view":"source""#),
+            ("export_maps", r#","size":16"#),
+            ("write_graph", r#","source":"a=1""#),
+            ("write_graph", r#","source":"a=1","replace":true"#),
+            ("write_graph", r#","edits":[{"old":"a","new":"b"}]"#),
+        ] {
+            let answer = c.bad(tool, &format!(r#"{{"path":"{path}"{rest}}}"#));
+            assert!(!answer.contains(".123"), "{path}: {answer}");
+        }
+        assert!(
+            !c.bad(
+                "look",
+                &format!(r#"{{"path":"ok.matdesk","step":"height","reference":"{path}"}}"#)
+            )
+            .contains("iVBOR")
+        );
+    }
+    // Imports: present, missing and forbidden files give the same answer.
+    let import = |c: &mut Client, name: &str| {
+        c.bad(
+            "write_graph",
+            &format!(r#"{{"path":"i.matdesk","source":"graph I()\nimport \"{name}\"\nout a=1"}}"#),
+        )
+    };
+    let present = import(&mut c, "../secret.matdesk");
+    let missing = import(&mut c, "../nothing.matdesk");
+    assert!(present.contains("no such graph in the folder"), "{present}");
+    assert_eq!(present.replace("secret", "nothing"), missing);
+    assert!(!present.contains(&dir.display().to_string()));
+    c.good("write_graph", r#"{"path":"sub/i.matdesk","source":"graph I()\nimport \"../ok.matdesk\"\nout height=@Ok()"}"#);
+    // A file that appears later with a forbidden import is refused as well.
+    fs::write(
+        work.join("late.matdesk"),
+        "graph L()\nimport \"../secret.matdesk\"\nout height=@Secret()",
+    )
+    .unwrap();
+    assert!(
+        c.bad("look", r#"{"path":"late.matdesk","step":"height"}"#)
+            .contains("no such graph")
+    );
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::symlink;
+        symlink(dir.join("secret.matdesk"), work.join("link.matdesk")).unwrap();
+        symlink(dir.join("elsewhere"), work.join("away")).unwrap();
+        symlink(dir.join("elsewhere"), work.join("exports")).unwrap();
+        symlink(dir.join("new.matdesk"), work.join("dangling.matdesk")).unwrap();
+        symlink(work.join("ok.matdesk"), work.join("inner.matdesk")).unwrap();
+        for call in [
+            r#""path":"link.matdesk","source":"a=1","replace":true"#,
+            r#""path":"dangling.matdesk","source":"a=1","replace":true"#,
+            r#""path":"away/x.matdesk","source":"a=1""#,
+            r#""path":"away/deep/x.matdesk","source":"a=1""#,
+        ] {
+            c.bad("write_graph", &format!("{{{call}}}"));
+        }
+        for path in ["link.matdesk", "dangling.matdesk"] {
+            assert!(
+                !c.bad("look", &format!(r#"{{"path":"{path}","view":"source"}}"#))
+                    .contains(".123")
+            );
+        }
+        assert!(import(&mut c, "link.matdesk").contains("no such graph"));
+        c.good("look", r#"{"path":"inner.matdesk","view":"source"}"#);
+        c.good(
+            "write_graph",
+            &format!(r#"{{"path":"plain.matdesk","source":"{PLAIN}"}}"#),
+        );
+        c.bad("export_maps", r#"{"path":"plain.matdesk","size":16}"#);
+        assert_eq!(fs::read_dir(dir.join("elsewhere")).unwrap().count(), 0);
+        assert!(!dir.join("new.matdesk").exists());
+    }
+    assert_eq!(
+        fs::read_to_string(dir.join("secret.matdesk")).unwrap(),
+        secret
+    );
+    c.close();
+    let mut outside: Vec<_> = fs::read_dir(&dir)
+        .unwrap()
+        .map(|e| e.unwrap().file_name())
+        .collect();
+    outside.sort();
+    assert_eq!(outside, ["elsewhere", "secret.matdesk", "work"]);
+    let stray = fs::read_dir(&work).unwrap().filter(|e| {
+        e.as_ref()
+            .unwrap()
+            .file_name()
+            .to_string_lossy()
+            .starts_with('.')
+    });
+    assert_eq!(stray.count(), 0);
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn a_bad_folder_or_option_is_refused_at_the_start() {
+    let run = |args: &[&str]| {
+        let out = Command::new(env!("CARGO_BIN_EXE_matdesk"))
+            .args(args)
+            .stdin(Stdio::null())
+            .output()
+            .unwrap();
+        assert!(out.stdout.is_empty());
+        out.status.success()
+    };
+    let dir = std::env::temp_dir();
+    let dir = dir.to_str().unwrap();
+    assert!(run(&["--mcp", dir]));
+    assert!(run(&["--mcp", dir, "--threads", "2"]));
+    assert!(!run(&["--mcp"]));
+    assert!(!run(&["--mcp", "/no/such/folder"]));
+    assert!(!run(&["--mcp", dir, "--watch"]));
+    assert!(!run(&["--mcp", dir, "--normal16"]));
+}

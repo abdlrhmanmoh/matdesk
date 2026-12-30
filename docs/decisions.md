@@ -5,7 +5,11 @@ This file records decisions that are not already fixed by the research snapshots
 ## Research snapshots and MCP
 
 - `docs/research/` is read-only reference material: inventory data, prior-art comparisons and proposed contracts. Illustrative syntax and `eval`/`inspect`/`tx`/`export` or MCP-style protocol tables in [design.md](research/design.md) are research directions, not a parser, server or compatibility promise.
-- Matdesk currently ships a Rust library and a file/stdin CLI. A compact CPU-only stdio MCP server and its protocol remain **deferred** (matching [AGENTS.md](../AGENTS.md)); the roadmap lists that direction as future work, not as an available feature. No MCP server, network listener, daemon or durable revision store exists in this tree.
+- `matdesk --mcp FOLDER` is the shipped [agent server](mcp.md). It follows its own small design, not those tables: four tools, graph files as the only state, one folder, stdio only. There is no network listener, daemon or revision store.
+- Every call reads its graph again and uses a fresh session, so results and warnings never depend on earlier calls and hand edits count at once. A cold preview takes a fraction of a second, which is worth less than that.
+- JSON is read and written by `src/mcp/json.rs` to keep the single dependency. Numbers stay as written, since seeds exceed what a float holds.
+- `Session::load_within` confines a graph and its imports to a directory. Missing and forbidden files give the same error.
+- Exports from agents use 16-bit normals. The command line keeps 8 bits by default.
 
 ## Cache scope
 
