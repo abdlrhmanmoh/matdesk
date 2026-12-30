@@ -1,4 +1,4 @@
-# Plain weave. Each repeat contains two crossings per axis. Repeats 1..64; fuzz 0..1 suggested.
+# Plain weave; Cloth is the natural-looking successor. Each repeat contains two crossings per axis. Repeats 1..64; fuzz 0..1 suggested.
 matdesk 1
 graph Fabric(
   seed: int = 61 "Fiber variation",
