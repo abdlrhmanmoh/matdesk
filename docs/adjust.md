@@ -71,6 +71,10 @@ target/release/matdesk examples/channel_levels.matdesk graded 384 256 target/gra
 
 Only red changes in this [example](../examples/channel_levels.matdesk); the original height and normal are reusable.
 
+## Three-stop palettes
+
+Import [Palette](../examples/materials/palette.matdesk) and use `tone | @Palette(shadow=dark,middle=mid,light=pale,pivot=.4,ease=.6)` with three linear color fields. The middle stop must lie strictly between 0 and 1. At ease 0 the result follows the existing linear gradient; at 1 each interval uses smoothstep, keeping all three swatches fixed. Use `srgb` for byte swatches or `rgb` for already-linear components. [Swatches](../examples/palettes.matdesk) renders the two settings in the top and bottom halves of `comparison`.
+
 ## Blend modes
 
 `blend_mode(a,b,mask,mode)` accepts either two `Gray` fields or two `Color` fields with a `Gray` mask. It preserves the input kind and rejects mixed kinds or a non-gray mask. The mask is clamped to `[0,1]`; output is `a` when the mask is `0`, the blended value when `1`, and linear interpolation between them otherwise.
