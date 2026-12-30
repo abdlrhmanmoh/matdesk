@@ -99,7 +99,14 @@ impl Node {
             } => vec![*black, *white, *gamma],
             DirectionalBlur {
                 radius, degrees, ..
+            }
+            | Smear {
+                plan: crate::Smear {
+                    radius, degrees, ..
+                },
+                ..
             } => vec![*radius, *degrees],
+            Extend { plan, .. } => vec![plan.length, plan.degrees],
             FlowWarp { amount, .. } => vec![*amount],
             Blur { sigma, .. } => vec![*sigma],
             Warp { amount, .. } | SlopeWarp { amount, .. } => vec![*amount],
@@ -540,11 +547,27 @@ impl Node {
                 degrees,
                 samples,
                 ..
+            }
+            | Smear {
+                plan:
+                    crate::Smear {
+                        radius,
+                        degrees,
+                        samples,
+                        ..
+                    },
+                ..
             } if !crate::constraints::LINE_RADIUS.contains(radius as f64)
                 || !DEGREES.contains(degrees as f64)
                 || !crate::constraints::LINE_SAMPLES.contains(samples as f64) =>
             {
                 "directional_blur: radius 0..=0.25, degrees 0..=360, samples 1..=32"
+            }
+            Extend { plan, .. }
+                if !crate::constraints::EXTEND_LENGTH.contains(plan.length as f64)
+                    || !DEGREES.contains(plan.degrees as f64) =>
+            {
+                "extend: length 0..=2, degrees 0..=360"
             }
             FlowWarp { steps, .. } if !crate::constraints::FLOW_STEPS.contains(steps as f64) => {
                 "flow_warp steps 1..=32"

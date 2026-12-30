@@ -131,6 +131,7 @@ impl Node {
             | Self::SlopeBlur { resample, .. }
             | Self::SlopeExtrema { resample, .. }
             | Self::DirectionalBlur { resample, .. }
+            | Self::Smear { resample, .. }
             | Self::PixelProcessor { resample, .. }
             | Self::RegionMap { resample, .. } => Some(*resample),
             _ => None,
