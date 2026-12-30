@@ -37,7 +37,7 @@ Fields are row-major finite f32 grayscale. Arithmetic runs in f64 and casts back
 
 ## Adjustments
 
-- `quantize(input,steps)` clamps to `[0,1]` and snaps to `steps` evenly spaced levels via `round(x*(steps-1))/(steps-1)`. `steps` must be `2..=1024`.
+- `quantize(input,steps)` clamps to `[0,1]` and snaps to `steps` evenly spaced levels via `round(x*(steps-1))/(steps-1)`. `steps` must be `2..=1024`. `soft=.2` lets a fifth of every step rise smoothly, which keeps terraces and ledges from showing jagged edges; the flats stay flat. A color snaps channel by channel in its sRGB form, so that the steps look even.
 - `auto_levels(input)` stretches the field's global minimum and maximum to `[0,1]`. A constant field has no range and returns `0` everywhere.
 - `histogram_range(input,low,high)` clamps `(input-low)/(high-low)` to `[0,1]`; validation requires `low < high`.
 - `histogram_select(input,position,width)` returns a triangular band centered at `position` with full base width `width`: `max(0, 1 - 2*|input-position|/width)`. Width must be nonnegative; width `0` tests exact equality (`1` if `input == position`, else `0`).

@@ -115,6 +115,12 @@ pub(crate) const LINE_SAMPLES: NumberRange = NumberRange::between(1., 32.);
 pub(crate) const FLOW_STEPS: NumberRange = NumberRange::between(1., 32.);
 pub(crate) const SLOPE_RADIUS: NumberRange = NumberRange::between(0., 0.25);
 pub(crate) const RELIEF_RADIUS: NumberRange = NumberRange::between(0.0001, 0.25);
+/// 0 stands for the usual number of each outline.
+pub(crate) const SHAPE_SIDES: NumberRange = NumberRange::between(0., 64.);
+pub(crate) const SHAPE_SIZE: NumberRange = NumberRange::between(0.001, 16.);
+pub(crate) const SHAPE_INNER: NumberRange = NumberRange::between(0.02, 1.);
+pub(crate) const SHAPE_HOLLOW: NumberRange = NumberRange::between(0., 0.99);
+pub(crate) const CUBE_TILT: NumberRange = NumberRange::between(-90., 90.);
 pub(crate) const EXTEND_LENGTH: NumberRange = NumberRange::between(0., 2.);
 pub(crate) const STREAK_LENGTH: NumberRange = NumberRange::between(0.0001, 1.);
 pub(crate) const EDGE_WIDTH: NumberRange = NumberRange::between(1., 32.);

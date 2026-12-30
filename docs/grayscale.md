@@ -11,6 +11,7 @@ printf 'a=circle(.5,.5,.34) | levels(-.02,.02,1) | invert()\n' | target/release/
 
 The [compact syntax](incremental.md) still applies. Optional labels can be supplied in any order. Pipes supply the first field argument, e.g. `clay | blur(.004)` is `blur(clay,.004)`. Scalar parameters are literals. Coordinates are fractions of one tile, right and down from top left. A UV circle on a rectangular raster appears elliptical in square pixels. All operations sample at texel centers.
 
+- [`shape` and `cube`](shapes.md) draw filled shapes with relief.
 - `circle(x,y,radius)` and `rounded_box(x,y,width,height,radius)` return signed UV distance to the nearest repeated shape (negative inside), not a mask. Centers wrap. Circle radius and full box dimensions must be positive; box rounding is 0 through half the shorter side. Overlapping copies use minimum distance, not distance to the boundary of their union.
 - `fbm(seed,x,y,octaves)` averages periodic value noise with weights 1, ½, ¼, … normalized by their sum. Each layer doubles both positive integer lattice periods and increments the u64 seed with wrapping. Use 1–16 layers; all periods must fit u32.
 - `levels(input,black,white,gamma)` clamps `(input-black)/(white-black)` to 0–1 and raises to `1/gamma`. White must exceed black and gamma must be positive.
