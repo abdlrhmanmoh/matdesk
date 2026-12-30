@@ -35,6 +35,7 @@ pub use pbr::{Kind, RgbField, linear_to_srgb, shade, srgb_to_linear};
 pub use precision::Depth;
 pub use region::{RegionStatistic, Regions};
 mod scatter;
+mod seam;
 mod session;
 mod steps;
 mod stone;

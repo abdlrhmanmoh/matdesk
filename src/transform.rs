@@ -245,10 +245,11 @@ pub(crate) fn evaluate(node: &Node, w: u32, h: u32, run: &Run) -> Result<Value, 
         });
     }
     let (input, map) = map_for(node);
+    let [du, dv] = run.origin;
     lookup(run, input, w, h, filter, |i| {
         map.apply(
-            ((i % w as usize) as f64 + 0.5) / w as f64,
-            ((i / w as usize) as f64 + 0.5) / h as f64,
+            ((i % w as usize) as f64 + 0.5) / w as f64 + du,
+            ((i / w as usize) as f64 + 0.5) / h as f64 + dv,
         )
     })
 }
