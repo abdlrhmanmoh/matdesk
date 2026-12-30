@@ -1,6 +1,17 @@
 # Oiled oak. Board edges and growth bands stay fixed when the stain changes.
 matdesk 1
-graph Oak(seed=71, rows=7, pieces=2, vertical=0, rings=14, knots=.74, gap=.014, stain=.32, polish=.55, aspect=1)
+graph Oak(
+  seed: int = 71 "Grain and knot variation; the saw cuts stay",
+  rows: int 1..64 = 7 "Board rows per tile",
+  pieces: int 1..32 = 2 "Boards along each row",
+  vertical: int 0..1 = 0 "1 turns the boards upright",
+  rings: number 1..64 = 14 "Growth bands per board width; 8 to 18 looks natural",
+  knots: number 0..1 = .74 "How many boards have knots, and how strong",
+  gap: number 0...5 = .014 "Open joint in board widths",
+  stain: number 0..1 = .32 "Dark stain, color only",
+  polish: number 0..1 = .55 "Higher is glossier",
+  aspect: number .01..100 = 1 "Physical width divided by height"
+)
 import "../materials/oak_grain.matdesk"
 import "../materials/palette.matdesk"
 import "../materials/channel_levels.matdesk"

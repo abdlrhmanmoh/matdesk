@@ -1,6 +1,7 @@
 //! Process-wide searchable DSL index. No filesystem access or texture evaluation.
 use crate::{
-    ArgInfo, NodeInfo, NumberRange, Session, builtin, bundled::GENERATORS, catalog, catalog::Op,
+    ArgInfo, NodeInfo, NumberRange, ParameterKind, Session, builtin, bundled::GENERATORS, catalog,
+    catalog::Op, json, parameter,
 };
 use std::sync::LazyLock;
 
@@ -18,6 +19,8 @@ pub struct Input {
     pub default: Option<&'static str>,
     /// Bounds enforced for this numeric argument, when constrained.
     pub range: Option<NumberRange>,
+    /// What a graph parameter does; native arguments are covered by the summary.
+    pub description: &'static str,
 }
 
 #[derive(Debug)]
@@ -99,7 +102,45 @@ impl Entry {
         if !self.rules.is_empty() {
             writeln!(out, "Rules: {}", self.rules).expect("string write");
         }
+        for input in self.inputs.iter().filter(|i| !i.description.is_empty()) {
+            writeln!(out, "  {}: {}", input.name, input.description).expect("string write");
+        }
         writeln!(out, "{}", self.example).expect("string write");
+        out
+    }
+    /// The same facts as one JSON object with a fixed field order. `repeat` lists the
+    /// arguments of a trailing group; defaults are DSL text.
+    pub fn to_json(&self) -> String {
+        let mut out = String::from("{\"name\":");
+        json::string(&mut out, self.name);
+        for (key, value) in [
+            (
+                "origin",
+                match self.origin {
+                    Origin::Builtin => "builtin",
+                    Origin::Catalog => "catalog",
+                    Origin::Graph => "graph",
+                },
+            ),
+            ("category", self.category),
+            ("summary", self.summary),
+            ("output", &self.output),
+        ] {
+            out.push_str(&format!(",\"{key}\":"));
+            json::string(&mut out, value);
+        }
+        for (key, inputs) in [("parameters", &self.inputs), ("repeat", &self.repeat)] {
+            out.push_str(&format!(",\"{key}\":"));
+            json::array(&mut out, inputs, |out, i| {
+                parameter::write_json(out, i.name, Some(i.kind), i.range, i.default, i.description);
+            });
+        }
+        out.push_str(&format!(",\"min_repeat\":{}", self.min_repeat));
+        for (key, value) in [("rules", self.rules), ("example", &self.example)] {
+            out.push_str(&format!(",\"{key}\":"));
+            json::string(&mut out, value);
+        }
+        out.push('}');
         out
     }
 }
@@ -119,6 +160,7 @@ fn entry(origin: Origin, op: &'static Op) -> Entry {
         default: arg.default,
         kind: arg.accepts,
         range: arg.range,
+        description: "",
     };
     Entry {
         name,
@@ -161,16 +203,17 @@ static INDEX: LazyLock<Vec<Entry>> = LazyLock::new(|| {
                 .unwrap()
                 .trim_start_matches("# "),
             inputs: def
-                .defaults
+                .parameters
                 .iter()
-                .map(|(key, value)| Input {
-                    name: key,
-                    default: Some(value),
-                    kind: match key.as_str() {
-                        "seed" | "scale" | "repeats" => "integer",
+                .map(|p| Input {
+                    name: &p.name,
+                    default: Some(&p.default),
+                    kind: match p.kind {
+                        Some(ParameterKind::Integer) => "integer",
                         _ => "number",
                     },
-                    range: None,
+                    range: p.range,
+                    description: &p.description,
                 })
                 .collect(),
             repeat: vec![],

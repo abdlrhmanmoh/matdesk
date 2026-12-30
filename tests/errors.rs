@@ -36,7 +36,20 @@ fn edits_name_the_binding_operation_and_line() {
         ("a=1;\na=2", "a", "", 2, "Duplicate"),
         ("a=1\nb=c", "b", "", 2, "Unknown"),
         ("a=1\nb=c\nc=b", "b", "", 2, "Cycle"),
-        ("a=1\nb=@Dirt(seed=2.5)", "b", "@Dirt", 2, "b#patches"),
+        (
+            "a=1\nb=@Dirt(seed=2.5)",
+            "b",
+            "@Dirt",
+            2,
+            "seed=2.5: expected integer",
+        ),
+        (
+            "graph G()\nlocal Row(n=2)\nout v=noise(1,$n)\nend\nout b=@Row(n=2.5)",
+            "b",
+            "@Row",
+            5,
+            "b#v",
+        ),
     ] {
         let error = Session::default().apply(source).unwrap_err();
         let e = node(&error);
