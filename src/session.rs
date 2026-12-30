@@ -137,6 +137,10 @@ impl Session {
     ) -> Result<(), Error> {
         self.replace_with_parameters(Arc::new(Definition::inline(source)?), edits)
     }
+    /// Change parameters of the loaded document, keeping what does not depend on them.
+    pub fn set_parameters(&mut self, edits: &[(String, String)]) -> Result<(), Error> {
+        self.replace_with_parameters(Arc::clone(&self.definition), edits)
+    }
     fn replace_with_parameters(
         &mut self,
         mut definition: Arc<Definition>,

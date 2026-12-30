@@ -4,7 +4,7 @@ use crate::{Options, Result, encode, iteration::Image as Picture, write};
 use matdesk::{
     Depth, ErrorReport, Light, NumberRange, Session, discovery,
     export::{self, Depths, Format, Image, Layout, Pack, Request, Target},
-    inspect::{MAPS, Material, Relief, View},
+    inspect::{MAPS, Relief},
 };
 use png::{BitDepth, ColorType, Compression};
 use std::{
@@ -17,10 +17,14 @@ use std::{
     sync::{LazyLock, Mutex, mpsc},
 };
 
+mod figures;
 mod folder;
 mod json;
+mod shot;
+mod variants;
 use folder::Folder;
 use json::{Value, object};
+use shot::Shot;
 
 /// The revision without a handshake. Every request names its version.
 const CURRENT: &str = "2026-07-28";
@@ -496,16 +500,22 @@ impl Server {
             }
         };
         let light = match args.text("light")? {
-            None => Light::Front,
+            None => None,
             Some(name) if step.is_none() && view != "steps" => {
-                Light::parse(name).ok_or("light is front or behind")?
+                Some(Light::parse(name).ok_or("light is front or behind")?)
             }
             Some(_) => return Err("light works with a view of the material".into()),
         };
         let displacement = relief("displacement", Relief::SCALE)?;
         let detail = relief("detail", Relief::DETAIL)?;
         let center = args.center()?;
-        let size = args.size("size", 128, 1024)?.unwrap_or(512);
+        let size = args.size("size", 128, 1024)?;
+        // Several pictures share the space.
+        let size = size.unwrap_or(if args.get("variants").is_some() {
+            960
+        } else {
+            512
+        });
         let mut session = match self.folder.file(path) {
             Err(_) if MATERIALS.iter().any(|(m, _)| *m == library(path)) => {
                 show_ready(library(path), &args.set()?)?
@@ -519,84 +529,38 @@ impl Server {
         // Zooming renders the whole tile finer and cuts out the part.
         let wanted = ((f64::from(size) * zoom).round() as u32).min(4096);
         let fine = wanted.min(affordable.max(size));
-        let cut = (f64::from(fine) / zoom).round() as u32;
-        let image = if let Some(step) = step {
-            let found = steps.steps.iter().find(|s| s.name == step);
-            let found = found.ok_or_else(|| {
-                let names: Vec<_> = steps.steps.iter().map(|s| s.name.as_str()).collect();
-                format!("no step {step}; there are {}", names.join(", "))
-            })?;
-            text += &format!("{step}, {:?}", found.kind);
-            if let Some(depth) = found.depth {
-                text += &format!(", {}-bit", depth.bits());
+        let shot = Shot {
+            view,
+            step,
+            light,
+            displacement,
+            detail,
+            zoom,
+            center,
+            affordable,
+        };
+        let mut subject = None;
+        let image = if let Some(names) = args.get("variants") {
+            if view == "steps" {
+                return Err("variants work with step or with a view of the material".into());
             }
-            if let Some([low, mean, high]) = found.values {
-                text += &format!(", {low:.3} to {high:.3}, mean {mean:.3}");
-            }
-            let run = session.evaluate_outputs(&[step], fine, fine)?;
-            crop(color(export::display(&run, step)?), [cut; 2], center)
-        } else if view == "steps" {
+            let variants = variants::Variants::parse(names)?;
+            let (image, notes) = variants.sheet(&mut session, shot, size)?;
+            text += &notes;
+            return self.finish(args, image, None, text, &[]);
+        } else if view == "steps" && step.is_none() {
             text += "Every step, in the order of the text. A colored frame marks a warning. Steps with little contrast are stretched to black and white; the caption gives the real range.";
             let tile = (size / 4).clamp(96, 256);
             let sheet = session.steps(tile, tile)?.sheet();
             sheet.ok_or("no step has a picture")?
         } else {
-            let missing = missing(&steps);
-            if !missing.is_empty() {
-                return Err(format!(
-                    "the material still misses {missing}. Look at one step or at view=steps meanwhile"
-                )
-                .into());
-            }
-            let shape = match view {
-                "quad" => Some((View::Quad, size / 2)),
-                "sphere" => Some((View::Sphere, size)),
-                "cube" => Some((View::Cube, size)),
-                "tiled" => Some((View::Tiled, size)),
-                "flat" => None,
-                _ => return Err("view is quad, sphere, cube, flat, tiled, steps or source".into()),
-            };
-            text += &match view {
-                "quad" => "Sphere, cube, tilted plane and the tile repeated.".to_owned(),
-                view => format!("View {view}."),
-            };
-            // A curved surface needs more detail than its panel has pixels.
-            let texels = match shape {
-                Some(_) => [2 * size; 2],
-                None => session.surface().map_or([fine; 2], |s| s.picture(fine)),
-            };
-            let maps = session.maps();
-            if maps.contains(&"transmission") && args.text("light")?.is_none() {
-                text += " Lit from the front, over a checkered board that is not in the maps. light=behind shows the glass against a bright sky.";
-            }
-            let ior = session.volume().ior;
-            let mut relief = session.relief();
-            relief.scale = displacement.unwrap_or(relief.scale);
-            relief.detail = detail.unwrap_or(relief.detail);
-            let run = session.evaluate_outputs(&maps, texels[0], texels[1])?;
-            if let Some((kind, panel)) = shape {
-                let material = Material::new(&run)?
-                    .with_ior(ior)
-                    .with_relief(relief)
-                    .with_light(light);
-                let bytes = material.render_rect(kind, [panel; 2], kind.camera())?;
-                let side = if kind == View::Quad { 2 * panel } else { panel };
-                Image {
-                    dimensions: [side; 2],
-                    format: Format::Rgb8,
-                    bytes,
-                }
-            } else {
-                let part = texels.map(|n| (f64::from(n) / zoom).round() as u32);
-                crop(
-                    export::Material::new(&run)?
-                        .with_ior(ior)
-                        .with_light(light)
-                        .preview(),
-                    part,
-                    center,
-                )
-            }
+            let taken = shot.take(&mut session, &steps, size, fine)?;
+            text += &format!("{}\n{}", taken.text, taken.figures);
+            subject = Some(match taken.subject {
+                Some(map) => ("base_color", map),
+                None => ("yours", taken.image.clone()),
+            });
+            taken.image
         };
         if fine < wanted {
             text += &format!(
@@ -608,19 +572,37 @@ impl Server {
                 " Zoomed {zoom} times around {center:?}, at the detail of a {fine} pixel map."
             );
         }
+        self.finish(args, image, subject, text, &steps.warnings)
+    }
+
+    /// Put the reference beside a picture and make it small enough to send.
+    fn finish(
+        &self,
+        args: &Arguments,
+        image: Image,
+        subject: Option<(&str, Image)>,
+        mut text: String,
+        warnings: &[matdesk::Warning],
+    ) -> Result<Answer> {
         let image = match args.text("reference")? {
             None => image,
             Some(name) => {
-                text += " Yours is on the left, the reference on the right.";
-                beside(image, &self.reference(name)?)
+                let reference = self.reference(name)?;
+                text += "\nYours is on the left, the reference on the right.\n";
+                if let Some((name, subject)) = subject {
+                    text += &figures::against(name, &subject, &reference);
+                }
+                beside(image, &reference)
             }
         };
-        text += "\n";
-        for warning in &steps.warnings {
+        if !text.ends_with('\n') {
+            text += "\n";
+        }
+        for warning in warnings {
             text += &format!("warning: {warning}\n");
         }
         let full = image.dimensions;
-        let (png, shown) = small_enough(image)?;
+        let (png, shown) = small_enough(&image)?;
         if shown != full {
             text += &format!(
                 "Reduced from {}x{} to {}x{} because results have a size limit.\n",
@@ -636,8 +618,7 @@ impl Server {
     fn reference(&self, name: &str) -> Result<Picture> {
         let file = self.folder.file(name)?;
         Picture::read(&file).map_err(|e| {
-            format!("reference {name}: {e}. References are opaque PNG files; convert others first")
-                .into()
+            format!("reference {name}: {e}. References are opaque PNG or JPEG files").into()
         })
     }
 
@@ -1055,22 +1036,27 @@ impl<'a> Arguments<'a> {
             None => Ok(vec![]),
             Some(Value::Object(members)) => members
                 .iter()
-                .map(|(key, value)| match value {
-                    Value::Number(text) => Ok((key.clone(), text.clone())),
-                    Value::String(text) if text.contains('(') => Ok((key.clone(), text.clone())),
-                    // In quotes, so that a number written as text stays a mistake.
-                    Value::String(text) => {
-                        let text = text.replace('"', "\\\"").replace('\n', "\\n");
-                        Ok((key.clone(), format!("\"{text}\"")))
-                    }
-                    _ => Err(format!(
-                        "set {key}: expected a number, a color such as \"srgb(180,105,75)\", or words"
-                    )
-                    .into()),
-                })
+                .map(|(key, value)| Ok((key.clone(), setting("set", key, value)?)))
                 .collect(),
             Some(_) => Err("set is an object of parameter values".into()),
         }
+    }
+}
+
+/// A parameter value as the graph language writes it.
+fn setting(argument: &str, key: &str, value: &Value) -> Result<String> {
+    match value {
+        Value::Number(text) => Ok(text.clone()),
+        Value::String(text) if text.contains('(') => Ok(text.clone()),
+        // In quotes, so that a number written as text stays a mistake.
+        Value::String(text) => {
+            let text = text.replace('"', "\\\"").replace('\n', "\\n");
+            Ok(format!("\"{text}\""))
+        }
+        _ => Err(format!(
+            "{argument} {key}: expected a number, a color such as \"srgb(180,105,75)\", or words"
+        )
+        .into()),
     }
 }
 
@@ -1463,7 +1449,7 @@ fn beside(image: Image, reference: &Picture) -> Image {
 }
 
 /// PNG below the size limit, reduced as little as that takes.
-fn small_enough(image: Image) -> Result<(Vec<u8>, [u32; 2])> {
+fn small_enough(image: &Image) -> Result<(Vec<u8>, [u32; 2])> {
     let [w, h] = image.dimensions.map(|n| n as usize);
     let mut scale = 1f64;
     loop {
@@ -1559,7 +1545,7 @@ fn crops_wrap_and_pictures_shrink_to_fit() {
         format: Format::Rgb8,
         bytes: (0..700 * 500 * 3).map(|_| noise()).collect(),
     };
-    let (png, [w, h]) = small_enough(image).unwrap();
+    let (png, [w, h]) = small_enough(&image).unwrap();
     assert!(
         (450..600).contains(&w) && (320..430).contains(&h),
         "{w}x{h}"

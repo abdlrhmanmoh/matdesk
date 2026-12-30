@@ -4,7 +4,7 @@ use ::png::{BitDepth, ColorType, Decoder, Transformations};
 use std::{
     collections::BTreeMap,
     fs,
-    io::BufReader,
+    io::{BufReader, Read as _},
     path::{Path, PathBuf},
     time::{Duration, SystemTime},
 };
@@ -139,6 +139,15 @@ pub struct Image {
 }
 impl Image {
     pub fn read(path: &Path) -> Result<Self> {
+        let mut start = [0; 3];
+        if fs::File::open(path)?.read(&mut start)? == 3 && start == [0xff, 0xd8, 0xff] {
+            let ([w, h], rgb) = matdesk::decode_jpeg(&fs::read(path)?)?;
+            return Ok(Self {
+                w: w as usize,
+                h: h as usize,
+                rgb,
+            });
+        }
         let mut decoder = Decoder::new(BufReader::new(fs::File::open(path)?));
         decoder.set_transformations(Transformations::normalize_to_color8());
         let mut reader = decoder.read_info()?;
