@@ -7,18 +7,16 @@ graph LimestonePaving(
   veins: number 0..1 = .5 "Brown veins and fossils",
   polish: number 0..1 = .45 "Shine",
   color_variation: number 0..1 = .5 "Difference between pieces",
-  dirt: number 0..1 = .75 "Dark joints"
+  dirt: number 0..1 = .75 "Dark joints",
+  rock_dark: color = srgb(172,150,112) "Rock, dark",
+  rock_mid: color = srgb(184,164,124) "Rock, mid",
+  rock_light: color = srgb(204,188,150) "Rock, light",
+  fossil_color: color = srgb(222,204,164) "Fossil",
+  vein_color: color = srgb(116,94,62) "Vein",
+  grain_color: color = srgb(154,126,82) "Grain",
+  joint_color: color = srgb(112,88,56) "Joint"
 )
 surface(width=2,height=2,depth=.004)
-# Colors
-rock_dark = srgb(172,150,112)
-rock_mid = srgb(184,164,124)
-rock_light = srgb(204,188,150)
-fossil_color = srgb(222,204,164)
-vein_color = srgb(116,94,62)
-grain_color = srgb(154,126,82)
-joint_color = srgb(112,88,56)
-
 p = @Planks(seed=$seed,rows=$rows,pieces=$pieces,joint=.008)
 ox = u()+random(p.id,1,$seed)
 oy = v()+random(p.id,2,$seed)

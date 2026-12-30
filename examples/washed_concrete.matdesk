@@ -8,20 +8,18 @@ graph WashedConcrete(
   relief: number 0..1 = .25 "How far stones stand out",
   color_variation: number 0..1 = .9 "Odd pale, orange and dark stones",
   stains: number 0..1 = .4 "Damp and darker patches",
-  roughness: number 0..1 = .6 "Overall roughness"
+  roughness: number 0..1 = .6 "Overall roughness",
+  cement_dark: color = srgb(84,76,62) "Cement, dark",
+  cement_light: color = srgb(136,125,106) "Cement, light",
+  stone_dark: color = srgb(72,64,52) "Stone, dark",
+  stone_mid: color = srgb(108,95,77) "Stone, mid",
+  stone_light: color = srgb(140,126,105) "Stone, light",
+  stone_white: color = srgb(214,203,180) "Stone, white",
+  stone_orange: color = srgb(178,132,76) "Stone, orange",
+  stone_slate: color = srgb(62,64,66) "Stone, slate",
+  stain_color: color = srgb(66,58,46) "Stain"
 )
 surface(width=.5,height=.5,depth=.004)
-# Colors
-cement_dark = srgb(84,76,62)
-cement_light = srgb(136,125,106)
-stone_dark = srgb(72,64,52)
-stone_mid = srgb(108,95,77)
-stone_light = srgb(140,126,105)
-stone_white = srgb(214,203,180)
-stone_orange = srgb(178,132,76)
-stone_slate = srgb(62,64,66)
-stain_color = srgb(66,58,46)
-
 s = @FlushStones(seed=$seed,scale=$scale,density=$density,covered=$covered,relief=$relief)
 grain = fractal(3,240,octaves=3,roughness=.9)-.5
 sand = fractal(5,110,octaves=5,roughness=.75)-.5

@@ -5,17 +5,15 @@ graph SaddleLeather(
   stretch: number 0..1 = .6 "Bands where the skin was pulled",
   color_variation: number 0..1 = .5 "Lighter and darker areas",
   wear: number 0..1 = 0 "Rubbed pale on the raised skin",
-  polish: number 0..1 = .4 "Shine"
+  polish: number 0..1 = .4 "Shine",
+  hide_dark: color = srgb(60,32,10) "Hide, dark",
+  hide_mid: color = srgb(80,44,16) "Hide, mid",
+  hide_light: color = srgb(102,60,25) "Hide, light",
+  crease_closed: color = srgb(70,37,10) "Crease, closed",
+  crease_open: color = srgb(136,90,46) "Crease, open",
+  rubbed_color: color = srgb(150,102,56) "Rubbed"
 )
 surface(width=.3,height=.3,depth=.0007)
-# Colors
-hide_dark = srgb(60,32,10)
-hide_mid = srgb(80,44,16)
-hide_light = srgb(102,60,25)
-crease_closed = srgb(70,37,10)
-crease_open = srgb(136,90,46)
-rubbed_color = srgb(150,102,56)
-
 # Small upright pebbles between short creases; bands of skin are pulled open further.
 bendx = fractal($seed,16,octaves=4)-.5
 bendy = fractal($seed,17,octaves=4)-.5

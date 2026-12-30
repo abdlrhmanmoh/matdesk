@@ -9,21 +9,19 @@ graph StainedGlass(
   streaks: number 0..1 = .5 "Swirls of darker color inside a pane",
   waves: number 0..1 = .6 "Unevenness of hand-made glass",
   bubbles: int 0..4096 = 120 "Air bubbles",
-  soot: number 0..1 = .5 "Dirt along the lead"
+  soot: number 0..1 = .5 "Dirt along the lead",
+  glass_red: color = srgb(196,30,34) "Glass, red",
+  glass_amber: color = srgb(240,160,30) "Glass, amber",
+  glass_green: color = srgb(38,140,72) "Glass, green",
+  glass_blue: color = srgb(28,72,190) "Glass, blue",
+  glass_violet: color = srgb(120,48,150) "Glass, violet",
+  glass_clear: color = srgb(236,226,190) "Glass, clear",
+  lead_dark: color = srgb(66,68,70) "Lead, dark",
+  lead_light: color = srgb(112,114,115) "Lead, light",
+  solder_color: color = srgb(178,180,178) "Solder",
+  soot_color: color = srgb(34,28,22) "Soot"
 )
 surface(width=.8,height=.8,depth=.008)
-# Colors
-glass_red = srgb(196,30,34)
-glass_amber = srgb(240,160,30)
-glass_green = srgb(38,140,72)
-glass_blue = srgb(28,72,190)
-glass_violet = srgb(120,48,150)
-glass_clear = srgb(236,226,190)
-lead_dark = srgb(66,68,70)
-lead_light = srgb(112,114,115)
-solder_color = srgb(178,180,178)
-soot_color = srgb(34,28,22)
-
 p = @LeadedPanes(seed=$seed,columns=$columns,rows=$rows,uneven=$uneven,width=$lead_width)
 g = @CastGlass(seed=$seed,reeded=0,hammered=.25,dimples=30,waves=$waves,bubbles=$bubbles)
 swirl = fractal($seed,3,9,octaves=6,roughness=.5) | flow_warp(fractal(4,3,octaves=3)-.5,fractal(5,3,octaves=3)-.5,.2,8)
