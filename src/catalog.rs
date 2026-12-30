@@ -65,6 +65,7 @@ impl NodeInfo {
             "curve_layout" => "no stamp is larger than max; count * max² <= 256; from < to",
             "scatter_layout" => "no stamp is larger than max; count * max² <= 256",
             "packed_layout" => "no stamp is larger than max; those that find no room are left out",
+            "runoff" => "count * length <= 8192, which takes some seconds",
             "ring_layout" => "rings * count * size² <= 256",
             "rounded_box" => "radius <= half the shorter side",
             "levels" => "black < white",

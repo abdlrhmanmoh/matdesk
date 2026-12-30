@@ -237,6 +237,10 @@ pub(crate) static GENERATORS: LazyLock<Vec<Generator>> = LazyLock::new(|| {
             "generator/water",
             include_str!("../library/water_level.matdesk"),
         ),
+        (
+            "generator/water",
+            include_str!("../library/water_paths.matdesk"),
+        ),
         ("generator/surface", include_str!("../library/rock.matdesk")),
         (
             "generator/surface",

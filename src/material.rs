@@ -44,6 +44,9 @@ impl Node {
                 tight,
                 ..
             } => vec![*min, *max, *degrees, *gap, *small, *tight],
+            Runoff { plan: p, .. } => vec![
+                p.scale, p.length, p.drop, p.fall, p.degrees, p.join, p.aspect,
+            ],
             RingLayout {
                 size,
                 radius: [inner, outer],
@@ -457,6 +460,19 @@ impl Node {
                 || !UNIT_INTERVAL.contains(tight as f64) =>
             {
                 "packed_layout: count <= 65536, 0 < min and max <= 1, gap -0.75..=2, small and tight 0..=1, degrees 0..=360"
+            }
+            Runoff { plan: p, .. }
+                if !SCATTER_COUNT.contains(p.count as f64)
+                    || p.count as f64 * p.length as f64 > 8193.
+                    || !NONNEGATIVE.contains(p.scale as f64)
+                    || !crate::constraints::RUN_LENGTH.contains(p.length as f64)
+                    || !crate::constraints::DROP_SIZE.contains(p.drop as f64)
+                    || !UNIT_INTERVAL.contains(p.fall as f64)
+                    || !UNIT_INTERVAL.contains(p.join as f64)
+                    || !SIGNED_DEGREES.contains(p.degrees as f64)
+                    || !POSITIVE.contains(p.aspect as f64) =>
+            {
+                "runoff: count <= 65536 and count * length <= 8192, length 0.005..=4, drop 0.0005..=0.125, fall and join 0..=1"
             }
             RingLayout {
                 rings,

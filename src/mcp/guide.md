@@ -100,7 +100,7 @@ Ready graphs, made beside scans of real surfaces:
 - **Gathered on top:** Settle (moss, snow, dust or sand on any height; `upright=1` for walls). Its mask blends the other maps.
 - **Glass:** CastGlass (reeded, hammered, hand-made), StarLines (a planned design of eight-pointed stars, with a number for each kind of piece), LeadLines (lead and solder on any lines, also your own), LeadedPanes (random panes), Fingerprints.
 - **Broken tiles and glaze:** JointDamage (round chips around the crossings of a tile grid, through the glaze into the body), PieceCracks (long branching cracks that stay on their piece, from a corner or a chip), CrackLine (one crack from any point you give), Crazing (the fine net in old glaze).
-- **Water:** Water (waves, calm pools, rain rings), WaterLevel (puddles on any material, from its height).
+- **Water:** Water (waves, calm pools, rain rings), WaterLevel (puddles on any material, from its height), WaterPaths (streams over any height that go around what sticks out: where they ran, stood and dried).
 - **Wear, from the height:** EdgeWear, CavityDirt. **From a mask:** Leaks (broad curtains), Trickles (single thin runs, some with a bead). **On their own:** Scratches, Cracks, Peeling, Grime, Smudges, Spatter, Rust (solid crust), RustBloom (specks through paint).
 - **For your own knitting:** KnitStitches draws the V stitches on any coordinates, so they turn and pack with whatever carries them. CableStrand gives the coordinates along one strand of a crossing.
 - **Simple shapes:** Ridges, Studs, and Stains for dried liquid.
