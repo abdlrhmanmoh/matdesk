@@ -51,6 +51,7 @@ mod steps;
 mod stone;
 mod studio;
 mod surface;
+mod tint;
 mod transform;
 mod vector;
 pub use bitmap::Bitmap;
@@ -74,6 +75,7 @@ pub use sheet::sheet;
 pub use steps::{Step, Steps, Warning};
 pub use studio::Light;
 pub use surface::{Surface, Volume};
+pub use tint::palette;
 pub use vector::{Drawing, DrawingOutput, Placement};
 
 /// Newest `.matdesk` language version. Text without a `matdesk N` header means version 1.

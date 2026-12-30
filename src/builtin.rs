@@ -204,10 +204,10 @@ builtins! {
             drawing: drawing(a, 5)?, place: placement(a, a.number(1)?, 2, 0.)?,
             output: [DrawingOutput::Mask, DrawingOutput::Color, DrawingOutput::Id][a.integer(6)? as usize],
         };
-    image(file:"png"="board",size:"number"="1"@(SHAPE_SIZE),x:"number"=".5",y:"number"=".5",degrees:"number"="0"@(SIGNED_DEGREES),fit:[whole|stretch]="whole",output:[paint|value|alpha]="paint" / across:"integer"="1"@(REPEATS),down:"integer"="1"@(REPEATS),shift:"number"="0"@(UNIT_INTERVAL),aspect:"number"="1"@(POSITIVE),values:[auto|srgb|linear]="auto",resample:[area|nearest]="area") -> "gray|color", "drawing", "PNG picture next to the graph, put on the tile like a sticker. size is its longer side in tile heights, and fit=stretch bends it to the shape of the tile, so 1 fills it. output=paint is its colors, to blend over a material with output=alpha, its opacity; value is its brightness on black, as stored, for heights and masks. Copies that touch on all sides, such as size=.25,across=4,down=4, go on into each other without a joint. values=auto reads color as sRGB and value as plain numbers; resample=nearest keeps texels as blocks. Without a file it shows a test board", "board,.8,output=alpha"
+    image(file:"png"="board",size:"number"="1"@(SHAPE_SIZE),x:"number"=".5",y:"number"=".5",degrees:"number"="0"@(SIGNED_DEGREES),fit:[whole|stretch]="whole",output:[paint|value|alpha]="paint" / across:"integer"="1"@(REPEATS),down:"integer"="1"@(REPEATS),shift:"number"="0"@(UNIT_INTERVAL),aspect:"number"="1"@(POSITIVE),values:[auto|srgb|linear]="auto",resample:[area|nearest]="area") -> "gray|color", "drawing", "PNG or JPEG picture next to the graph, put on the tile like a sticker. size is its longer side in tile heights, and fit=stretch bends it to the shape of the tile, so 1 fills it. output=paint is its colors, to blend over a material with output=alpha, its opacity; value is its brightness on black, as stored, for heights and masks. Copies that touch on all sides, such as size=.25,across=4,down=4, go on into each other without a joint. values=auto reads color as sRGB and value as plain numbers; resample=nearest keeps texels as blocks. Without a file it shows a test board", "board,.8,output=alpha"
         => |a| {
             let Asset::Picture(picture) = a.file(0)? else {
-                return Err("expected a PNG file".into());
+                return Err("expected a PNG or JPEG file".into());
             };
             let output = [PictureOutput::Color, PictureOutput::Value, PictureOutput::Alpha][a.integer(6)? as usize];
             Node::Picture {
@@ -481,6 +481,14 @@ builtins! {
             low: a.field(1)?,
             high: a.field(2)?,
         };
+    color_adjust(input:"color",hue:"gray"="0",saturation:"gray"="1",temperature:"gray"="0",contrast:"gray"="1",lightness:"gray"="0") -> "color", "color", "Turn, strengthen, warm or grade a finished color, each by a number or a map. hue is in degrees, saturation and contrast are factors, temperature runs from -1 (bluer) to 1 (yellower), lightness is added. Contrast keeps the mean brightness. Steps look even for every color", "gradient_map(gradient(),srgb(60,50,40),srgb(200,150,90)),hue=20,saturation=1.4"
+        => |a| Node::ColorAdjust {
+            input: a.field(0)?, by: [1, 2, 3, 4, 5].map(|i| a.optional_field(i)),
+        };
+    equalize(input:"gray") -> "gray", "adjust", "The share of the tile that is darker than each place, so every value covers the same area. gradient_stops then gives each color the share between its stops, and a mask cut at .3 covers 30%", "noise(7,4)"
+        => |a| Node::Equalize { input: a.field(0)? };
+    match_color(input:"gray|color",to:"color",amount:"gray"="1") -> "color", "color", "Give a field the colors of another one by order: its darkest places get the darkest colors of to, its brightest the brightest, in the same shares. to can be a material or an image() of a photo; only its colors count, not where they are", "noise(7,4),gradient_map(gradient(),srgb(60,40,30),srgb(200,150,90))"
+        => |a| Node::MatchColor { input: a.field(0)?, to: a.field(1)?, amount: a.optional_field(2) };
     height_mask(a:"gray",b:"gray",mask:"gray",contrast:"number"="4"@(NONNEGATIVE)) -> "gray", "blend", "Bias coverage toward taller input; contrast in stops per height unit, endpoints preserved", "noise(7,4),noise(8,5),gradient()"
         => |a| Node::HeightMask {a:a.field(0)?,b:a.field(1)?,mask:a.field(2)?,contrast:a.number(3)?};
     normal_mix(a:"normal",b:"normal",mask:"gray") -> "normal", "blend", "Interpolate unit normals by clamped mask and renormalize; cancellation gives +Z", "normal(gradient(),.2),normal(noise(7,4),.03),gradient()"

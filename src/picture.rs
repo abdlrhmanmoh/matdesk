@@ -60,8 +60,27 @@ impl fmt::Debug for Picture {
     }
 }
 
+/// Tells pictures apart in the cache.
+fn digest(dims: [u32; 2], bytes: &[u8]) -> u64 {
+    let start = 0xcbf2_9ce4_8422_2325_u64 ^ u64::from(dims[0]);
+    bytes.iter().fold(start, |digest, byte| {
+        (digest ^ u64::from(*byte)).wrapping_mul(0x0100_0000_01b3)
+    })
+}
+
 impl Picture {
     pub(crate) fn decode(data: &[u8]) -> Result<Self, String> {
+        if crate::jpeg::is_jpeg(data) {
+            let (dims, rgb) = crate::jpeg::decode_jpeg(data)?;
+            let texels = rgb.as_chunks::<3>().0.iter();
+            return Ok(Self {
+                dims,
+                clear: false,
+                colors: texels.map(|c| c.map(|v| f32::from(v) / 255.)).collect(),
+                alpha: vec![1.; rgb.len() / 3],
+                digest: digest(dims, &rgb),
+            });
+        }
         let mut decoder = png::Decoder::new(Cursor::new(data));
         decoder.set_transformations(png::Transformations::EXPAND);
         let mut reader = decoder.read_info().map_err(|e| e.to_string())?;
@@ -97,16 +116,12 @@ impl Picture {
                 _ => 1.,
             });
         }
-        let mut digest = 0xcbf2_9ce4_8422_2325_u64 ^ u64::from(dims[0]);
-        for byte in &buffer {
-            digest = (digest ^ u64::from(*byte)).wrapping_mul(0x0100_0000_01b3);
-        }
         Ok(Self {
             dims,
             clear: alpha.iter().any(|&a| a < 1.),
             colors,
             alpha,
-            digest,
+            digest: digest(dims, &buffer),
         })
     }
     /// Stands in for a file: a board of 8 by 8 fields, every second one clear.
