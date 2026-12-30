@@ -3,20 +3,34 @@ matdesk 1
 graph TinRoof(
   waves: int 4..64 = 12 "Ribs across the tile",
   rust: number 0..1 = .4 "Coverage",
-  seed: int = 5 "Weather"
+  seed: int = 5 "Weather",
+  panels: int 1..16 = 2 "Sheets side by side; ribs should divide by it",
+  dents: number 0..1 = .25 "Knocks",
+  dirt: number 0..1 = .4 "Dull film",
+  spangle: int 4..256 = 46 "Zinc crystals per tile axis"
 )
 surface(width=1,height=1,depth=.02)
-s = @Corrugated(waves=$waves,panels=2)
+# Colors
+zinc_dark = srgb(142,147,150)
+zinc_light = srgb(182,186,187)
+dull_color = srgb(168,166,158)
+stain_color = srgb(132,84,50)
+rust_dark = srgb(48,24,16)
+rust_low = srgb(98,48,24)
+rust_mid = srgb(128,70,36)
+rust_light = srgb(156,100,60)
+
+s = @Corrugated(waves=$waves,panels=$panels,dents=$dents)
 r = @Rust(seed=$seed,amount=$rust,spots=.6)
-crystal = voronoi($seed,46,output=shade)*.6+fractal($seed,90,octaves=4)*.4
+crystal = voronoi($seed,$spangle,output=shade)*.6+fractal($seed,90,octaves=4)*.4
 wash = @Smudges(seed=$seed,amount=.5)
 out height = s.height*.94+r.height*r.mask*.03+.01
 out normal = normal(height,$surface.scale,filter=sobel)
 out ao = occlusion(height,.03,$surface.scale)
-zinc = blend(srgb(142,147,150),srgb(182,186,187),crystal)
-dull = blend(zinc,srgb(168,166,158),wash*.4)
-stain = blend(dull,srgb(132,84,50),r.bleed*.55)
-crust = gradient_stops(r.tone,0,srgb(48,24,16),.4,srgb(98,48,24),.75,srgb(128,70,36),1,srgb(156,100,60))
+zinc = blend(zinc_dark,zinc_light,crystal)
+dull = blend(zinc,dull_color,wash*$dirt)
+stain = blend(dull,stain_color,r.bleed*.55)
+crust = gradient_stops(r.tone,0,rust_dark,.4,rust_low,.75,rust_mid,1,rust_light)
 out base_color = blend(stain,crust,r.mask)
 out roughness = blend(.36+crystal*.16+wash*.14+r.bleed*.2,.84,r.mask)
 out metallic = 1-max(r.mask,r.bleed*.6) | clamp(0,1)
