@@ -173,14 +173,14 @@ fn the_manifest_describes_the_files() {
     let s = open(&format!(
         "graph Leaf(seed: int = 3 \"Seed\", k=.5)\nsurface(width=.4,height=.2,depth=.006)\n{MAPS}\nout opacity=$k"
     ));
-    let text = s.manifest(64, 32);
+    let text = s.manifest(64, 32, false);
     assert!(text.starts_with(concat!(
         r#"{"format":1,"name":"Leaf","pixels":[64,32],"surface":{"width":0.4,"height":0.2,"depth":0.006,"unit":"m"},"#,
         r#""normal":"y_up","parameters":{"seed":"3","k":".5"},"maps":["#
     )));
     assert!(text.contains(r#"{"name":"height","file":"height.png","color":"linear","bits":16}"#));
     assert!(text.contains(r#"{"name":"opacity","file":"opacity.png","color":"linear","bits":8}"#));
-    let plain = open("a=1").manifest(4, 4);
+    let plain = open("a=1").manifest(4, 4, false);
     assert!(plain.contains(r#""name":null"#) && plain.contains(r#""surface":null"#));
 }
 

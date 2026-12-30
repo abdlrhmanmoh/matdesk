@@ -84,3 +84,74 @@ fn an_uncached_session_exports_the_same_samples() {
     assert!(cached == uncached);
     assert_eq!(bytes, 0);
 }
+
+#[test]
+fn deep_normals_change_only_the_normal_map() {
+    let mut s = Session::default();
+    s.load("examples/leaves/pair.matdesk").unwrap();
+    let manifest = |deep| s.manifest(64, 48, deep);
+    assert!(manifest(false).contains(r#""normal.png","color":"linear","bits":8}"#));
+    assert!(manifest(true).contains(r#""normal.png","color":"linear","bits":16}"#));
+    let run = s.evaluate_outputs(&MAPS, 64, 48).unwrap();
+    let images = |deep| -> Vec<_> {
+        let material = Material::new(&run).unwrap().with_normal16(deep);
+        material.images().collect()
+    };
+    for ((name, plain), (_, deep)) in images(false).iter().zip(images(true)) {
+        if *name != "normal" {
+            assert_eq!(*plain, deep, "{name}");
+            continue;
+        }
+        assert_eq!((plain.format, deep.format), (Format::Rgb8, Format::Rgb16));
+        let deep = deep.bytes.as_chunks::<2>().0;
+        let mut finer = 0;
+        for (low, high) in plain.bytes.iter().zip(deep) {
+            let high = f64::from(u16::from_be_bytes(*high)) / 257.;
+            assert!((f64::from(*low) - high).abs() <= 0.503);
+            finer += usize::from((f64::from(*low) - high).abs() > 0.05);
+        }
+        assert!(finer > 1000, "{finer}");
+    }
+    let mut s = Session::default();
+    s.apply("up=normal(1,1); a=1").unwrap();
+    let run = s.evaluate(&["up", "a"], 1, 1).unwrap();
+    let up = export::normal16(&run, "up").unwrap();
+    assert_eq!(up.bytes, [128, 0, 128, 0, 255, 255]);
+    assert!(export::normal16(&run, "a").is_err());
+}
+
+#[test]
+fn cli_writes_16_bit_normals_on_request() {
+    let dir = std::env::temp_dir().join(format!("matdesk-deep-{}", std::process::id()));
+    let graph = "examples/leaves/pair.matdesk";
+    let cli = |args: &[&str]| {
+        std::process::Command::new(env!("CARGO_BIN_EXE_matdesk"))
+            .args(args)
+            .output()
+            .unwrap()
+            .status
+            .success()
+    };
+    // Bit depth and color type from the PNG header.
+    let header = |file: std::path::PathBuf| std::fs::read(file).unwrap()[24..26].to_vec();
+    let (plain, deep) = (dir.join("a"), dir.join("b"));
+    assert!(cli(&[graph, "--pbr", "32", "32", plain.to_str().unwrap()]));
+    assert!(cli(&[
+        "--normal16",
+        graph,
+        "--pbr",
+        "32",
+        "32",
+        deep.to_str().unwrap()
+    ]));
+    assert_eq!(header(plain.join("normal.png")), [8, 2]);
+    assert_eq!(header(deep.join("normal.png")), [16, 2]);
+    assert_eq!(header(deep.join("base_color.png")), [8, 2]);
+    let one = dir.join("n.png");
+    let one = one.to_str().unwrap();
+    assert!(cli(&[graph, "normal", "16", "16", one, "--normal16"]));
+    assert_eq!(header(one.into()), [16, 2]);
+    assert!(!cli(&[graph, "height", "16", "16", one, "--normal16"]));
+    assert!(!cli(&[graph, "--view", "plane", "32", one, "--normal16"]));
+    std::fs::remove_dir_all(dir).unwrap();
+}
