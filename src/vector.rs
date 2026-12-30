@@ -5,6 +5,7 @@ use std::fmt;
 
 pub(crate) mod font;
 pub(crate) mod layout;
+mod shape;
 mod stroke;
 mod style;
 pub(crate) mod svg;

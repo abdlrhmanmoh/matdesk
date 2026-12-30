@@ -1,7 +1,8 @@
 //! Words to outlines: lines, directions, joined letters and marks.
 use super::{
     Drawing, FLAT, Piece,
-    font::{Font, Glyph},
+    font::Font,
+    shape::{Glyph, places},
     trace::Trace,
 };
 use std::{
@@ -156,7 +157,7 @@ fn runs(line: &[char]) -> Vec<(Range<usize>, Way)> {
     runs
 }
 
-/// Joining form of every character, as an index into `font::FORMS`.
+/// Joining form of every character, as an index into `shape::FORMS`.
 fn forms(text: &[char]) -> Vec<Option<u8>> {
     let kinds: Vec<Joins> = text.iter().map(|&c| joins(c)).collect();
     let next = |mut around: Box<dyn Iterator<Item = usize>>| {
@@ -283,13 +284,15 @@ pub(crate) fn text(
                     if which > 0 && !borrowed.contains(line[i]) {
                         borrowed.push(line[i]);
                     }
-                    glyphs.push(Glyph {
-                        id,
-                        letter: i,
-                        form: forms[i - range.start],
-                        mark: is_mark(line[i]),
-                        advance: 0.,
-                        shift: [0.; 2],
+                    glyphs.push(Glyph::new(id, i, forms[i - range.start], is_mark(line[i])));
+                }
+                // Doubling and hamza sit on the letter, vowels on top of them, whichever
+                // was typed first.
+                for marks in glyphs.chunk_by_mut(|a, b| a.mark && b.mark) {
+                    marks.sort_by_key(|g| match line[g.letter] {
+                        '\u{654}' | '\u{655}' => 0,
+                        '\u{651}' => 1,
+                        _ => 2,
                     });
                 }
                 let arabic = glyphs.iter().any(|g| g.form.is_some());
@@ -301,7 +304,7 @@ pub(crate) fn text(
                         font.advance(glyph.id)
                     };
                 }
-                font.position(&mut glyphs, arabic);
+                font.position(&mut glyphs, arabic, leftward);
                 for glyph in &mut glyphs {
                     glyph.advance *= scale;
                     glyph.shift = glyph.shift.map(|x| x * scale);
@@ -313,18 +316,18 @@ pub(crate) fn text(
                 // Leftward stretches are placed from their right end.
                 let width: f64 = glyphs.iter().map(|g| g.advance).sum();
                 let mut at = if leftward { x + width } else { x };
-                let mut origin = at;
+                let mut pens = Vec::with_capacity(glyphs.len());
                 for glyph in &glyphs {
-                    if !glyph.mark {
-                        if leftward {
-                            at -= glyph.advance;
-                        }
-                        origin = at;
-                        if !leftward {
-                            at += glyph.advance;
-                        }
+                    if leftward {
+                        at -= glyph.advance;
                     }
-                    placed.push((origin + glyph.shift[0], *glyph, font));
+                    pens.push(at);
+                    if !leftward {
+                        at += glyph.advance;
+                    }
+                }
+                for (glyph, place) in glyphs.iter().zip(places(&glyphs, &pens)) {
+                    placed.push((place, *glyph, font));
                 }
                 x += width;
             }
@@ -364,11 +367,11 @@ pub(crate) fn text(
         let mut letters = placed;
         letters.sort_by_key(|(_, glyph, _)| glyph.letter);
         let mut last = None;
-        for (x, glyph, font) in letters {
+        for ([x, y], glyph, font) in letters {
             let scale = 1. / font.capital;
             let mut pen = Trace::new(FLAT);
             font.draw(glyph.id, &mut pen, &|[u, v]| {
-                [left + x + u * scale, base - glyph.shift[1] - v * scale]
+                [left + x + u * scale, base - y - v * scale]
             });
             let outlines: Vec<Vec<[f32; 2]>> = pen
                 .contours
@@ -444,5 +447,25 @@ mod tests {
         {
             assert!(font.glyph(c).is_some(), "{c}");
         }
+    }
+
+    #[test]
+    fn a_vowel_sits_on_the_doubling_sign_whichever_was_typed_first() {
+        let font = built_in("bold").unwrap();
+        let draw = |s: &str| text(s, &font, Align::Center, 0., 1.).unwrap();
+        // Meem with doubling and fatha, both ways.
+        let (one, two) = (draw("\u{645}\u{651}\u{64e}"), draw("\u{645}\u{64e}\u{651}"));
+        assert_eq!(format!("{one:?}"), format!("{two:?}"));
+    }
+
+    #[test]
+    fn kerned_letters_keep_touching() {
+        // The font pulls yeh far under feh; pushed the other way, the word would break.
+        let font = built_in("bold").unwrap();
+        let drawing = text("في", &font, Align::Center, 0., 1.).unwrap();
+        let across = |i: usize| drawing.pieces[i].outlines.iter().flatten().map(|p| p[0]);
+        let feh = across(0).fold(f32::INFINITY, f32::min);
+        let yeh = across(1).fold(f32::NEG_INFINITY, f32::max);
+        assert!(yeh > feh + 0.1, "{yeh} {feh}");
     }
 }
