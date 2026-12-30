@@ -78,14 +78,29 @@ pub(crate) fn evaluate(node: &Node, w: u32, h: u32, run: &Run) -> Result<Value, 
             })?;
             Value::Gray(out)
         }
-        Node::Quantize { input, steps } => {
-            let a = gray(input);
+        Node::Quantize { input, steps, soft } => {
             let n = f64::from(*steps) - 1.;
-            let out = Field::pointwise(w, h, [a], |[a]| {
-                let x = f64::from(a).clamp(0., 1.);
-                ((x * n).round() / n) as f32
-            })?;
-            Value::Gray(out)
+            let soft = f64::from(*soft);
+            let snap = |x: f64| {
+                let x = x.clamp(0., 1.) * n;
+                if soft == 0. {
+                    return x.round() / n;
+                }
+                let t = ((x - x.floor() - 0.5) / soft + 0.5).clamp(0., 1.);
+                (x.floor() + t * t * (3. - 2. * t)) / n
+            };
+            if let Some(field) = run.get(input) {
+                let a = field.pixels();
+                Value::Gray(Field::pointwise(w, h, [a], |[a]| {
+                    snap(f64::from(a)) as f32
+                })?)
+            } else {
+                let a = run.color(input).unwrap().pixels();
+                Value::Color(RgbField::pointwise(w, h, [a], [], |[a], []| {
+                    let seen = |x: f32| f64::from(crate::linear_to_srgb(x.clamp(0., 1.)));
+                    a.map(|x| crate::srgb_to_linear(snap(seen(x)) as f32))
+                })?)
+            }
         }
         Node::AutoLevels { input } => {
             let a = gray(input);

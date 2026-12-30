@@ -41,6 +41,7 @@ pub use region::{
 mod scatter;
 mod seam;
 mod session;
+mod shape;
 mod steps;
 mod stone;
 mod studio;
@@ -59,6 +60,7 @@ pub use organic::{FractalStyle, VoronoiOutput};
 pub use parallel::{DEFAULT_MAX_THREADS, EngineConfig};
 pub use parameter::{Parameter, ParameterKind};
 pub use session::{Edit, Session};
+pub use shape::{Cube, CubeOutput, Outline, Shape, Top};
 pub use steps::{Step, Steps, Warning};
 pub use surface::{Surface, Volume};
 
