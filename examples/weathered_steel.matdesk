@@ -1,0 +1,82 @@
+# Paint that has given up along a few large patches: curled edges, a thin band of primer, layered rust with fresh orange in it, bright metal where the last flakes fell, runs below. Try --set chipping=.72 or another paint color.
+matdesk 1
+graph WeatheredSteel(
+  seed: int = 11 "Placement of the damage",
+  chipping: number 0..1 = .6 "Paint kept, lower means more bare patches",
+  stain: number 0..1 = 1 "Strength of the rust runs",
+  paint_dark: color = srgb(34,92,97) "Paint, sheltered",
+  paint_light: color = srgb(96,146,139) "Paint, faded",
+  primer_color: color = srgb(146,148,134) "Primer under the paint",
+  rust_deep: color = srgb(38,25,22) "Old scale",
+  rust_mid: color = srgb(104,53,30) "Rust",
+  rust_fresh: color = srgb(190,112,54) "Fresh rust",
+  steel: color = srgb(176,174,169) "Bare metal"
+)
+surface(width=1,height=1,depth=.005)
+
+# Where the paint has failed: broad areas, then shards, then ragged detail.
+broad = fbm($seed,4,4,2) | auto_levels()
+wx = noise(41,18,18)-.5
+wy = noise(42,18,18)-.5
+jx = fractal(43,60,octaves=4)-.5
+jy = fractal(44,60,octaves=4)-.5
+shard = voronoi(5,30,output=shade) | warp(wx,wy,.03) | warp(jx,jy,.02)
+ragged = fractal(19,14,octaves=8) | auto_levels()
+loss = broad*.55+shard*.13+ragged*.32-$chipping
+large = smoothstep(loss,0,.005)
+specks = fractal(77,48,octaves=4) | auto_levels()
+chip = max(large,smoothstep(specks+broad*.42,1.12,1.135))
+jag = fractal(31,18,octaves=7) | auto_levels()
+primer = smoothstep(loss+(jag-.5)*.06,-.022,-.018)*(1-chip)
+outside = distance(chip,.06)
+inside = distance(1-chip,.06)
+
+# Rust: thick scale that breaks into flakes, grain down to the pixel, pits.
+cloud = fractal(23,9,octaves=9,roughness=.6) | auto_levels()
+scale = fractal(29,46,octaves=7,roughness=.7,style=billow) | auto_levels()
+grain = fractal(33,150,octaves=4,roughness=.85) | auto_levels()
+speckle = voronoi(39,190,output=shade)
+flake = voronoi(37,64,output=facet) | warp(jx,jy,.03)
+flake_edge = voronoi(37,64,output=border) | warp(jx,jy,.03) | smoothstep(.02,.14)
+pit = voronoi(38,96,output=near) | warp(jx,jy,.02) | smoothstep(.12,.34)
+crust = cloud*.36+scale*.16+flake*.14*flake_edge+grain*.34+speckle*.1-(1-pit)*.12-.04
+
+# Metal stays bright where paint fell last, in broken bands along some edges.
+band = 1-smoothstep(loss+(scale-.5)*.08+(jag-.5)*.12,.018,.04)
+bare = band*smoothstep(cloud+(scale-.5)*.3,.5,.56)*large
+rust = chip*(1-bare)
+
+# Rust water leaves the middle of the patches and runs down.
+core = smoothstep(inside,.006,.016)
+wide = fractal(53,34,2,octaves=5) | auto_levels() | smoothstep(.35,.85)
+thin = fractal(54,110,2,octaves=4) | auto_levels() | smoothstep(.45,.9)
+runs = max(blur(streak(core*wide,.42),.003)*1.1,streak(core*thin,.34)*1.1) | warp(jag-.5,0,.012)
+wash = fractal(62,60,3,octaves=6) | auto_levels()
+stains = runs*(1-chip)*$stain*(.55+cloud*.3+wash*.3)
+halo = (1-smoothstep(outside,0,.007))*(1-chip)*smoothstep(jag+scale*.5,.45,.9)
+
+# Paint: chalky fade, grime, hairline scuffs, orange peel.
+fade = fractal(61,3,4,octaves=8) | auto_levels()
+grime = @Grime(seed=82,amount=.4,scale=3)
+scuff = @Scratches(seed=9,deep=.25)
+peel = fractal(67,190,octaves=2)
+coat = blend(paint_dark,paint_light,fade*.6+wash*.22+(grain-.5)*.18)
+coat_dirty = blend(coat,srgb(50,58,52),grime*.5)
+coat_worn = blend(coat_dirty,paint_light,scuff*.45)
+
+rust_color = gradient_stops(crust,.24,rust_deep,.38,blend(rust_deep,rust_mid,.6),.5,rust_mid,.62,blend(rust_mid,rust_fresh,.55),.78,rust_fresh)
+steel_color = blend(blend(steel,rust_deep,.45),steel,scale*.4+wash*.5)
+layer_a = blend(coat_worn,primer_color,primer*(.75+grain*.25))
+layer_b = blend(layer_a,rust_mid,stains*.8)
+layer_c = blend(layer_b,blend(rust_deep,rust_mid,.7),halo*.6)
+layer_d = blend(layer_c,rust_color,rust)
+
+# The free edge of the paint lifts and throws a small shadow.
+curl = (1-smoothstep(outside,0,.012))*(1-chip)*(1-primer)*smoothstep(jag,.3,.75)
+out height = .62+(1-chip)*(peel*.012+wash*.01-scuff*.03+curl*.16)-primer*.07-chip*.3+rust*(crust-.3)*.34 | clamp(0,1)
+out normal = normal(height,$surface.scale,filter=sobel)
+out ao = occlusion(height,.012,$surface.scale)
+out base_color = blend(layer_d,steel_color,bare)
+gloss = .36+fade*.14+grime*.22+stains*.22+halo*.2+primer*.25+scuff*.15
+out roughness = blend(blend(gloss,.72+grain*.25,rust),.26+scale*.2+grain*.08,bare) | clamp(.05,1)
+out metallic = bare*1
