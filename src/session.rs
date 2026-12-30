@@ -164,6 +164,12 @@ impl Session {
     pub fn interface(&self) -> String {
         self.definition.interface(&self.graph)
     }
+    /// Name in the graph header of the document.
+    pub fn name(&self) -> Option<&str> {
+        self.definition
+            .named()
+            .then_some(self.definition.name.as_str())
+    }
     /// Declared parameters of the document in header order, with overrides applied.
     pub fn parameters(&self) -> &[crate::Parameter] {
         &self.definition.parameters

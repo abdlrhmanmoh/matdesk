@@ -3,7 +3,7 @@
 use crate::{Options, Result, encode, iteration::Image as Picture, write};
 use matdesk::{
     Depth, ErrorReport, Session, discovery,
-    export::{self, Depths, Format, Image},
+    export::{self, Depths, Format, Image, Layout, Pack, Request, Target},
     inspect::{MAPS, Material, View},
 };
 use png::{BitDepth, ColorType, Compression};
@@ -595,7 +595,7 @@ impl Server {
         // Without the maps of a material, chosen steps are saved alone.
         let maps = match missing.is_empty() {
             true => session.maps(),
-            false if !extra.is_empty() => vec![],
+            false if !extra.is_empty() || args.get("pack").is_some() => vec![],
             false => {
                 return Err(format!(
                     "not a complete material: it misses {missing}. Name steps to save those alone"
@@ -612,15 +612,38 @@ impl Server {
                 "preview is the name of the lit picture; rename that step to save it".into(),
             );
         }
-        let depths = args.depths(|name| maps.contains(&name) || extra.contains(&name))?;
-        let manifest = session.manifest(width, height, &depths);
-        let targets: Vec<_> = maps.iter().chain(&extra).copied().collect();
+        let request = args.request()?;
+        if maps.is_empty() && request.target != Target::Maps {
+            return Err(
+                format!("a target needs a complete material; this one misses {missing}").into(),
+            );
+        }
+        let stem = Path::new(path).file_stem().and_then(|s| s.to_str());
+        let name = session.name().or(stem).unwrap_or("material");
+        let layout = Layout::new(&request, name, &maps)?;
+        let taken = |step: &&&str| layout.files.iter().any(|f| f.stem == ***step);
+        if let Some(step) = extra.iter().find(taken) {
+            return Err(format!("pack {step}: a step of that name is saved too").into());
+        }
+        let depths = args
+            .depths(|name| extra.contains(&name) || layout.files.iter().any(|f| f.role == name))?;
+        let manifest = session.manifest(width, height, &depths, &layout);
+        let mut targets: Vec<_> = maps.iter().chain(&extra).copied().collect();
+        for source in request.packs.iter().flat_map(|p| p.sources()) {
+            if session.graph().contains(source) && !targets.contains(&source) {
+                targets.push(source);
+            }
+        }
+        if targets.is_empty() {
+            return Err("the graph has none of the steps to pack".into());
+        }
         let run = session.evaluate_outputs(&targets, width, height)?;
         // Every image is ready to compute before anything is written.
         let material = match maps.is_empty() {
             true => None,
-            false => Some(export::Material::new(&run)?.with_depths(depths.clone())),
+            false => Some(export::Material::new(&run)?),
         };
+        let mut notes = String::new();
         let steps_only = extra.iter().map(|step| {
             let depth = depths.of(step, run.depth(step));
             (*step, export::field(&run, step, depth))
@@ -630,15 +653,23 @@ impl Server {
         let result = (|| -> Result<()> {
             let mut save = |name: &str, image: Image| {
                 let file = format!("{name}.png");
-                let bits = match image.format {
-                    Format::Gray8 | Format::Rgb8 => 8,
-                    Format::Gray16 | Format::Rgb16 => 16,
-                };
+                let bits = image.format.bits();
                 files.push((file, bits));
                 write(&dir.join(&files[files.len() - 1].0), image)
             };
-            for (name, image) in material.iter().flat_map(|m| m.images()) {
-                save(name, image)?;
+            for file in &layout.files {
+                let (image, filled) =
+                    file.image(&run, material.as_ref(), [width, height], &depths)?;
+                save(&file.stem, image)?;
+                if let Some(channels) = file.summary() {
+                    notes += &format!("{}.png: {channels}\n", file.stem);
+                }
+                for note in filled {
+                    notes += &format!("{note}\n");
+                }
+            }
+            if let Some(material) = &material {
+                save("preview", material.preview())?;
             }
             for (name, image) in steps_only {
                 save(name, image?)?;
@@ -674,8 +705,15 @@ impl Server {
             },
         );
         if !maps.is_empty() {
-            text += "Normal map: OpenGL (green up). Load every map except base_color, emissive and preview as non-color data.\n";
+            let colors = layout.files.iter().filter(|f| f.is_color());
+            let colors: Vec<_> = colors.map(|f| f.stem.as_str()).collect();
+            text += &format!(
+                "Normal map: {}. Load every map except {} and preview as non-color data.\n",
+                layout.normals(),
+                colors.join(", ")
+            );
         }
+        text += &notes;
         for warning in &steps.warnings {
             text += &format!("warning: {warning}\n");
         }
@@ -812,6 +850,51 @@ impl<'a> Arguments<'a> {
             }
         }
         Ok(names)
+    }
+    fn request(&self) -> Result<Request> {
+        let target = match self.text("target")? {
+            None => Target::Maps,
+            Some(name) => Target::parse(name)
+                .ok_or_else(|| format!("target is one of {}", Target::NAMES.join(", ")))?,
+        };
+        let normals_down = match self.text("normals")? {
+            None => None,
+            Some("opengl") => Some(false),
+            Some("directx") => Some(true),
+            Some(_) => return Err("normals is opengl or directx".into()),
+        };
+        Ok(Request {
+            target,
+            normals_down,
+            glossiness: self.flag("glossiness")?,
+            packs: self.packs()?,
+        })
+    }
+    /// `"orm"`, or an object such as `{"mask": ["height", 0, "roughness"]}`.
+    fn packs(&self) -> Result<Vec<Pack>> {
+        const EXPECTED: &str =
+            "pack is \"orm\" or an object such as {\"mask\": [\"height\", 0, \"roughness\"]}";
+        Ok(match self.get("pack") {
+            None => vec![],
+            Some(Value::Object(members)) => members
+                .iter()
+                .map(|(name, channels)| {
+                    let Value::Array(channels) = channels else {
+                        return Err(EXPECTED.into());
+                    };
+                    let channel = |c: &Value| match c {
+                        Value::Number(level) => Ok(level.clone()),
+                        c => c.as_str().map(String::from).ok_or(EXPECTED),
+                    };
+                    let channels = channels
+                        .iter()
+                        .map(channel)
+                        .collect::<std::result::Result<Vec<_>, _>>()?;
+                    Ok(Pack::parse(&format!("{name}={}", channels.join(",")))?)
+                })
+                .collect::<Result<_>>()?,
+            Some(value) => vec![Pack::parse(value.as_str().ok_or(EXPECTED)?)?],
+        })
     }
     fn depths(&self, saved: impl Fn(&str) -> bool) -> Result<Depths> {
         let depth = |key: &str, value: &Value| {
@@ -1069,6 +1152,7 @@ fn color(image: Image) -> Image {
             .flat_map(|v| [*v; 3])
             .collect(),
         Format::Rgb16 => image.bytes.iter().step_by(2).copied().collect(),
+        Format::Rgba8 | Format::Rgba16 => unreachable!("pictures to look at have no alpha"),
     };
     Image {
         format: Format::Rgb8,

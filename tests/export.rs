@@ -1,6 +1,6 @@
 use matdesk::{
     Depth, Session,
-    export::{self, Depths, Format, Material},
+    export::{self, Depths, Format, Layout, Material, Request},
     inspect::MAPS,
 };
 
@@ -93,7 +93,8 @@ fn deep_normals_change_only_the_normal_map() {
         fine_normals: deep,
         ..Depths::default()
     };
-    let manifest = |deep| s.manifest(64, 48, &depths(deep));
+    let layout = Layout::new(&Request::default(), "x", &s.maps()).unwrap();
+    let manifest = |deep| s.manifest(64, 48, &depths(deep), &layout);
     assert!(manifest(false).contains(r#""normal.png","color":"linear","bits":8}"#));
     assert!(manifest(true).contains(r#""normal.png","color":"linear","bits":16}"#));
     let run = s.evaluate_outputs(&MAPS, 64, 48).unwrap();

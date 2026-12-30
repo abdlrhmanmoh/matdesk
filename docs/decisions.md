@@ -60,6 +60,7 @@ Placement uses an editable multi-output generator and ordinary gray coordinates.
 - Files keep 8 bits, and 16 for height, unless `--bits` or the graph asks otherwise, so existing exports stay byte for byte the same.
 - [Bit depth](pbr.md#bit-depth) is one node, `Precision` (`src/precision.rs`), that the parser puts behind any call with `bits=`. No kernel knows about it, so a new operation has the option at once. Integer depths cut to 0..1 and round exactly as the export does. Colors round as sRGB so that a step and the file saved from it agree.
 - A choice made when saving wins over the graph, because the person who saves knows what the file is for.
+- What an engine reads is a `Layout` (`src/export/layout.rs`): a list of files with roles, made before rendering. Graphs never know about it. The default layout writes the same bytes as before layouts existed.
 - `--pbr` also writes `material.json` (`"format":1`). New fields may be added; existing ones keep their meaning.
 
 ## Tile size
