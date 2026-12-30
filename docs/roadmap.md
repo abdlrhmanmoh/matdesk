@@ -1,8 +1,10 @@
 # Matdesk roadmap
 
-**Next action:** Prototype [grain, veins and fractures](phase-2-backlog.md#2a--procedural-generation) using editable graphs. See the [Phase 2 sequence](#follow-up) and [task checklist](phase-2-backlog.md).
+**Next action:** Prototype [veins and fractures](phase-2-backlog.md#2a--procedural-generation) using editable graphs. See the [Phase 2 sequence](#follow-up) and [task checklist](phase-2-backlog.md).
 
 ## Available now
+
+- **2A.1 — [Oak grain](../examples/materials/oak_grain.matdesk).** Editable board IDs, edge distance, latewood, pores and whorls. Try `--set vertical=1` to swap axes, `--set rings=10` for wider bands or `--set knots=0` for clear wood.
 
 - **2D.1 — [Performance baseline](benchmarks.md#results-log).** Reproducible wall and trim timing, cache and memory measurements.
 
@@ -70,7 +72,7 @@ The letters identify workstreams, not execution order. **Planned** means a next 
 | Order | Status | Workstream | Deliverable |
 |---|---|---|---|
 | 1 | Done | 2D · Performance | [Baseline timings and memory](benchmarks.md#results-log) before engine changes. |
-| 2 | Planned | 2A · Procedural generation | Prototype grain, veins and fractures with existing graphs first. |
+| 2 | In progress | 2A · Procedural generation | Prototype grain, veins and fractures with existing graphs first. |
 | 3 | Planned | 2B · Color | Add per-channel correction and editable palettes; check linear color handling. |
 | 4 | Planned | 2E · First materials | Publish [oak, marble and concrete](material-library.md) as editable acceptance examples for 2A and 2B. |
 | 5 | Proposed | 2C · Placement | Test stable scatter IDs, weighted selection and instance controls on terrazzo and gravel. |

@@ -1,0 +1,47 @@
+# Quartered oak. Distances are in board widths. Vertical swaps the two tile axes.
+matdesk 1
+graph OakGrain(seed=71, rows=7, pieces=2, gap=.014, vertical=0, rings=14, knots=.74)
+
+# Discrete board frame. No wood seed enters the layout; the stagger wraps at x=1.
+a = blend(u(),v(),round($vertical))
+b = blend(v(),u(),round($vertical))
+n = clamp(round($rows),1,64)
+m = clamp(round($pieces),1,32)
+row = floor(b*n)
+s = a*m+random(row,0,392)
+col = modulo(floor(s),m)
+out board = row*m+col
+x = (fract(s)-.5)*n/m
+y = fract(b*n)-.5
+out edge = min(.5-abs(y),.5*n/m-abs(x))-$gap*.5
+
+# One patch of long fibers per board. Offsets vary without moving the saw cuts.
+out tone = random(board,0,$seed)
+patch = random(board,1,$seed)
+long = a+tone
+cross = b+patch
+swell = sample(gradient_noise(17,3,9),long,cross)-.5
+curl = sample(gradient_noise(21,9,24),long,cross)-.5
+pith = (tone-.5)*1.65
+
+# A small elliptical eye redirects the growth bands, then dies away smoothly.
+dx = (x-(patch-.5)*n/m*.63)*.64
+dy = y-(random(board,2,$seed)-.5)*.62
+dist = sqrt(dx*dx+dy*dy)
+strength = clamp($knots*1.65-random(board,3,$seed),0,1)
+whorl = (1-smoothstep(dist,.025,.38))*strength
+out knot = (1-smoothstep(dist,.027,.103))*strength
+sweep = y-pith+swell*.17+curl*.042+dy*whorl*1.3
+radius = sqrt(sweep*sweep+max(.025,.22+swell*.36+curl*.025))
+phase = radius*$rings+whorl*1.7
+band = abs(fract(phase)-.5)*2
+out latewood = smoothstep(band,.52,1)
+
+# Fold each octave *before* combining it. Smaller ridges follow larger ones.
+t = cross+(sweep-y+whorl*.11)/n
+coarse = 1-abs(sample(gradient_noise(37,7,58),long,t)*2-1)
+medium = 1-abs(sample(gradient_noise(38,15,116),long,t)*2-1)
+fine = 1-abs(sample(gradient_noise(39,37,232),long,t)*2-1)
+out fiber = coarse*(.57+medium*(.29+fine*.14))
+out pores = smoothstep(.88-fiber,.21,.57)*(.32+.68*latewood)
+out grain = .62+(tone-.5)*.24+swell*.18+curl*.1+(fiber-.7)*.49-latewood*.20-pores*.17-knot*.46 | clamp(0,1)
