@@ -1,8 +1,8 @@
 //! PNG file handling stays on the CLI side of the graph boundary.
-use crate::{Result, byte, png};
+use crate::Result;
 use ::png::{BitDepth, ColorType, Decoder};
-use matdesk::{Bitmap, BitmapFilter, Run, Session};
-use std::{fs::File, io::BufReader, path::Path};
+use matdesk::{Bitmap, BitmapFilter, Session};
+use std::{fs::File, io::BufReader};
 
 pub struct Binding {
     pub name: String,
@@ -61,17 +61,4 @@ impl Binding {
             _ => Bitmap::rgb8(w, h, &buf, self.mode == "srgb", filter)?,
         })
     }
-}
-
-pub fn data(run: &Run, name: &str, path: &Path) -> Result<()> {
-    let rgb = run
-        .color(name)
-        .ok_or("--data expects Color; use rgb_channels to pack or normal_encode for normals")?;
-    png(
-        path,
-        rgb.dimensions(),
-        ColorType::Rgb,
-        BitDepth::Eight,
-        rgb.pixels().iter().flat_map(|p| p.map(byte)).collect(),
-    )
 }

@@ -12,6 +12,7 @@ mod composite;
 mod constraints;
 pub mod discovery;
 mod error;
+pub mod export;
 mod field;
 mod gradient;
 mod graph;
