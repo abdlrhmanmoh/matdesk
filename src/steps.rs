@@ -1,0 +1,417 @@
+//! Every step of a graph at a glance: one picture, numbers and likely mistakes.
+use crate::{
+    Error, Kind, Run, Session,
+    export::{self, Format, Image},
+    json, label,
+};
+use std::{collections::HashSet, fmt};
+
+/// Something that renders without an error but is probably not what was meant.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Warning {
+    pub node: String,
+    /// Operation inside the binding, when it was written there.
+    pub call: Option<String>,
+    /// Line in the document.
+    pub line: Option<usize>,
+    /// Stable snake_case name: `flat`, `sparse`, `clipped`, `weak` or `unused`.
+    pub kind: &'static str,
+    pub message: String,
+}
+impl fmt::Display for Warning {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if let Some(line) = self.line {
+            write!(f, "line {line}, ")?;
+        }
+        f.write_str(&self.node)?;
+        if let Some(call) = &self.call {
+            write!(f, " ({call})")?;
+        }
+        write!(f, ": {}", self.message)
+    }
+}
+impl Warning {
+    /// One JSON object with a fixed field order.
+    pub fn to_json(&self) -> String {
+        let mut out = String::from("{\"node\":");
+        json::string(&mut out, &self.node);
+        out.push_str(",\"call\":");
+        json::optional(&mut out, self.call.as_deref());
+        out.push_str(&format!(",\"line\":{}", number(self.line)));
+        out.push_str(",\"kind\":");
+        json::string(&mut out, self.kind);
+        out.push_str(",\"message\":");
+        json::string(&mut out, &self.message);
+        out.push('}');
+        out
+    }
+}
+fn number(line: Option<usize>) -> String {
+    line.map_or("null".into(), |n| n.to_string())
+}
+
+/// One binding of the document, or one port of a graph it calls.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Step {
+    pub name: String,
+    pub line: Option<usize>,
+    pub kind: Kind,
+    /// Lowest, mean and highest value over all channels. `None` for paths and layouts.
+    pub values: Option<[f32; 3]>,
+}
+
+#[derive(Debug)]
+pub struct Steps {
+    /// In the order of the text.
+    pub steps: Vec<Step>,
+    pub warnings: Vec<Warning>,
+    pictures: Vec<(String, Image)>,
+}
+
+struct Stats {
+    values: [f32; 3],
+    /// Shares of all samples below 0, above 1, off the lowest and off the highest value.
+    below: f64,
+    above: f64,
+    off_low: f64,
+    off_high: f64,
+    /// Steepest sideways lean of a normal.
+    tilt: f32,
+}
+impl Stats {
+    fn new(samples: &[f32]) -> Self {
+        let (mut low, mut high, mut sum, mut n) = (f32::INFINITY, f32::NEG_INFINITY, 0., 0.);
+        for &x in samples {
+            low = low.min(x);
+            high = high.max(x);
+            sum += f64::from(x);
+            n += 1.;
+        }
+        let band = 0.02 * (high - low);
+        let share = |test: &dyn Fn(f32) -> bool| {
+            samples.iter().filter(|x| test(**x)).count() as f64 / f64::max(n, 1.)
+        };
+        Self {
+            values: [low, (sum / f64::max(n, 1.)) as f32, high],
+            below: share(&|x| x < -0.002),
+            above: share(&|x| x > 1.002),
+            off_low: share(&|x| x > low + band),
+            off_high: share(&|x| x < high - band),
+            tilt: 0.,
+        }
+    }
+    fn of(run: &Run, name: &str) -> Option<Self> {
+        if let Some(f) = run.get(name) {
+            return Some(Self::new(&f.pixels().to_vec()));
+        }
+        if let Some(r) = run.region(name) {
+            return Some(Self::new(&r.preview().pixels().to_vec()));
+        }
+        let f = run.color(name).or(run.normal(name))?;
+        let samples: Vec<_> = f.pixels().iter().flatten().copied().collect();
+        let lean = |f: &crate::RgbField| {
+            let sideways = f.pixels().iter().map(|[x, y, _]| x.hypot(*y));
+            sideways.fold(0., f32::max)
+        };
+        Some(Self {
+            tilt: run.normal(name).map_or(0., lean),
+            ..Self::new(&samples)
+        })
+    }
+}
+
+fn percent(share: f64) -> String {
+    let percent = 100. * share;
+    if percent < 0.1 {
+        "under 0.1%".into()
+    } else if percent < 10. {
+        format!("{percent:.1}%")
+    } else {
+        format!("{percent:.0}%")
+    }
+}
+
+/// What the numbers of one step say. `map` is set for exported outputs.
+fn judge(kind: Kind, stats: &Stats, map: bool) -> Vec<(&'static str, String)> {
+    /// Less than this much of a tile is easy to miss and rarely intended.
+    const SPARSE: f64 = 0.002;
+    let mut found = Vec::new();
+    let [low, _, high] = stats.values;
+    if kind == Kind::Gray && low < high {
+        for (share, value) in [(stats.off_low, low), (stats.off_high, high)] {
+            if share < SPARSE {
+                found.push((
+                    "sparse",
+                    format!(
+                        "{} everywhere but {} of the tile",
+                        short(value),
+                        percent(share)
+                    ),
+                ));
+            }
+        }
+    }
+    if map && kind != Kind::Normal {
+        for (share, side) in [(stats.above, "above 1"), (stats.below, "below 0")] {
+            if share > 0.005 {
+                found.push((
+                    "clipped",
+                    format!("{} is {side} and will be cut off", percent(share)),
+                ));
+            }
+        }
+    }
+    // An 8-bit map would round all of it to flat.
+    if map && kind == Kind::Normal && stats.tilt > 0. && stats.tilt < 0.5 / 127. {
+        found.push(("weak", "the relief is too shallow to see".into()));
+    }
+    found
+}
+
+fn short(x: f32) -> String {
+    let text = format!("{x:.2}");
+    let text = text.trim_end_matches('0').trim_end_matches('.');
+    if text == "-0" {
+        "0".into()
+    } else {
+        text.into()
+    }
+}
+
+impl Session {
+    /// Evaluate every binding of the document and look for likely mistakes. Slower than
+    /// rendering the maps: keep the size small.
+    pub fn steps(&mut self, width: u32, height: u32) -> Result<Steps, Error> {
+        let maps = self.maps();
+        let has_maps = maps.iter().all(|m| self.graph().position(m).is_some());
+        let mut steps: Vec<_> = self
+            .graph()
+            .nodes
+            .iter()
+            .filter(|s| !s.name.contains('#') && s.written_here())
+            // A graph with one output is its own port.
+            .filter(|s| {
+                !s.name
+                    .split_once('.')
+                    .is_some_and(|(owner, _)| self.graph().position(owner).is_some())
+            })
+            .map(|s| Step {
+                name: s.name.to_string(),
+                line: s.origin.as_ref().map(|o| o.line),
+                kind: self.graph().kind(&s.name),
+                values: None,
+            })
+            .collect();
+        steps.sort_by_key(|s| s.line);
+        let used = self.used();
+        let mut warnings: Vec<_> = steps
+            .iter()
+            .filter(|s| used.as_ref().is_some_and(|used| !used.contains(&s.name)))
+            // Unneeded ports of a called graph are normal.
+            .filter(|s| !s.name.contains('.'))
+            .map(|s| Warning {
+                node: s.name.clone(),
+                call: None,
+                line: s.line,
+                kind: "unused",
+                message: "no output needs it".into(),
+            })
+            .collect();
+        let names: Vec<_> = steps.iter().map(|s| s.name.clone()).collect();
+        let mut targets: Vec<_> = names.iter().map(String::as_str).collect();
+        if targets.is_empty() {
+            return Err(Error::NoTargets);
+        }
+        if has_maps {
+            targets.extend(maps.iter().filter(|m| !names.iter().any(|n| n == *m)));
+        }
+        let run = self.evaluate_outputs(&targets, width, height)?;
+        warnings.extend(run.warnings().iter().cloned());
+        let mut pictures = Vec::new();
+        for step in &mut steps {
+            let Some(stats) = Stats::of(&run, &step.name) else {
+                continue;
+            };
+            step.values = Some(stats.values);
+            let map = maps.contains(&step.name.as_str());
+            warnings.extend(
+                judge(step.kind, &stats, map)
+                    .into_iter()
+                    .map(|(kind, message)| Warning {
+                        node: step.name.clone(),
+                        call: None,
+                        line: step.line,
+                        kind,
+                        message,
+                    }),
+            );
+            pictures.push((step.name.clone(), picture(&run, step, &stats)?));
+        }
+        if has_maps && let Ok(material) = export::Material::new(&run) {
+            pictures.extend(
+                material
+                    .images()
+                    .filter(|(name, _)| *name == "preview")
+                    .map(|(name, image)| (name.into(), image)),
+            );
+        }
+        warnings.sort_by_key(|w| w.line);
+        Ok(Steps {
+            steps,
+            warnings,
+            pictures,
+        })
+    }
+    /// Bindings that some declared output needs. `None` without declared outputs.
+    fn used(&self) -> Option<HashSet<String>> {
+        let outputs = self.definition().outputs();
+        if outputs.is_empty() {
+            return None;
+        }
+        let graph = self.graph();
+        let mut used = HashSet::new();
+        let mut open: Vec<&str> = outputs.iter().map(String::as_str).collect();
+        while let Some(name) = open.pop() {
+            if used.insert(name.to_string()) {
+                // Reaching a port reaches the instance.
+                if let Some((owner, _)) = name.split_once('.') {
+                    used.insert(owner.into());
+                }
+                open.extend(graph.node(name).into_iter().flat_map(|n| n.inputs()));
+            }
+        }
+        Some(used)
+    }
+}
+
+/// Values outside 0..1 are stretched to fit, which the caption then says.
+fn picture(run: &Run, step: &Step, stats: &Stats) -> Result<Image, Error> {
+    let [low, _, high] = stats.values;
+    match run.get(&step.name) {
+        Some(field) if low < -0.002 || high > 1.002 => {
+            let span = (high - low).max(f32::MIN_POSITIVE);
+            let level = |x: &f32| ((x - low) / span * 255.).round() as u8;
+            Ok(Image {
+                dimensions: field.dimensions(),
+                format: Format::Gray8,
+                bytes: field.pixels().iter().map(level).collect(),
+            })
+        }
+        _ => export::display(run, &step.name),
+    }
+}
+
+impl Steps {
+    /// All pictures on one sheet with names and value ranges. An orange frame marks a
+    /// step with a warning.
+    pub fn sheet(&self) -> Option<Image> {
+        const GAP: usize = 6;
+        const TEXT: usize = 2 * label::CELL[1] + 2;
+        const PLAIN: [u8; 3] = [225, 225, 225];
+        const DIM: [u8; 3] = [150, 150, 150];
+        const ALERT: [u8; 3] = [255, 150, 40];
+        let [w, h] = self.pictures.first()?.1.dimensions.map(|n| n as usize);
+        let count = self.pictures.len();
+        // Near a 4:3 sheet, so that a viewer shrinks it as little as possible.
+        let cell = [w.max(72) + GAP, h + TEXT + GAP];
+        let columns = ((count * cell[1] * 4) as f64 / (cell[0] * 3) as f64)
+            .sqrt()
+            .round()
+            .clamp(1., count as f64) as usize;
+        let width = columns * cell[0] + GAP;
+        let height = count.div_ceil(columns) * cell[1] + GAP;
+        let mut rgb = [28, 28, 30].repeat(width * height);
+        for (i, (name, image)) in self.pictures.iter().enumerate() {
+            let x = GAP + i % columns * cell[0];
+            let y = GAP + i / columns * cell[1];
+            let alert = self
+                .warnings
+                .iter()
+                .any(|w| w.node == *name && w.kind != "unused");
+            if alert {
+                for row in y - 3..y + h + 3 {
+                    let start = 3 * (row * width + x - 3);
+                    for texel in rgb[start..start + 3 * (w + 6)].as_chunks_mut::<3>().0 {
+                        *texel = ALERT;
+                    }
+                }
+            }
+            for row in 0..h {
+                let out = &mut rgb[3 * ((y + row) * width + x)..][..3 * w];
+                match image.format {
+                    Format::Rgb8 => out.copy_from_slice(&image.bytes[3 * row * w..][..3 * w]),
+                    _ => {
+                        let gray = &image.bytes[row * w..][..w];
+                        for (texel, g) in out.as_chunks_mut::<3>().0.iter_mut().zip(gray) {
+                            *texel = [*g; 3];
+                        }
+                    }
+                }
+            }
+            let fit = |text: &str| {
+                text.chars()
+                    .take((cell[0] - 2) / label::CELL[0])
+                    .collect::<String>()
+            };
+            let color = if alert { ALERT } else { PLAIN };
+            label::draw(&mut rgb, width, [x, y + h + 4], &fit(name), color);
+            if let Some(step) = self.steps.iter().find(|s| s.name == *name)
+                && let Some([low, _, high]) = step.values
+            {
+                let range = if low == high {
+                    format!("= {}", short(low))
+                } else {
+                    format!("{}..{}", short(low), short(high))
+                };
+                let at = [x, y + h + 4 + label::CELL[1]];
+                label::draw(&mut rgb, width, at, &fit(&range), DIM);
+            }
+        }
+        Some(Image {
+            dimensions: [width as u32, height as u32],
+            format: Format::Rgb8,
+            bytes: rgb,
+        })
+    }
+    /// One JSON object with a fixed field order.
+    pub fn to_json(&self) -> String {
+        let mut out = String::from("{\"steps\":");
+        json::array(&mut out, &self.steps, |out, s| {
+            out.push_str("{\"name\":");
+            json::string(out, &s.name);
+            out.push_str(&format!(",\"line\":{},\"type\":", number(s.line)));
+            json::string(out, &format!("{:?}", s.kind).to_ascii_lowercase());
+            match s.values {
+                Some([low, mean, high]) => {
+                    out.push_str(&format!(",\"low\":{low},\"mean\":{mean},\"high\":{high}}}"))
+                }
+                None => out.push_str(",\"low\":null,\"mean\":null,\"high\":null}"),
+            }
+        });
+        out.push_str(",\"warnings\":");
+        json::array(&mut out, &self.warnings, |out, w| {
+            out.push_str(&w.to_json())
+        });
+        out.push('}');
+        out
+    }
+}
+impl fmt::Display for Steps {
+    /// One line per step, then the warnings.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        for s in &self.steps {
+            write!(f, "{} {:?}", s.name, s.kind)?;
+            match s.values {
+                Some([low, _, high]) if low == high => writeln!(f, " = {}", short(low))?,
+                Some([low, mean, high]) => {
+                    writeln!(f, " {}..{}, mean {}", short(low), short(high), short(mean))?
+                }
+                None => writeln!(f)?,
+            }
+        }
+        for warning in &self.warnings {
+            writeln!(f, "warning: {warning}")?;
+        }
+        Ok(())
+    }
+}
