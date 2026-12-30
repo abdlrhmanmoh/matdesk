@@ -1,0 +1,53 @@
+# Working with an agent
+
+`matdesk --mcp FOLDER` lets an AI agent make materials: it finds nodes, writes a graph, looks at the result and exports the maps. It speaks the [Model Context Protocol](https://modelcontextprotocol.io) over stdio, runs locally on the CPU and needs no network.
+
+## Connect it
+
+Build the program once and create a folder for the agent's work:
+
+```sh
+cargo build --release
+mkdir -p ~/materials
+```
+
+The agent's program starts the server itself. Most read a JSON file with this shape; use absolute paths:
+
+```json
+{
+  "mcpServers": {
+    "matdesk": {
+      "command": "/path/to/matdesk/target/release/matdesk",
+      "args": ["--mcp", "/path/to/materials"]
+    }
+  }
+}
+```
+
+Clients that add servers from a terminal take the same command after their own `mcp add matdesk --`. After an update, build again and restart the agent.
+
+## Tools
+
+|Tool|What the agent does with it|
+|---|---|
+|`find_nodes`|Without a query: the [language guide](../src/mcp/guide.md) and every node and ready graph with its arguments. With names: meaning, limits and examples. With words: a search.|
+|`write_graph`|Saves a new graph, or replaces exact pieces of an existing one. A graph with an error is not saved. Answers with the range of every step that changed and [likely mistakes](inspect.md#every-step-at-once).|
+|`look`|A picture of the material, of one step or of all steps, zoomed in if asked, beside a reference PNG if there is one. Also lists the folder and returns the text of a graph.|
+|`export_maps`|Writes the maps, `material.json` and a copy of the graph into a new numbered directory under `exports`. Normals have 16 bits unless asked otherwise.|
+
+The lists come from the program itself, so new nodes appear without any change here.
+
+## What it may touch
+
+- Everything stays inside the folder. Absolute paths, `..`, hidden files and links that lead out are refused, also inside imports. The answer does not reveal whether a file outside exists.
+- It writes `.matdesk` files and new export directories, nothing else. It never deletes and never changes an earlier export. A number is not used again while a higher one exists.
+- Replacing a whole graph that exists needs `replace: true`. Graphs are read again for every call, so you can edit them by hand at any time.
+- It has no other access to the computer. The agent's own program may.
+
+## Limits
+
+Pictures are 128 to 1024 pixels and are reduced a little when the file would exceed 700 KB, since common clients refuse results above 1 MB. Maps go up to 8192 pixels, which needs several gigabytes of memory. Graph files are at most 1 MiB and messages 4 MiB. Calls run one after another; `--threads N` limits the cores. References must be opaque PNG files.
+
+## Protocol
+
+The server answers the revision without a handshake (2026-07-28) and those that open with `initialize` (2024-11-05 to 2025-11-25). It offers tools only. Mistakes in a graph or an argument come back as tool results with `isError`, so that the agent reads and fixes them.

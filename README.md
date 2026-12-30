@@ -90,6 +90,10 @@ To see and check every step of a graph in one picture, use [`--steps`](docs/insp
 
 For more recipes, see the [cookbook](docs/cookbook.md), [typed graph syntax](docs/subgraphs.md) and [3D inspection guide](docs/inspect.md).
 
+## Let an agent make materials
+
+`matdesk --mcp FOLDER` gives an AI agent four tools: find nodes, write a graph, look at the result and export the maps. It stays inside that folder. See [how to connect it](docs/mcp.md).
+
 ## Rust and automation
 
 Use [`Graph`](examples/preview.rs) to build a material in Rust or [`Session`](examples/incremental.rs) to edit bindings and reuse earlier results. Each session has a 512 MiB in-memory cache by default. Nothing is cached on disk.

@@ -1,0 +1,1052 @@
+//! Model Context Protocol server over stdio, for one folder. Graph files are the only
+//! state: every call reads them again, so the person can edit them at any time.
+use crate::{Options, Result, encode, iteration::Image as Picture, write};
+use matdesk::{
+    ErrorReport, Session, discovery,
+    export::{self, Format, Image},
+    inspect::{MAPS, Material, View},
+};
+use png::{BitDepth, ColorType, Compression};
+use std::{
+    collections::BTreeMap,
+    fs,
+    io::{self, BufRead, Read as _, Write as _},
+    panic::{AssertUnwindSafe, catch_unwind},
+    path::Path,
+    sync::{LazyLock, Mutex, mpsc},
+};
+
+mod folder;
+mod json;
+use folder::Folder;
+use json::{Value, object};
+
+/// The revision without a handshake. Every request names its version.
+const CURRENT: &str = "2026-07-28";
+/// Revisions that open with `initialize`, newest first.
+const HANDSHAKE: [&str; 4] = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
+const META_VERSION: &str = "io.modelcontextprotocol/protocolVersion";
+const META_CLIENT: &str = "io.modelcontextprotocol/clientCapabilities";
+const META_SERVER: &str = "io.modelcontextprotocol/serverInfo";
+
+const LONGEST_MESSAGE: u64 = 4 << 20;
+/// Encoded pictures stay below the 1 MB that common clients accept for one result.
+const LARGEST_PICTURE: usize = 700_000;
+/// Size at which every step is checked. Smaller tiles lose real detail and warn falsely.
+const CHECK_SIZE: u32 = 256;
+
+const GUIDE: &str = include_str!("mcp/guide.md");
+const INSTRUCTIONS: &str = "Matdesk makes seamless PBR materials from text graphs. \
+Call find_nodes without a query first to read the language guide. Then write_graph, look at the \
+picture and the warnings, fix what is wrong, and repeat until the material is convincing. \
+Compare with a reference picture when there is one. Call export_maps when the person wants the \
+files, and tell them the directory it names.";
+static TOOLS: LazyLock<Value> = LazyLock::new(|| {
+    Value::parse(include_str!("mcp/tools.json")).expect("the tool list is valid JSON")
+});
+
+/// Protocol failures: code, message and optional data.
+struct Fault(i32, String, Option<Value>);
+fn invalid(message: impl Into<String>) -> Fault {
+    Fault(-32602, message.into(), None)
+}
+
+enum Incoming {
+    Request(Value),
+    Broken(&'static str, i32),
+}
+
+pub fn serve(folder: &Path, opts: &Options) -> Result<()> {
+    if opts.watch || opts.compare.is_some() || opts.normal16 {
+        return Err("--mcp takes only --threads".into());
+    }
+    if !opts.sets.is_empty() || !opts.bitmaps.is_empty() {
+        return Err("--mcp takes only --threads".into());
+    }
+    let mut server = Server {
+        folder: Folder::new(folder)?,
+        handshake: false,
+    };
+    // Requests without an answer yet, and whether the client gave up on them.
+    static OPEN: Mutex<BTreeMap<String, bool>> = Mutex::new(BTreeMap::new());
+    let open = || OPEN.lock().unwrap_or_else(|e| e.into_inner());
+    // Bounded, so that a client that never reads answers cannot fill the memory.
+    let (sender, receiver) = mpsc::sync_channel(16);
+    // Reading goes on during a render, so that a cancelled call is not started.
+    std::thread::spawn(move || {
+        let mut input = io::stdin().lock();
+        while let Ok(Some(message)) = read(&mut input) {
+            if let Incoming::Request(m) = &message {
+                if m.get("method").and_then(Value::as_str) == Some("notifications/cancelled") {
+                    let id = m.get("params").and_then(|p| p.get("requestId"));
+                    if let Some(id) = id.map(Value::to_string)
+                        && let Some(gone) = open().get_mut(&id)
+                    {
+                        *gone = true;
+                    }
+                    continue;
+                }
+                if let Some(id) = m.get("id") {
+                    open().insert(id.to_string(), false);
+                }
+            }
+            if sender.send(message).is_err() {
+                return;
+            }
+        }
+    });
+    for message in receiver {
+        let id = match &message {
+            Incoming::Request(m) => m.get("id").map(Value::to_string),
+            Incoming::Broken(..) => None,
+        };
+        let gone = |id: &Option<String>| {
+            id.as_ref()
+                .is_some_and(|id| open().get(id).copied().unwrap_or(false))
+        };
+        let answer = if gone(&id) {
+            None
+        } else {
+            server.answer(message)
+        };
+        let answer = answer.filter(|_| !gone(&id));
+        if let Some(id) = &id {
+            open().remove(id);
+        }
+        if let Some(answer) = answer {
+            let mut out = io::stdout().lock();
+            // A client that went away is the normal end.
+            if writeln!(out, "{answer}")
+                .and_then(|()| out.flush())
+                .is_err()
+            {
+                return Ok(());
+            }
+        }
+    }
+    Ok(())
+}
+
+/// The next message, or nothing at the end of the input.
+fn read(input: &mut impl BufRead) -> io::Result<Option<Incoming>> {
+    loop {
+        let mut line = Vec::new();
+        if input
+            .by_ref()
+            .take(LONGEST_MESSAGE)
+            .read_until(b'\n', &mut line)?
+            == 0
+        {
+            return Ok(None);
+        }
+        if line.len() as u64 == LONGEST_MESSAGE && line.last() != Some(&b'\n') {
+            input.skip_until(b'\n')?;
+            return Ok(Some(Incoming::Broken(
+                "message is larger than 4 MiB",
+                -32600,
+            )));
+        }
+        if line.iter().all(u8::is_ascii_whitespace) {
+            continue;
+        }
+        let value = std::str::from_utf8(&line)
+            .map_err(|e| e.to_string())
+            .and_then(Value::parse);
+        return Ok(Some(match value {
+            Ok(value @ Value::Object(_)) => Incoming::Request(value),
+            Ok(_) => Incoming::Broken("expected one JSON-RPC request per line", -32600),
+            Err(_) => Incoming::Broken("message is not valid JSON", -32700),
+        }));
+    }
+}
+
+fn number(n: impl ToString) -> Value {
+    Value::Number(n.to_string())
+}
+
+struct Server {
+    folder: Folder,
+    /// The client opened with `initialize`.
+    handshake: bool,
+}
+
+impl Server {
+    fn answer(&mut self, message: Incoming) -> Option<Value> {
+        let respond = |id: Value, result: std::result::Result<Value, Fault>| {
+            let (key, value) = match result {
+                Ok(value) => ("result", value),
+                Err(Fault(code, message, data)) => {
+                    let mut error = vec![
+                        ("code".to_owned(), number(code)),
+                        ("message".to_owned(), message.into()),
+                    ];
+                    error.extend(data.map(|d| ("data".to_owned(), d)));
+                    ("error", Value::Object(error))
+                }
+            };
+            Some(object([
+                ("jsonrpc", "2.0".into()),
+                ("id", id),
+                (key, value),
+            ]))
+        };
+        let request = match message {
+            Incoming::Request(request) => request,
+            Incoming::Broken(text, code) => {
+                return respond(Value::Null, Err(Fault(code, text.into(), None)));
+            }
+        };
+        let method = request.get("method").and_then(Value::as_str);
+        let id = match request.get("id") {
+            Some(id @ (Value::String(_) | Value::Number(_))) => id.clone(),
+            // Notifications and stray responses get no answer.
+            None => return None,
+            Some(_) => Value::Null,
+        };
+        let (Some(method), false) = (method, id == Value::Null) else {
+            if method.is_none() && (request.get("result").or(request.get("error"))).is_some() {
+                return None;
+            }
+            return respond(
+                id,
+                Err(Fault(-32600, "expected a JSON-RPC request".into(), None)),
+            );
+        };
+        let none = object([]);
+        let params = request.get("params").unwrap_or(&none);
+        let result = self.dispatch(method, params);
+        respond(id, result)
+    }
+
+    fn dispatch(&mut self, method: &str, params: &Value) -> std::result::Result<Value, Fault> {
+        let meta = params.get("_meta");
+        let version = meta.and_then(|m| m.get(META_VERSION));
+        if method == "initialize" {
+            return Ok(self.initialize(params));
+        }
+        let modern = match version {
+            Some(version) if version.as_str() == Some(CURRENT) => {
+                if !matches!(
+                    meta.and_then(|m| m.get(META_CLIENT)),
+                    Some(Value::Object(_))
+                ) {
+                    return Err(invalid(format!("missing {META_CLIENT} in _meta")));
+                }
+                true
+            }
+            Some(version) => {
+                let data = object([
+                    ("supported", Value::Array(vec![CURRENT.into()])),
+                    ("requested", version.clone()),
+                ]);
+                let text = "Unsupported protocol version";
+                return Err(Fault(-32022, text.into(), Some(data)));
+            }
+            None if self.handshake || method == "ping" => false,
+            None => {
+                return Err(invalid(format!(
+                    "send initialize first, or name protocol version {CURRENT} in _meta"
+                )));
+            }
+        };
+        let mut result = match method {
+            "server/discover" if modern => vec![
+                (
+                    "supportedVersions".to_owned(),
+                    Value::Array(vec![CURRENT.into()]),
+                ),
+                ("capabilities".into(), object([("tools", object([]))])),
+                ("instructions".into(), INSTRUCTIONS.into()),
+            ],
+            "ping" if !modern => vec![],
+            "tools/list" => vec![("tools".to_owned(), TOOLS.clone())],
+            "tools/call" => {
+                let name = params.get("name").and_then(Value::as_str);
+                let known = matches!(&*TOOLS, Value::Array(tools)
+                    if tools.iter().any(|t| t.get("name").and_then(Value::as_str) == name));
+                let Some(name) = name.filter(|_| known) else {
+                    return Err(invalid(format!("Unknown tool: {}", name.unwrap_or("?"))));
+                };
+                let none = object([]);
+                let arguments = match params.get("arguments") {
+                    None | Some(Value::Null) => &none,
+                    Some(arguments @ Value::Object(_)) => arguments,
+                    Some(_) => return Err(invalid("arguments must be an object")),
+                };
+                self.call(name, arguments)
+            }
+            _ => return Err(Fault(-32601, format!("Method not found: {method}"), None)),
+        };
+        if modern {
+            result.push(("resultType".into(), "complete".into()));
+            if method != "tools/call" {
+                result.push(("ttlMs".into(), number(3_600_000)));
+                result.push(("cacheScope".into(), "public".into()));
+            }
+            result.push(("_meta".into(), object([(META_SERVER, identity())])));
+        }
+        Ok(Value::Object(result))
+    }
+
+    fn initialize(&mut self, params: &Value) -> Value {
+        self.handshake = true;
+        let asked = params.get("protocolVersion").and_then(Value::as_str);
+        let version = HANDSHAKE
+            .into_iter()
+            .find(|v| Some(*v) == asked)
+            .unwrap_or(HANDSHAKE[0]);
+        object([
+            ("protocolVersion", version.into()),
+            ("capabilities", object([("tools", object([]))])),
+            ("serverInfo", identity()),
+            ("instructions", INSTRUCTIONS.into()),
+        ])
+    }
+
+    /// Mistakes that the agent can fix come back as text, not as protocol errors.
+    fn call(&self, name: &str, arguments: &Value) -> Vec<(String, Value)> {
+        let run = || -> Result<Answer> {
+            let args = Arguments::new(name, arguments)?;
+            match name {
+                "find_nodes" => Ok(find(args.text("query")?.unwrap_or("").trim()).into()),
+                "write_graph" => self.write_graph(&args),
+                "look" => self.look(&args),
+                _ => self.export_maps(&args),
+            }
+        };
+        let result = catch_unwind(AssertUnwindSafe(run))
+            .unwrap_or_else(|_| Err("internal error; the graph files are unchanged".into()));
+        let (answer, failed) = match result {
+            Ok(answer) => (answer, false),
+            Err(error) => (self.explain(error, None).into(), true),
+        };
+        let mut content = vec![object([
+            ("type", "text".into()),
+            ("text", answer.text.into()),
+        ])];
+        content.extend(answer.picture.map(|png| {
+            object([
+                ("type", "image".into()),
+                ("data", base64(&png).into()),
+                ("mimeType", "image/png".into()),
+            ])
+        }));
+        vec![
+            ("content".into(), Value::Array(content)),
+            ("isError".into(), Value::Bool(failed)),
+        ]
+    }
+
+    /// Where an engine error is, with the line it points at and no path outside the folder.
+    fn explain(&self, error: Box<dyn std::error::Error>, source: Option<&str>) -> String {
+        let Some(report) = error.downcast_ref::<matdesk::Error>().map(|e| e.report()) else {
+            return self.relative(&error.to_string());
+        };
+        let ErrorReport {
+            message,
+            node,
+            call,
+            graph,
+            line,
+            file,
+            ..
+        } = report;
+        let mut text = file.map_or(String::new(), |f| self.relative(&f) + ": ");
+        if let Some(graph) = &graph {
+            text += &format!("@{graph} ");
+        }
+        if let Some(line) = line {
+            text += &format!("line {line}, ");
+        }
+        text += &node.unwrap_or_default();
+        if let Some(call) = &call {
+            text += &format!(" ({call})");
+        }
+        text = text.trim_end_matches([' ', ',', ':']).to_owned();
+        text += if text.is_empty() { "" } else { ": " };
+        text += &self.relative(&message);
+        let quoted = source
+            .filter(|_| graph.is_none())
+            .and_then(|s| s.lines().nth(line?.checked_sub(1)?));
+        if let Some(quoted) = quoted {
+            text += &format!("\n  {}", quoted.trim());
+        }
+        if let Some(entry) = call.as_deref().and_then(discovery::inspect) {
+            text += &format!("\n  {}", entry.signature(true));
+        }
+        text
+    }
+    fn relative(&self, text: &str) -> String {
+        let root = self.folder.root().display().to_string();
+        text.replace(&format!("{root}/"), "")
+            .replace(&root, "the folder")
+    }
+
+    fn load(&self, path: &str, set: &[(String, String)]) -> Result<Session> {
+        let source = self.folder.read(path)?;
+        let mut session = Session::default();
+        // One picture has no later run to serve.
+        session.set_cache_budget(0);
+        session
+            .load_within(self.folder.root(), path, None, set)
+            .map_err(|e| self.explain(e.into(), Some(&source)))?;
+        Ok(session)
+    }
+
+    fn write_graph(&self, args: &Arguments) -> Result<Answer> {
+        let path = args.required("path")?;
+        let exists = self.folder.exists(path)?;
+        let text = match (args.text("source")?, args.get("edits")) {
+            (Some(source), None) => {
+                if exists && !args.flag("replace")? {
+                    return Err(format!(
+                        "{path} exists. Use edits to change part of it, or replace=true to replace all of it"
+                    )
+                    .into());
+                }
+                source.to_owned()
+            }
+            (None, Some(edits)) => edit(self.folder.read(path)?, edits)?,
+            _ => return Err("give either source or edits".into()),
+        };
+        self.folder.prepare(path)?;
+        // Ranges before the change, when the old graph rendered.
+        let before = match exists {
+            true => self
+                .load(path, &[])
+                .and_then(|mut s| Ok(s.steps(CHECK_SIZE, CHECK_SIZE)?.steps))
+                .unwrap_or_default(),
+            false => vec![],
+        };
+        let mut session = Session::default();
+        session.set_cache_budget(0);
+        session
+            .load_within(self.folder.root(), path, Some(&text), &[])
+            .map_err(|e| format!("Not saved. {}", self.explain(e.into(), Some(&text))))?;
+        self.folder.write(path, &text)?;
+        let mut answer = format!("Saved {path}.\n{}\n", session.interface());
+        match session.steps(CHECK_SIZE, CHECK_SIZE) {
+            Ok(mut steps) => {
+                let missing = missing(&steps);
+                if !missing.is_empty() && missing != MAPS.join(", ") {
+                    answer += &format!("Still missing for a material: {missing}\n");
+                }
+                let all = steps.steps.len();
+                steps.steps.retain(|s| {
+                    !before
+                        .iter()
+                        .any(|b| b.name == s.name && (b.kind, b.values) == (s.kind, s.values))
+                });
+                answer += &format!("{steps}");
+                if steps.steps.len() < all {
+                    let same = all - steps.steps.len();
+                    answer += &format!("{same} steps kept their range.\n");
+                }
+            }
+            Err(e) => {
+                answer += &format!(
+                    "It does not render yet: {}\n",
+                    self.explain(e.into(), Some(&text))
+                )
+            }
+        }
+        Ok(answer.into())
+    }
+
+    fn look(&self, args: &Arguments) -> Result<Answer> {
+        let Some(path) = args.text("path")? else {
+            let files = self.folder.list();
+            return Ok(match files.as_slice() {
+                [] => "The folder has no graphs yet. Create one with write_graph.".to_owned(),
+                files => files.join("\n"),
+            }
+            .into());
+        };
+        let (view, step) = (args.text("view")?, args.text("step")?);
+        if view.is_some() && step.is_some() {
+            return Err("give either view or step".into());
+        }
+        let view = view.unwrap_or("quad");
+        if view == "source" && step.is_none() {
+            return Ok(self.folder.read(path)?.into());
+        }
+        let zoom = args.number("zoom")?.unwrap_or(1.);
+        if !(1. ..=16.).contains(&zoom) {
+            return Err("zoom is 1 to 16".into());
+        }
+        if zoom > 1. && step.is_none() && view != "flat" {
+            return Err("zoom works with step or with view=flat".into());
+        }
+        let center = args.center()?;
+        let size = args.size("size", 128, 1024)?.unwrap_or(512);
+        let mut session = self.load(path, &args.set()?)?;
+        let steps = session.steps(CHECK_SIZE, CHECK_SIZE)?;
+        let mut text = String::new();
+        // Zooming renders the whole tile finer and cuts out the part.
+        let fine = ((f64::from(size) * zoom).round() as u32).min(4096);
+        let cut = (f64::from(fine) / zoom).round() as u32;
+        let image = if let Some(step) = step {
+            let found = steps.steps.iter().find(|s| s.name == step);
+            let found = found.ok_or_else(|| {
+                let names: Vec<_> = steps.steps.iter().map(|s| s.name.as_str()).collect();
+                format!("no step {step}; there are {}", names.join(", "))
+            })?;
+            text += &format!("{step}, {:?}", found.kind);
+            if let Some([low, mean, high]) = found.values {
+                text += &format!(", {low:.3} to {high:.3}, mean {mean:.3}");
+            }
+            let run = session.evaluate_outputs(&[step], fine, fine)?;
+            crop(color(export::display(&run, step)?), cut, center)
+        } else if view == "steps" {
+            text += "Every step, in the order of the text. A colored frame marks a warning. Steps with little contrast are stretched to black and white; the caption gives the real range.";
+            let tile = (size / 4).clamp(96, 256);
+            let sheet = session.steps(tile, tile)?.sheet();
+            sheet.ok_or("no step has a picture")?
+        } else {
+            let missing = missing(&steps);
+            if !missing.is_empty() {
+                return Err(format!(
+                    "the material still misses {missing}. Look at one step or at view=steps meanwhile"
+                )
+                .into());
+            }
+            let shape = match view {
+                "quad" => Some((View::Quad, size / 2)),
+                "sphere" => Some((View::Sphere, size)),
+                "cube" => Some((View::Cube, size)),
+                "tiled" => Some((View::Tiled, size)),
+                "flat" => None,
+                _ => return Err("view is quad, sphere, cube, flat, tiled, steps or source".into()),
+            };
+            text += &match view {
+                "quad" => "Sphere, cube, tilted plane and the tile repeated.".to_owned(),
+                view => format!("View {view}."),
+            };
+            // A curved surface needs more detail than its panel has pixels.
+            let texels = if shape.is_none() { fine } else { 2 * size };
+            let maps = session.maps();
+            let run = session.evaluate_outputs(&maps, texels, texels)?;
+            if let Some((kind, panel)) = shape {
+                let bytes = Material::new(&run)?.render_rect(kind, [panel; 2], kind.camera())?;
+                let side = if kind == View::Quad { 2 * panel } else { panel };
+                Image {
+                    dimensions: [side; 2],
+                    format: Format::Rgb8,
+                    bytes,
+                }
+            } else {
+                crop(export::Material::new(&run)?.preview(), cut, center)
+            }
+        };
+        if zoom > 1. {
+            text += &format!(
+                " Zoomed {zoom} times around {center:?}, at the detail of a {fine} pixel map."
+            );
+        }
+        let image = match args.text("reference")? {
+            None => image,
+            Some(name) => {
+                text += " Yours is on the left, the reference on the right.";
+                beside(image, &self.reference(name)?)
+            }
+        };
+        text += "\n";
+        for warning in &steps.warnings {
+            text += &format!("warning: {warning}\n");
+        }
+        let full = image.dimensions;
+        let (png, shown) = small_enough(image)?;
+        if shown != full {
+            text += &format!(
+                "Reduced from {}x{} to {}x{} because results have a size limit.\n",
+                full[0], full[1], shown[0], shown[1]
+            );
+        }
+        Ok(Answer {
+            text,
+            picture: Some(png),
+        })
+    }
+
+    fn reference(&self, name: &str) -> Result<Picture> {
+        let file = self.folder.file(name)?;
+        Picture::read(&file).map_err(|e| {
+            format!("reference {name}: {e}. References are opaque PNG files; convert others first")
+                .into()
+        })
+    }
+
+    fn export_maps(&self, args: &Arguments) -> Result<Answer> {
+        let path = args.required("path")?;
+        let width = args.size("size", 16, 8192)?.unwrap_or(2048);
+        let height = args.size("height", 16, 8192)?.unwrap_or(width);
+        let deep = match args.number("normal_bits")? {
+            None | Some(16.) => true,
+            Some(8.) => false,
+            Some(_) => return Err("normal_bits is 8 or 16".into()),
+        };
+        let source = self.folder.read(path)?;
+        let mut session = self.load(path, &args.set()?)?;
+        let steps = session.steps(CHECK_SIZE, CHECK_SIZE)?;
+        let missing = missing(&steps);
+        if !missing.is_empty() {
+            return Err(format!("not a complete material: it misses {missing}").into());
+        }
+        let (maps, manifest) = (session.maps(), session.manifest(width, height, deep));
+        let run = session.evaluate_outputs(&maps, width, height)?;
+        let material = export::Material::new(&run)?.with_normal16(deep);
+        let (dir, name) = self.folder.export(path)?;
+        let mut files = vec![];
+        let result = (|| -> Result<()> {
+            for (map, image) in material.images() {
+                files.push(format!("{map}.png"));
+                write(&dir.join(&files[files.len() - 1]), image)?;
+            }
+            fs::write(dir.join("source.matdesk"), &source)?;
+            // Last, so that it marks a complete export.
+            fs::write(dir.join("material.json"), &manifest)?;
+            Ok(())
+        })();
+        if let Err(e) = result {
+            // Only what this call made. The directory is new and nobody else knows it yet.
+            for file in files
+                .iter()
+                .map(String::as_str)
+                .chain(["source.matdesk", "material.json"])
+            {
+                let _ = fs::remove_file(dir.join(file));
+            }
+            let _ = fs::remove_dir(&dir);
+            return Err(format!("export failed, nothing was kept: {e}").into());
+        }
+        let mut text = format!(
+            "Exported {width}x{height} to {name}\nFull path: {}\n{}, material.json, source.matdesk\n\
+             Normal map: {} bits, OpenGL (green up). Load every map except base_color, emissive and preview as non-color data.\n",
+            dir.display(),
+            files.join(", "),
+            if deep { 16 } else { 8 },
+        );
+        for warning in &steps.warnings {
+            text += &format!("warning: {warning}\n");
+        }
+        Ok(text.into())
+    }
+}
+
+/// Required maps that the graph does not have yet.
+fn missing(steps: &matdesk::Steps) -> String {
+    let lacks = |map: &&str| !steps.steps.iter().any(|s| s.name == **map);
+    MAPS.into_iter()
+        .filter(lacks)
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+fn identity() -> Value {
+    object([
+        ("name", env!("CARGO_PKG_NAME").into()),
+        ("version", env!("CARGO_PKG_VERSION").into()),
+    ])
+}
+
+struct Answer {
+    text: String,
+    /// PNG file.
+    picture: Option<Vec<u8>>,
+}
+impl From<String> for Answer {
+    fn from(text: String) -> Self {
+        Self {
+            text,
+            picture: None,
+        }
+    }
+}
+
+/// Arguments of one call, checked against the names in the tool list.
+struct Arguments<'a>(&'a Value);
+impl<'a> Arguments<'a> {
+    fn new(tool: &str, value: &'a Value) -> Result<Self> {
+        let schema = match &*TOOLS {
+            Value::Array(tools) => tools
+                .iter()
+                .find(|t| t.get("name").and_then(Value::as_str) == Some(tool))
+                .and_then(|t| t.get("inputSchema")?.get("properties")),
+            _ => None,
+        };
+        let (Some(Value::Object(known)), Value::Object(given)) = (schema, value) else {
+            return Err("expected arguments".into());
+        };
+        for (key, _) in given {
+            if !known.iter().any(|(k, _)| k == key) {
+                let names: Vec<_> = known.iter().map(|(k, _)| k.as_str()).collect();
+                return Err(
+                    format!("unknown argument {key}; expected {}", names.join(", ")).into(),
+                );
+            }
+        }
+        Ok(Self(value))
+    }
+    fn get(&self, key: &str) -> Option<&'a Value> {
+        self.0.get(key).filter(|v| **v != Value::Null)
+    }
+    fn text(&self, key: &str) -> Result<Option<&'a str>> {
+        self.get(key)
+            .map(|v| {
+                v.as_str()
+                    .ok_or_else(|| format!("{key} is a string").into())
+            })
+            .transpose()
+    }
+    fn required(&self, key: &str) -> Result<&'a str> {
+        self.text(key)?
+            .ok_or_else(|| format!("{key} is required").into())
+    }
+    fn flag(&self, key: &str) -> Result<bool> {
+        match self.get(key) {
+            None => Ok(false),
+            Some(Value::Bool(on)) => Ok(*on),
+            Some(_) => Err(format!("{key} is true or false").into()),
+        }
+    }
+    fn number(&self, key: &str) -> Result<Option<f64>> {
+        self.get(key)
+            .map(|v| {
+                v.as_f64()
+                    .ok_or_else(|| format!("{key} is a number").into())
+            })
+            .transpose()
+    }
+    fn size(&self, key: &str, low: u32, high: u32) -> Result<Option<u32>> {
+        match self.number(key)? {
+            None => Ok(None),
+            Some(n) if n.fract() == 0. && (f64::from(low)..=f64::from(high)).contains(&n) => {
+                Ok(Some(n as u32))
+            }
+            Some(_) => Err(format!("{key} is a whole number from {low} to {high}").into()),
+        }
+    }
+    fn center(&self) -> Result<[f64; 2]> {
+        let Some(center) = self.get("center") else {
+            return Ok([0.5; 2]);
+        };
+        let at = |v: &Value| v.as_f64().filter(|n| (0. ..=1.).contains(n));
+        match center {
+            Value::Array(items) => match items.as_slice() {
+                [x, y] => at(x).zip(at(y)).map(|(x, y)| [x, y]),
+                _ => None,
+            },
+            _ => None,
+        }
+        .ok_or_else(|| "center is [x, y] with both from 0 to 1".into())
+    }
+    fn set(&self) -> Result<Vec<(String, String)>> {
+        match self.get("set") {
+            None => Ok(vec![]),
+            Some(Value::Object(members)) => members
+                .iter()
+                .map(|(key, value)| match value {
+                    Value::Number(text) => Ok((key.clone(), text.clone())),
+                    _ => Err(format!("set {key}: parameters are numbers").into()),
+                })
+                .collect(),
+            Some(_) => Err("set is an object of parameter values".into()),
+        }
+    }
+}
+
+fn edit(mut text: String, edits: &Value) -> Result<String> {
+    let Value::Array(edits) = edits else {
+        return Err("edits is a list of {old, new}".into());
+    };
+    for (i, edit) in edits.iter().enumerate() {
+        let part = |key| edit.get(key).and_then(Value::as_str);
+        let (Some(old), Some(new)) = (part("old"), part("new")) else {
+            return Err(format!("edit {}: expected old and new", i + 1).into());
+        };
+        let found = if old.is_empty() {
+            0
+        } else {
+            text.matches(old).count()
+        };
+        if found != 1 {
+            return Err(format!(
+                "Not saved. Edit {}: old text occurs {found} times and must occur once. view=source shows the current text",
+                i + 1
+            )
+            .into());
+        }
+        text = text.replacen(old, new, 1);
+    }
+    Ok(text)
+}
+
+fn find(query: &str) -> String {
+    let line = |e: &discovery::Entry| {
+        let first = e.summary.split_inclusive(". ").next().unwrap_or("");
+        format!("{} [{}] {}\n", e.signature(false), e.category, first.trim())
+    };
+    if query.is_empty() {
+        let mut entries: Vec<_> = discovery::nodes("").collect();
+        entries.sort_by_key(|e| e.category);
+        let mut out = format!("{GUIDE}\n# Everything there is, by category\n");
+        let mut category = "";
+        for e in entries {
+            if e.category != category {
+                category = e.category;
+                out += &format!("\n{category}\n");
+            }
+            out += &format!("  {}\n", e.signature(false));
+        }
+        return out
+            + "\nAsk find_nodes for names, several at once, to get their meaning, limits and an example.\n";
+    }
+    let mut out = String::new();
+    // Several exact names at once save the agent a round trip each.
+    let names: Vec<_> = query
+        .split([',', ' '])
+        .filter(|w| !w.is_empty())
+        .map(discovery::inspect)
+        .collect();
+    if let Some(entries) = names.into_iter().collect::<Option<Vec<_>>>() {
+        for entry in entries {
+            out += &entry.documentation();
+            out += "\n";
+        }
+        return out;
+    }
+    let words: Vec<_> = query
+        .to_lowercase()
+        .split(|c: char| !c.is_alphanumeric() && c != '_')
+        .filter(|w| w.len() > 1)
+        .map(str::to_owned)
+        .collect();
+    let mut hits: Vec<_> = discovery::nodes("")
+        .filter_map(|e| {
+            let name = e.name.to_lowercase();
+            let text = format!("{name} {} {}", e.category, e.summary).to_lowercase();
+            let score: usize = words
+                .iter()
+                .map(|w| 3 * usize::from(name.contains(w)) + 2 * usize::from(text.contains(w)))
+                .sum();
+            (score > 0).then_some((score, e))
+        })
+        .collect();
+    hits.sort_by_key(|(score, _)| std::cmp::Reverse(*score));
+    for (_, entry) in hits.iter().take(20) {
+        out += &line(entry);
+    }
+    match hits.len() {
+        0 => format!(
+            "Nothing matches {query:?}. Call find_nodes without a query for the full list.\n"
+        ),
+        1..=20 => out,
+        n => out + &format!("and {} more; add a word\n", n - 20),
+    }
+}
+
+/// Any export format as RGB8.
+fn color(image: Image) -> Image {
+    let bytes = match image.format {
+        Format::Rgb8 => return image,
+        Format::Gray8 => image.bytes.iter().flat_map(|v| [*v; 3]).collect(),
+        Format::Gray16 => (image.bytes.iter().step_by(2))
+            .flat_map(|v| [*v; 3])
+            .collect(),
+        Format::Rgb16 => image.bytes.iter().step_by(2).copied().collect(),
+    };
+    Image {
+        format: Format::Rgb8,
+        bytes,
+        ..image
+    }
+}
+
+/// A square of `side` pixels around `center`, across the seam where needed.
+fn crop(image: Image, side: u32, center: [f64; 2]) -> Image {
+    let [w, h] = image.dimensions.map(|n| n as usize);
+    let side = (side as usize).clamp(1, w.min(h));
+    if side == w && side == h {
+        return image;
+    }
+    let start = |n: usize, c: f64| ((c * n as f64) as usize + n - side / 2) % n;
+    let (x, y) = (start(w, center[0]), start(h, center[1]));
+    let mut bytes = Vec::with_capacity(3 * side * side);
+    for row in 0..side {
+        for col in 0..side {
+            let i = 3 * ((y + row) % h * w + (x + col) % w);
+            bytes.extend(&image.bytes[i..i + 3]);
+        }
+    }
+    Image {
+        dimensions: [side as u32; 2],
+        format: Format::Rgb8,
+        bytes,
+    }
+}
+
+/// Average the exact source area behind every target pixel.
+fn resize([w, h]: [usize; 2], rgb: &[u8], [tw, th]: [usize; 2]) -> Vec<u8> {
+    // Source texels and their shares for each target pixel along one axis.
+    let shares = |from: usize, to: usize| -> Vec<Vec<(usize, f32)>> {
+        let step = from as f64 / to as f64;
+        let cover = |i: usize| {
+            let (start, end) = (i as f64 * step, (i + 1) as f64 * step);
+            (start as usize..(end.ceil() as usize).min(from))
+                .map(|k| {
+                    let part = end.min(k as f64 + 1.) - start.max(k as f64);
+                    (k, (part / step) as f32)
+                })
+                .collect()
+        };
+        (0..to).map(cover).collect()
+    };
+    let (columns, rows) = (shares(w, tw), shares(h, th));
+    let mut out = Vec::with_capacity(3 * tw * th);
+    for row in &rows {
+        let mut line = vec![0f32; 3 * w];
+        for &(y, share) in row {
+            for (sum, v) in line.iter_mut().zip(&rgb[3 * w * y..][..3 * w]) {
+                *sum += share * f32::from(*v);
+            }
+        }
+        for column in &columns {
+            for c in 0..3 {
+                let sum: f32 = column
+                    .iter()
+                    .map(|(x, share)| share * line[3 * x + c])
+                    .sum();
+                out.push(sum.round() as u8);
+            }
+        }
+    }
+    out
+}
+
+/// The reference at the same height on the right, keeping its proportions.
+fn beside(image: Image, reference: &Picture) -> Image {
+    const GAP: usize = 8;
+    let [w, h] = image.dimensions.map(|n| n as usize);
+    let width = (reference.w * h / reference.h).clamp(1, 2 * h);
+    let right = resize([reference.w, reference.h], &reference.rgb, [width, h]);
+    let mut bytes = Vec::with_capacity(3 * (w + GAP + width) * h);
+    for (a, b) in image
+        .bytes
+        .chunks_exact(3 * w)
+        .zip(right.chunks_exact(3 * width))
+    {
+        bytes.extend(a);
+        bytes.extend([255; 3 * GAP]);
+        bytes.extend(b);
+    }
+    Image {
+        dimensions: [(w + GAP + width) as u32, h as u32],
+        format: Format::Rgb8,
+        bytes,
+    }
+}
+
+/// PNG below the size limit, reduced as little as that takes.
+fn small_enough(image: Image) -> Result<(Vec<u8>, [u32; 2])> {
+    let [w, h] = image.dimensions.map(|n| n as usize);
+    let mut scale = 1f64;
+    loop {
+        let size = [w, h].map(|n| ((n as f64 * scale) as usize).max(1));
+        let reduced = match scale {
+            1. => None,
+            _ => Some(resize([w, h], &image.bytes, size)),
+        };
+        let mut out = vec![];
+        encode(
+            &mut out,
+            size.map(|n| n as u32),
+            ColorType::Rgb,
+            BitDepth::Eight,
+            Compression::Balanced,
+            reduced.as_ref().unwrap_or(&image.bytes),
+        )?;
+        if out.len() <= LARGEST_PICTURE || size[0].min(size[1]) < 64 {
+            return Ok((out, size.map(|n| n as u32)));
+        }
+        // File size follows the number of pixels.
+        scale *= 0.96 * (LARGEST_PICTURE as f64 / out.len() as f64).sqrt();
+    }
+}
+
+fn base64(bytes: &[u8]) -> String {
+    const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for chunk in bytes.chunks(3) {
+        let n = chunk.iter().fold(0u32, |n, b| n << 8 | u32::from(*b)) << (8 * (3 - chunk.len()));
+        for i in 0..4 {
+            out.push(match i <= chunk.len() {
+                true => ALPHABET[(n >> (18 - 6 * i) & 63) as usize] as char,
+                false => '=',
+            });
+        }
+    }
+    out
+}
+
+#[test]
+fn base64_pads_short_ends() {
+    for (bytes, text) in [
+        ("", ""),
+        ("f", "Zg=="),
+        ("fo", "Zm8="),
+        ("foo", "Zm9v"),
+        ("foob", "Zm9vYg=="),
+    ] {
+        assert_eq!(base64(bytes.as_bytes()), text);
+    }
+    assert_eq!(base64(&[255, 254, 253]), "//79");
+}
+
+#[test]
+fn the_guide_examples_render_without_warnings() {
+    let examples: Vec<_> = GUIDE.split("```text\n").skip(1).collect();
+    assert_eq!(examples.len(), 2);
+    for (i, example) in examples.iter().enumerate() {
+        let mut session = Session::default();
+        let text = example.split("```").next().unwrap();
+        session.replace_inline(text, &[]).unwrap_or_else(|_| {
+            session.apply(text).unwrap();
+        });
+        let steps = session.steps(CHECK_SIZE, CHECK_SIZE).unwrap();
+        assert!(steps.warnings.is_empty(), "{:?}", steps.warnings);
+        assert!(i > 0 || missing(&steps).is_empty());
+    }
+}
+
+#[test]
+fn crops_wrap_and_pictures_shrink_to_fit() {
+    let image = Image {
+        dimensions: [4, 4],
+        format: Format::Rgb8,
+        bytes: (0..16).flat_map(|i| [i; 3]).collect(),
+    };
+    let part = crop(image, 2, [0., 0.]);
+    assert_eq!(part.dimensions, [2, 2]);
+    assert_eq!(
+        part.bytes.chunks(3).map(|p| p[0]).collect::<Vec<_>>(),
+        [15, 12, 3, 0]
+    );
+    assert_eq!(resize([2, 2], &part.bytes, [1, 1]), [8; 3]);
+    // Noise does not compress.
+    let mut seed = 1u32;
+    let mut noise = || {
+        seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        (seed >> 24) as u8
+    };
+    let image = Image {
+        dimensions: [700, 500],
+        format: Format::Rgb8,
+        bytes: (0..700 * 500 * 3).map(|_| noise()).collect(),
+    };
+    let (png, [w, h]) = small_enough(image).unwrap();
+    assert!(
+        (450..600).contains(&w) && (320..430).contains(&h),
+        "{w}x{h}"
+    );
+    assert!((LARGEST_PICTURE / 2..=LARGEST_PICTURE).contains(&png.len()));
+}

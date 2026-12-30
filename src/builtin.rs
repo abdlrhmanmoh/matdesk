@@ -173,7 +173,7 @@ builtins! {
             scale: a.number(2)?,
             aspect: a.number(3)?,
         };
-    streak(input:"gray",length:"number"@(STREAK_LENGTH),degrees:"number"="90"@(DEGREES)) -> "gray", "filter", "Drag bright marks one way, down by default, losing 1 of brightness per length of the shorter side; brighter marks run further", "noise(7,9)-.4,.3"
+    streak(input:"gray",length:"number"@(STREAK_LENGTH),degrees:"number"="90"@(DEGREES)) -> "gray", "filter", "Drag bright marks one way; degrees are clockwise from right, so 90 is down. White fades to black over length, in fractions of the shorter side, and a .5 mark over half of it. The marks stay: multiply by 1-mask for the run alone", "noise(7,9)-.4,.3"
         => |a| Node::Streak {
             input: a.field(0)?,
             length: a.number(1)?,
@@ -206,7 +206,7 @@ builtins! {
             mask: a.field(0)?,
             source: a.field(1)?,
         };
-    distance(input:"gray",cap:"number"@(POSITIVE)) -> "gray", "distance", "Distance to foreground (> .5); cap and result in fractions of shorter side", "gradient(),.2"
+    distance(input:"gray",cap:"number"@(POSITIVE)) -> "gray", "distance", "0 inside the mask (> .5), then the distance to it, up to cap; both in fractions of the shorter side. Use 1-mask for the distance inwards", "gradient(),.2"
         => |a| Node::Distance {
             input: a.field(0)?,
             cap: a.number(1)?,
@@ -258,7 +258,7 @@ builtins! {
             y: a.field(2)?,
             amount: a.number(3)?,
         };
-    directional_blur(input:"gray",radius:"number"@(LINE_RADIUS),degrees:"number"@(DEGREES),samples:"integer"="8"@(LINE_SAMPLES),mode:[blur|min|max]="blur") -> "gray", "filter", "Symmetric line; radius in shorter-side units, clockwise degrees, samples per side plus center", "noise(7,4),.08,30,samples=6"
+    directional_blur(input:"gray",radius:"number"@(LINE_RADIUS),degrees:"number"@(DEGREES),samples:"integer"="8"@(LINE_SAMPLES),mode:[blur|min|max]="blur") -> "gray", "filter", "Blur both ways along a line; radius in shorter-side units, degrees clockwise from right (90 is down), samples per side plus center", "noise(7,4),.08,30,samples=6"
         => |a| Node::DirectionalBlur {
             input:a.field(0)?, radius:a.number(1)?, degrees:a.number(2)?, samples:a.u8(3)?,
             extrema:match a.integer(4)? {0=>None,1=>Some(Extremum::Min),_=>Some(Extremum::Max)}
