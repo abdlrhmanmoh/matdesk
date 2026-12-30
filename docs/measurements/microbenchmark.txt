@@ -1,0 +1,17 @@
+1024x640, 20 trials
+cold: median=8.079745ms p95=8.629569ms cache_bytes=15730660
+  hits=0 evaluated=7
+warm: median=3.935µs p95=5.34µs cache_bytes=15730660
+  hits=7 evaluated=0
+gain edit: median=1.775673ms p95=2.976636ms cache_bytes=23596136
+  hits=3 evaluated=4
+50 chained bindings, about 250 nodes: parse and commit only
+leaf edit: median=118.374µs p95=124.55µs cache_bytes=0
+320x200, 20 trials, staged evaluation with cached inputs
+blur sigma=.25: median=2.696316ms p95=2.860297ms cache_bytes=512576
+cells: median=1.483948ms p95=1.604208ms cache_bytes=768864
+mask: median=112.085µs p95=122.56µs cache_bytes=1025152
+bevel: median=2.018667ms p95=2.058147ms cache_bytes=1281440
+slope: median=1.803198ms p95=1.880347ms cache_bytes=1537728
+relief: median=1.156318ms p95=1.202089ms cache_bytes=2818592
+inspection cube 192: median=2.463356ms p95=2.536627ms cache_bytes=3588064

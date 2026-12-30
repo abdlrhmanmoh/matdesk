@@ -1,8 +1,10 @@
 # Matdesk roadmap
 
-**Next action:** [Record a performance baseline](benchmarks.md) before changing kernels. See the [Phase 2 sequence](#follow-up) and [task checklist](phase-2-backlog.md).
+**Next action:** Prototype [grain, veins and fractures](phase-2-backlog.md#2a--procedural-generation) using editable graphs. See the [Phase 2 sequence](#follow-up) and [task checklist](phase-2-backlog.md).
 
 ## Available now
+
+- **2D.1 — [Performance baseline](benchmarks.md#results-log).** Reproducible wall and trim timing, cache and memory measurements.
 
 - **Core groundwork.** [Located errors and JSON reports](incremental.md#errors), [file versions](subgraphs.md#file-version), single-value uniform fields, an **in-memory, session-scoped** [content-keyed cache](incremental.md#cache) (512 MiB default budget, no disk persistence), configurable worker threads with [panic isolation](decisions.md#threads-and-worker-panics) and a [region](cobblestone.md#region-identity) kind whose random shades survive resolution changes.
 
@@ -67,7 +69,7 @@ The letters identify workstreams, not execution order. **Planned** means a next 
 
 | Order | Status | Workstream | Deliverable |
 |---|---|---|---|
-| 1 | Planned | 2D · Performance | Record [baseline timings and memory](benchmarks.md) before engine changes. |
+| 1 | Done | 2D · Performance | [Baseline timings and memory](benchmarks.md#results-log) before engine changes. |
 | 2 | Planned | 2A · Procedural generation | Prototype grain, veins and fractures with existing graphs first. |
 | 3 | Planned | 2B · Color | Add per-channel correction and editable palettes; check linear color handling. |
 | 4 | Planned | 2E · First materials | Publish [oak, marble and concrete](material-library.md) as editable acceptance examples for 2A and 2B. |
