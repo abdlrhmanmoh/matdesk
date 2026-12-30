@@ -1,10 +1,10 @@
-# Worn, chipped edges of a height map. White = bare edge; flat ground stays black. Width in tile heights, depth as the surface scale.
+# Worn, chipped edges of a height map. White = bare edge; flat ground stays black. Width in tile heights, depth as the surface scale; on shallow surfaces such as floors pass a larger depth, about .06, to see more.
 matdesk 1
 graph EdgeWear(
   height:gray,
   seed: int = 12 "Where the wear breaks up",
   width: number .0005...25 = .012 "Width of the worn band in tile heights",
-  depth: number 0..10 = .03 "Relief in tile heights; pass $surface.scale",
+  depth: number 0..10 = .03 "Relief in tile heights; pass $surface.scale, or about .06 on shallow surfaces",
   amount: number 0..1 = .5 "Coverage, from a few chips to every edge",
   breakup: number 0..1 = .6 "How patchy and chipped the band is",
   aspect: number .01..100 = 1 "Tile width divided by height"

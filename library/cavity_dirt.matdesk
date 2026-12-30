@@ -1,10 +1,10 @@
-# Dirt gathered in the hollows of a height map. White = more dirt. Reach in tile heights, depth as the surface scale.
+# Dirt gathered in the hollows of a height map. White = more dirt. Reach in tile heights, depth as the surface scale; on shallow surfaces such as floors pass a larger depth, about .06, to see more.
 matdesk 1
 graph CavityDirt(
   height:gray,
   seed: int = 31 "Patch variation",
   reach: number .0005...25 = .04 "How far dirt spreads from a corner, in tile heights",
-  depth: number 0..10 = .03 "Relief in tile heights; pass $surface.scale",
+  depth: number 0..10 = .03 "Relief in tile heights; pass $surface.scale, or about .06 on shallow surfaces",
   amount: number 0..1 = .5 "Coverage",
   grit: number 0..1 = .5 "Fine breakup",
   aspect: number .01..100 = 1 "Tile width divided by height"
