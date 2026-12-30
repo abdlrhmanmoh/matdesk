@@ -6,7 +6,7 @@ graph WashedConcrete(
   density: number 0..1 = .55 "Share of stones",
   covered: number 0..1 = .45 "Cement film left on the stones",
   relief: number 0..1 = .25 "How far stones stand out",
-  color_variation: number 0..1 = .6 "Odd pale, orange and dark stones",
+  color_variation: number 0..1 = .9 "Odd pale, orange and dark stones",
   stains: number 0..1 = .4 "Damp and darker patches",
   roughness: number 0..1 = .6 "Overall roughness"
 )
@@ -29,7 +29,7 @@ clouds = fractal(4,3,octaves=8,roughness=.55)-.5
 cement = blend(cement_dark,cement_light,clamp(.5+grain*1.1+sand*1.1+clouds*.45,0,1))
 common = gradient_stops(fract(s.tone*7.3)+sand*.3,0,stone_dark,.55,stone_mid,1,stone_light)
 pick = fract(s.tone*31.7)
-white = smoothstep(pick+$color_variation*.13,1,1.01)
+white = smoothstep(pick+$color_variation*.2,1,1.01)
 orange = smoothstep(fract(s.tone*53.1)+$color_variation*.09,1,1.01)
 slate = smoothstep(fract(s.tone*71.9)+$color_variation*.16,1,1.01)
 stone = blend(blend(blend(common,stone_slate,slate*.8),stone_orange,orange*.8),stone_white,white*.9)
