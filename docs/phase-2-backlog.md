@@ -13,7 +13,7 @@ For each task, inspect the current implementation and tests, try an editable gra
 
 - [x] **2A.1 — Grain.** [OakGrain](../examples/materials/oak_grain.matdesk) separates fixed staggered board coordinates from seed-driven fibers and knot placement. [Tests](../tests/grain.rs) cover axis transposition, ring spacing, knots, seed isolation and directional variation versus Ridges.
 - [x] **2A.2 — Veins.** [MineralVeins](../examples/materials/mineral_veins.matdesk) combines folded bedding planes, periodic warps and the existing cell distance output. No new cellular kernel needed. [Tests](../tests/veins.rs) cover both seams, independent controls and worker parity.
-- [ ] **2A.3 — Fractures (planned).** Prototype connected branching cracks and chipped shoulders for concrete. Separate crack width, depth and edge wear. Inspect the mask, height and normal independently; increasing depth must not move the crack network.
+- [x] **2A.3 — Fractures.** [Fractures](../examples/materials/fractures.matdesk) filters hairlines by contact with the main network and exposes `crack`, `chips`, `cut`, `height` and `normal`. [Tests](../tests/fractures.rs) check connectivity with an independent toroidal search, and verify depth and wear edits preserve the mask.
 - [ ] **2A.4 — Erosion and deposition (proposed).** Test existing slope and wear tools on limestone first. If insufficient, specify bounded work, periodic transport and a flat-input test before adding a kernel. Show eroded and deposited areas as separate masks.
 
 ## 2B · Color authoring
