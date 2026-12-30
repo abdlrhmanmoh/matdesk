@@ -20,6 +20,7 @@ pub mod inspect;
 mod json;
 mod lang;
 mod material;
+mod operation;
 mod parallel;
 mod parameter;
 mod path;

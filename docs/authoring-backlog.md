@@ -6,7 +6,7 @@
 
 - Keep [version 1](subgraphs.md#file-version) results identical. Add operations or optional arguments; do not change `noise`, `fbm`, `warp`, `normal` or existing defaults.
 - Keep periodic edges on both axes, deterministic seeds and results independent of worker count. Test 512² and 2048², plus a non-square domain.
-- Follow the descriptor, `Node::parameters`, `visit_inputs!`, `Node::cost` and `Node::spreads` notes in [AGENTS.md](../AGENTS.md). Update `tests/discovery.rs` and the entry counts.
+- Follow the descriptor, `Node::parameters`, `visit_inputs!`, `Node::kind` and `src/operation.rs` notes in [AGENTS.md](../AGENTS.md). Update `tests/discovery.rs` and the entry counts.
 
 ## Placement
 
