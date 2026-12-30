@@ -1,8 +1,10 @@
 # Matdesk roadmap
 
-**Next action:** Profile the released material recipes at larger domains and address a measured bottleneck (2D.2). See the [Phase 2 sequence](#follow-up) and [task checklist](phase-2-backlog.md).
+**Next action:** Test stable scatter IDs, weighted variants and instance controls on terrazzo and gravel (2C). See the [Phase 2 sequence](#follow-up) and [task checklist](phase-2-backlog.md).
 
 ## Available now
+
+- **2D.2 — [Parallel pointwise arithmetic](benchmarks.md#2d2--parallel-pointwise-arithmetic).** Planes from 512² texels evaluate per-texel arithmetic on the configured workers; the released recipes improved 1.25–1.78× at 512²–2048² with unchanged pixels and cache counts.
 
 - **2E.1 — [Released materials](material-library.md).** [Oak planks](../examples/oak/README.md), [white marble](../examples/marble/README.md) and [cracked concrete](../examples/concrete/README.md) expose editable controls, PBR maps, [recipe tests](../tests/recipes.rs) and preview-size [worker measurements](benchmarks.md#results-log).
 
@@ -86,7 +88,7 @@ The letters identify workstreams, not execution order. **Planned** means a next 
 | 3 | Done | 2B · Color | Channel correction, editable palettes and linear color tests. |
 | 4 | Done | 2E · First materials | Released [oak, marble and concrete](material-library.md) as editable acceptance examples for 2A and 2B. |
 | 5 | Proposed | 2C · Placement | Test stable scatter IDs, weighted selection and instance controls on terrazzo and gravel. |
-| 6 | Proposed | 2D · Optimization | Profile the new examples and address a measured bottleneck. |
+| 6 | Done | 2D · Optimization | [Profiled at 1024²–2048²](benchmarks.md#2d2--parallel-pointwise-arithmetic) and parallelized full-plane pointwise arithmetic. |
 | 7 | Proposed | 2E · Library expansion | Review and publish the remaining materials individually. |
 
 ### Deferred

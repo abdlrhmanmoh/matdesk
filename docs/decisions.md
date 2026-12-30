@@ -43,6 +43,10 @@ Placement uses an editable multi-output generator and ordinary gray coordinates.
 - Rust callers set a thread-local limit with `EngineConfig::new(n).run(|| ...)`; zero behaves like one, nested calls restore the previous limit, and helper threads inherit it. The CLI exposes `--threads N` for `N` in `1..=256` (larger requests are rejected to bound thread spawning). The effective count is also bounded by the amount of work.
 - A panic inside a worker chunk is caught and returned as `Error::WorkerPanic` (`kind: "worker_panic"`). The CLI reports it through the normal error path instead of aborting the process. Failure to spawn an optional helper only reduces parallelism.
 
+## Pointwise evaluation
+
+- Full-plane pointwise arithmetic (`field::pointwise`, including grayscale and color arithmetic) uses the same scoped row workers when the plane has at least 512² texels and more than one worker is configured. Smaller planes and one-worker runs keep the original serial block loop. Results remain independent of worker count; the parallel path still checks every output for finiteness and returns `Error::NonFinite`. It initializes one output plane before splitting, so peak memory is unchanged.
+
 ## Parameter metadata and validation
 
 - Numeric bounds shared by validation and discovery live in `src/constraints.rs` as `NumberRange` values. `ArgInfo.range` and `NodeInfo::rules()` carry per-argument ranges and cross-argument rules; `discovery::Entry` exposes `ranges()`, `rules` and `documentation()`.

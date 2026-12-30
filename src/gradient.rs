@@ -9,6 +9,7 @@ static DIRECTIONS: LazyLock<[[f64; 2]; 32]> = LazyLock::new(|| {
     })
 });
 
+#[inline(always)]
 fn layer(seed: u64, [w, h]: [u32; 2], u: f64, v: f64) -> f64 {
     let x = u * w as f64;
     let y = v * h as f64;
