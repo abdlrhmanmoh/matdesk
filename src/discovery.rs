@@ -1,7 +1,7 @@
 //! Process-wide searchable DSL index. No filesystem access or texture evaluation.
 use crate::{
-    ArgInfo, NodeInfo, NumberRange, ParameterKind, Session, builtin, bundled::GENERATORS, catalog,
-    catalog::Op, json, parameter,
+    ArgInfo, Kind, NodeInfo, NumberRange, ParameterKind, Session, builtin, bundled::GENERATORS,
+    catalog, catalog::Op, json, parameter,
 };
 use std::sync::LazyLock;
 
@@ -183,6 +183,15 @@ fn entry(origin: Origin, op: &'static Op) -> Entry {
     }
 }
 
+/// Kind of a bundled graph's field input, and something to show it with.
+fn socket(kind: Kind) -> (&'static str, &'static str) {
+    match kind {
+        Kind::Gray => ("gray", "noise(7,4)"),
+        Kind::Color => ("color", "rgb(.6,.3,.1)"),
+        _ => panic!("bundled graphs take gray and color fields only"),
+    }
+}
+
 static INDEX: LazyLock<Vec<Entry>> = LazyLock::new(|| {
     let native = builtin::OPS.iter().map(|op| entry(Origin::Builtin, op));
     let extensions = catalog::OPS.iter().map(|op| entry(Origin::Catalog, op));
@@ -210,9 +219,16 @@ static INDEX: LazyLock<Vec<Entry>> = LazyLock::new(|| {
                 .unwrap()
                 .trim_start_matches("# "),
             inputs: def
-                .parameters
+                .inputs
                 .iter()
-                .map(|p| Input {
+                .map(|(name, kind)| Input {
+                    name,
+                    default: None,
+                    kind: socket(*kind).0,
+                    range: None,
+                    description: "",
+                })
+                .chain(def.parameters.iter().map(|p| Input {
                     name: &p.name,
                     default: Some(&p.default),
                     kind: match p.kind {
@@ -221,17 +237,25 @@ static INDEX: LazyLock<Vec<Entry>> = LazyLock::new(|| {
                     },
                     range: p.range,
                     description: &p.description,
-                })
+                }))
                 .collect(),
             repeat: vec![],
             min_repeat: 0,
             options: vec![],
             output,
             rules: "",
-            example: if def.outputs().len() == 1 {
-                format!("result=@{}()", def.name)
-            } else {
-                format!("layout=@{}(); result=layout.{}", def.name, def.outputs()[0])
+            example: {
+                let args: Vec<_> = def
+                    .inputs
+                    .iter()
+                    .map(|(name, kind)| format!("{name}={}", socket(*kind).1))
+                    .collect();
+                let call = format!("@{}({})", def.name, args.join(","));
+                if def.outputs().len() == 1 {
+                    format!("result={call}")
+                } else {
+                    format!("layout={call}; result=layout.{}", def.outputs()[0])
+                }
             },
         });
     }

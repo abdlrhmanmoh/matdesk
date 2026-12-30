@@ -10,6 +10,13 @@ fn generator_defaults_are_repeatable_bounded_and_nonconstant() {
         ("grunge", "mask"),
         ("ridges", "height"),
         ("studs", "height"),
+        ("scratches", "mask"),
+        ("cracks", "mask"),
+        ("peeling", "height"),
+        ("grime", "mask"),
+        ("smudges", "mask"),
+        ("spatter", "mask"),
+        ("rust", "tone"),
     ] {
         let render = || {
             let mut s = Session::default();

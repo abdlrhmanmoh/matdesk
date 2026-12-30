@@ -1,0 +1,45 @@
+# Rust on metal or through paint. mask is the crust, bleed the soft stain around it, tone runs from dark scale (0) to fresh orange (1).
+matdesk 1
+graph Rust(
+  seed: int = 19 "Patch variation",
+  scale: int 1..64 = 4 "Patches per tile axis",
+  amount: number 0..1 = .5 "Coverage",
+  spots: number 0..1 = .5 "0 for solid patches, 1 for clusters of blistered spots",
+  drip: number 0..1 = .5 "How far patches and stains run down the tile",
+  pits: number 0..1 = .5 "Corroded pits"
+)
+still = fractal($seed,$scale,octaves=8,roughness=.55)
+fall = streak(still-.1,.45)
+patches = blend(still,fall*.85+still*.22,$drip)
+bloom = fractal($seed,23,octaves=6,roughness=.62,style=billow)
+grain = fractal($seed,170,octaves=3,roughness=.8)
+jogx = fractal($seed,37,octaves=5,roughness=.6)-.5
+jogy = fractal($seed,41,octaves=5,roughness=.6)-.5
+wet = patches+$amount*.9-.95
+solid = wet+(bloom-.35)*.3+(grain-.5)*.08
+# Spots of three sizes as signed distances in tile widths, crowded where it is wettest.
+clumps = fractal($seed,19,7,octaves=5)
+crowd = smoothstep(wet+(clumps-.5)*.7,-.2,.42)
+big = voronoi($seed,24,output=near) | warp(jogx,jogy,.016)
+bigness = voronoi($seed,24,output=shade) | warp(jogx,jogy,.016)
+mid = voronoi($seed,61,output=near) | warp(jogx,jogy,.009)
+midness = voronoi($seed,61,output=shade) | warp(jogx,jogy,.009)
+tiny = voronoi($seed,139,output=near) | warp(jogx,jogy,.004)
+tininess = voronoi($seed,139,output=shade)
+spot = max((bigness*bigness*crowd*.8-.12-big)/24,(midness*crowd*1.15-.16-mid)/61,(tininess*crowd*1.1-.2-tiny)/139)
+rough_spot = spot+(grain-.5)*.0016
+blister = smoothstep(rough_spot,-.0012,.0016)
+crust = smoothstep(solid,-.015,.045)
+out mask = blend(crust,blister,$spots)
+# Stains fade with distance and run a little further below the crust.
+larger = max((bigness*bigness*crowd*.8-.12-big)/24,(midness*crowd*1.15-.16-mid)/61)
+near_spot = smoothstep(larger,-.0105,.001)*smoothstep(crowd,.02,.3)
+near_patch = smoothstep(solid,-.17,.02)
+ring = blend(near_patch,near_spot,$spots)
+tail = streak(ring*(.35+bloom*.9),.09)*$drip
+out bleed = max(ring,tail*.8,blur(blister,.012)*.8*$spots) | clamp(0,1)
+core = blend(smoothstep(solid,0,.3),smoothstep(spot,0,.012),$spots)
+speck = voronoi($seed,52,output=near) | warp(jogx,jogy,.02)
+pit = (1-smoothstep(speck,.1,.34))*core*smoothstep(bloom,.2,.5)*$pits
+out tone = .84-core*.42+(grain-.5)*.75+(bloom-.35)*.35-pit*.5+(patches-.5)*.3 | clamp(0,1)
+out height = .2+mask*(.18+(grain-.5)*.2)+core*bloom*.45-pit*.42 | clamp(0,1)
