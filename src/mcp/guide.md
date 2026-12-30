@@ -34,6 +34,7 @@ out metallic = 0
 - **Ready graphs** start with `@`: `b = @Bricks(columns=6,alternate=6,rows=12)`, then `b.edge`, `b.id`, `b.column`. A graph with one output is used directly.
 - **Noise.** `fractal` is the natural one, with detail down to the pixel and `style=billow` or `ridged`. `voronoi` gives cells. Use them instead of noise, fbm and worley, which show squares or soft blobs.
 - **Per piece variation.** `random(b.column,b.row,3)` gives each brick its own value. `region_random` does the same for flood-filled shapes.
+- **Repeated shapes.** Draw one shape, lay it out with `grid_layout`, `scatter_layout`, `ring_layout` or `curve_layout`, and stamp it with `splatter`. Vary the layout with `stamp_move`, `stamp_size`, `stamp_turn`, `stamp_keep`, `stamp_pick`, `stamp_order` and `stamp_level`, each with its own seed and map. `stamp_regions` or `stamp_tops` then give every piece its own color through `region_random` or `stamp_value`.
 - **Order of work.** Shape the height first. Derive normal, ao and wear masks from it, then color and roughness from the same masks, so that the maps agree.
 - **Depth** is what makes relief believable. Paint is 0.1 to 0.5 mm thick, rust and plaster 1 to 4 mm, brick joints 5 to 10 mm, cobbles 20 to 40 mm. `occlusion` is nearly white on shallow materials, and that is right.
 - **Repetition.** With 2 or 3 periods one big shape dominates and the eye finds it in every tile. Use 4 or more for the largest shapes, and check `view=tiled`.

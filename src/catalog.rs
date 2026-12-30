@@ -59,6 +59,7 @@ impl NodeInfo {
             "transform2d" | "scale" => "sx and sy nonzero",
             "path" => "2..=64 points; not all equal",
             "curve_layout" | "scatter_layout" => "min <= max; count * max² <= 64",
+            "ring_layout" => "rings * count * size² <= 64",
             "rounded_box" => "radius <= half the shorter side",
             "levels" => "black < white",
             "fbm" | "gradient_noise" => "periods fit u32 at every octave",

@@ -2,13 +2,14 @@
 use crate::catalog::{ArgInfo, ArgKind, Args, NodeInfo, Op, Parsed};
 use crate::constraints::{
     AT_MOST_ONE, BLUR_SIGMA, BYTE, CELL_PERIODS, DEGREES, EDGE_WIDTH, FBM_OCTAVES, FLOW_STEPS,
-    GRID_COUNT, LINE_RADIUS, LINE_SAMPLES, NONNEGATIVE, POSITIVE, RELIEF_RADIUS, RESAMPLE_CODES,
-    SCATTER_COUNT, SLOPE_RADIUS, SLOPE_SAMPLES, SLOPE_WARP_AMOUNT, STAMP_RESAMPLE_CODES,
-    STREAK_LENGTH, UNIT_INTERVAL, WAVE_CYCLES,
+    GRID_COUNT, LINE_RADIUS, LINE_SAMPLES, NONNEGATIVE, POSITIVE, RELIEF_RADIUS, REPEATS,
+    RESAMPLE_CODES, RING_COUNT, SCATTER_COUNT, SIGNED_DEGREES, SLOPE_RADIUS, SLOPE_SAMPLES,
+    SLOPE_WARP_AMOUNT, STAMP_RESAMPLE_CODES, STAMP_SHIFT, STAMP_SIZE, STREAK_LENGTH, TWIST,
+    UNIT_INTERVAL, VARIANT_COUNT, WAVE_CYCLES,
 };
 use crate::{
-    BevelProfile, BevelSide, Extremum, FractalStyle, Node, Noise, StampBlend, StampFilter,
-    VoronoiOutput,
+    BevelProfile, BevelSide, Extremum, FractalStyle, LayoutChange, Node, Noise, StampBlend,
+    StampFilter, StampOrder, StampTest, StampValue, VoronoiOutput,
 };
 
 macro_rules! builtins {
@@ -350,12 +351,86 @@ builtins! {
             degrees: a.number(4)?,
             density: a.optional_field(5),
         };
-    splatter(layout:"layout",background:"gray|color"; pattern:"gray|color",mask:"gray"="1" / resample:[bilinear|nearest|bicubic|area]="bilinear"@(STAMP_RESAMPLE_CODES),blend:[over|max|add]="over",vary:"number"="0"@(UNIT_INTERVAL)) -> "gray|color", "scatter", "Stamp 1..16 matching variants; for multiple variants repeat pattern,mask with every mask required; resample=area keeps shrunken patterns clean, nearest keeps masks and IDs exact, blend=max piles heights, vary dims each stamp at random", "scatter_layout(7,20,.05,.2,360),0,1"
+    ring_layout(rings:"integer"@(REPEATS),count:"integer"@(RING_COUNT),size:"number"@(AT_MOST_ONE),inner:"number"="0.15"@(UNIT_INTERVAL),outer:"number"="0.4"@(UNIT_INTERVAL),even:"number"="0"@(UNIT_INTERVAL),stagger:"number"="0"@(UNIT_INTERVAL),spiral:"number"="0"@(UNIT_INTERVAL),twist:"number"="0"@(TWIST),start:"number"="0"@(SIGNED_DEGREES),arc:"number"="360"@(DEGREES),facing:[out|up]="out",seed:"integer"="0") -> "layout", "scatter", "Stamps on rings around the middle; count is that of the outer ring, even=1 thins the inner ones to match, spiral=1 joins the rings, twist turns the outer ones, degrees clockwise from the top", "3,16,.1,even=1"
+        => |a| Node::RingLayout {
+            rings: a.u32(0)?, count: a.u32(1)?, size: a.number(2)?, radius: [a.number(3)?, a.number(4)?],
+            even: a.number(5)?, stagger: a.number(6)?, spiral: a.number(7)?, twist: a.number(8)?,
+            start: a.number(9)?, arc: a.number(10)?, upright: a.integer(11)? != 0, seed: a.integer(12)?,
+        };
+    stamp_move(layout:"layout",x:"number"="0"@(STAMP_SHIFT),y:"number"="0"@(STAMP_SHIFT),stagger_x:"number"="0"@(STAMP_SHIFT),stagger_y:"number"="0"@(STAMP_SHIFT),random_x:"number"="0"@(STAMP_SHIFT),random_y:"number"="0"@(STAMP_SHIFT),slide_x:"number"="0"@(STAMP_SHIFT),slide_y:"number"="0"@(STAMP_SHIFT),map:"gray"="0",distance:"number"="0"@(STAMP_SHIFT),degrees:"number"="0"@(SIGNED_DEGREES),slope:"gray"="0",downhill:"number"="0"@(STAMP_SHIFT),seed:"integer"="0") -> "layout", "scatter", "Move stamps, in cells of a grid or else in tiles: all by x,y, odd rows by stagger_x, odd columns by stagger_y, each at random within random_x,random_y, whole rows and columns at random by slide_x,slide_y, by distance times map towards degrees, or down the slope of a height map", "grid_layout(6,4),slide_x=1,random_y=.2"
+        => |a| Node::AdjustLayout {
+            layout: a.field(0)?, map: a.optional_field(9), slope: a.optional_field(12), seed: a.integer(14)?,
+            change: LayoutChange::Move {
+                shift: [a.number(1)?, a.number(2)?], stagger: [a.number(3)?, a.number(4)?],
+                jitter: [a.number(5)?, a.number(6)?], slide: [a.number(7)?, a.number(8)?],
+                distance: a.number(10)?, degrees: a.number(11)?, descend: a.number(13)?,
+            },
+        };
+    stamp_size(layout:"layout",x:"number"="1"@(STAMP_SIZE),y:"number"="1"@(STAMP_SIZE),random:"number"="0"@(UNIT_INTERVAL),random_x:"number"="0"@(UNIT_INTERVAL),random_y:"number"="0"@(UNIT_INTERVAL),map:"gray"="1",axis:[both|x|y]="both",fit:[keep|square]="keep",seed:"integer"="0") -> "layout", "scatter", "Scale stamps by x and y; the random settings take up to that share away, together or per side; map scales both sides or one; fit=square undoes the stretch of wide or tall cells", "grid_layout(6,4),random=.5,fit=square"
+        => |a| Node::AdjustLayout {
+            layout: a.field(0)?, map: a.optional_field(6), slope: None, seed: a.integer(9)?,
+            change: LayoutChange::Size {
+                scale: [a.number(1)?, a.number(2)?], random: a.number(3)?, random_axis: [a.number(4)?, a.number(5)?],
+                axis: a.u8(7)?, square: a.integer(8)? != 0,
+            },
+        };
+    stamp_turn(layout:"layout",degrees:"number"="0"@(SIGNED_DEGREES),random:"number"="0"@(DEGREES),step:"number"="0"@(DEGREES),map:"gray"="0",map_degrees:"number"="360"@(SIGNED_DEGREES),slope:"gray"="0",flip_x:"number"="0"@(UNIT_INTERVAL),flip_y:"number"="0"@(UNIT_INTERVAL),seed:"integer"="0") -> "layout", "scatter", "Turn stamps clockwise: all by degrees, each within a random range of degrees in steps, by map_degrees times map, or with their foot down the slope of a height map; flip_x and flip_y mirror that share of them", "grid_layout(6,4),random=360,step=90,flip_x=.5"
+        => |a| Node::AdjustLayout {
+            layout: a.field(0)?, map: a.optional_field(4), slope: a.optional_field(6), seed: a.integer(9)?,
+            change: LayoutChange::Turn {
+                degrees: a.number(1)?, random: a.number(2)?, step: a.number(3)?, map_degrees: a.number(5)?,
+                flip: [a.number(7)?, a.number(8)?],
+            },
+        };
+    stamp_keep(layout:"layout",map:"gray"="1",above:"number"="0",test:[center|inside|touching]="center",random:"number"="0"@(UNIT_INTERVAL),seed:"integer"="0") -> "layout", "scatter", "Keep stamps where map is above a value at their center, everywhere inside them or anywhere they touch; random removes that share", "grid_layout(6,4),circle(.5,.5,.4),test=inside"
+        => |a| Node::AdjustLayout {
+            layout: a.field(0)?, map: a.optional_field(1), slope: None, seed: a.integer(5)?,
+            change: LayoutChange::Keep {
+                above: a.number(2)?, random: a.number(4)?,
+                test: [StampTest::Center, StampTest::Inside, StampTest::Touching][a.integer(3)? as usize],
+            },
+        };
+    stamp_pick(layout:"layout",by:[random|order|column|row|map]="random",count:"integer"="2"@(VARIANT_COUNT),map:"gray"="0",seed:"integer"="0") -> "layout", "scatter", "Choose which variant of splatter each stamp shows: at random, in turn by order, column or row, or by a map from the first at 0 to the last at 1; count is the number of variants, needed to take turns", "grid_layout(6,4),by=column,count=3"
+        => |a| {
+            use StampOrder::*;
+            Node::AdjustLayout {
+                layout: a.field(0)?, map: a.optional_field(3), slope: None, seed: a.integer(4)?,
+                change: LayoutChange::Pick { by: [Random, Order, Column, Row, Map][a.integer(1)? as usize], count: a.u32(2)? },
+            }
+        };
+    stamp_order(layout:"layout",by:[reverse|random|size|map]="reverse",map:"gray"="0",seed:"integer"="0") -> "layout", "scatter", "Choose what lies on top: the first ones, random ones, the small ones, or those where a map is high", "scatter_layout(7,20,.05,.2,360),by=size"
+        => |a| {
+            use StampOrder::*;
+            Node::AdjustLayout {
+                layout: a.field(0)?, map: a.optional_field(2), slope: None, seed: a.integer(3)?,
+                change: LayoutChange::Order { by: [Reverse, Random, Size, Map][a.integer(1)? as usize] },
+            }
+        };
+    stamp_level(layout:"layout",level:"number"="1"@(NONNEGATIVE),random:"number"="0"@(UNIT_INTERVAL),map:"gray"="1",by:[same|order|column|row|size|x|y]="same",seed:"integer"="0") -> "layout", "scatter", "Brightness of each stamp, or height: times level, less a random share, times map, and times a ramp from 0 to 1 by order, column, row, size or place", "grid_layout(6,4),random=.5,map=v()"
+        => |a| {
+            use StampValue::*;
+            Node::AdjustLayout {
+                layout: a.field(0)?, map: a.optional_field(3), slope: None, seed: a.integer(5)?,
+                change: LayoutChange::Level {
+                    level: a.number(1)?, random: a.number(2)?,
+                    by: [None, Some(Order), Some(Column), Some(Row), Some(Size), Some(X), Some(Y)][a.integer(4)? as usize],
+                },
+            }
+        };
+    stamp_value(layout:"layout",pieces:"region",what:[order|column|row|x|y|size|turn|level|variant]="order") -> "gray", "scatter", "A number of each stamp from 0 to 1, painted on its piece; pieces come from stamp_regions or stamp_tops of the same layout. Size is relative to the largest stamp, turn is a share of a full circle", "grid_layout(6,4),stamp_regions(grid_layout(6,4),1),what=column"
+        => |a| {
+            use StampValue::*;
+            Node::ReadStamps {
+                layout: a.field(0)?, pieces: a.field(1)?,
+                what: [Order, Column, Row, X, Y, Size, Turn, Level, Variant][a.integer(2)? as usize],
+            }
+        };
+    splatter(layout:"layout",background:"gray|color"; pattern:"gray|color",mask:"gray"="1" / resample:[bilinear|nearest|bicubic|area]="bilinear"@(STAMP_RESAMPLE_CODES),blend:[over|max|add|min|subtract]="over",vary:"number"="0"@(UNIT_INTERVAL)) -> "gray|color", "scatter", "Stamp 1..16 matching variants; for multiple variants repeat pattern,mask with every mask required; resample=area keeps shrunken patterns clean, nearest keeps masks and IDs exact, blend=max piles heights, min and subtract cut dents, vary dims each stamp at random", "scatter_layout(7,20,.05,.2,360),0,1"
         => |a| Node::Splatter {
             layout: a.field(0)?, background: a.field(1)?,
             patterns: a.repeat.iter().map(|p| Ok((p.field(0)?, p.optional_field(1)))).collect::<Parsed<_>>()?,
             filter: stamp_filter(a)?,
-            blend: [StampBlend::Over, StampBlend::Max, StampBlend::Add][a.option(1)? as usize],
+            blend: [StampBlend::Over, StampBlend::Max, StampBlend::Add, StampBlend::Min, StampBlend::Subtract][a.option(1)? as usize],
             vary: a.option_number(2)?,
         };
     stamp_tops(layout:"layout"; pattern:"gray",mask:"gray"="1" / resample:[bilinear|nearest|bicubic|area]="bilinear"@(STAMP_RESAMPLE_CODES),vary:"number"="0"@(UNIT_INTERVAL)) -> "region", "scatter", "Highest stamp at each place as a region; give the heights, masks, resample and vary of a splatter with blend=max", "scatter_layout(7,20,.05,.2,360),.2+u()*.8"
