@@ -8,18 +8,16 @@ graph ForestMoss(
   litter: int 0..4096 = 420 "Fallen needles and bits of bark",
   dry: number 0..1 = .25 "Yellow and brown patches",
   color_variation: number 0..1 = .5 "Difference between shoots",
-  roughness: number 0..1 = .7 "Overall roughness"
+  roughness: number 0..1 = .7 "Overall roughness",
+  moss_deep: color = srgb(44,52,22) "Moss, deep",
+  moss_mid: color = srgb(104,122,48) "Moss, mid",
+  moss_fresh: color = srgb(176,190,88) "Moss, fresh",
+  moss_dry: color = srgb(168,140,78) "Moss, dry",
+  soil: color = srgb(58,46,34) "Soil",
+  litter_dark: color = srgb(84,60,44) "Litter, dark",
+  litter_light: color = srgb(186,146,110) "Litter, light"
 )
 surface(width=.4,height=.4,depth=.05)
-# Colors
-moss_deep = srgb(44,52,22)
-moss_mid = srgb(104,122,48)
-moss_fresh = srgb(176,190,88)
-moss_dry = srgb(168,140,78)
-soil = srgb(58,46,34)
-litter_dark = srgb(84,60,44)
-litter_light = srgb(186,146,110)
-
 local Needle()
     x = abs(u()-.5)
     y = abs(v()-.5)

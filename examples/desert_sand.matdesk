@@ -8,16 +8,14 @@ graph DesertSand(
   wander: number 0..1 = .5 "How far ripples bend",
   coarse: number 0..1 = .5 "Dark heavy grains in the troughs",
   damp: number 0..1 = 0 "Darker, wetter sand",
-  roughness: number 0..1 = .75 "Overall roughness"
+  roughness: number 0..1 = .75 "Overall roughness",
+  sand_dark: color = srgb(150,112,72) "Sand, dark",
+  sand_mid: color = srgb(190,150,104) "Sand, mid",
+  sand_light: color = srgb(218,184,138) "Sand, light",
+  grain_dark: color = srgb(92,68,48) "Grain, dark",
+  grain_pale: color = srgb(236,216,184) "Grain, pale"
 )
 surface(width=1.5,height=1.5,depth=.05)
-# Colors
-sand_dark = srgb(150,112,72)
-sand_mid = srgb(190,150,104)
-sand_light = srgb(218,184,138)
-grain_dark = srgb(92,68,48)
-grain_pale = srgb(236,216,184)
-
 s = @WindRipples(seed=$seed,rows=$ripples,strength=$strength,steep=$steep,wander=$wander)
 clouds = fractal(4,2,octaves=7,roughness=.5)-.5
 sift = fractal(3,60,octaves=6,roughness=.75)-.5

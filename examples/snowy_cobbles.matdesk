@@ -6,14 +6,12 @@ graph SnowyCobbles(
   breakup: number 0..1 = .35 "Bare patches",
   thickness: number 0..1 = .35 "Depth of the snow",
   rows: int 2..64 = 12 "Courses per tile, even",
-  columns: int 1..64 = 9 "Stones per course"
+  columns: int 1..64 = 9 "Stones per course",
+  snow_white: color = srgb(240,244,249) "Snow, white",
+  snow_shade: color = srgb(200,214,232) "Snow, shade"
 )
 import "cobbled_street.matdesk"
 surface(width=2,height=2,depth=.07)
-# Colors
-snow_white = srgb(240,244,249)
-snow_shade = srgb(200,214,232)
-
 g = @CobbledStreet(seed=$seed,rows=$rows,columns=$columns)
 s = @Settle(ground=g.height,seed=$seed,amount=$amount,breakup=$breakup,thickness=$thickness,hollows=.75,grit=.25,softness=.16,smoothing=.75)
 snow = @SnowCover(seed=$seed,drifts=.2,wind=0)

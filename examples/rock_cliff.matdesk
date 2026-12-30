@@ -9,17 +9,15 @@ graph RockCliff(
   stain: number 0..1 = .45 "Iron stain and dark runs",
   lichen: number 0..1 = .15 "Pale lichen on the faces",
   color_variation: number 0..1 = .5 "Difference between beds",
-  roughness: number 0..1 = .62 "Overall roughness"
+  roughness: number 0..1 = .62 "Overall roughness",
+  rock_dark: color = srgb(84,74,64) "Rock, dark",
+  rock_mid: color = srgb(136,120,102) "Rock, mid",
+  rock_light: color = srgb(180,164,142) "Rock, light",
+  warm: color = srgb(146,96,58) "Warm",
+  soot: color = srgb(44,42,38) "Soot",
+  lichen_pale: color = srgb(180,176,150) "Lichen, pale"
 )
 surface(width=2,height=2,depth=.3)
-# Colors
-rock_dark = srgb(84,74,64)
-rock_mid = srgb(136,120,102)
-rock_light = srgb(180,164,142)
-warm = srgb(146,96,58)
-soot = srgb(44,42,38)
-lichen_pale = srgb(180,176,150)
-
 r = @Rock(seed=$seed,layers=$layers,layered=$layered,fracture=$fracture,erosion=$erosion)
 clouds = fractal(4,3,octaves=9,roughness=.55)-.5
 speck = fractal(3,150,octaves=4,roughness=.85)-.5

@@ -27,6 +27,7 @@ out metallic = 0
 ```
 
 - **Maps.** A material needs `out` lines named base_color, normal, ao, roughness, metallic and height. opacity, emissive and subsurface are optional.
+- **Recolor from outside.** The complete materials declare their colors as parameters, so `set` can change them: `{"brick_mid": "srgb(60,90,140)"}`.
 - **Types.** gray, color, normal, region, path and layout do not mix by themselves. `+ - * /`, `min` and `max` work on gray. Use `blend` to mix colors by a mask and `gradient_stops` to color a gray field.
 - **Color.** `srgb(180,105,75)` takes the 0..255 values of a color picker. `rgb(.45,.14,.07)` is linear. Real surfaces rarely go below 0.02 or above 0.8 linear.
 - **Pipes.** `x | f(a)` is `f(x,a)`. A literal number works where a field is expected.

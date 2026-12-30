@@ -9,14 +9,12 @@ graph WetCobbles(
   murky: number 0..1 = .4 "Mud in the water",
   rows: int 2..64 = 14 "Courses per tile, even",
   columns: int 1..64 = 11 "Stones per course",
-  moss: number 0..1 = .45 "Green in the joints"
+  moss: number 0..1 = .45 "Green in the joints",
+  water_color: color = srgb(38,42,36) "Water",
+  mud_color: color = srgb(66,56,40) "Mud"
 )
 import "cobbled_street.matdesk"
 surface(width=2,height=2,depth=.05)
-# Colors
-water_color = srgb(38,42,36)
-mud_color = srgb(66,56,40)
-
 g = @CobbledStreet(seed=$seed,rows=$rows,columns=$columns,moss=$moss)
 p = @WaterLevel(ground=g.height,seed=$seed,level=$level,drain=$drain,damp=$damp,soft=.004,drops=$drops)
 out height = p.height

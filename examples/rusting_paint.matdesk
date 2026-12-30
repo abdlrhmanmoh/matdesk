@@ -7,21 +7,19 @@ graph RustingPaint(
   length: number .02..1 = .3 "Longest run",
   size: int 8..128 = 40 "Specks per tile axis",
   dirt: number 0..1 = .3 "Dust washed down the paint",
-  gloss: number 0..1 = .6 "Shine of the paint"
+  gloss: number 0..1 = .6 "Shine of the paint",
+  paint_dark: color = srgb(172,172,158) "Paint, dark",
+  paint_mid: color = srgb(194,194,184) "Paint, mid",
+  paint_light: color = srgb(212,212,205) "Paint, light",
+  run_pale: color = srgb(202,170,104) "Run, pale",
+  run_deep: color = srgb(176,116,40) "Run, deep",
+  halo_color: color = srgb(192,140,44) "Halo",
+  rust_light: color = srgb(186,126,30) "Rust, light",
+  rust_mid: color = srgb(166,96,18) "Rust, mid",
+  rust_dark: color = srgb(124,66,16) "Rust, dark",
+  rust_core: color = srgb(78,44,20) "Rust, core"
 )
 surface(width=.6,height=.6,depth=.0012)
-# Colors
-paint_dark = srgb(172,172,158)
-paint_mid = srgb(194,194,184)
-paint_light = srgb(212,212,205)
-run_pale = srgb(202,170,104)
-run_deep = srgb(176,116,40)
-halo_color = srgb(192,140,44)
-rust_light = srgb(186,126,30)
-rust_mid = srgb(166,96,18)
-rust_dark = srgb(124,66,16)
-rust_core = srgb(78,44,20)
-
 r = @RustBloom(seed=$seed,amount=$rust,drip=.75,size=$size,halo=.75,scale=9)
 wide = fractal(3,3,octaves=6)-.5
 fine = fractal(5,220,octaves=3,roughness=.8)-.5
