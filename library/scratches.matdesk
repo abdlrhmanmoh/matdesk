@@ -1,0 +1,21 @@
+# Fine and deep scratches. White = scratched. Lengths in tile fractions, spread in degrees from horizontal.
+matdesk 1
+graph Scratches(
+  seed: int = 5 "Placement",
+  count: int 1..1024 = 420 "Hairline scratches per tile",
+  length: number .02...25 = .2 "Longest hairline",
+  spread: number 0..360 = 360 "Range of directions; 20 looks brushed, 360 random",
+  deep: number 0..1 = .5 "Strength of the few deep scratches"
+)
+hair = scatter_layout($seed,$count,.02,$length,$spread)
+gouge = scatter_layout($seed,26,.05,.4,$spread)
+# A shallow arc that fades in and out along its length.
+arc = v()-.5+(u()-.5)*(u()-.5)*.09
+ends = wave(1,0)
+fine = 1-smoothstep(abs(arc),.0004,.0045)
+skips = noise(4,23,1) | smoothstep(.2,.5)
+rough = abs(arc+(noise(9,31,1)-.5)*.004)
+wide = 1-smoothstep(rough,.001,.009)
+lines = splatter(hair,0,fine*ends*skips,filter=area,blend=max,vary=.85)
+cuts = splatter(gouge,0,wide*ends,filter=area,blend=max,vary=.7)
+out mask = max(lines,cuts*$deep*1.6) | clamp(0,1)
