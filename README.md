@@ -12,9 +12,9 @@
   <a href="docs/cookbook.md">Cookbook</a>
 </p>
 
-[![Painted steel with rust breaking through, on a sphere and up close](docs/images/steel.jpg)](examples/weathered_steel.matdesk)
+[![White glazed tiles, cracked and chipped down to the red clay, on a sphere and up close](docs/images/broken_tiles.jpg)](examples/agent/broken_tiles.matdesk)
 
-<p align="center"><sub><a href="examples/weathered_steel.matdesk">Weathered steel</a>. No photos and no scans went into it, only the graph.</sub></p>
+<p align="center"><sub><a href="examples/agent/broken_tiles.matdesk">Broken tiles</a>, made by an AI agent from one prompt and a photo to compare with. The photo is not part of it, only the graph.</sub></p>
 
 Matdesk is a command-line tool, a Rust library and a small server for AI agents. A material is a text file: each line is one step, and steps feed each other like nodes in a graph. Matdesk runs it on the CPU and writes tiling texture maps. There is no editor window, and none is planned. The agent writes the graph, looks at the picture, fixes it and exports.
 
@@ -23,32 +23,31 @@ Matdesk is a command-line tool, a Rust library and a small server for AI agents.
 <table>
   <tr><th colspan="12">Ready materials</th></tr>
   <tr>
-    <td align="center" colspan="3" width="25%"><a href="examples/brick_wall/wall.matdesk"><img src="docs/images/brick.jpg" alt="Brick wall on a sphere"></a><br><sub>Brick wall</sub></td>
+    <td align="center" colspan="3" width="25%"><a href="examples/cable_sweater.matdesk"><img src="docs/images/sweater.jpg" alt="Cable sweater on a sphere"></a><br><sub>Cable sweater</sub></td>
     <td align="center" colspan="3" width="25%"><a href="examples/terracotta/floor.matdesk"><img src="docs/images/terracotta.jpg" alt="Terracotta floor on a sphere"></a><br><sub>Terracotta floor</sub></td>
+    <td align="center" colspan="3" width="25%"><a href="examples/brick_wall/wall.matdesk"><img src="docs/images/brick.jpg" alt="Brick wall on a sphere"></a><br><sub>Brick wall</sub></td>
     <td align="center" colspan="3" width="25%"><a href="examples/oak_floor.matdesk"><img src="docs/images/oak.jpg" alt="Oak floor on a sphere"></a><br><sub>Oak floor</sub></td>
-    <td align="center" colspan="3" width="25%"><a href="examples/blue_denim.matdesk"><img src="docs/images/denim.jpg" alt="Blue denim on a sphere"></a><br><sub>Blue denim</sub></td>
   </tr>
   <tr>
+    <td align="center" colspan="3" width="25%"><a href="examples/weathered_steel.matdesk"><img src="docs/images/steel.jpg" alt="Weathered steel on a sphere"></a><br><sub>Weathered steel</sub></td>
     <td align="center" colspan="3" width="25%"><a href="examples/broken_plaster.matdesk"><img src="docs/images/plaster.jpg" alt="Broken plaster on a sphere"></a><br><sub>Broken plaster</sub></td>
     <td align="center" colspan="3" width="25%"><a href="examples/marked_crate.matdesk"><img src="docs/images/crate.jpg" alt="Marked crate on a sphere"></a><br><sub>Marked crate</sub></td>
-    <td align="center" colspan="3" width="25%"><a href="examples/cobbled_street.matdesk"><img src="docs/images/cobbles.jpg" alt="Cobbled street on a sphere"></a><br><sub>Cobbled street</sub></td>
     <td align="center" colspan="3" width="25%"><a href="examples/saddle_leather.matdesk"><img src="docs/images/leather.jpg" alt="Saddle leather on a sphere"></a><br><sub>Saddle leather</sub></td>
   </tr>
-  <tr><th colspan="12">Made by an agent, one prompt each</th></tr>
+  <tr><th colspan="12">Made by an agent, one prompt each, like the tiles above</th></tr>
   <tr>
+    <td align="center" colspan="4" width="33%"><a href="examples/agent/star_window.matdesk"><img src="docs/images/agent_star_window.jpg" alt="Star window on a sphere"></a><br><sub>Star window</sub></td>
+    <td align="center" colspan="4" width="33%"><a href="examples/agent/walnut_parquet.matdesk"><img src="docs/images/agent_walnut_parquet.jpg" alt="Walnut parquet on a sphere"></a><br><sub>Walnut parquet</sub></td>
     <td align="center" colspan="4" width="33%"><a href="examples/agent/brass_hatch.matdesk"><img src="docs/images/agent_brass_hatch.jpg" alt="Brass hatch on a sphere"></a><br><sub>Brass hatch</sub></td>
-    <td align="center" colspan="4" width="33%"><a href="examples/agent/cable_knit.matdesk"><img src="docs/images/agent_cable_knit.jpg" alt="Cable knit on a sphere"></a><br><sub>Cable knit</sub></td>
-    <td align="center" colspan="4" width="33%"><a href="examples/agent/broken_tiles.matdesk"><img src="docs/images/agent_broken_tiles.jpg" alt="Broken tiles on a sphere"></a><br><sub>Broken tiles</sub></td>
   </tr>
   <tr>
-    <td align="center" colspan="3" width="25%"><a href="examples/agent/walnut_parquet.matdesk"><img src="docs/images/agent_walnut_parquet.jpg" alt="Walnut parquet on a sphere"></a><br><sub>Walnut parquet</sub></td>
-    <td align="center" colspan="3" width="25%"><a href="examples/agent/sandstone_wall.matdesk"><img src="docs/images/agent_sandstone_wall.jpg" alt="Sandstone wall on a sphere"></a><br><sub>Sandstone wall</sub></td>
-    <td align="center" colspan="3" width="25%"><a href="examples/agent/wool_blanket.matdesk"><img src="docs/images/agent_wool_blanket.jpg" alt="Wool blanket on a sphere"></a><br><sub>Wool blanket</sub></td>
-    <td align="center" colspan="3" width="25%"><a href="examples/agent/arabic_sign.matdesk"><img src="docs/images/agent_arabic_sign.jpg" alt="Arabic street sign on a sphere"></a><br><sub>Arabic street sign</sub></td>
+    <td align="center" colspan="4" width="33%"><a href="examples/agent/sandstone_wall.matdesk"><img src="docs/images/agent_sandstone_wall.jpg" alt="Sandstone wall on a sphere"></a><br><sub>Sandstone wall</sub></td>
+    <td align="center" colspan="4" width="33%"><a href="examples/agent/wool_blanket.matdesk"><img src="docs/images/agent_wool_blanket.jpg" alt="Wool blanket on a sphere"></a><br><sub>Wool blanket</sub></td>
+    <td align="center" colspan="4" width="33%"><a href="examples/agent/arabic_sign.matdesk"><img src="docs/images/agent_arabic_sign.jpg" alt="Arabic street sign on a sphere"></a><br><sub>Arabic street sign</sub></td>
   </tr>
 </table>
 
-Click a picture to see its graph. All of them come from Matdesk's own preview renderer, rendered larger and scaled down.
+Click a picture to see its graph. All of them come from Matdesk's own preview renderer, rendered larger and scaled down. The star window is shown with light behind it, a view that the preview got after the agent had made the window.
 
 ### How the agent worked
 
@@ -56,21 +55,21 @@ The agent worked through Matdesk's MCP server, from one prompt for each material
 
 | Material | Made from | Minutes | Versions | Model | Thinking level | Built on |
 | --- | --- | --- | --- | --- | --- | --- |
+| [Broken tiles](examples/agent/broken_tiles.matdesk) | photo | 30.0 | 22 (3 refused) | Opus&nbsp;5.6 | High | Tiles, Plaster, MossClumps, Leaks |
+| [Star window](examples/agent/star_window.matdesk) | words | 18.7 | 11 | Opus&nbsp;5.6 | High | Scratches; the design is its own |
 | [Brass hatch](examples/agent/brass_hatch.matdesk) | words | 5.9 | 4 | Astra&nbsp;6.3 | High | TreadPlate, Grime, CavityDirt, Scratches, Smudges |
 | [Walnut parquet](examples/agent/walnut_parquet.matdesk) | words | 12.8 | 6 (1 refused) | Astra&nbsp;6.3 | High | the material `oak_floor`, adapted |
 | [Sandstone wall](examples/agent/sandstone_wall.matdesk) | words | 8.1 | 4 | Astra&nbsp;6.3 | High | Courses |
 | [Wool blanket](examples/agent/wool_blanket.matdesk) | words | 8.7 | 4 | Astra&nbsp;6.3 | High | Cloth |
 | [Arabic street sign](examples/agent/arabic_sign.matdesk) | words | 7.8 | 4 | Astra&nbsp;6.3 | High | Scratches, Grime and the rust runs of `rusting_paint` |
-| [Cable knit](examples/agent/cable_knit.matdesk) | photo | 26.5 | 14 | Astra&nbsp;6.3 | High | an empty graph |
-| [Broken tiles](examples/agent/broken_tiles.matdesk) | photo | 30.0 | 22 (3 refused) | Opus&nbsp;5.6 | High | Tiles, Plaster, MossClumps, Leaks |
 
 - **Minutes** run from the first call to Matdesk to the last step, by the computer's clock. Walnut, sandstone, wool and the sign were made in parallel, so their times overlap.
 - **Versions** count every graph the agent sent, refused ones too. The broken tiles took 13 of the main graph, the rest are a crack graph and a scratch file, and the agent also tried out changes on the command line in between.
 - **Built on** names [ready graphs](library/README.md) and materials that come with Matdesk.
-- **Photos** served only for comparison. They are not an input of the graphs and are not included here.
+- **The photo** of the tiles served only for comparison. It is not an input of the graph and is not included here.
 
 <details>
-<summary>Prompts for the five from words</summary>
+<summary>Prompts for the brass, the walnut, the sandstone, the wool and the sign</summary>
 
 **Brass hatch**
 
@@ -107,37 +106,38 @@ For the sign, the picture was also turned so that the words face the viewer, wit
 </details>
 
 <details>
-<summary>Prompt for the cable knit</summary>
+<summary>Prompt for the star window</summary>
 
 ```text
-Use the matdesk MCP server to make a seamless material called cable_knit that matches the attached photo: a cream wool cable-knit sweater.
+Use the matdesk MCP server to make a seamless material called star_window: an old hand-made stained glass window, pieces of coloured glass held by lead strips in a geometric star design.
 
-First save the photo unchanged as references/cable_knit.png inside the matdesk materials folder. Use it only to compare with look, never as an input of the graph: the material must be fully procedural.
-
-Study the photo before you write anything. Count the stitches across one flat rib and one cable, and the rows between two crossings, and write those counts down. Ignore the perspective, lens blur and lighting of the photo: the material is straight, evenly lit and seen from the front.
+The library already has a material called stained_glass. Look at it first, as the example of what NOT to make: random stretched pieces with no design, flat plastic-looking colours, thick flat grey lead. Do not start from it and do not change it. You may use ready graphs from find_nodes, but not a random cell pattern for the pieces.
 
 What must be right:
-- Real knit structure: columns of interlocking V stitches, not a noise or a weave that looks like knitting.
-- Each cable is two strands that cross in the same direction every time. The upper strand clearly passes over the lower one, which disappears under it and comes back out.
-- The stitches follow the strands: they turn, stretch and pack together with the crossing. A straight knit laid over a bump is a failure.
-- The flat ribs between the cables, and the deep narrow grooves with sideways purl loops at their edges.
-- Rounded strands with believable height: ribs, cable and groove at clearly different depths.
-- Soft wool: twisted yarn inside each stitch, fine fuzz, slight unevenness from stitch to stitch. Warm cream, darker only slightly in the gaps. No shading baked into the base color. Roughness high, metallic 0.
-- Whole cables, whole crossings and whole stitches in the tile, so it repeats without a seam. Set a real tile size in meters that fits your stitch count.
-- Expose at least: yarn color, fuzz amount, cable depth and unevenness.
+- A planned design a glazier could really cut and build: eight-pointed stars, with crosses, kites and small squares filling the space between them, and a small rosette or a smaller star inside each big star. Exact symmetry, clean straight lines, every line continuing through the joints. No leftover slivers and no gaps.
+- At least 2 by 2 whole stars in the tile, so it repeats without a seam and the pattern lines up at the border.
+- Colour chosen by the design, not at random: the same role in the pattern gets the same glass. A small, rich palette, for example deep cobalt, ruby, amber and emerald, with a little pale old-white glass so the dark colours can breathe. No beige filling large areas.
+- Every piece is its own piece of glass: slightly different tone and tilt from its neighbour of the same colour, and colour that is uneven inside the piece, deeper where the glass is thicker, with soft streaks. Never one flat fill.
+- Hand-made glass surface: gentle waves, a few stretched seed bubbles, faint reams. Different direction and strength from piece to piece. Fine and shallow: it must bend the light, not look like hammered metal.
+- Lead strips that look like lead: narrow, with a rounded profile that rises above the glass, dull dark grey with a worn, slightly brighter top. Neat solder joints where strips meet: small, flat, soft-edged blobs, not balls.
+- Age: a thin dark line of cement and dirt where glass meets lead, a little dust in the corners of the pieces, light oxidation on the lead. Restrained: the glass stays the star.
+- Physics: glass is transparent (use transmission and IOR, about 1.52), metallic 0 and very smooth, a bit rougher only where it is dirty. Lead is opaque, metallic and much rougher. These must read as two different materials.
+- No light, glow, shadow or reflection painted into the base color. Any glow must come from light passing through the glass.
+- Height: glass, cement line and lead at clearly different depths. Set a real size in meters that fits the design, with lead about 6 to 8 mm wide.
+- Expose at least: the main glass colours, lead width, glass waviness, colour variation, dirt amount and seed.
 
-Work in this order: the paths and heights of the strands, then the stitches along them, then the yarn and fuzz, then color and roughness. Check each stage with look before the next one. Compare flat with the photo at the same scale, and also check the sphere, tiled 3x3 and up close. Fix every warning. Do not stop at the first version that looks acceptable: list the three biggest differences from the photo, fix them, and do that at least twice.
+Work in this order: the line design on its own in black and white until it is perfect, then the lead and solder, then colour by role, then the glass inside the pieces, then dirt and roughness. Check each stage with look before the next one. Check it flat, on the sphere, tiled 3x3, and up close on one piece and one solder joint. Also try waviness and dirt at 0 and at maximum. Fix every warning. Do not stop at the first version that looks acceptable: compare it with what you know of real leaded windows, list the three weakest things, fix them, and do that at least twice.
 
 Keep an honest log. Read the computer's clock for the start time before your first matdesk call and for the end time after the last one. Count every version you sent, refused ones included.
 
-When finished: export the maps at 2048 for blender. Then make the folder readme/cable_knit in the matdesk materials folder and put in it:
-- cable_knit.matdesk, the final graph, with any file it needs
+When finished: export the maps at 2048 for blender. Then make the folder readme/star_window in the matdesk materials folder and put in it:
+- star_window.matdesk, the final graph, with any file it needs
 - render.png, the sphere, made with the same matdesk program that your MCP server is set to run (look up its path in your MCP config and put it in place of MATDESK):
-  MATDESK cable_knit.matdesk --view sphere 1440 render.png
-- flat.png, one flat tile seen from the front, lit
-- log.txt: this whole prompt, start time, end time, minutes, number of versions, your stitch counts, what you started from, and what is still weak compared with the photo. Write "unknown" for anything you did not measure. Leave two empty lines for me: "model:" and "thinking level:".
+  MATDESK star_window.matdesk --view sphere 1440 render.png
+- flat.png, one flat tile seen from the front, lit. Try --view flat first; if your matdesk does not have it, use look.
+- log.txt: this whole prompt, start time, end time, minutes, number of versions, which ready graphs you used, and what is still weak. Write "unknown" for anything you did not measure. Leave two empty lines for me: "model:" and "thinking level:".
 
-If matdesk itself lacks something you need, say exactly what in the log instead of hiding it.
+If matdesk itself lacks something you need, or you had to build by hand something that should be ready-made, or the preview cannot show the glass properly, say exactly what in the log instead of hiding it.
 ```
 
 </details>
@@ -191,7 +191,7 @@ If matdesk itself lacks something you need, or you had to build by hand somethin
 - **Sandstone wall:** a small pale block gives away the repeat on a wide wall, and some broken corners look rounded.
 - **Wool blanket:** the fuzz is only in the maps, so no fibers stand out at the outline, and the weave is more regular than handwoven wool.
 - **Arabic street sign:** some rust runs end in similar tips, and the sphere hides the border and the screws.
-- **Cable knit:** the knit is more regular than the photo, the gaps look grayer, and there is no air under a crossing because the height map has one height per point.
+- **Star window:** some lines stop at a joint instead of running on, seven strips meet at the busiest joints, the streaks in the amber come close to marbled glass, and the same four stars can be recognised over a large area.
 - **Broken tiles:** more tiles are damaged than in the photo, the broken clay is more even, the rims of the chips are a little too regular, and the finest cracks fade in small pictures.
 
 </details>
