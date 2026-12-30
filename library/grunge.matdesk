@@ -1,4 +1,4 @@
-# Broken dry deposits. Scale in cycles per axis; amount and breakup 0..1 suggested.
+# Broken dry deposits; Grime is the natural-looking successor. Scale in cycles per axis; amount and breakup 0..1 suggested.
 matdesk 1
 graph Grunge(
   seed: int = 82 "Pattern variation",
