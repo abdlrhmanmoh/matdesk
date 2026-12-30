@@ -46,6 +46,14 @@ fn surfaces_are_bounded_and_tile() {
         "@Corrugated(square=1)",
         "@WireMesh()",
         "@RustBloom()",
+        "@FlushStones()",
+        "@FlushStones(scale=3,relief=1)",
+        "@Hide()",
+        "@Hide(columns=40,rows=9,stretch=1)",
+        "@Chippings(count=2000,size=.07)",
+        "@SplitWood()",
+        "@SplitWood(splits=1,knots=12)",
+        "@DenimWeave(repeats=16)",
     ] {
         let height = plane(&format!("p={call}"), "p.height", N);
         assert!(height.iter().all(|h| (0.0..=1.0).contains(h)), "{call}");
@@ -111,9 +119,10 @@ fn surface_materials_render_every_map() {
     for name in [
         "oak_floor",
         "washed_concrete",
-        "gravel_ground",
-        "denim",
-        "worn_leather",
+        "stone_chippings",
+        "blue_denim",
+        "saddle_leather",
+        "barn_wood",
         "tin_roof",
         "rusting_paint",
         "old_brick",
@@ -121,7 +130,7 @@ fn surface_materials_render_every_map() {
         "terrazzo_tiles",
         "asphalt_road",
         "limestone_paving",
-        "weathered_boards",
+        "painted_steel",
     ] {
         let mut s = Session::default();
         s.load(format!("examples/{name}.matdesk")).unwrap();

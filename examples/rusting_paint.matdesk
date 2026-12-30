@@ -1,23 +1,52 @@
-# White painted steel with rust breaking through and running down.
+# White painted steel with rust breaking through: the larger spots leak soft stains that run down, thin out and fade.
 matdesk 1
 graph RustingPaint(
   seed: int = 31 "Placement",
-  rust: number 0..1 = .52 "Coverage",
-  drip: number 0..1 = .7 "Runs",
-  size: int 8..128 = 34 "Specks per tile axis"
+  rust: number 0..1 = .5 "Coverage",
+  runs: number 0..1 = .85 "Strength of the stains below the spots",
+  length: number .02..1 = .3 "Longest run",
+  size: int 8..128 = 40 "Specks per tile axis",
+  dirt: number 0..1 = .3 "Dust washed down the paint",
+  gloss: number 0..1 = .6 "Shine of the paint"
 )
-surface(width=.6,height=.6,depth=.003)
-r = @RustBloom(seed=$seed,amount=$rust,drip=$drip,size=$size)
-wide = fractal(3,3,octaves=6)
+surface(width=.6,height=.6,depth=.0012)
+# Colors
+paint_dark = srgb(172,172,158)
+paint_mid = srgb(194,194,184)
+paint_light = srgb(212,212,205)
+run_pale = srgb(202,170,104)
+run_deep = srgb(176,116,40)
+halo_color = srgb(192,140,44)
+rust_light = srgb(186,126,30)
+rust_mid = srgb(166,96,18)
+rust_dark = srgb(124,66,16)
+rust_core = srgb(78,44,20)
+
+r = @RustBloom(seed=$seed,amount=$rust,drip=.75,size=$size,halo=.75)
+wide = fractal(3,3,octaves=6)-.5
 fine = fractal(5,220,octaves=3,roughness=.8)-.5
-wash = streak(fractal(7,30,4,octaves=5)-.1,.3)
-paint = gradient_stops(wide*.5+wash*.4+fine*.15,.1,srgb(166,166,150),.4,srgb(192,192,180),.8,srgb(212,212,204))
-stain = blend(paint,srgb(190,142,44),smoothstep(r.level,0,.46)*.9)
-rusty = gradient_stops(r.level+fine*.06,.4,srgb(192,136,32),.58,srgb(176,108,18),.78,srgb(142,78,14),1,srgb(84,46,18))
-out base_color = blend(stain,rusty,smoothstep(r.level,.36,.6))
+# Runs start at the larger spots only. Each lane down the sheet takes its own share,
+# and three lengths added together make every run thin out toward its end.
+heavy = smoothstep(blur(r.mask,.006),.25,.7)
+lanes = fractal($seed,46,3,octaves=5,roughness=.55)
+spring = heavy*smoothstep(lanes,.4,.62)
+long = streak(spring,$length)*.8
+half = streak(heavy*smoothstep(lanes,.36,.66),.12)*.6
+near = streak(heavy,.03)*.5
+threads = fractal(8,150,2,octaves=3,roughness=.6)
+pour = blur(long*(.35+threads*1.2)+half*(.5+threads)+near,.0035)
+stain = clamp(warp(pour,wide,0,.02),0,1)*$runs
+paint = gradient_stops(.5+wide*.6+fine*.15,.1,paint_dark,.45,paint_mid,.85,paint_light)
+washed = streak(fractal(12,40,4,octaves=5)-.15,.25)
+dusty = blend(paint,srgb(160,152,130),clamp(washed*.9-.2,0,1)*$dirt)
+tinted = blend(dusty,run_pale,smoothstep(stain,.01,.4)*.75)
+deep = blend(tinted,run_deep,smoothstep(stain,.22,.75)*.75)
+halo = blend(deep,halo_color,smoothstep(r.level,.03,.46)*.85)
+rusty = gradient_stops(r.level+fine*.06,.4,rust_light,.58,rust_mid,.78,rust_dark,1,rust_core)
+out base_color = blend(halo,rusty,smoothstep(r.level,.36,.6))
 bump = fractal(9,60,octaves=4)-.5
-out height = .3+(r.height-.3)*.8+(wide-.5)*.2+bump*.03*(1-r.mask)+.05 | clamp(0,1)
+out height = .3+(r.height-.3)*.6+wide*.2+bump*.03*(1-r.mask)+stain*.03+fine*.02+.05 | clamp(0,1)
 out normal = normal(height,$surface.scale,filter=sobel)
 out ao = occlusion(height,.01,$surface.scale)
-out roughness = .4+r.bleed*.15+r.mask*.35+fine*.1+(wash-.4)*.1 | clamp(.05,1)
+out roughness = .62-$gloss*.4+smoothstep(stain,0,.5)*.22+r.bleed*.1+r.mask*.36+fine*.1+washed*.06 | clamp(.05,1)
 out metallic = 0

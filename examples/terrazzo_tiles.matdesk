@@ -5,19 +5,32 @@ graph TerrazzoTiles(
   tiles: int 1..32 = 4 "Tiles per axis",
   count: int 50..8192 = 8000 "Chips per quarter tile",
   size: number .01...08 = .026 "Largest chip",
-  polish: number 0..1 = .8 "Shine"
+  polish: number 0..1 = .8 "Shine",
+  sand: number 0..1 = .9 "Fine chips in the binder",
+  dirt: number 0..1 = .8 "Dark joints"
 )
 surface(width=1,height=1,depth=.0008)
+# Colors
+chip_dark = srgb(98,60,42)
+chip_low = srgb(130,84,60)
+chip_mid = srgb(150,112,86)
+chip_light = srgb(182,156,130)
+chip_pale = srgb(214,196,176)
+chip_red = srgb(92,66,56)
+binder_dark = srgb(124,90,70)
+binder_light = srgb(158,126,102)
+joint_color = srgb(92,66,52)
+
 t = @Tiles(columns=$tiles,rows=$tiles,joint=.006)
-a = @Aggregate(seed=$seed,count=$count,size=$size,sand=.9,angular=1)
+a = @Aggregate(seed=$seed,count=$count,size=$size,sand=$sand,angular=1)
 chips = tile(a.mask,2,2)
 tone = tile(a.tone,2,2)
 speckle = fractal(3,220,octaves=3,roughness=.85)
 wide = fractal(4,3,octaves=6)-.5
-chip = gradient_stops(tone,0,srgb(98,60,42),.3,srgb(130,84,60),.55,srgb(150,112,86),.75,srgb(182,156,130),.9,srgb(214,196,176),1,srgb(92,66,56))
-binder = blend(srgb(124,90,70),srgb(158,126,102),speckle)
+chip = gradient_stops(tone,0,chip_dark,.3,chip_low,.55,chip_mid,.75,chip_light,.9,chip_pale,1,chip_red)
+binder = blend(binder_dark,binder_light,speckle)
 joint = 1-smoothstep(t.edge,-.001,.003)
-out base_color = blend(blend(binder,blend(chip,binder,(speckle-.3)*.4),chips),srgb(92,66,52),joint*.8)
+out base_color = blend(blend(binder,blend(chip,binder,(speckle-.3)*.4),chips),joint_color,joint*$dirt)
 wipe = @Smudges(seed=$seed,amount=.4)
 out height = .6+chips*.05+(random(t.id,1,$seed)-.5)*.12+wide*.2+(speckle-.5)*.04-joint*.35
 out normal = normal(height,$surface.scale,filter=sobel)

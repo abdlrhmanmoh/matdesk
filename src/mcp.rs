@@ -884,19 +884,24 @@ fn edit(mut text: String, edits: &Value) -> Result<String> {
 }
 
 /// Complete materials an agent can start from, as name and text.
-const MATERIALS: [(&str, &str); 15] = [
+const MATERIALS: [(&str, &str); 17] = [
+    (
+        "brick_wall",
+        include_str!("../examples/brick_wall/wall.matdesk"),
+    ),
+    (
+        "terracotta_floor",
+        include_str!("../examples/terracotta/floor.matdesk"),
+    ),
     (
         "asphalt_road",
         include_str!("../examples/asphalt_road.matdesk"),
     ),
+    ("barn_wood", include_str!("../examples/barn_wood.matdesk")),
+    ("blue_denim", include_str!("../examples/blue_denim.matdesk")),
     (
         "cobbled_street",
         include_str!("../examples/cobbled_street.matdesk"),
-    ),
-    ("denim", include_str!("../examples/denim.matdesk")),
-    (
-        "gravel_ground",
-        include_str!("../examples/gravel_ground.matdesk"),
     ),
     (
         "limestone_paving",
@@ -917,6 +922,14 @@ const MATERIALS: [(&str, &str); 15] = [
         include_str!("../examples/rusting_paint.matdesk"),
     ),
     (
+        "saddle_leather",
+        include_str!("../examples/saddle_leather.matdesk"),
+    ),
+    (
+        "stone_chippings",
+        include_str!("../examples/stone_chippings.matdesk"),
+    ),
+    (
         "terrazzo_tiles",
         include_str!("../examples/terrazzo_tiles.matdesk"),
     ),
@@ -924,14 +937,6 @@ const MATERIALS: [(&str, &str); 15] = [
     (
         "washed_concrete",
         include_str!("../examples/washed_concrete.matdesk"),
-    ),
-    (
-        "weathered_boards",
-        include_str!("../examples/weathered_boards.matdesk"),
-    ),
-    (
-        "worn_leather",
-        include_str!("../examples/worn_leather.matdesk"),
     ),
 ];
 

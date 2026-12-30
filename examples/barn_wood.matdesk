@@ -1,0 +1,36 @@
+# A plank face after decades outside: gray, split along the grain, with warm and torn spots.
+matdesk 1
+graph BarnWood(
+  seed: int = 19 "Which piece of wood",
+  splits: number 0..1 = .55 "Long open cracks",
+  knots: int 0..32 = 3 "Knots",
+  torn: number 0..1 = .5 "Broken fibers",
+  warmth: number 0..1 = .5 "Brown left in the wood",
+  brightness: number 0..1 = .5 "Darker or paler gray",
+  roughness: number 0..1 = .8 "Overall roughness"
+)
+surface(width=.5,height=.5,depth=.008)
+# Colors
+wood_dark = srgb(58,53,47)
+wood_low = srgb(92,85,76)
+wood_mid = srgb(114,106,96)
+wood_light = srgb(148,139,127)
+warm_color = srgb(126,100,74)
+torn_color = srgb(172,158,138)
+knot_color = srgb(58,46,36)
+split_color = srgb(26,21,17)
+
+w = @SplitWood(seed=$seed,splits=$splits,knots=$knots,torn=$torn)
+wide = fractal(8,3,2,octaves=7)-.5
+speckle = fractal(9,260,34,octaves=2,roughness=.8)-.5
+out height = w.height*.9+wide*.16+.03 | clamp(0,1)
+out normal = normal(height,$surface.scale,filter=sobel)
+out ao = occlusion(height,.01,$surface.scale)
+shade = w.tone*.9+.04+wide*.35+speckle*.3+($brightness-.5)*.5
+gray = gradient_stops(shade,.15,wood_dark,.4,wood_low,.65,wood_mid,.95,wood_light)
+warm = blend(gray,warm_color,smoothstep(fractal(12,9,5,octaves=7)+w.fray*.15+(w.tone-.5)*.3,.48,.8)*$warmth*.55)
+pale = blend(warm,torn_color,w.fray*smoothstep(speckle+w.tone,.45,.8)*.7)
+darker = blend(pale,knot_color,w.knot*.6)
+out base_color = blend(darker,split_color,max(w.split*.95,(1-ao)*.5))
+out roughness = $roughness+.02+speckle*.14+w.fray*.08 | clamp(0,1)
+out metallic = 0
