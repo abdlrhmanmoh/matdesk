@@ -91,7 +91,7 @@ impl Taps {
     }
 }
 
-/// Borrows all six floating-point maps; camera changes never invoke the graph.
+/// Borrows the floating-point maps, with `opacity` and `emissive` if evaluated; camera changes never invoke the graph.
 pub struct Material<'a> {
     dims: [u32; 2],
     base: Pixels<'a, V>,
@@ -100,6 +100,8 @@ pub struct Material<'a> {
     rough: Pixels<'a, f32>,
     metal: Pixels<'a, f32>,
     height: Pixels<'a, f32>,
+    opacity: Option<Pixels<'a, f32>>,
+    emissive: Option<Pixels<'a, V>>,
 }
 impl<'a> Material<'a> {
     pub fn new(run: &'a Run) -> Result<Self, Error> {
@@ -122,6 +124,8 @@ impl<'a> Material<'a> {
             rough: scalar("roughness")?,
             metal: scalar("metallic")?,
             height: scalar("height")?,
+            opacity: run.get("opacity").map(|f| f.pixels()),
+            emissive: run.color("emissive").map(|f| f.pixels()),
         })
     }
     /// Row-major sRGB8. Quad uses four size-square panels with preset cameras.
@@ -266,6 +270,8 @@ impl<'a> Material<'a> {
         let ao = taps.scalar(self.ao);
         let rough = taps.scalar(self.rough);
         let metal = taps.scalar(self.metal);
+        let glow = self.emissive.map_or([0.; 3], |f| taps.rgb(f));
+        let cover = self.opacity.map_or(1., |f| taps.scalar(f));
         // Upper-left softbox, cool rim and a broad sky/ground reflection.
         let key = dot(n, [-0.6, 0.64, 0.48]).max(0.);
         let rim = dot(n, [0.85, 0.48, -0.21]).max(0.);
@@ -281,7 +287,8 @@ impl<'a> Material<'a> {
             let c = base[i].clamp(0., 1.);
             let diffuse = c * (1. - metal) * (0.28 + 1.25 * key + [0.35, 0.46, 0.63][i] * rim);
             let spec = (0.04 * (1. - metal) + c * metal) * reflection;
-            (255. * linear_to_srgb(((diffuse + spec) * ao).clamp(0., 1.))).round() as u8
+            let shown = crate::export::show((diffuse + spec) * ao, glow[i], cover);
+            (255. * linear_to_srgb(shown.clamp(0., 1.))).round() as u8
         })
     }
 }

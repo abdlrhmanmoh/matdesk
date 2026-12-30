@@ -10,6 +10,7 @@ graph Marble(
   polish: number 0..1 = .65 "Higher is glossier",
   aspect: number .01..100 = 1 "Physical width divided by height"
 )
+surface(width=$aspect,height=1,depth=.006)
 import "../materials/mineral_veins.matdesk"
 import "../materials/palette.matdesk"
 
@@ -29,7 +30,7 @@ washed = blend(body,srgb(191,157,108),rim*$pigment*.36)
 out base_color = blend(washed,mineral,veins*$pigment)
 
 out height = .52+(cloud-.5)*.021+crystals*.006-veins*$relief*.084 | clamp(0,1)
-out normal = normal(height,.006,filter=sobel,aspect=$aspect)
-out ao = ao(height,.006,aspect=$aspect)
+out normal = normal(height,$surface.scale,filter=sobel,aspect=$surface.aspect)
+out ao = ao(height,$surface.scale,aspect=$surface.aspect)
 out roughness = .49-$polish*.36+veins*.085+crystals*.036 | clamp(.1,1)
 out metallic = 0

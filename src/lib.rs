@@ -32,6 +32,7 @@ pub use region::{RegionStatistic, Regions};
 mod scatter;
 mod session;
 mod stone;
+mod surface;
 mod transform;
 pub use bitmap::Bitmap;
 pub use catalog::{ArgInfo, ArgKind, NodeInfo, catalog, describe_node};
@@ -44,6 +45,7 @@ pub use graph::{
 pub use parallel::{DEFAULT_MAX_THREADS, EngineConfig};
 pub use parameter::{Parameter, ParameterKind};
 pub use session::{Edit, Session};
+pub use surface::Surface;
 
 /// Newest `.matdesk` language version. Text without a `matdesk N` header means version 1.
 ///
