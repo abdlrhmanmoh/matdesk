@@ -1,0 +1,23 @@
+# Make a release
+
+A release is a tag and one file, `matdesk-linux-x86_64.zip`. The file name never changes, so the link to the latest one always works. `scripts/release.sh` does all of it.
+
+1. Set the new version in `Cargo.toml`, run `cargo check` so that `Cargo.lock` follows, and merge that into `main` with everything else that goes in. Versions are `0.MINOR.PATCH`: MINOR for new nodes, graphs or tools, PATCH for corrections.
+2. On an unchanged checkout of `main`, build and try the file:
+
+   ```sh
+   sh scripts/release.sh
+   ```
+
+   It needs `rustup target add x86_64-unknown-linux-musl` once. The program is static, so it runs on any distribution. The script unpacks the zip into an empty folder and checks the version, the four agent tools and one material.
+3. Write a few plain lines on what is new and publish:
+
+   ```sh
+   sh scripts/release.sh --publish NOTES.md
+   ```
+
+   This needs `gh` signed in with write access. It builds and checks again, refuses a commit that is not `main` on GitHub or a version that is already out, uploads to a draft, downloads the file back, compares it, and only then publishes. The tag `vVERSION` lands on the commit that was built.
+
+A published version is not replaced. A mistake gets a new PATCH version.
+
+`scripts/package-linux.sh` is a separate way to build a folder, a `.tar.gz` and, when `appimagetool` is on `PATH` or `APPIMAGETOOL` names it, an `.AppImage` for the machine it runs on.

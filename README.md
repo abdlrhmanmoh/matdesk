@@ -235,16 +235,16 @@ out ao = occlusion(height,.02,$surface.scale)
 
 ## Try it
 
-You need Git and [stable Rust](https://rustup.rs/).
+Download `matdesk-linux-x86_64.zip` from the [latest release](https://github.com/abdlrhmanmoh/matdesk/releases/latest). It is one program for 64-bit Intel or AMD Linux and needs nothing else installed.
 
 ```sh
-git clone https://github.com/abdlrhmanmoh/matdesk
-cd matdesk
-cargo build --release
-target/release/matdesk examples/weathered_steel.matdesk --pbr 1024 1024 target/steel
+mkdir -p ~/apps
+unzip matdesk-linux-x86_64.zip -d ~/apps
+cd ~/apps/matdesk
+./matdesk examples/weathered_steel.matdesk --pbr 1024 1024 steel
 ```
 
-`target/steel` now holds the maps, a `preview.png` and a `material.json` that describes them:
+`steel` now holds the maps, a `preview.png` and a `material.json` that describes them:
 
 ![Crops of the base color, normal, height, roughness, metallic and ambient occlusion maps of the steel](docs/images/maps.jpg)
 
@@ -252,18 +252,32 @@ target/release/matdesk examples/weathered_steel.matdesk --pbr 1024 1024 target/s
 
 ```sh
 # See it on a sphere
-target/release/matdesk examples/weathered_steel.matdesk --view sphere 1024 target/sphere.png
+./matdesk examples/weathered_steel.matdesk --view sphere 1024 sphere.png
 # See and check every step of the graph on one sheet
-target/release/matdesk examples/weathered_steel.matdesk --steps 192 target/steps.png
+./matdesk examples/weathered_steel.matdesk --steps 192 steps.png
 # Look up nodes
-target/release/matdesk --nodes textile
-target/release/matdesk --inspect Tiles
+./matdesk --nodes textile
+./matdesk --inspect Tiles
 ```
+
+### Build it yourself
+
+For your own changes, or to try it on another system, you need Git and [stable Rust](https://rustup.rs/). Only Linux has been tested.
+
+```sh
+git clone https://github.com/abdlrhmanmoh/matdesk
+cd matdesk
+cargo build --release
+```
+
+The program is then `target/release/matdesk`.
 
 ## Connect an agent
 
+With the [download](#try-it) unpacked in `~/apps`, make a folder for the agent's materials:
+
 ```sh
-mkdir -p ~/materials
+mkdir -p ~/matdesk-materials
 ```
 
 Then add Matdesk to your agent's MCP servers, with absolute paths:
@@ -272,8 +286,8 @@ Then add Matdesk to your agent's MCP servers, with absolute paths:
 {
   "mcpServers": {
     "matdesk": {
-      "command": "/path/to/matdesk/target/release/matdesk",
-      "args": ["--mcp", "/home/you/materials"]
+      "command": "/home/you/apps/matdesk/matdesk",
+      "args": ["--mcp", "/home/you/matdesk-materials"]
     }
   }
 }
@@ -286,13 +300,13 @@ The agent gets four tools:
 - **`look`**: a picture of the material, of one step or of every step, next to a reference if there is one.
 - **`export_maps`**: writes the maps into a new folder each time.
 
-It works only inside the folder you give it, never deletes anything and needs no network. [More about the server](docs/mcp.md).
+It works only inside the folder you give it, never deletes anything and needs no network. [Step by step, and how to update](docs/connect.md) · [More about the server](docs/mcp.md)
 
 ## What is in it
 
 - **121 base nodes:** noise, shapes, blending, warping, blur, distance, scattering, flood fill, wear, normal and ambient occlusion.
-- **60 [ready graphs](library/README.md):** bricks, planks, weaves, wood grain, leather, rock, rust, peeling paint, scratches, leaks, water and more. Each is an editable text file.
-- **34 complete materials** an agent can fetch by name and change.
+- **64 [ready graphs](library/README.md):** bricks, planks, weaves, wood grain, leather, rock, rust, peeling paint, scratches, leaks, water and more. Each is an editable text file.
+- **35 complete materials** an agent can fetch by name and change.
 - **Graphs inside graphs:** a graph can expose numbers, colors, text and masks, and be used as one step of another. The broken plaster above is laid over a complete brick material that way, at its real depth.
 - **[Text, SVG and PNG](docs/drawing.md):** lettering in the graph, Arabic included, and shapes or pictures from files, all usable for scattering.
 - **Glass and more:** optional transmission, opacity, emission and subsurface maps.
@@ -329,17 +343,9 @@ There is also a [cookbook](docs/cookbook.md), a description of the [graph langua
 
 To use Matdesk from Rust, start with [`Graph`](examples/preview.rs) for one render or [`Session`](examples/incremental.rs) to edit a graph and reuse earlier results. `cargo doc --open --no-deps` builds the API reference. For scripts, `--error-format json` writes structured errors and `--threads N` limits the cores. See [incremental evaluation](docs/incremental.md) and the [CLI options](docs/cookbook.md#cli-options-and-errors).
 
-## Standalone Linux package
-
-```sh
-sh scripts/package-linux.sh
-```
-
-This builds `target/package/matdesk-<version>-linux-<arch>/` (run `./matdesk` from that folder; `examples/` and `library/` sit beside it), a `.tar.gz` archive, and — when `appimagetool` is on `PATH` or `APPIMAGETOOL` names it — a `.AppImage`. The bundle includes the release binary, examples, library graphs and documentation.
-
 ## Contributing
 
-Read the [contributor guide](AGENTS.md), [current capabilities](docs/roadmap.md) and [design decisions](docs/decisions.md). Before submitting changes, run:
+Read the [contributor guide](AGENTS.md), [current capabilities](docs/roadmap.md) and [design decisions](docs/decisions.md). New versions go out as described in [releasing](docs/releasing.md). Before submitting changes, run:
 
 ```sh
 cargo fmt --check
