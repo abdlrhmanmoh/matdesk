@@ -20,6 +20,7 @@ fn generator_defaults_are_repeatable_bounded_and_nonconstant() {
         ("rust_bloom", "level"),
         ("aggregate", "tone"),
         ("gravel", "height"),
+        ("water", "height"),
         ("hide", "height"),
         ("chippings", "height"),
         ("flush_stones", "tone"),
