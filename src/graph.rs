@@ -1455,6 +1455,17 @@ impl Graph {
                 }
             }
         }
+        // Nested graphs often ask for the same noise. Without a cache it is made once too,
+        // and kept until the last step that has the same content.
+        let mut shared: HashMap<u64, (usize, Option<Arc<Value>>)> = HashMap::new();
+        if let Some(ids) = ids.filter(|_| outputs_only) {
+            for &i in &plan {
+                if self.nodes[i].node.traits().cost > 8 && hit(i).is_none() {
+                    shared.entry(ids[i]).or_default().0 += 1;
+                }
+            }
+            shared.retain(|_, (count, _)| *count > 1);
+        }
         // Stage the bookkeeping: failed runs must preserve the cache and its order.
         // A run of hits cannot fail and updates it in place below.
         let refresh = |cache: &mut Cache| {
@@ -1485,7 +1496,8 @@ impl Graph {
             }
             run.order.push(name);
             let repeated = staged.as_ref().and_then(|next| next.get(key(i)?));
-            let value = match repeated {
+            let same = ids.and_then(|ids| shared.get(&ids[i])?.1.as_ref());
+            let value = match repeated.or(same) {
                 Some(value) => Arc::clone(value),
                 None => self
                     .compute(i, width, height, &run)
@@ -1493,6 +1505,12 @@ impl Graph {
             };
             if let Some((next, key)) = staged.as_mut().zip(key(i)) {
                 next.record(key, &value, cost(i));
+            }
+            if let Some(id) = ids.map(|ids| ids[i])
+                && let Some((left, kept)) = shared.get_mut(&id)
+            {
+                *left -= 1;
+                *kept = (*left > 0).then(|| Arc::clone(&value));
             }
             self.watch(i, &value, &run.fields, &mut blank, &mut run.warnings);
             run.fields.insert(name, value);

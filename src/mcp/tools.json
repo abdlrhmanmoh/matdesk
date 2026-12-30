@@ -41,7 +41,7 @@
   {
     "name": "look",
     "title": "Look at a material",
-    "description": "See a picture of a material, of one step or of all steps, with warnings. Without a path it lists the graphs and exports in the folder.",
+    "description": "See a picture of a material, of one step or of all steps, with warnings and figures: colors, roughness, and contrast at three sizes. Without a path it lists the graphs and exports in the folder.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -58,8 +58,9 @@
         "light": { "type": "string", "enum": ["front", "behind"], "description": "front, the default, lights the material as an object in a studio; glass then shows a checkered board. behind puts a bright sky behind it, as in a window: use it for stained glass, bottles and anything with transmission." },
         "displacement": { "type": "number", "minimum": 0, "maximum": 20, "description": "Relief of the 3D views: 1, the default, is the real depth of the material, 0 a smooth shape, 5 five times as deep. Maps never change." },
         "detail": { "type": "number", "minimum": 0.25, "maximum": 4, "description": "Precision of that relief: 1 is quick, 2 to 4 for fine grooves" },
-        "reference": { "type": "string", "description": "PNG inside the folder to show on the right of the picture" },
-        "set": { "type": "object", "additionalProperties": { "type": ["number", "string"] }, "description": "Parameter values to try without changing the file; a color is text such as \"srgb(180,105,75)\", and words for a text parameter need no quotes of their own" }
+        "reference": { "type": "string", "description": "PNG or JPEG inside the folder to show on the right of the picture. The answer then gives the same figures for both and what differs most; view=flat and step compare best." },
+        "set": { "type": "object", "additionalProperties": { "type": ["number", "string"] }, "description": "Parameter values to try without changing the file; a color is text such as \"srgb(180,105,75)\", and words for a text parameter need no quotes of their own" },
+        "variants": { "type": "object", "additionalProperties": { "type": "array", "items": { "type": ["number", "string"] } }, "description": "Up to nine versions in one picture: one or two parameters with a list of values each, such as {\"seed\":[1,2,3,4]} or {\"amount\":[0,0.5,1],\"size\":[0.1,0.3]}. The first runs across, the second down. Works with step and with every view of the material; size is that of the whole sheet, 960 by default." }
       },
       "additionalProperties": false
     },

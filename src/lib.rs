@@ -19,10 +19,12 @@ mod field;
 mod gradient;
 mod graph;
 pub mod inspect;
+mod jpeg;
 mod json;
 mod label;
 mod lang;
 mod material;
+mod measure;
 mod minify;
 mod operation;
 mod organic;
@@ -44,6 +46,7 @@ mod scatter;
 mod seam;
 mod session;
 mod shape;
+mod sheet;
 mod steps;
 mod stone;
 mod studio;
@@ -59,12 +62,15 @@ pub use graph::{
     Along, BevelProfile, BevelSide, BinaryOp, Extend, Extremum, Falloff, Graph, LayoutChange, Node,
     Run, Smear, StampBlend, StampFilter, StampOrder, StampTest, StampValue, UnaryOp,
 };
+pub use jpeg::decode_jpeg;
+pub use measure::Measure;
 pub use organic::{FractalStyle, VoronoiOutput};
 pub use parallel::{DEFAULT_MAX_THREADS, EngineConfig};
 pub use parameter::{Parameter, ParameterKind};
 pub use picture::{Picture, PictureFit, PictureOutput, PictureUse};
 pub use session::{Edit, Session};
 pub use shape::{Cube, CubeOutput, Outline, Shape, Top};
+pub use sheet::sheet;
 pub use steps::{Step, Steps, Warning};
 pub use studio::Light;
 pub use surface::{Surface, Volume};
