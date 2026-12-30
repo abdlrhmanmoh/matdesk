@@ -343,6 +343,7 @@ fn files_come_from_the_folder_of_the_graph_only() {
     );
     dir.write("bad.svg", "<svg><path d=5/></svg>");
     dir.write("bad.ttf", b"\0\x01\0\0junk");
+    dir.write("old.otf", b"OTTO");
     dir.write("bad.png", b"\x89PNG");
     let mut s = dir.load("a = svg(\"art/logo.svg\", 1)").unwrap();
     assert_eq!(
@@ -364,6 +365,12 @@ fn files_come_from_the_folder_of_the_graph_only() {
         ("svg(\"/etc/a.svg\")", "relative to the graph"),
         ("svg(\"bad.svg\")", "broken attribute"),
         ("text(\"A\",font=\"bad.ttf\")", "not a complete TrueType"),
+        ("text(\"A\",font=\"old.otf\")", "copy a TrueType (.ttf)"),
+        (
+            "text(\"A\",font=\"some.ttc\")",
+            "expected a .ttf file; copy one",
+        ),
+        ("text(\"A\",font=naskh)", "copy any .ttf next to the graph"),
         ("image(\"bad.png\")", "bad.png"),
         ("image(\"art/logo.svg\")", "expected a .png file"),
     ] {
