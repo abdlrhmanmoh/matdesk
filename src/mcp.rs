@@ -955,8 +955,13 @@ impl<'a> Arguments<'a> {
                 .map(|(key, value)| match value {
                     Value::Number(text) => Ok((key.clone(), text.clone())),
                     Value::String(text) if text.contains('(') => Ok((key.clone(), text.clone())),
+                    // In quotes, so that a number written as text stays a mistake.
+                    Value::String(text) => {
+                        let text = text.replace('"', "\\\"").replace('\n', "\\n");
+                        Ok((key.clone(), format!("\"{text}\"")))
+                    }
                     _ => Err(format!(
-                        "set {key}: expected a number, or a color such as \"srgb(180,105,75)\""
+                        "set {key}: expected a number, a color such as \"srgb(180,105,75)\", or words"
                     )
                     .into()),
                 })

@@ -1,5 +1,5 @@
 //! Declared parameters of a graph: what a caller may set and what it means.
-use crate::{Error, Node, NumberRange, json};
+use crate::{Error, Node, NumberRange, asset, json};
 use std::fmt::{self, Write as _};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -11,6 +11,8 @@ pub enum ParameterKind {
     Color,
     /// A value for the whole tile unless the caller supplies a gray field.
     Gray,
+    /// Words in quotes.
+    Text,
 }
 
 impl ParameterKind {
@@ -27,6 +29,7 @@ impl fmt::Display for ParameterKind {
             Self::Number => "number",
             Self::Color => "color",
             Self::Gray => "gray",
+            Self::Text => "text",
         })
     }
 }
@@ -66,8 +69,32 @@ pub struct Parameter {
 impl Parameter {
     /// Parse what follows the name. `typed` tells `name: ...` from `name=...`.
     pub(crate) fn parse(name: &str, typed: bool, text: &str) -> Result<Self, String> {
-        let (text, description) = describe(text)
-            .ok_or_else(|| format!("expected one closing quoted description for {name}"))?;
+        let described = |text| {
+            describe(text)
+                .ok_or_else(|| format!("expected one closing quoted description for {name}"))
+        };
+        if typed
+            && let Some(rest) = text.trim_start().strip_prefix("text")
+            && let Some(value) = rest.trim_start().strip_prefix('=')
+        {
+            let value = value.trim_start();
+            let rest = asset::unquote(value).map(|(_, rest)| rest);
+            let rest = rest.ok_or_else(|| {
+                format!("expected words in quotes for {name}, e.g. {name}: text = \"HELLO\"")
+            })?;
+            let (stray, description) = described(rest)?;
+            if !stray.trim().is_empty() {
+                return Err(format!("unexpected {} for {name}", stray.trim()));
+            }
+            return Ok(Self {
+                name: name.into(),
+                kind: Some(ParameterKind::Text),
+                range: None,
+                default: value[..value.len() - rest.len()].into(),
+                description: description.into(),
+            });
+        }
+        let (text, description) = described(text)?;
         let mut parameter = Self {
             name: name.into(),
             kind: None,
@@ -90,7 +117,7 @@ impl Parameter {
                 "gray" => ParameterKind::Gray,
                 _ => {
                     return Err(format!(
-                        "unknown parameter type {kind}; use int, number, color or gray"
+                        "unknown parameter type {kind}; use int, number, color, gray or text"
                     ));
                 }
             });
@@ -119,11 +146,15 @@ impl Parameter {
     pub(crate) fn is_field(&self) -> bool {
         self.kind.is_some_and(ParameterKind::is_field)
     }
+    pub(crate) fn is_text(&self) -> bool {
+        self.kind == Some(ParameterKind::Text)
+    }
 
     /// Accept or refuse a literal, keeping its spelling out of any float conversion.
     pub(crate) fn check(&self, value: &str) -> Result<(), Error> {
         let fits = match self.kind {
             Some(kind) if kind.is_field() => constant(kind, value).is_some(),
+            Some(ParameterKind::Text) => asset::is_quoted(value),
             Some(ParameterKind::Integer) if value.parse::<u64>().is_err() => false,
             // Limits and literals both parse as f64, so a value equal to a limit fits.
             _ => self
@@ -145,6 +176,7 @@ impl Parameter {
         match (self.kind, self.range) {
             (Some(ParameterKind::Color), _) => "color, srgb(180,105,75) or rgb(.45,.14,.07)".into(),
             (Some(ParameterKind::Gray), _) => "gray, a number".into(),
+            (Some(ParameterKind::Text), _) => "text in quotes".into(),
             (Some(kind), Some(range)) => format!("{kind} {range}"),
             (Some(kind), None) => kind.to_string(),
             _ => String::new(),
