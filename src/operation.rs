@@ -11,6 +11,8 @@ pub(crate) enum Family {
     Color,
     /// Whole colors at once, in even steps.
     Tint,
+    /// Water over a height field.
+    Flow,
     Material,
     Stone,
     Organic,
@@ -125,6 +127,7 @@ impl Node {
 
             // Blurs of a flat plane round differently at each texel.
             Self::Convexity { .. } => (Relief, Never, 32),
+            Self::Runoff { .. } => (Flow, Never, KEEP),
             Self::Occlusion { .. } => (Relief, Never, KEEP),
             Self::Streak { .. } => (Relief, Inputs, 32),
 

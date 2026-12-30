@@ -1,0 +1,26 @@
+# Water that finds its way over any relief, fed as height: it goes around what sticks out, gathers into streams, stands on ledges and in hollows and leaves its dirt where it dries. ran, stood and dried are the three masks, film is all the wet ground. For runs straight down from a source use Leaks or Trickles.
+matdesk 1
+graph WaterPaths(
+  height: gray,
+  source: gray = 1 "Where water comes from: 1 for rain on everything, or a mask such as a joint or a pipe",
+  scale: number 0..1 = .02 "Depth of the relief in tile heights, as $surface.scale",
+  seed: int = 1 "Which way each drop takes",
+  amount: int 16..20000 = 1200 "Drops; more of them make fuller streams",
+  length: number .01..4 = .35 "How far water gets, in tile heights",
+  drop: number .001...1 = .006 "Size of a drop and width of a stream; finer relief does not steer it",
+  relief: number 0..50 = 10 "How strongly the relief steers it: 1 is its real slope, 15 leads streams along every ledge",
+  fall: number 0..1 = 1 "1 for a wall, 0 for a floor where water seeks the low places",
+  join: number 0..1 = .4 "How much drops follow each other into streams",
+  ragged: number 0..1 = .5 "Broken edges, as on a rough ground"
+)
+flow = runoff(height,$scale*$relief,$seed,$amount,$length,$drop,$fall,join=$join,source=source)
+rough = (fractal($seed+3,90,70,octaves=5,roughness=.62)-.5)*$ragged
+wide = (fractal($seed+4,9,6,octaves=5)-.5)*$ragged
+red = channel(flow,red)
+green = channel(flow,green)
+blue = channel(flow,blue)
+# A streak fades from place to place instead of having one tone.
+out ran = smoothstep(red+rough*1.1*red+wide*.5*red,.08,.85)
+out stood = smoothstep(green+rough*.9*green,.2,.85)
+out dried = smoothstep(blue+rough*1.4*blue+wide*.5*blue,.06,.8)
+out film = clamp(max(red,green)*1.3+rough*.4*red,0,1)

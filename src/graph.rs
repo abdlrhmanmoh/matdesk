@@ -437,6 +437,12 @@ pub enum Node {
         scale: f32,
         aspect: f32,
     },
+    /// Red where water ran, green where it stood, blue where it dried.
+    Runoff {
+        input: String,
+        source: Option<String>,
+        plan: crate::Runoff,
+    },
     /// Bright marks dragged one way, fading over `length`.
     Streak {
         input: String,
@@ -1018,6 +1024,11 @@ macro_rules! visit_inputs {
                     if let Some(map) = map {
                         visit(map);
                     }
+                }
+            }
+            Node::Runoff { input, source, .. } => {
+                for key in [input].into_iter().chain(source) {
+                    visit(key);
                 }
             }
             Node::ColorAdjust { input, by } => {
@@ -1732,6 +1743,7 @@ impl Graph {
             },
             Family::Drag => crate::drag::evaluate(node, run)?,
             Family::Region => crate::region::evaluate(node, run)?,
+            Family::Flow => crate::runoff::evaluate(node, width, height, run)?,
             Family::Tint => crate::tint::evaluate(node, width, height, run)?,
             Family::Adjust => crate::adjust::evaluate(node, width, height, run)?,
             Family::Transform => crate::transform::evaluate(node, width, height, run)?,

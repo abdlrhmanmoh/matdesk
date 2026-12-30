@@ -446,6 +446,14 @@ impl Node {
             {
                 Ok(Color)
             }
+            Self::Runoff { input, source, .. }
+                if k(input) == Gray && source.as_ref().is_none_or(|s| k(s) == Gray) =>
+            {
+                Ok(Color)
+            }
+            Self::Runoff { .. } => Err(Error::InvalidParameter(
+                "runoff takes a gray height and a gray source",
+            )),
             Self::ColorAdjust { input, by }
                 if k(input) == Color && by.iter().flatten().all(|g| k(g) == Gray) =>
             {
