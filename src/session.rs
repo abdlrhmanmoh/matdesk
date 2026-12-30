@@ -88,8 +88,19 @@ impl Session {
         path: impl AsRef<std::path::Path>,
         edits: &[(String, String)],
     ) -> Result<(), Error> {
+        self.load_observing(path, edits, |_| {})
+    }
+
+    /// Load with root overrides, visiting every requested file before resolution.
+    /// Includes missing imports so a watcher can retry after a failed edit.
+    pub fn load_observing(
+        &mut self,
+        path: impl AsRef<std::path::Path>,
+        edits: &[(String, String)],
+        mut observe: impl FnMut(&std::path::Path),
+    ) -> Result<(), Error> {
         let path = path.as_ref();
-        let definition = Definition::load(path)?;
+        let definition = Definition::load(path, &mut observe)?;
         self.replace_with_parameters(definition, edits)
             .map_err(|e| Error::File {
                 path: path.into(),

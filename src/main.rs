@@ -12,6 +12,7 @@ mod raster_cli;
 use raster_cli::Binding;
 
 mod iteration;
+use iteration::Workspace;
 const HELP: &str = "Usage: matdesk [OPTIONS] COMMAND
   --nodes [FILTER]                 List operations and graphs
   --inspect NAME                   Show a signature and example
@@ -26,7 +27,7 @@ Options:
   --bitmap NAME MODE FILTER PNG    Bind gray, linear or srgb input
   --compare REFERENCE.png          Labeled pair for a node or view
   --crop X Y WIDTH HEIGHT          Compare matching windows
-  --watch                          Re-render one PNG on root file saves
+  --watch                          Re-render one PNG on dependency changes
   --threads N                      Worker count (1..256)
   --error-format text|json         Diagnostic format
 Use - for stdin; -- ends option parsing.";
@@ -244,7 +245,7 @@ fn map(run: &Run, name: &str, path: &Path) -> Result<()> {
     }
 }
 use matdesk::inspect::{Camera, MAPS, Material, View};
-fn inspect(file: &str, args: &[String], opts: &Options, session: &mut Session) -> Result<()> {
+fn inspect(file: &str, args: &[String], opts: &Options, workspace: &mut Workspace) -> Result<()> {
     let [name, width, rest @ ..] = args else {
         return Err("expected VIEW WIDTH [HEIGHT] OUTPUT.png".into());
     };
@@ -274,7 +275,7 @@ fn inspect(file: &str, args: &[String], opts: &Options, session: &mut Session) -
     if !dims.iter().all(|n| (1..=4096).contains(n)) {
         return Err("panel dimensions must be 1..=4096".into());
     }
-    load(file, opts, session)?;
+    let session = load(file, opts, workspace, Some(path))?;
     let run = session.evaluate_outputs(&MAPS, dims[0], dims[1])?;
     let mat = Material::new(&run)?;
     let start = std::time::Instant::now();
@@ -330,7 +331,7 @@ fn export(run: &Run, dir: &Path) -> Result<()> {
         preview,
     )
 }
-fn render(args: &[String], opts: &Options, session: &mut Session) -> Result<()> {
+fn render(args: &[String], opts: &Options, workspace: &mut Workspace) -> Result<()> {
     if args == ["--help"] || args == ["-h"] {
         println!("{HELP}");
         return Ok(());
@@ -370,14 +371,13 @@ fn render(args: &[String], opts: &Options, session: &mut Session) -> Result<()> 
     if let [file, flag] = args
         && flag == "--interface"
     {
-        load(file, opts, session)?;
-        println!("{}", session.interface());
+        println!("{}", load(file, opts, workspace, None)?.interface());
         return Ok(());
     }
     if let [file, flag, rest @ ..] = args
         && flag == "--view"
     {
-        return inspect(file, rest, opts, session);
+        return inspect(file, rest, opts, workspace);
     }
     let (file, target, width, height, path, linear) = match args {
         [file, flag, target, width, height, path] if flag == "--data" => {
@@ -398,7 +398,7 @@ fn render(args: &[String], opts: &Options, session: &mut Session) -> Result<()> 
     if linear && opts.compare.is_some() {
         return Err("--compare expects display output".into());
     }
-    load(file, opts, session)?;
+    let session = load(file, opts, workspace, Some(path))?;
     if target == "--pbr" {
         export(&session.evaluate_outputs(&MAPS, w, h)?, Path::new(path))?
     } else {
@@ -414,7 +414,13 @@ fn render(args: &[String], opts: &Options, session: &mut Session) -> Result<()> 
     println!("{target} {w}x{h} -> {path}");
     Ok(())
 }
-fn load(file: &str, opts: &Options, session: &mut Session) -> Result<()> {
+fn load<'a>(
+    file: &str,
+    opts: &Options,
+    workspace: &'a mut Workspace,
+    output: Option<&str>,
+) -> Result<&'a mut Session> {
+    let session = &mut workspace.session;
     if file == "-" {
         let mut s = String::new();
         io::stdin().read_to_string(&mut s)?;
@@ -423,13 +429,28 @@ fn load(file: &str, opts: &Options, session: &mut Session) -> Result<()> {
         } else {
             session.replace_inline(&s, &opts.sets)?
         }
+    } else if opts.watch {
+        let files = &mut workspace.files;
+        files.clear();
+        for bitmap in &opts.bitmaps {
+            files.track(Path::new(&bitmap.path));
+        }
+        if let Some(reference) = &opts.compare {
+            files.track(Path::new(reference));
+        }
+        session.load_observing(file, &opts.sets, |path| files.track(path))?;
+        if let Some(path) = output
+            && files.contains(Path::new(path))
+        {
+            return Err("watch output cannot overwrite an input".into());
+        }
     } else {
         session.load_with_parameters(file, &opts.sets)?;
     }
     for binding in &opts.bitmaps {
         binding.bind(session)?
     }
-    Ok(())
+    Ok(session)
 }
 fn diagnostic(error: Box<dyn std::error::Error>, format: ErrorFormat) {
     let report = error

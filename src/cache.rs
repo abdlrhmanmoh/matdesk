@@ -227,6 +227,7 @@ impl Node {
             | Self::Warp { .. }
             | Self::DirectionalWarp { .. }
             | Self::SlopeWarp { .. }
+            | Self::AspectRelief { ao: true, .. }
             | Self::Ao { .. } => 4,
             _ if self.resample().is_some() => 4,
             _ => 1,
