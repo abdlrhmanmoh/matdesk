@@ -1,79 +1,155 @@
 <p align="center">
-  <img src="docs/images/matdesk.svg" width="104" alt="Matdesk folded M logo">
+  <img src="docs/images/matdesk.svg" width="88" alt="Matdesk folded M logo">
 </p>
 <h1 align="center">Matdesk</h1>
-<p align="center"><strong>Write a material as text. Bake it into seamless PBR maps.</strong></p>
+<p align="center"><strong>Materials written as text, baked into seamless PBR maps.<br>Made for AI agents to use, readable for people.</strong></p>
 <p align="center">
-  <a href="#quick-start">Quick start</a> ·
-  <a href="docs/cookbook.md">Cookbook</a> ·
-  <a href="library/README.md">Generator library</a> ·
-  <a href="docs/roadmap.md">Roadmap</a>
+  <a href="#try-it">Try it</a> ·
+  <a href="#connect-an-agent">Connect an agent</a> ·
+  <a href="#what-is-in-it">What is in it</a> ·
+  <a href="#limits">Limits</a> ·
+  <a href="docs/cookbook.md">Cookbook</a>
 </p>
 
-![Matdesk renders of blue stitched canvas, terracotta floor tiles, worn metal plates and cobblestones](docs/images/materials.jpg)
+[![Painted steel with rust breaking through, on a sphere and up close](docs/images/steel.jpg)](examples/weathered_steel.matdesk)
 
-<p align="center">
-  <a href="examples/stitched_canvas.matdesk">Stitched canvas</a> ·
-  <a href="examples/terracotta/README.md">Terracotta</a> ·
-  <a href="examples/brick_wall/README.md">Brick wall</a> ·
-  <a href="examples/layers.matdesk">Layered plates</a> ·
-  <a href="examples/cobblestone.matdesk">Cobblestone</a>
-</p>
-<p align="center">
-  Phase 2 materials:
-  <a href="examples/oak/README.md">Oak planks</a> ·
-  <a href="examples/marble/README.md">White marble</a> ·
-  <a href="examples/concrete/README.md">Cracked concrete</a>
-</p>
+<p align="center"><sub><a href="examples/weathered_steel.matdesk">Weathered steel</a>. No photos and no scans went into it, only the graph.</sub></p>
 
-Matdesk is a **Rust library and command-line tool** for procedural materials. A `.matdesk` file connects typed operations into a graph. You can render any intermediate field, reuse a pattern across channels, or bake the whole material in one command. Everything runs locally on the CPU, without an editor, GPU or display server.
+<table>
+  <tr>
+    <td align="center" width="25%"><a href="examples/brick_wall/wall.matdesk"><img src="docs/images/brick.jpg" alt="Brick wall on a sphere"></a><br><sub>Brick wall</sub></td>
+    <td align="center" width="25%"><a href="examples/terracotta/floor.matdesk"><img src="docs/images/terracotta.jpg" alt="Terracotta floor on a sphere"></a><br><sub>Terracotta floor</sub></td>
+    <td align="center" width="25%"><a href="examples/oak_floor.matdesk"><img src="docs/images/oak.jpg" alt="Oak floor on a sphere"></a><br><sub>Oak floor</sub></td>
+    <td align="center" width="25%"><a href="examples/blue_denim.matdesk"><img src="docs/images/denim.jpg" alt="Blue denim on a sphere"></a><br><sub>Blue denim</sub></td>
+  </tr>
+  <tr>
+    <td align="center" width="25%"><a href="examples/broken_plaster.matdesk"><img src="docs/images/plaster.jpg" alt="Broken plaster on a sphere"></a><br><sub>Broken plaster</sub></td>
+    <td align="center" width="25%"><a href="examples/marked_crate.matdesk"><img src="docs/images/crate.jpg" alt="Marked crate on a sphere"></a><br><sub>Marked crate</sub></td>
+    <td align="center" width="25%"><a href="examples/stained_glass.matdesk"><img src="docs/images/glass.jpg" alt="Stained glass on a sphere"></a><br><sub>Stained glass</sub></td>
+    <td align="center" width="25%"><a href="examples/saddle_leather.matdesk"><img src="docs/images/leather.jpg" alt="Saddle leather on a sphere"></a><br><sub>Saddle leather</sub></td>
+  </tr>
+</table>
 
-## Quick start
+Matdesk is a command-line tool, a Rust library and a small server for AI agents. A material is a text file: each line is one step, and steps feed each other like nodes in a graph. Matdesk runs it on the CPU and writes tiling texture maps. There is no editor window, and none is planned. The agent writes the graph, looks at the picture, fixes it and exports.
 
-With [stable Rust](https://rustup.rs/) installed, run these commands from the repository root:
+The spheres on this page come from Matdesk's own preview renderer, rendered larger and scaled down. Click one above to see its graph.
 
-```sh
-cargo build --release
-target/release/matdesk examples/worn_canvas.matdesk --pbr 512 512 target/canvas
-```
+## A whole material
 
-Open **`target/canvas/preview.png`** to see the result. The same directory contains six texture maps: `base_color.png`, `normal.png`, `height.png`, `roughness.png`, `metallic.png` and `ao.png`. See [PBR export](docs/pbr.md) for bit depths and color spaces.
+This is a complete file, [`glazed_tiles.matdesk`](examples/glazed_tiles.matdesk), and what it makes:
 
-To see how the [canvas graph](examples/worn_canvas.matdesk) builds up dirt, render just the `dust` mask:
-
-```sh
-target/release/matdesk examples/worn_canvas.matdesk dust 512 512 target/dust.png
-```
-
-Change `amount=.43` to `amount=.75` in the `@Dirt` call and rerun both commands. The same mask darkens the cloth, raises its surface and increases roughness.
-
-## Write a graph
-
-Save this as `weave.matdesk`. It combines two bundled generators and uses the resulting height field to calculate a normal map.
+<p align="center"><img src="docs/images/glazed.jpg" width="440" alt="Glossy blue handmade tiles with pale joints, on a sphere"></p>
 
 ```text
 matdesk 1
-cloth = @Fabric(seed=47,repeats=19)
-dust = @Dirt(seed=47,amount=.43)
-height = cloth*.42 + dust*.055
-normal = height | normal(.006)
+graph GlazedTiles(
+  glaze: color = srgb(24,84,142) "Glaze",
+  pooled: color = srgb(14,28,70) "Glaze where it is thick"
+)
+surface(width=.8,height=.8,depth=.004)
+
+t = @Tiles(columns=8,rows=8,joint=.025)
+shade = random(t.column,t.row,3)
+lean = (random(t.column,t.row,7)-.5)*t.px
+waves = fractal(4,16,octaves=4)
+sand = fractal(8,170,octaves=3)
+side = t.edge+(waves-.5)*.05
+clay = smoothstep(side,0,.05)
+thin = 1-smoothstep(side,.02,.13)
+
+out height = clay*(.6+lean*.35+waves*.2)+sand*.03
+deep = blend(glaze,pooled,shade*1.1+waves*.7-.5)
+fired = blend(deep,srgb(168,160,124),thin*thin*.8)
+out base_color = blend(srgb(176,168,154),fired,clay)
+out roughness = blend(.9,.08+thin*.15,clay)
+out metallic = 0
+out normal = normal(height,$surface.scale)
+out ao = occlusion(height,.02,$surface.scale)
 ```
 
+`t.edge` is the distance to the joint. It shapes the relief, thins the glaze and decides where the surface is glossy, so all the maps agree. The colors in the header can be changed from outside without touching the file, for example with `--set "glaze=srgb(28,104,84)"`.
+
+## Try it
+
+You need Git and [stable Rust](https://rustup.rs/).
+
 ```sh
-target/release/matdesk weave.matdesk normal 512 320 target/weave.png
+git clone https://github.com/abdlrhmanmoh/matdesk
+cd matdesk
+cargo build --release
+target/release/matdesk examples/weathered_steel.matdesk --pbr 1024 1024 target/steel
 ```
 
-The `|` passes `height` into the first input of `normal`. Replace `normal` in the command with `cloth`, `dust` or `height` to inspect an earlier step. Matdesk evaluates only the bindings needed for the requested output.
+`target/steel` now holds the maps, a `preview.png` and a `material.json` that describes them:
 
-## Find a node or example
+![Crops of the base color, normal, height, roughness, metallic and ambient occlusion maps of the steel](docs/images/maps.jpg)
+
+<p align="center"><sub>Base color, normal, height, roughness, metallic, ambient occlusion</sub></p>
 
 ```sh
+# See it on a sphere
+target/release/matdesk examples/weathered_steel.matdesk --view sphere 1024 target/sphere.png
+# See and check every step of the graph on one sheet
+target/release/matdesk examples/weathered_steel.matdesk --steps 192 target/steps.png
+# Look up nodes
 target/release/matdesk --nodes textile
-target/release/matdesk --inspect Fabric
-target/release/matdesk examples/worn_canvas.matdesk --interface
+target/release/matdesk --inspect Tiles
 ```
 
-`--nodes` searches names and categories. `--inspect` shows a call's types, defaults, ranges and an example. `--interface` lists the inputs, [parameters](docs/subgraphs.md#declared-parameters) and outputs of a graph file. Both accept `--json`.
+## Connect an agent
+
+```sh
+mkdir -p ~/materials
+```
+
+Then add Matdesk to your agent's MCP servers, with absolute paths:
+
+```json
+{
+  "mcpServers": {
+    "matdesk": {
+      "command": "/path/to/matdesk/target/release/matdesk",
+      "args": ["--mcp", "/home/you/materials"]
+    }
+  }
+}
+```
+
+The agent gets four tools:
+
+- **`find_nodes`**: a short guide to the language, the nodes and complete materials to start from.
+- **`write_graph`**: saves a graph or edits part of one, and reports likely mistakes such as an empty mask.
+- **`look`**: a picture of the material, of one step or of every step, next to a reference if there is one.
+- **`export_maps`**: writes the maps into a new folder each time.
+
+It works only inside the folder you give it, never deletes anything and needs no network. [More about the server](docs/mcp.md).
+
+<!-- Agent-made examples go here, each with its prompt, time, number of versions, model and thinking level. -->
+
+## What is in it
+
+- **121 base nodes:** noise, shapes, blending, warping, blur, distance, scattering, flood fill, wear, normal and ambient occlusion.
+- **60 [ready graphs](library/README.md):** bricks, planks, weaves, wood grain, leather, rock, rust, peeling paint, scratches, leaks, water and more. Each is an editable text file.
+- **34 complete materials** an agent can fetch by name and change.
+- **Graphs inside graphs:** a graph can expose numbers, colors, text and masks, and be used as one step of another. The broken plaster above is laid over a complete brick material that way, at its real depth.
+- **[Text, SVG and PNG](docs/drawing.md):** lettering in the graph, Arabic included, and shapes or pictures from files, all usable for scattering.
+- **Glass and more:** optional transmission, opacity, emission and subsurface maps.
+- **Control per step:** 8, 16 or 32 [bits](docs/pbr.md#bit-depth), and nearest or smooth sampling where a step moves or stamps a picture.
+- **[Export presets](docs/pbr.md#files-for-an-engine):** Blender, glTF, Godot, Unreal, Unity and specular/glossiness, or your own channel packing.
+- **Checks:** warnings for empty masks, clipped maps and edges that do not meet when tiled.
+
+The same file, size and version give the same maps, however many cores do the work.
+
+## Limits
+
+- It runs on the CPU only. Large maps take time and memory: 8192 pixels needs several gigabytes.
+- The export presets follow the engines' public documentation. They have not been tried inside the engines yet.
+- The preview is for judging a material, not a production renderer. It has no cast shadows apart from relief on the sphere.
+- Your own fonts must be TrueType (`.ttf`). OpenType `.otf` files are not supported yet.
+- Maps are saved as PNG, up to 16 bits per channel.
+- Some materials are weaker than others. Moss and snow still look less natural than the ones shown here.
+
+## Learn more
 
 | Task | Guide | Editable graph |
 | --- | --- | --- |
@@ -87,21 +163,9 @@ target/release/matdesk examples/worn_canvas.matdesk --interface
 | Read PNGs and pack data channels | [Raster inputs and outputs](docs/raster.md) | [Bitmap inputs](examples/bitmap.matdesk) |
 | Program pixel values and stamp sizes | [Scalar processors](docs/processors.md) | [Embossed dots](examples/processors.matdesk) |
 
-To see and check every step of a graph in one picture, use [`--steps`](docs/inspect.md#every-step-at-once).
+There is also a [cookbook](docs/cookbook.md), a description of the [graph language](docs/subgraphs.md) and a guide to the [3D views](docs/inspect.md).
 
-For more recipes, see the [cookbook](docs/cookbook.md), [typed graph syntax](docs/subgraphs.md) and [3D inspection guide](docs/inspect.md).
-
-## Let an agent make materials
-
-`matdesk --mcp FOLDER` gives an AI agent four tools: find nodes, write a graph, look at the result and export the maps. It stays inside that folder. See [how to connect it](docs/mcp.md).
-
-## Rust and automation
-
-Use [`Graph`](examples/preview.rs) to build a material in Rust or [`Session`](examples/incremental.rs) to edit bindings and reuse earlier results. Each session has a 512 MiB in-memory cache by default. Nothing is cached on disk.
-
-- **Worker limit:** `--threads N` or `EngineConfig` sets the CPU worker count. The default is available parallelism capped at eight.
-- **Diagnostics:** `--error-format json` writes a structured error to stderr. Rust callers can use `error.report()`.
-- **API reference:** run `cargo doc --open --no-deps` or read about [incremental evaluation](docs/incremental.md) and [CLI options](docs/cookbook.md#cli-options-and-errors).
+To use Matdesk from Rust, start with [`Graph`](examples/preview.rs) for one render or [`Session`](examples/incremental.rs) to edit a graph and reuse earlier results. `cargo doc --open --no-deps` builds the API reference. For scripts, `--error-format json` writes structured errors and `--threads N` limits the cores. See [incremental evaluation](docs/incremental.md) and the [CLI options](docs/cookbook.md#cli-options-and-errors).
 
 ## Standalone Linux package
 
