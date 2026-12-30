@@ -45,6 +45,7 @@ fn surfaces_are_bounded_and_tile() {
         "@Corrugated(panels=2)",
         "@Corrugated(square=1)",
         "@WireMesh()",
+        "@RustBloom()",
     ] {
         let height = plane(&format!("p={call}"), "p.height", N);
         assert!(height.iter().all(|h| (0.0..=1.0).contains(h)), "{call}");
@@ -114,6 +115,7 @@ fn surface_materials_render_every_map() {
         "denim",
         "worn_leather",
         "tin_roof",
+        "rusting_paint",
         "old_brick",
         "quarry_tiles",
         "terrazzo_tiles",
