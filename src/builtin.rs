@@ -2,8 +2,8 @@
 use crate::catalog::{ArgInfo, ArgKind, Args, NodeInfo, Op, Parsed};
 use crate::constraints::{
     AT_MOST_ONE, BLUR_SIGMA, BYTE, CELL_PERIODS, DEGREES, EDGE_WIDTH, FBM_OCTAVES, FLOW_STEPS,
-    GRID_COUNT, LINE_RADIUS, LINE_SAMPLES, NONNEGATIVE, POSITIVE, SCATTER_COUNT, SLOPE_RADIUS,
-    SLOPE_SAMPLES, SLOPE_WARP_AMOUNT, UNIT_INTERVAL, WAVE_CYCLES,
+    GRID_COUNT, LINE_RADIUS, LINE_SAMPLES, NONNEGATIVE, POSITIVE, RELIEF_RADIUS, SCATTER_COUNT,
+    SLOPE_RADIUS, SLOPE_SAMPLES, SLOPE_WARP_AMOUNT, STREAK_LENGTH, UNIT_INTERVAL, WAVE_CYCLES,
 };
 use crate::{
     BevelProfile, BevelSide, Extremum, FractalStyle, Node, Noise, StampFilter, VoronoiOutput,
@@ -157,6 +157,26 @@ builtins! {
                 return Ok(Node::EdgeDetect { input });
             }
             Node::AxialEdges { input,width,tolerance }
+        };
+    convexity(input:"gray",radius:"number"@(RELIEF_RADIUS),scale:"number"@(NONNEGATIVE),aspect:"number"="1"@(POSITIVE)) -> "gray", "pbr", "Worn edges above .5 and hollows below it, about radius wide and free of fine grain; radius in tile heights, scale and aspect as in normal", "noise(7,4),.02,.1"
+        => |a| Node::Convexity {
+            input: a.field(0)?,
+            radius: a.number(1)?,
+            scale: a.number(2)?,
+            aspect: a.number(3)?,
+        };
+    occlusion(input:"gray",radius:"number"@(RELIEF_RADIUS),scale:"number"@(NONNEGATIVE),aspect:"number"="1"@(POSITIVE)) -> "gray", "pbr", "Soft ambient occlusion from sixteen directions within radius; white is open. Prefer it over ao; radius in tile heights, scale and aspect as in normal", "noise(7,4),.1,.1"
+        => |a| Node::Occlusion {
+            input: a.field(0)?,
+            radius: a.number(1)?,
+            scale: a.number(2)?,
+            aspect: a.number(3)?,
+        };
+    streak(input:"gray",length:"number"@(STREAK_LENGTH),degrees:"number"="90"@(DEGREES)) -> "gray", "filter", "Drag bright marks one way, down by default, losing 1 of brightness per length of the shorter side; brighter marks run further", "noise(7,9)-.4,.3"
+        => |a| Node::Streak {
+            input: a.field(0)?,
+            length: a.number(1)?,
+            degrees: a.number(2)?,
         };
     blur(input:"gray",sigma:"number"@(BLUR_SIGMA)) -> "gray", "filter", "Wrapped Gaussian; sigma in UV per axis", "noise(1,8),.02"
         => |a| Node::Blur {

@@ -12,6 +12,7 @@ pub(crate) enum Family {
     Material,
     Stone,
     Organic,
+    Relief,
     /// Reads flood fill regions as such. Everyone else gets their gray preview.
     Region,
     Adjust,
@@ -95,6 +96,11 @@ impl Node {
 
             Self::Fractal { octaves, .. } => (Organic, Never, 16 * u64::from(*octaves)),
             Self::Voronoi { .. } => (Organic, Never, 24),
+
+            // Blurs of a flat plane round differently at each texel.
+            Self::Convexity { .. } => (Relief, Never, 32),
+            Self::Occlusion { .. } => (Relief, Never, KEEP),
+            Self::Streak { .. } => (Relief, Inputs, 32),
 
             Self::Cells { .. } => (Stone, Never, 16),
             Self::EdgeDetect { .. } | Self::HistogramScan { .. } => (Stone, Inputs, 1),
