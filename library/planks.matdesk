@@ -1,0 +1,29 @@
+# Boards in rows with random end joints. edge is the distance to the joint, px and py the position from the piece center, all in short sides.
+matdesk 1
+graph Planks(
+  seed: int = 12 "Where boards end",
+  rows: int 1..128 = 8 "Board rows per tile",
+  pieces: int 1..32 = 2 "Boards along each row",
+  joint: number 0...9 = .012 "Gap in board widths",
+  uneven: number 0..1 = .6 "Difference in board length",
+  upright: int 0..1 = 0 "1 turns the boards vertical",
+  aspect: number .01..100 = 1 "Surface width divided by height"
+)
+a = blend(u(),v(),$upright)
+b = blend(v(),u(),$upright)
+long = blend($aspect,1/$aspect,$upright)*$rows/$pieces
+line = floor(b*$rows)
+out row = line
+start = random(line,0,$seed)
+x = a*$pieces+start
+# Each end joint moves up to .45 of a board either way.
+near = floor(x+.5)
+slip = (random(modulo(near,$pieces),line,$seed)-.5)*.9*$uneven
+piece = floor(x-slip)
+out column = modulo(piece,$pieces)
+out id = line*$pieces+column
+left = piece+(random(column,line,$seed)-.5)*.9*$uneven
+right = piece+1+(random(modulo(piece+1,$pieces),line,$seed)-.5)*.9*$uneven
+out px = (x-(left+right)*.5)*long
+out py = b*$rows-line-.5
+out edge = min(.5-abs(py),(right-left)*.5*long-abs(px))-$joint*.5

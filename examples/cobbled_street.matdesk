@@ -1,0 +1,39 @@
+# Old rounded setts with moss in the joints. Try --set arches=2 --set rows=20 --set columns=20.
+matdesk 1
+graph CobbledStreet(
+  seed: int = 27 "Stone sizes and colors",
+  rows: int 2..64 = 14 "Courses per tile, even",
+  columns: int 1..64 = 11 "Stones per course",
+  arches: int 0..8 = 0 "Fans per tile; 0 lays straight courses",
+  moss: number 0..1 = .55 "Green in the joints",
+  wear: number 0..1 = .35 "Broken borders"
+)
+surface(width=2,height=2,depth=.05)
+s = @Setts(seed=$seed,rows=$rows,columns=$columns,arches=$arches,joint=.1,round=.24,uneven=.6)
+r = @PieceRelief(edge=s.edge,id=s.id,px=s.px,py=s.py,seed=$seed,bevel=.3,dome=.75,level=.6,tilt=.6,chips=$wear,joint=.6,bites=26)
+
+# Stone skin: pores, soft swells and grain down to the texel.
+pores = fractal(5,60,octaves=5,roughness=.65)
+grain = fractal(6,230,octaves=3,roughness=.85)-.5
+swell = sample(fractal(8,9,octaves=6),u()+random(s.id,8,$seed),v()+random(s.id,9,$seed))
+skin = (swell-.5)*.09+(pores-.5)*.05+grain*.03
+ground = fractal(12,34,octaves=6,roughness=.65)
+wide = fractal(4,2,octaves=2)-.5
+out height = r.height*.8+skin*r.mask+(1-r.mask)*(ground-.5)*.16+wide*.18+.08 | clamp(0,1)
+out ao = occlusion(height,.03,$surface.scale)
+
+# Moss and soil gather where the joint is sheltered.
+dirt = @CavityDirt(height=height,reach=.02,depth=$surface.scale,amount=.6)
+patch = fractal(15,7,octaves=7)
+green = smoothstep(ground*.5+patch*.8+$moss*.7-r.mask*.62,.72,.98)
+base = gradient_stops(r.tone,0,srgb(112,104,94),.3,srgb(146,134,118),.6,srgb(166,148,128),.82,srgb(130,134,132),1,srgb(180,158,134))
+stone = blend(base,srgb(88,80,70),clamp((.62-swell)*.9+(.5-pores)*.8-grain*.9,0,1))
+light = blend(stone,srgb(196,186,170),clamp((swell-.5)*.9+(pores-.55)*.8+grain*.6,0,1))
+soil = gradient_stops(ground+grain*.5,.25,srgb(44,36,26),.75,srgb(96,82,60))
+mossy = gradient_stops(fractal(17,110,octaves=4,roughness=.75),.2,srgb(40,38,18),.5,srgb(76,72,28),.85,srgb(112,114,46))
+joint = blend(soil,mossy,green)
+dusty = blend(light,srgb(80,70,54),dirt*.55)
+out base_color = blend(joint,blend(dusty,mossy,green*.6),r.mask)
+out normal = normal(height,$surface.scale,filter=sobel)
+out roughness = .74+(1-r.mask)*.18-(swell-.5)*.18+grain*.16 | clamp(0,1)
+out metallic = 0
