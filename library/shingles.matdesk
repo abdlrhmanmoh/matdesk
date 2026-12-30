@@ -1,0 +1,48 @@
+# Overlapping roof tiles, slates or scales with a real step at each lower edge. Lengths in exposed rows.
+matdesk 1
+graph Shingles(
+  seed: int = 33 "Small differences between pieces",
+  columns: int 1..128 = 10 "Pieces per row",
+  rows: int 2..128 = 10 "Exposed rows; use an even count",
+  round: number 0..1 = 0 "Lower edge: 0 straight, 1 half round like scales",
+  joint: number 0...9 = .05 "Side gap in piece widths",
+  uneven: number 0..1 = .4 "Difference in length and seat",
+  thickness: number 0..1 = .5 "Height of the step at the lower edge"
+)
+y = v()*$rows
+line = floor(y)
+f = y-line
+# The row above hangs over the top of this one.
+local Piece(line:gray, x:gray, seed=33, columns=10, rows=10, uneven=.4)
+    row = modulo(line,$rows)
+    shifted = x-modulo(row,2)*.5
+    piece = floor(shifted)
+    column = modulo(piece,$columns)
+    out id = row*$columns+column
+    out side = shifted-piece-.5
+    out drop = (random(id,1,$seed)-.5)*.22*$uneven
+    out seat = (random(id,2,$seed)-.5)*$uneven
+    out lean = (random(id,3,$seed)-.5)*$uneven
+end
+across = u()*$columns
+over = @Piece(line=line-1,x=across,seed=$seed,columns=$columns,rows=$rows,uneven=$uneven)
+under = @Piece(line=line,x=across,seed=$seed,columns=$columns,rows=$rows,uneven=$uneven)
+reach_over = .3+$round*.55*(sqrt(max(1-over.side*over.side*4,0))-.55)+over.drop
+gap = .5-abs(over.side)-$joint*.5
+hangs = min((reach_over-f)*1.4,gap)
+top = smoothstep(hangs,-.006,.006)
+out id = blend(under.id,over.id,smoothstep(hangs,-.0001,.0001))
+side = blend(under.side,over.side,top)
+along = blend(f,f+1,top)
+seat = blend(under.seat,over.seat,top)
+lean = blend(under.lean,over.lean,top)
+out px = side
+out py = along-.65
+below = .5-abs(under.side)-$joint*.5
+out edge = blend(below,hangs,top)
+# Each piece rises toward its lower edge, where it rests on the next one.
+slope = along/1.3*$thickness*.62
+body = slope+(seat*.1+lean*side*.22)*$thickness+.3
+gone = smoothstep(edge,-.01,.012)
+deep = (1-$thickness*.7)*.2
+out height = blend(blend(deep,f/1.3*$thickness*.3,.5),body,gone) | clamp(0,1)

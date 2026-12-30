@@ -1,0 +1,42 @@
+# Rows of uneven, rounded stones, straight or in arches. edge is the distance to the joint, px and py the position from the piece center, all in short sides.
+matdesk 1
+graph Setts(
+  seed: int = 27 "Stone sizes",
+  rows: int 2..128 = 12 "Courses per tile; even counts alternate across the seam",
+  columns: int 1..128 = 10 "Stones per course",
+  joint: number 0...9 = .14 "Joint width in course heights",
+  uneven: number 0..1 = .6 "Difference in size and outline",
+  round: number 0...49 = .22 "Corner radius in course heights",
+  arches: int 0..16 = 0 "Fans per tile; 0 lays straight courses",
+  aspect: number .01..100 = 1 "Surface width divided by height"
+)
+# A rising bow per fan, half a circle high at most.
+swing = fract(u()*max($arches,.5)+.5)*2-1
+bow = sqrt(1-swing*swing*.75)*min($arches,1)*$rows*.42/max($arches,1)*$aspect
+sway = (fractal(5,4,octaves=3)-.5)*.9*$uneven
+y = v()*$rows+bow+sway
+# Courses differ in height: every line between them moves a little.
+rough = floor(y+.5)
+lift = (random(modulo(rough,$rows),7,$seed)-.5)*.34*$uneven
+line = floor(y-lift)
+row = modulo(line,$rows)
+low = line+(random(row,7,$seed)-.5)*.34*$uneven
+high = line+1+(random(modulo(line+1,$rows),7,$seed)-.5)*.34*$uneven
+x = u()*$columns+modulo(row,2)*.5+(random(row,3,$seed)-.5)*.5*$uneven
+near = floor(x+.5)
+slip = (random(modulo(near,$columns),row,$seed)-.5)*.62*$uneven
+piece = floor(x-slip)
+column = modulo(piece,$columns)
+left = piece+(random(column,row,$seed)-.5)*.62*$uneven
+right = piece+1+(random(modulo(piece+1,$columns),row,$seed)-.5)*.62*$uneven
+long = $aspect*$rows/$columns
+out id = row*$columns+column
+out px = (x-(left+right)*.5)*long
+out py = y-(low+high)*.5
+# Rounded box, with an outline that wavers from stone to stone.
+wobble = (sample(fractal(9,20,octaves=4),u()+random(id,1,$seed),v()+random(id,2,$seed))-.5)*.3*$uneven
+qx = abs(px)-(right-left)*.5*long+$joint*.5+$round
+qy = abs(py)-(high-low)*.5+$joint*.5+$round
+mx = max(qx,0)
+my = max(qy,0)
+out edge = $round-sqrt(mx*mx+my*my)-min(max(qx,qy),0)+wobble

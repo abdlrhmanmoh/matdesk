@@ -1,0 +1,15 @@
+# Natural patchy dirt without square borders. White = more dirt. Scale in patches per tile axis.
+matdesk 1
+graph Grime(
+  seed: int = 47 "Pattern variation",
+  scale: int 1..64 = 4 "Patches per tile axis",
+  amount: number 0..1 = .5 "Coverage",
+  grit: number 0..1 = .5 "Fine breakup of the borders",
+  softness: number .02..1 = .22 "Width of the fade"
+)
+patches = fractal($seed,$scale,octaves=8,roughness=.52)
+curl = fractal($seed,9,octaves=4)-.5
+drawn = patches | warp(curl,patches-.5,.05)
+dust = fractal($seed,90,octaves=4,roughness=.75)-.5
+level = drawn+dust*$grit*.45+$amount*.9-.95
+out mask = level/$softness+.5 | smoothstep(0,1)

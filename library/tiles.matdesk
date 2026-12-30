@@ -1,0 +1,23 @@
+# Straight or staggered grid of tiles. edge is the distance to the joint, px and py the position from the piece center, all in short sides.
+matdesk 1
+graph Tiles(
+  columns: int 1..256 = 6 "Tiles across",
+  rows: int 1..256 = 6 "Tiles down; use an even count with stagger",
+  stagger: number 0..1 = 0 "Shift of odd rows in tile widths; .5 is a running bond",
+  joint: number 0...9 = .03 "Joint width in short sides",
+  aspect: number .01..100 = 1 "Surface width divided by height"
+)
+# One short side, measured in tile widths and in tile heights.
+wide = $aspect*$rows/$columns
+x = u()*$columns
+y = v()*$rows
+line = floor(y)
+out row = modulo(line,$rows)
+shifted = x-modulo(row,2)*$stagger
+piece = floor(shifted)
+out column = modulo(piece,$columns)
+out id = row*$columns+column
+short = min(wide,1)
+out px = (shifted-piece-.5)*wide/short
+out py = (y-line-.5)/short
+out edge = min(.5*wide/short-abs(px),.5/short-abs(py))-$joint*.5

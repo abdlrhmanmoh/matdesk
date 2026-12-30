@@ -280,6 +280,19 @@ impl Node {
             {
                 Ok(Region)
             }
+            Self::StampTops {
+                layout, patterns, ..
+            } if k(layout) == Layout
+                && crate::constraints::SPLATTER_VARIANTS.contains(patterns.len() as f64)
+                && patterns
+                    .iter()
+                    .all(|(p, m)| k(p) == Gray && m.as_ref().is_none_or(|m| k(m) == Gray)) =>
+            {
+                Ok(Region)
+            }
+            Self::StampTops { .. } => Err(Error::InvalidParameter(
+                "stamp_tops expects a layout and 1..16 gray patterns with gray masks",
+            )),
             Self::StampRegions { .. } => Err(Error::InvalidParameter(
                 "stamp_regions expects a layout and 1..16 gray masks",
             )),
