@@ -34,6 +34,7 @@ Single-output instances work like ordinary fields. To use an edited copy immedia
 | [Smudges](smudges.matdesk) | `mask` | Cloth wipes and grease for roughness. |
 | [Spatter](spatter.matdesk) | `mask` | Drops from mist to splashes. |
 | [Rust](rust.matdesk) | `mask`, `bleed`, `tone`, `height` | From solid crust (`spots=0`) to blistered specks (`spots=1`), with stains that run down. Color it with `gradient_stops(r.tone,...)`. |
+| [RustBloom](rust_bloom.matdesk) | `level`, `mask`, `bleed`, `height` | Rust breaking through paint: ragged specks with soft halos and runs. Color `level` from paint over yellow stain to dark crust, as in the [rusting paint](../examples/rusting_paint.matdesk) example. |
 
 | [Tiles](tiles.matdesk) | `edge`, `id`, `px`, `py` | Straight or staggered grid. |
 | [Planks](planks.matdesk) | the same | Boards with random end joints; `upright=1` turns them. |

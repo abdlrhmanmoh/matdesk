@@ -129,6 +129,12 @@
 @Rust.scale = integer 4 1..=64
 @Rust.seed = integer 19 any
 @Rust.spots = number .5 0..=1
+@RustBloom.amount = number .5 0..=1
+@RustBloom.drip = number .6 0..=1
+@RustBloom.halo = number .6 0..=1
+@RustBloom.scale = integer 4 1..=32
+@RustBloom.seed = integer 31 any
+@RustBloom.size = integer 34 8..=128
 @Scratches.count = integer 420 1..=1024
 @Scratches.deep = number .5 0..=1
 @Scratches.length = number .2 0.02..=0.25
