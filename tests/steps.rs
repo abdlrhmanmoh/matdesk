@@ -112,11 +112,9 @@ fleck=circle(.5,.5,.02) | levels(-.002,.002,1) | invert()\ndirt=@Dirt()\n{MAPS}o
     }
     let json = steps.to_json();
     assert!(json.starts_with(r#"{"steps":[{"name":"spare","line":2,"type":"gray","low":"#));
-    assert!(
-        json.contains(
-            r#"{"name":"l","line":4,"type":"layout","low":null,"mean":null,"high":null}"#
-        )
-    );
+    assert!(json.contains(
+        r#"{"name":"l","line":4,"type":"layout","low":null,"mean":null,"high":null,"bits":null}"#
+    ));
     assert!(json.contains(
         r#"{"node":"spare","call":null,"line":2,"kind":"unused","message":"no output needs it"}"#
     ));

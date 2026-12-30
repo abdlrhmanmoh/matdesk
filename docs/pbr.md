@@ -13,7 +13,7 @@ The first render evaluates six named targets together and writes those names plu
 |Required graph binding|PNG interpretation|
 |---|---|
 |`base_color`|RGB8, sRGB transfer from linear color|
-|`normal`|RGB8 tangent XYZ, signed components mapped by `0.5*n+0.5`; flat is (128,128,255). RGB16 with [`--normal16`](#16-bit-normals)|
+|`normal`|RGB8 tangent XYZ, signed components mapped by `0.5*n+0.5`; flat is (128,128,255). [16 bits](#bit-depth) on request|
 |`ao`, `roughness`, `metallic`|linear gray8; white means unoccluded, rough, metallic respectively|
 |`height`|linear gray16, 0 low to 1 high, no physical units embedded|
 
@@ -47,13 +47,50 @@ out ao = ao(height,$surface.scale,aspect=$surface.aspect)
 
 The line is optional and changes nothing by itself. `--interface` and `Session::surface` report it.
 
-## 16-bit normals
+## Bit depth
 
-```sh
-target/release/matdesk examples/marble/slab.matdesk --normal16 --pbr 2048 2048 target/marble
+Steps hand 32-bit floats to each other, so nothing is rounded inside a graph unless you ask for it. Two settings exist: one inside the graph and one for the files.
+
+### On a node
+
+Every call that returns a gray, color or normal field takes `bits=8`, `bits=16` or `bits=32`. For an expression, use the node of the same name:
+
+```text
+grain = noise(3,64,bits=16)
+mask = (grain-.4)*3 | bits(8)
+cloth = @Fabric(repeats=19,bits=16)
 ```
 
-An 8-bit normal has 256 steps per channel. On smooth, shallow relief neighboring texels round to the same step, and a sharp reflection shows the steps as blotches. `--normal16` writes 65,536 steps instead. Use it for polished, wet or lacquered surfaces and for anything baked again later. The file grows several times: 2.4 MB becomes 15.5 MB for the oak planks at 2048 x 2048. The other maps stay as they are; height always has 16 bits. It also works for a single normal node. Load the file as non-color data.
+The step then holds exactly what a file of that depth would, and everything after it works with that.
+
+|Result|What 8 and 16 bits do|
+|---|---|
+|gray|cut to 0..1, then 256 or 65,536 even levels|
+|color|cut to 0..1 and rounded as sRGB, as color files are|
+|packed data from `rgb_channels` or `normal_encode`|cut and rounded without the sRGB curve; elsewhere `bits(x,8,data=on)`|
+|normal|rounded as in a normal map, then made unit length again|
+
+- `bits=32` is the default and changes nothing: negative values and values above 1 stay.
+- 8 and 16 bits cannot hold such values. When more than 0.5% of a step is cut off, a render warns and names the line.
+- Lowering the depth inside a graph only loses precision. It is there to match another program, to make steps on purpose, or to set how a map is saved.
+- Regions, layouts and paths have no depth and refuse the setting. A graph with several outputs refuses it too, since some may be numbers such as a row: set it on one, `b.edge | bits(16)`. The steps inside a called graph keep their own settings.
+- A graph that already has a parameter named `bits` keeps it.
+
+### In the files
+
+```sh
+target/release/matdesk examples/marble/slab.matdesk --bits normal=16 --bits roughness=16 --pbr 2048 2048 target/marble
+target/release/matdesk examples/marble/slab.matdesk height 2048 2048 target/height.png --bits 16
+```
+
+The first of these that applies decides for each file:
+
+1. `--bits NAME=8|16` for one map.
+2. `--bits 8|16` for all files of the run.
+3. `bits=` on the step itself, also through `out name = step`. 32 is saved as 16, the most a PNG holds.
+4. The usual: 16 for `height` in a material export, 8 for everything else.
+
+Use 16 for normals and roughness of polished, wet or lacquered surfaces, where 8-bit steps show as blotches in reflections, and for any map or mask that will be graded or baked again. Files grow several times: the normal map of the oak planks goes from 2.4 MB to 15.5 MB at 2048 x 2048. A finer file does not bring back what a step has lost. The preview always has 8 bits. `--normal16` is the same as `--bits normal=16`. There is no 32-bit file format, since PNG has none.
 
 ## Files for an importer
 

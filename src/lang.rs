@@ -1,13 +1,22 @@
 use crate::catalog::{ArgInfo, ArgKind, Args, NodeInfo, Parsed, Value};
-use crate::{Error, Node};
+use crate::{Depth, Error, Node};
 
 use crate::composite::{Definition, Params};
 use crate::graph::{Origin, Stage};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-/// Argument sources by position, those of name-only options and the number of groups.
-type Bound<'a> = (Vec<Option<&'a str>>, Vec<Option<&'a str>>, usize);
+/// Sources of the arguments of one call.
+struct Bound<'a> {
+    slots: Vec<Option<&'a str>>,
+    /// Those given by name only.
+    options: Vec<Option<&'a str>>,
+    groups: usize,
+    /// Every call takes this one. See `Parser::precision`.
+    bits: Option<&'a str>,
+}
+/// Setting of every call, unless an operation or a graph has its own of that name.
+const BITS: &str = "bits";
 
 pub(crate) type Binding = (String, Vec<Stage>);
 pub(crate) type Batch = Vec<Binding>;
@@ -322,6 +331,7 @@ impl<'a> Parser<'a> {
         let mut params = child.defaults.clone();
         let mut sources = HashMap::new();
         let mut seen = HashSet::new();
+        let mut bits = None;
         if !self.eat(")") {
             loop {
                 let key = self.name()?;
@@ -351,6 +361,8 @@ impl<'a> Parser<'a> {
                     *value = literal.into();
                 } else if child.inputs.iter().any(|(k, _)| k == key) {
                     sources.insert(key, self.argument()?);
+                } else if key == BITS {
+                    bits = Some(self.argument()?);
                 } else {
                     return Err(format!("unknown argument {name}.{key}"));
                 }
@@ -419,16 +431,25 @@ impl<'a> Parser<'a> {
             })?;
         self.nodes
             .extend(batch.into_iter().flat_map(|(_, nodes)| nodes));
+        let single = child.outputs().len() == 1;
         for port in child.outputs() {
-            self.push(
-                format!("{owner}.{port}"),
-                Node::Copy(format!("{inner}{port}")),
-                name,
-                None,
-            );
+            let mut source = format!("{inner}{port}");
+            if single && let Some(bits) = bits {
+                source = self.precision(source, bits, name, None, false)?;
+            }
+            self.push(format!("{owner}.{port}"), Node::Copy(source), name, None);
         }
         if !direct && self.eat(".") {
-            return Ok(format!("{owner}.{}", self.name()?));
+            let port = format!("{owner}.{}", self.name()?);
+            return match bits.filter(|_| !single) {
+                Some(bits) => self.precision(port, bits, name, None, false),
+                None => Ok(port),
+            };
+        }
+        if bits.is_some() && !single {
+            return Err(format!(
+                "{name} has several outputs, some of them not pictures. Set bits on one: port | bits(16)"
+            ));
         }
         if let [port] = child.outputs() {
             let node = Node::Copy(format!("{owner}.{port}"));
@@ -447,7 +468,12 @@ impl<'a> Parser<'a> {
             return Err(format!("{name} takes no piped input"));
         }
         let first = usize::from(pipe.is_some());
-        let (slots, options, groups) = self.bind(name, &op.info, first)?;
+        let Bound {
+            slots,
+            options,
+            groups,
+            bits,
+        } = self.bind(name, &op.info, first)?;
         let tail = self.rest;
         let minimum = usize::from(op.info.min_repeat);
         if groups < minimum {
@@ -517,7 +543,29 @@ impl<'a> Parser<'a> {
                 };
             }
         }
-        Ok(self.emit(node, name, Some(op.info.name)))
+        let result = self.emit(node, name, Some(op.info.name));
+        // Packed values are not colors to look at, so they round as they are.
+        let data = matches!(op.info.name, "rgb_channels" | "normal_encode");
+        match bits {
+            Some(source) => self.precision(result, source, name, Some(op.info.name), data),
+            None => Ok(result),
+        }
+    }
+    /// `bits=8|16|32` of any call: one more stage behind its result.
+    fn precision(
+        &mut self,
+        input: String,
+        source: &'a str,
+        at: &str,
+        call: Option<&'static str>,
+        data: bool,
+    ) -> Parsed<String> {
+        let tail = std::mem::replace(&mut self.rest, source);
+        let depth = self.integer().ok().and_then(Depth::new);
+        let depth = depth.filter(|_| self.rest.trim().is_empty());
+        self.rest = tail;
+        let depth = depth.ok_or("bits is 8, 16 or 32")?;
+        Ok(self.emit(Node::Precision { input, depth, data }, at, call))
     }
     fn value(&mut self, name: &str, arg: &ArgInfo, depth: u8) -> Parsed<Value> {
         Ok(match arg.kind {
@@ -533,6 +581,7 @@ impl<'a> Parser<'a> {
         let mut reordered = false;
         let mut groups = 0;
         let mut options = vec![None; info.options.len()];
+        let mut bits = None;
         let mut cursor = first;
         if !self.eat(")") {
             // An in-order label leaves the positional cursor unambiguous.
@@ -552,6 +601,16 @@ impl<'a> Parser<'a> {
                 {
                     if options[i].replace(self.argument()?).is_some() {
                         return Err(format!("duplicate {name}.{key}"));
+                    }
+                    if self.eat(")") {
+                        break;
+                    }
+                    self.expect(",")?;
+                    continue;
+                }
+                if label == Some(BITS) && fixed.iter().chain(repeat).all(|a| a.name != BITS) {
+                    if bits.replace(self.argument()?).is_some() {
+                        return Err(format!("duplicate {name}.{BITS}"));
                     }
                     if self.eat(")") {
                         break;
@@ -605,7 +664,12 @@ impl<'a> Parser<'a> {
             }
         }
 
-        Ok((slots, options, groups))
+        Ok(Bound {
+            slots,
+            options,
+            groups,
+            bits,
+        })
     }
     fn choice(&mut self, name: &str, arg: &ArgInfo) -> Parsed<u64> {
         let numeric = arg.accepts.starts_with("integer");

@@ -1,6 +1,6 @@
 use matdesk::{
-    Session,
-    export::{self, Format, Material},
+    Depth, Session,
+    export::{self, Depths, Format, Material},
     inspect::MAPS,
 };
 
@@ -21,7 +21,7 @@ fn fields_quantize_by_kind() {
     );
     // Out-of-range components clamp; linear .5 takes the sRGB transfer unless it is data.
     assert_eq!(image("high").bytes, [255, 188, 0].repeat(4));
-    let data = export::data(&run, "high").unwrap();
+    let data = export::data(&run, "high", Depth::Eight).unwrap();
     assert_eq!(
         (data.format, data.bytes),
         (Format::Rgb8, [255, 128, 0].repeat(4))
@@ -33,7 +33,7 @@ fn fields_quantize_by_kind() {
     let error = export::display(&run, "path").unwrap_err().to_string();
     assert!(error.starts_with("expected a gray, color, normal or region field"));
     for name in ["low", "up", "missing"] {
-        assert!(export::data(&run, name).is_err());
+        assert!(export::data(&run, name, Depth::Eight).is_err());
     }
 }
 
@@ -89,12 +89,16 @@ fn an_uncached_session_exports_the_same_samples() {
 fn deep_normals_change_only_the_normal_map() {
     let mut s = Session::default();
     s.load("examples/leaves/pair.matdesk").unwrap();
-    let manifest = |deep| s.manifest(64, 48, deep);
+    let depths = |deep| Depths {
+        fine_normals: deep,
+        ..Depths::default()
+    };
+    let manifest = |deep| s.manifest(64, 48, &depths(deep));
     assert!(manifest(false).contains(r#""normal.png","color":"linear","bits":8}"#));
     assert!(manifest(true).contains(r#""normal.png","color":"linear","bits":16}"#));
     let run = s.evaluate_outputs(&MAPS, 64, 48).unwrap();
     let images = |deep| -> Vec<_> {
-        let material = Material::new(&run).unwrap().with_normal16(deep);
+        let material = Material::new(&run).unwrap().with_depths(depths(deep));
         material.images().collect()
     };
     for ((name, plain), (_, deep)) in images(false).iter().zip(images(true)) {
@@ -115,9 +119,8 @@ fn deep_normals_change_only_the_normal_map() {
     let mut s = Session::default();
     s.apply("up=normal(1,1); a=1").unwrap();
     let run = s.evaluate(&["up", "a"], 1, 1).unwrap();
-    let up = export::normal16(&run, "up").unwrap();
+    let up = export::field(&run, "up", Depth::Sixteen).unwrap();
     assert_eq!(up.bytes, [128, 0, 128, 0, 255, 255]);
-    assert!(export::normal16(&run, "a").is_err());
 }
 
 #[test]

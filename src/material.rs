@@ -148,6 +148,7 @@ impl Node {
             | Input(_)
             | Socket(..)
             | Invert(_)
+            | Precision { .. }
             | Subtract(..)
             | Add(..)
             | Multiply(..)

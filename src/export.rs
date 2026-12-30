@@ -1,8 +1,11 @@
 //! Finished runs quantized for image files. Encoding and file access belong to the caller,
 //! so every front end writes the same samples.
 use crate::{
-    Error, Pixels, RgbField, Run, Session, Surface, inspect::MAPS, json, linear_to_srgb, shade,
+    Depth, Error, Pixels, RgbField, Run, Session, Surface, inspect::MAPS, json, linear_to_srgb,
+    shade,
 };
+
+use std::collections::BTreeMap;
 
 /// Maps a graph may add to the six in [`MAPS`] by declaring an `out` of that name.
 pub const OPTIONAL_MAPS: [&str; 3] = ["opacity", "emissive", "subsurface"];
@@ -25,74 +28,93 @@ pub struct Image {
     pub bytes: Vec<u8>,
 }
 
-fn byte(x: f32) -> u8 {
-    (x.clamp(0., 1.) * 255.).round() as u8
+/// Bit depths to save with. What is chosen here wins over what the graph sets with
+/// `bits=`, and that wins over the usual depth: 16 for height, 8 for everything else.
+#[derive(Debug, Clone, Default)]
+pub struct Depths {
+    /// For all files.
+    pub every: Option<Depth>,
+    /// For single files by name, before `every`.
+    pub named: BTreeMap<String, Depth>,
+    /// Save normals with 16 bits where nothing else is said.
+    pub fine_normals: bool,
 }
-fn gray8(dimensions: [u32; 2], pixels: Pixels<f32>) -> Image {
-    Image {
-        dimensions,
-        format: Format::Gray8,
-        bytes: pixels.iter().copied().map(byte).collect(),
+impl Depths {
+    /// `own` is the depth that the graph sets. PNG ends at 16 bits, so 32 becomes 16.
+    pub fn of(&self, name: &str, own: Option<Depth>) -> Depth {
+        let usual = match name {
+            "height" => Depth::Sixteen,
+            "normal" if self.fine_normals => Depth::Sixteen,
+            _ => Depth::Eight,
+        };
+        let chosen = self.named.get(name).copied().or(self.every).or(own);
+        chosen.unwrap_or(usual).in_file()
     }
-}
-fn rgb8(field: &RgbField, encode: impl Fn(f32) -> f32) -> Image {
-    Image {
-        dimensions: field.dimensions(),
-        format: Format::Rgb8,
-        bytes: field
-            .pixels()
-            .iter()
-            .flat_map(|p| p.map(|x| byte(encode(x))))
-            .collect(),
-    }
-}
-fn deep(x: f32) -> [u8; 2] {
-    ((x.clamp(0., 1.) * 65535.).round() as u16).to_be_bytes()
-}
-fn normal8(field: &RgbField) -> Image {
-    rgb8(field, |x| 0.5 + 0.5 * x)
-}
-fn deep_normal(field: &RgbField) -> Image {
-    Image {
-        dimensions: field.dimensions(),
-        format: Format::Rgb16,
-        bytes: field
-            .pixels()
-            .iter()
-            .flatten()
-            .flat_map(|x| deep(0.5 + 0.5 * x))
-            .collect(),
-    }
-}
-/// A normal with 16 bits per channel. Smooth relief needs them: under a sharp highlight
-/// the steps of an 8-bit normal show as blotches.
-pub fn normal16(run: &Run, name: &str) -> Result<Image, Error> {
-    run.normal(name)
-        .map(deep_normal)
-        .ok_or(Error::InvalidParameter("expected tangent normal"))
 }
 
-/// One evaluated field as it should look: gray as is, linear color with the sRGB
+/// Samples at a depth of 8 or 16 bits.
+fn store(
+    dimensions: [u32; 2],
+    rgb: bool,
+    depth: Depth,
+    samples: impl Iterator<Item = f32>,
+) -> Image {
+    let deep = depth.in_file() == Depth::Sixteen;
+    let levels = samples.map(|x| depth.level(x));
+    Image {
+        dimensions,
+        format: match (rgb, deep) {
+            (false, false) => Format::Gray8,
+            (false, true) => Format::Gray16,
+            (true, false) => Format::Rgb8,
+            (true, true) => Format::Rgb16,
+        },
+        bytes: if deep {
+            levels.flat_map(u16::to_be_bytes).collect()
+        } else {
+            levels.map(|v| v as u8).collect()
+        },
+    }
+}
+fn byte(x: f32) -> u8 {
+    Depth::Eight.level(x) as u8
+}
+fn gray(dimensions: [u32; 2], pixels: Pixels<f32>, depth: Depth) -> Image {
+    store(dimensions, false, depth, pixels.iter().copied())
+}
+fn rgb(field: &RgbField, depth: Depth, encode: impl Fn(f32) -> f32) -> Image {
+    let samples = field.pixels().iter().flatten().map(|x| encode(*x));
+    store(field.dimensions(), true, depth, samples)
+}
+fn signed(x: f32) -> f32 {
+    0.5 + 0.5 * x
+}
+
+/// One evaluated field to look at, with 8 bits: gray as is, linear color with the sRGB
 /// transfer, normals mapped from [-1,1] and regions as their preview shades.
 pub fn display(run: &Run, name: &str) -> Result<Image, Error> {
+    field(run, name, Depth::Eight)
+}
+/// Like [`display`], with the samples of a file of that depth.
+pub fn field(run: &Run, name: &str, depth: Depth) -> Result<Image, Error> {
     if let Some(f) = run.get(name) {
-        Ok(gray8(f.dimensions(), f.pixels()))
+        Ok(gray(f.dimensions(), f.pixels(), depth))
     } else if let Some(regions) = run.region(name) {
         let f = regions.preview();
-        Ok(gray8(f.dimensions(), f.pixels()))
+        Ok(gray(f.dimensions(), f.pixels(), depth))
     } else if let Some(f) = run.color(name) {
-        Ok(rgb8(f, linear_to_srgb))
+        Ok(rgb(f, depth, linear_to_srgb))
     } else {
-        run.normal(name).map(normal8).ok_or(Error::InvalidParameter(
+        run.normal(name).map(|f| rgb(f, depth, signed)).ok_or(Error::InvalidParameter(
             "expected a gray, color, normal or region field; render a path through stroke or a layout through splatter",
         ))
     }
 }
 
 /// Packed data channels: linear color without a transfer function.
-pub fn data(run: &Run, name: &str) -> Result<Image, Error> {
+pub fn data(run: &Run, name: &str, depth: Depth) -> Result<Image, Error> {
     run.color(name)
-        .map(|f| rgb8(f, |x| x))
+        .map(|f| rgb(f, depth, |x| x))
         .ok_or(Error::InvalidParameter(
             "expected color; use rgb_channels to pack or normal_encode for normals",
         ))
@@ -109,7 +131,9 @@ pub struct Material<'a> {
     opacity: Option<Pixels<'a, f32>>,
     emissive: Option<&'a RgbField>,
     subsurface: Option<Pixels<'a, f32>>,
-    normal16: bool,
+    /// Depths that the graph sets itself.
+    own: BTreeMap<&'static str, Depth>,
+    depths: Depths,
 }
 impl<'a> Material<'a> {
     /// Checks every map, so a caller can refuse a bad material before writing anything.
@@ -143,12 +167,15 @@ impl<'a> Material<'a> {
             roughness: scalar("roughness", "expected scalar roughness")?,
             metallic: scalar("metallic", "expected scalar metallic")?,
             height: scalar("height", "expected scalar height")?,
-            normal16: false,
+            own: (MAPS.into_iter().chain(OPTIONAL_MAPS))
+                .filter_map(|name| Some((name, run.depth(name)?)))
+                .collect(),
+            depths: Depths::default(),
         })
     }
-    /// Write the normal map with 16 bits per channel instead of 8.
-    pub fn with_normal16(mut self, on: bool) -> Self {
-        self.normal16 = on;
+    /// Save with other depths than those of the graph.
+    pub fn with_depths(mut self, depths: Depths) -> Self {
+        self.depths = depths;
         self
     }
     /// File stems and samples, quantized one at a time to bound memory.
@@ -165,21 +192,17 @@ impl<'a> Material<'a> {
             .map(|name| (name, self.image(name)))
     }
     fn image(&self, name: &str) -> Image {
-        let gray = |pixels| gray8(self.base.dimensions(), pixels);
+        let depth = self.depths.of(name, self.own.get(name).copied());
+        let gray = |pixels| gray(self.base.dimensions(), pixels, depth);
         match name {
-            "base_color" => rgb8(self.base, linear_to_srgb),
-            "normal" if self.normal16 => deep_normal(self.normal),
-            "normal" => normal8(self.normal),
+            "base_color" => rgb(self.base, depth, linear_to_srgb),
+            "normal" => rgb(self.normal, depth, signed),
             "ao" => gray(self.ao),
             "roughness" => gray(self.roughness),
             "metallic" => gray(self.metallic),
-            "height" => Image {
-                dimensions: self.base.dimensions(),
-                format: Format::Gray16,
-                bytes: self.height.iter().flat_map(|x| deep(*x)).collect(),
-            },
+            "height" => gray(self.height),
             "opacity" => gray(self.opacity.expect("listed map")),
-            "emissive" => rgb8(self.emissive.expect("listed map"), linear_to_srgb),
+            "emissive" => rgb(self.emissive.expect("listed map"), depth, linear_to_srgb),
             "subsurface" => gray(self.subsurface.expect("listed map")),
             _ => self.preview(),
         }
@@ -233,7 +256,7 @@ impl Session {
         MAPS.into_iter().chain(extra).collect()
     }
     /// What an importer needs to know about an export: `material.json` next to the maps.
-    pub fn manifest(&self, width: u32, height: u32, normal16: bool) -> String {
+    pub fn manifest(&self, width: u32, height: u32, depths: &Depths) -> String {
         let definition = self.definition();
         let mut out = String::from("{\"format\":1,\"name\":");
         json::optional(
@@ -251,12 +274,11 @@ impl Session {
         }
         out.push_str("},\"maps\":");
         json::array(&mut out, self.maps(), |out, name| {
-            let (color, bits) = match name {
-                "base_color" | "emissive" => ("srgb", 8),
-                "height" => ("linear", 16),
-                "normal" if normal16 => ("linear", 16),
-                _ => ("linear", 8),
+            let color = match name {
+                "base_color" | "emissive" => "srgb",
+                _ => "linear",
             };
+            let bits = depths.of(name, self.graph().depth(name)).bits();
             out.push_str(&format!(
                 "\n{{\"name\":\"{name}\",\"file\":\"{name}.png\",\"color\":\"{color}\",\"bits\":{bits}}}"
             ));
