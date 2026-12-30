@@ -255,14 +255,14 @@ impl<'a> Check<'a> {
             }
             let rise = |k: usize| there.after[k][0][0] - here.after[k][0][0];
             let even = (1..here.after.len()).all(|k| (rise(k) - rise(0)).abs() < 1e-3);
-            let ramps = node.inputs().filter_map(|k| {
+            let mut ramps = node.inputs().filter_map(|k| {
                 let k = graph.position(k)?;
                 self.open[axis].get(&k)
             });
             let ramp = graph.kinds[i] == Kind::Gray
                 && node.keeps_ramps()
                 && even
-                && ramps.fold(true, |all, ramp| all && *ramp);
+                && ramps.all(|ramp| *ramp);
             self.open[axis].insert(i, ramp);
             next.fields.insert(name, value);
         }
