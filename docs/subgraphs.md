@@ -61,7 +61,7 @@ out height = noise($seed,6)
 The version pins defaults and algorithms, so a later release can change either without silently altering saved graphs. Version 1 is the only one so far. A missing header means version 1 forever, not "latest"; an unsupported version is an error with its line. The header must be the first statement (comments may precede it).
 
 - **Imports** each follow their own header. A file never passes its version to the graphs it imports, nor inherits theirs.
-- **Bundled graphs** declare their own version too, so a caller's version does not change them. They can still be edited between releases; import a copy to pin one.
+- **Bundled graphs** declare their own version too, so a caller's version does not change them. Once published they [keep their look](../library/README.md#published-graphs-stay-put): a better version arrives under a new name.
 - **Inline sources and stdin** follow the same rule as files.
 - **Patches** use the version of the open document. They may repeat it but not declare another. The first patch into an empty session may choose the version.
 
