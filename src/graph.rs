@@ -5,6 +5,7 @@ use std::sync::Arc;
 use crate::cache::{Cache, Key, TARGET};
 use crate::operation::Family;
 use crate::pbr::{Kind, RgbField, Value};
+use crate::steps::Warning;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum UnaryOp {
@@ -755,6 +756,10 @@ impl Stage {
             origin: None,
         }
     }
+    /// Whether the document itself holds this stage, not a graph it calls.
+    pub fn written_here(&self) -> bool {
+        self.origin.as_ref().is_none_or(|o| o.graph.is_none())
+    }
     pub fn error(&self, cause: Error) -> Error {
         Error::Node(Box::new(match &self.origin {
             Some(origin) => origin.error(&self.name, cause),
@@ -782,6 +787,7 @@ pub struct Run<'a> {
     pub(crate) fields: HashMap<&'a str, Arc<Value>>,
     hits: usize,
     order: Vec<&'a str>,
+    warnings: Vec<Warning>,
 }
 impl<'a> Run<'a> {
     pub(crate) fn of(fields: HashMap<&'a str, Arc<Value>>) -> Self {
@@ -789,6 +795,7 @@ impl<'a> Run<'a> {
             fields,
             order: Vec::new(),
             hits: 0,
+            warnings: Vec::new(),
         }
     }
     pub(crate) fn contains(&self, name: &str) -> bool {
@@ -823,6 +830,12 @@ impl<'a> Run<'a> {
             Value::Layout(stamps) => stamps,
             _ => unreachable!("layout input checked on insert"),
         }
+    }
+    /// Steps of the document that came out blank although their inputs vary, such as a
+    /// mask that is 0 everywhere. Lists where it starts, not everything that follows;
+    /// behind a cached value, that is the cached step.
+    pub fn warnings(&self) -> &[Warning] {
+        &self.warnings
     }
     /// Visited names whose value was cached before this run. `evaluate` visits every
     /// ancestor; `Session::evaluate_outputs` stops at cached values.
@@ -978,10 +991,12 @@ impl Graph {
             refresh(next);
         }
         let mut run = Run::of(HashMap::new());
+        let mut blank = HashSet::new();
         for i in plan {
             let Stage { name, node, .. } = &self.nodes[i];
             if let Some(value) = hit(i) {
                 run.hits += 1;
+                self.watch(i, value, &mut blank, &mut run.warnings);
                 run.fields.insert(name, Arc::clone(value));
                 continue;
             }
@@ -996,6 +1011,7 @@ impl Graph {
             if let Some((next, key)) = staged.as_mut().zip(key(i)) {
                 next.record(key, &value, cost(i));
             }
+            self.watch(i, &value, &mut blank, &mut run.warnings);
             run.fields.insert(name, value);
             if outputs_only {
                 for input in node.inputs() {
@@ -1014,6 +1030,34 @@ impl Graph {
             }
         }
         Ok(run)
+    }
+
+    /// Note a blank value, and warn where the document's own text first produces one.
+    fn watch<'a>(
+        &'a self,
+        i: usize,
+        value: &Value,
+        blank: &mut HashSet<&'a str>,
+        warnings: &mut Vec<Warning>,
+    ) {
+        let stage = &self.nodes[i];
+        let Some(what) = value.blank() else { return };
+        let inherited = stage.node.inputs().any(|input| blank.contains(input));
+        if !stage.written_here() {
+            return;
+        }
+        blank.insert(&stage.name);
+        let node = binding(&stage.name).split('#').next().unwrap();
+        if !inherited && !warnings.iter().any(|w| w.node == node) {
+            let origin = stage.origin.as_ref();
+            warnings.push(Warning {
+                node: node.into(),
+                call: origin.and_then(|o| o.call).map(Into::into),
+                line: origin.map(|o| o.line),
+                kind: "flat",
+                message: format!("{what}, although its inputs vary"),
+            });
+        }
     }
 
     /// Unique targets and ancestors in topological order, not looking behind `stop`.

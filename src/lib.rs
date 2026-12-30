@@ -18,6 +18,7 @@ mod gradient;
 mod graph;
 pub mod inspect;
 mod json;
+mod label;
 mod lang;
 mod material;
 mod minify;
@@ -31,6 +32,7 @@ pub use pbr::{Kind, RgbField, linear_to_srgb, shade, srgb_to_linear};
 pub use region::{RegionStatistic, Regions};
 mod scatter;
 mod session;
+mod steps;
 mod stone;
 mod surface;
 mod transform;
@@ -45,6 +47,7 @@ pub use graph::{
 pub use parallel::{DEFAULT_MAX_THREADS, EngineConfig};
 pub use parameter::{Parameter, ParameterKind};
 pub use session::{Edit, Session};
+pub use steps::{Step, Steps, Warning};
 pub use surface::Surface;
 
 /// Newest `.matdesk` language version. Text without a `matdesk N` header means version 1.

@@ -26,6 +26,26 @@ for yaw in [10., 30., 50.] {
 
 Only geometry and pixels are rebuilt. Quad borrows the same maps across panels; separate CLI invocations start fresh.
 
+## Every step at once
+
+```sh
+target/release/matdesk examples/leaf_litter.matdesk --steps 192 target/steps.png
+```
+
+Renders every binding of the document at SIZE×SIZE and puts them on one sheet in the order of the text, each with its name and value range, followed by the lit preview. Fields that leave 0–1 are stretched to fit, which the range shows. Paths and layouts have no picture. The report on stdout lists the same steps with lowest, highest and mean value, then the warnings. Leave the PNG out for the report alone, or add `--json` for one object. Sizes from 32 to 1024 are allowed; 192 keeps a sheet of 30 steps readable. Works with `--set`, `--bitmap` and `--watch`.
+
+| Warning | Meaning |
+|---|---|
+| `flat` | A step came out the same everywhere although its inputs vary, such as a mask that is all black. Reported at the step where it starts, not for all that follow. |
+| `sparse` | All but 0.2% of the tile has one value. |
+| `clipped` | More than 0.5% of a map lies outside 0–1 and will be cut off on export. |
+| `weak` | The normal map is so shallow that an 8-bit file rounds it to flat. |
+| `unused` | No declared output needs the binding. |
+
+An orange frame marks the step on the sheet. `flat` is also checked on every ordinary render at its real size, and printed to stderr as `matdesk: warning: line 26, rust_mask (*): 0 everywhere, although its inputs vary`, or as one `{"warning":{...}}` object per line with `--error-format json`. The render still succeeds. A constant such as `metallic = 0` never warns.
+
+In Rust, use `Session::steps`, `Steps::sheet` and `Run::warnings`.
+
 ## Conventions and limits
 
 - Bilinear periodic sampling with texel centers at half offsets. U right, V down, tangent +Y up (`N × T`). The sphere wraps twice around longitude and once pole to pole, with polar distortion. Each cube face gets one tile; face seams can be visible.

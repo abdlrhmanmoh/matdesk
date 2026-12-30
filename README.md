@@ -86,6 +86,8 @@ target/release/matdesk examples/worn_canvas.matdesk --interface
 | Read PNGs and pack data channels | [Raster inputs and outputs](docs/raster.md) | [Bitmap inputs](examples/bitmap.matdesk) |
 | Program pixel values and stamp sizes | [Scalar processors](docs/processors.md) | [Embossed dots](examples/processors.matdesk) |
 
+To see and check every step of a graph in one picture, use [`--steps`](docs/inspect.md#every-step-at-once).
+
 For more recipes, see the [cookbook](docs/cookbook.md), [typed graph syntax](docs/subgraphs.md) and [3D inspection guide](docs/inspect.md).
 
 ## Rust and automation
