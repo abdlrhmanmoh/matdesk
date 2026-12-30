@@ -1,0 +1,35 @@
+# Honed limestone or cream marble slabs in rows of uneven length.
+matdesk 1
+graph LimestonePaving(
+  seed: int = 5 "Slabs and veins",
+  rows: int 1..32 = 4 "Rows per tile",
+  pieces: int 1..16 = 3 "Slabs per row",
+  veins: number 0..1 = .5 "Brown veins and fossils",
+  polish: number 0..1 = .45 "Shine"
+)
+surface(width=2,height=2,depth=.004)
+p = @Planks(seed=$seed,rows=$rows,pieces=$pieces,joint=.008)
+ox = u()+random(p.id,1,$seed)
+oy = v()+random(p.id,2,$seed)
+# Every slab shows another part of the rock.
+bend = sample(fractal(3,5,octaves=6),ox,oy)-.5
+cloud = sample(fractal(4,4,7,octaves=7),ox+bend*.05,oy)
+fine = fractal(5,200,octaves=4,roughness=.8)-.5
+ridge = sample(fractal(6,5,octaves=8,style=ridged,roughness=.55),ox+bend*.12,oy-bend*.12)
+where = sample(fractal(7,6,octaves=4),ox,oy)
+vein = smoothstep(ridge,.92,.99)*smoothstep(where,.44,.56)*$veins
+stylolite = smoothstep(sample(fractal(8,14,octaves=6,style=ridged),ox,oy),.86,1)*smoothstep(where,.5,.62)*$veins
+fossil = smoothstep(sample(fractal(9,26,octaves=5),ox,oy),.66,.8)*smoothstep(cloud,.45,.65)
+rock = gradient_stops(random(p.id,3,$seed)*.6+cloud*.4,.15,srgb(172,150,112),.5,srgb(184,164,124),.85,srgb(204,188,150))
+marked = blend(blend(rock,srgb(222,204,164),fossil*.16),srgb(116,94,62),max(vein*.8,stylolite*.6))
+grained = blend(marked,srgb(154,126,82),clamp(fine*.7+.08,0,1))
+joint = 1-smoothstep(p.edge,-.001,.005)
+out base_color = blend(grained,srgb(112,88,56),joint*.75)
+bevel = smoothstep(p.edge,-.002,.012)
+wide = fractal(10,2,octaves=4)-.5
+out height = .15+bevel*(.5+(random(p.id,4,$seed)-.5)*.16)+(cloud-.5)*.1+wide*.16-max(vein,stylolite)*.09+fine*.025 | clamp(0,1)
+out normal = normal(height,$surface.scale,filter=sobel)
+out ao = occlusion(height,.008,$surface.scale)
+wipe = @Smudges(seed=$seed,amount=.5)
+out roughness = .62-$polish*.4+wipe*.1+max(vein,stylolite)*.18+(cloud-.5)*.12+fine*.1+joint*.3 | clamp(.05,1)
+out metallic = 0

@@ -1,0 +1,33 @@
+# Dark clay floor tiles, polished by feet, with grime in the joints.
+matdesk 1
+graph QuarryTiles(
+  seed: int = 8 "Tile differences",
+  columns: int 1..64 = 9 "Tiles across",
+  rows: int 1..64 = 9 "Tiles down",
+  dirt: number 0..1 = .55 "Grime along the joints",
+  polish: number 0..1 = .55 "Shine on the tops"
+)
+surface(width=1.8,height=1.8,depth=.006)
+t = @Tiles(columns=$columns,rows=$rows,joint=.045)
+r = @PieceRelief(edge=t.edge,id=t.id,px=t.px,py=t.py,seed=$seed,bevel=.05,dome=.3,level=.4,tilt=.6,chips=.1,joint=.45,bites=24)
+own = random(t.id,8,$seed)
+ox = u()+random(t.id,9,$seed)
+oy = v()+random(t.id,10,$seed)
+clay = sample(fractal(5,12,octaves=7),ox,oy)
+grit = fractal(6,220,octaves=3,roughness=.85)-.5
+pock = sample(voronoi(7,70,output=near),ox,oy)
+some = sample(voronoi(7,70,output=shade),ox,oy,nearest)
+pit = (1-smoothstep(pock,.08,.24))*smoothstep(some,.8,.84)
+rubbed = @Smudges(seed=$seed,amount=.45)
+scratch = @Scratches(seed=$seed)
+glaze = gradient_stops(r.tone*.35+clay*.65,.1,srgb(66,28,18),.4,srgb(80,36,21),.7,srgb(91,43,25),1,srgb(104,54,32))
+tile = blend(blend(glaze,srgb(60,28,20),clamp((own-.6)*.6+grit*.5,0,.6)),srgb(38,24,18),pit*.8)
+out height = r.height*.86+(clay-.5)*.07*r.mask-pit*.09-scratch*.03+grit*.012+.05 | clamp(0,1)
+out ao = occlusion(height,.012,$surface.scale)
+settled = @CavityDirt(height=height,depth=$surface.scale,reach=.02,amount=$dirt)
+crumb = fractal(8,90,octaves=4,roughness=.7)
+filth = blend(srgb(30,23,18),srgb(62,50,40),crumb)
+out base_color = blend(filth,blend(tile,filth,settled*.75),r.mask)
+out normal = normal(height,$surface.scale,filter=sobel)
+out roughness = blend(.9,.62-$polish*.34+rubbed*.14+(clay-.5)*.16+scratch*.15+settled*.25+grit*.08,r.mask) | clamp(.05,1)
+out metallic = 0

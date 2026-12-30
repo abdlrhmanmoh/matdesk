@@ -53,7 +53,7 @@ Single-output instances work like ordinary fields. To use an edited copy immedia
 | [Perforated](perforated.matdesk), [WireMesh](wire_mesh.matdesk) | `hole` or `gap`, `height` | Punched sheet with round holes or slots, and woven wire. The masks also serve as opacity. |
 | [TreadPlate](tread_plate.matdesk), [Corrugated](corrugated.matdesk) | `mask` or `lap` and `dent`, `height` | Raised lozenges, and wavy or folded (`square=1`) sheet. |
 
-Complete materials on these: [oak floor](../examples/oak_floor.matdesk), [washed concrete](../examples/washed_concrete.matdesk), [gravel](../examples/gravel_ground.matdesk), [denim](../examples/denim.matdesk), [leather](../examples/worn_leather.matdesk) and [tin roof](../examples/tin_roof.matdesk).
+Complete materials on these: [oak floor](../examples/oak_floor.matdesk), [washed concrete](../examples/washed_concrete.matdesk), [gravel](../examples/gravel_ground.matdesk), [denim](../examples/denim.matdesk), [leather](../examples/worn_leather.matdesk), [tin roof](../examples/tin_roof.matdesk), [old brick](../examples/old_brick.matdesk), [quarry tiles](../examples/quarry_tiles.matdesk), [terrazzo](../examples/terrazzo_tiles.matdesk), [asphalt](../examples/asphalt_road.matdesk), [limestone](../examples/limestone_paving.matdesk) and [weathered boards](../examples/weathered_boards.matdesk). Start from the closest one and change its colors and layout.
 
 ## Pieces
 

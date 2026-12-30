@@ -1,4 +1,4 @@
-# Diagonal weave. Repeats in four-thread groups per axis; fuzz 0..1 suggested.
+# Diagonal weave; Cloth is the natural-looking successor. Repeats in four-thread groups per axis; fuzz 0..1 suggested.
 matdesk 1
 graph Twill(
   seed: int = 61 "Fiber variation",
