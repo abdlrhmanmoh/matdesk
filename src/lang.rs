@@ -1,10 +1,13 @@
-use crate::catalog::{ArgInfo, ArgKind, Args, Parsed, Value};
+use crate::catalog::{ArgInfo, ArgKind, Args, NodeInfo, Parsed, Value};
 use crate::{Error, Node};
 
 use crate::composite::{Definition, Params};
 use crate::graph::{Origin, Stage};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
+
+/// Argument sources by position, those of name-only options and the number of groups.
+type Bound<'a> = (Vec<Option<&'a str>>, Vec<Option<&'a str>>, usize);
 
 pub(crate) type Binding = (String, Vec<Stage>);
 pub(crate) type Batch = Vec<Binding>;
@@ -428,7 +431,7 @@ impl<'a> Parser<'a> {
             return Err(format!("{name} takes no piped input"));
         }
         let first = usize::from(pipe.is_some());
-        let (slots, groups) = self.bind(name, fixed, repeat, first)?;
+        let (slots, options, groups) = self.bind(name, &op.info, first)?;
         let tail = self.rest;
         let minimum = usize::from(op.info.min_repeat);
         if groups < minimum {
@@ -478,6 +481,14 @@ impl<'a> Parser<'a> {
                 args.values.push(value);
             }
         }
+        for (source, arg) in options.into_iter().zip(op.info.options) {
+            self.rest = source.or(arg.default).expect("options have defaults");
+            args.options.push(Some(self.value(name, arg, depth)?));
+            if !self.rest.trim().is_empty() {
+                return Err(format!("unexpected token in {name}.{}", arg.name));
+            }
+            self.rest = tail;
+        }
         let mut node = (op.build)(&args)?;
         // Fold additional extrema inputs into ordinary two-input nodes.
         if let Node::Binary { op: binary, .. } = node {
@@ -499,21 +510,18 @@ impl<'a> Parser<'a> {
             ArgKind::Integer => Value::Integer(self.choice(name, arg)?),
         })
     }
-    fn bind(
-        &mut self,
-        name: &str,
-        fixed: &[ArgInfo],
-        repeat: &[ArgInfo],
-        first: usize,
-    ) -> Parsed<(Vec<Option<&'a str>>, usize)> {
+    fn bind(&mut self, name: &str, info: &NodeInfo, first: usize) -> Parsed<Bound<'a>> {
+        let (fixed, repeat) = (info.args, info.repeat);
         // Repeat labels address the current pair until both slots are filled.
         let mut slots = vec![None; fixed.len()];
         let mut reordered = false;
         let mut groups = 0;
+        let mut options = vec![None; info.options.len()];
+        let mut cursor = first;
         if !self.eat(")") {
             // An in-order label leaves the positional cursor unambiguous.
             // After a jump, require labels for the remainder of the call.
-            for cursor in first.. {
+            loop {
                 let start = self.rest.trim_start();
                 let label = if let Ok(key) = self.name()
                     && self.eat("=")
@@ -523,6 +531,18 @@ impl<'a> Parser<'a> {
                     self.rest = start;
                     None
                 };
+                if let Some(key) = label
+                    && let Some(i) = info.options.iter().position(|a| a.name == key)
+                {
+                    if options[i].replace(self.argument()?).is_some() {
+                        return Err(format!("duplicate {name}.{key}"));
+                    }
+                    if self.eat(")") {
+                        break;
+                    }
+                    self.expect(",")?;
+                    continue;
+                }
                 let index = if let Some(key) = label {
                     if let Some(i) = fixed.iter().position(|a| a.name == key) {
                         i
@@ -565,10 +585,11 @@ impl<'a> Parser<'a> {
                     break;
                 }
                 self.expect(",")?;
+                cursor += 1;
             }
         }
 
-        Ok((slots, groups))
+        Ok((slots, options, groups))
     }
     fn choice(&mut self, name: &str, arg: &ArgInfo) -> Parsed<u64> {
         let numeric = arg.accepts.starts_with("integer");

@@ -109,6 +109,7 @@ impl Node {
             Tile { offset, .. } => vec![offset[0], offset[1]],
             Crop { origin, size, .. } => vec![origin[0], origin[1], size[0], size[1]],
             Splatter { .. }
+            | StampRegions { .. }
             | GradientMap { .. }
             | Noise(_)
             | Vertical

@@ -1,6 +1,6 @@
 # Flood Fill tools
 
-`flood_fill(mask)` returns a typed `region` grid, not an image of random gray values. All operations here take that grid as their first input, produce gray and leave background at zero. Aliases and graph inputs declared `region` preserve the grid. See [region identity](cobblestone.md#region-identity) for four-connected wrapping and stable random shades.
+`flood_fill(mask)` returns a typed `region` grid, not an image of random gray values. All operations here take that grid as their first input, produce gray and leave background at zero. Aliases and graph inputs declared `region` preserve the grid. `stamp_regions` makes the same type from [scattered stamps](splatter.md#one-identity-per-piece). See [region identity](cobblestone.md#region-identity) for four-connected wrapping and stable random shades.
 
 ```text
 parts = flood_fill(mask)

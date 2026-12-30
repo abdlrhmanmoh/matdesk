@@ -14,10 +14,35 @@ base_color = spots | splatter(rgb(.02,.01,.01),rgb(.6,.1,.02),disc)
 
 - `scatter_layout(seed,count,min,max,degrees[,density])` takes a `u64` seed, 0–65,536 candidate stamps and a uniform square side length in normalized tile UV (`0 < min <= max <= 1`). Equal endpoints fix the size. `degrees` is a clockwise random range from zero up to the supplied maximum, 0–360, in image coordinates (+Y down). Zero fixes orientation. Uniform independent centers on the unit torus; no grid, spacing guarantee or collision rejection.
 - Optional Gray `density` is a probability, not coverage. Sample periodically at the candidate center, clamp to [0,1] and compare against a separate seeded draw. Zero rejects everything; one keeps everything. Candidate index and separate random lanes determine center, acceptance, side, rotation and variant. Changing count preserves the common candidate prefix; thinning never re-rolls surviving stamps. Repeatability is for the same build and domain; rasterized density can change with resolution.
-- `splatter(layout,background,pattern[,mask])` or `layout | splatter(background,pattern[,mask])`. Background and patterns must all be Gray or all Color (linear RGB); the result has that type. Without a Gray mask, the entire stamp square is opaque. For 2–16 variants supply pairs: `splatter(l,bg,a,mask_a,b,mask_b,...)`. Use `1` for opaque. Each placement's uniform choice selects one equal-width bin. **Keep variant order, number and masks identical across passes**; independent calls do not validate this relationship. To inspect cumulative coverage, use zero background and constant one for every pattern.
-- Later accepted candidates cover earlier ones. Inverse-transform destination texel centers, sample source and mask separately with bilinear filtering (clamp to source edge), then `old * (1-alpha) + pattern * alpha`, with sampled alpha clamped to [0,1]. Supply straight, not premultiplied, data. Height and roughness use this same rule, not maximum or addition. Generate normals and AO from the final height; tangent normals cannot be splattered directly.
-- The rasterizer copies the background once and visits only each rotated square's unwrapped bounding box. Destination addresses wrap in both axes, including corners. Large rotated stamps can overlap their own periodic copies; ties within a stamp use increasing unwrapped row then column. UV squares appear rectangular at non-square resolutions. The validation budget `count * max² <= 64` bounds nominal source area before density; rotated boxes can cost up to twice that plus pixel rounding. Not a memory budget. Each pass repeats sampling, not layout generation. No mipmaps or supersampling: fine veins and subpixel stamps can alias or disappear.
+- `splatter(layout,background,pattern[,mask])` or `layout | splatter(background,pattern[,mask])`. Background and patterns must all be Gray or all Color (linear RGB); the result has that type. Without a Gray mask, the entire stamp square is opaque. For 2–16 variants supply pairs: `splatter(l,bg,a,mask_a,b,mask_b,...)`. Use `1` for opaque. Each placement's uniform choice selects one equal-width bin. **Keep variant order, number, masks and filter identical across passes**; independent calls do not validate this relationship. To inspect cumulative coverage, use zero background and constant one for every pattern.
+- Later accepted candidates cover earlier ones. Inverse-transform destination texel centers, sample source and mask with the [filter](#small-stamps) (clamp to source edge), then `old * (1-alpha) + pattern * alpha`, with sampled alpha clamped to [0,1]. Supply straight, not premultiplied, data. Height and roughness use this same rule, not maximum or addition. Generate normals and AO from the final height; tangent normals cannot be splattered directly.
+- The rasterizer copies the background once and visits only each rotated square's unwrapped bounding box. Destination addresses wrap in both axes, including corners. Large rotated stamps can overlap their own periodic copies; ties within a stamp use increasing unwrapped row then column. UV squares appear rectangular at non-square resolutions. The validation budget `count * max² <= 64` bounds nominal source area before density; rotated boxes can cost up to twice that plus pixel rounding. Not a memory budget. Each pass repeats sampling, not layout generation. Rows are shared among workers with the same result for any number of them.
 - Layouts use the usual per-resolution session cache. A tint edit independent of density and masks can reuse layout, height, roughness, normals and AO. Layouts can be aliased but are not PNG targets or required field socket types. No special graph-instance syntax, per-stamp graph evaluation, weighted variant table or per-candidate graph inputs.
+
+## Small stamps
+
+A pattern is rendered at the size of the whole tile, then drawn at the size of the stamp. A leaf one tenth of the tile wide shows ten pattern texels per output texel.
+
+- `filter=bilinear`, the default, reads only the four nearest of them. Thin veins and mask edges turn jagged or break up, and change with resolution.
+- `filter=area` averages all of them, so small stamps look like the large ones seen from further away. Use it whenever stamps are smaller than about half the tile. It costs little: averaged copies are made once per pass, only at the sizes needed.
+
+```text
+height = splatter(fall,.1,leaf.height,leaf.mask,filter=area)
+```
+
+Give the option by name, anywhere in the call. Area weights the pattern by its mask, so whatever the pattern holds outside the mask does not bleed into the edge. A stamp drawn at the full tile size is unchanged. The square border of an unmasked stamp stays hard, which keeps grids free of seams. Stamps narrower than a texel can still be missed.
+
+## One identity per piece
+
+`stamp_regions(layout,mask[,mask...])` returns the visible part of every stamp as a [region](regions.md) grid. Pass the same masks as `splatter`, in the same order, and the same filter.
+
+```text
+pieces = stamp_regions(fall,leaf.mask,filter=area)
+shade = region_random(pieces,5)
+mean_height = region_stat(pieces,height)
+```
+
+Give each leaf, stone or tile its own color, roughness or tilt with `region_random`, using a different seed for each property. A piece owns a texel where its mask is above one half and no later piece does the same. Its identity is its place in the layout, not its position in the picture: it survives a higher `count`, thinning by `density`, another resolution and being partly covered. It changes with the order of a grid when `columns` or `rows` change. `region_gradient` and `region_map` follow the visible fragment, so for coordinates across a whole stamp splat `u()` or `v()` instead. See [leaf litter](../examples/leaf_litter.matdesk).
 
 ## Ordered grids
 
