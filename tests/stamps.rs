@@ -40,8 +40,11 @@ fn a_named_option_fits_anywhere_and_defaults_to_the_old_filter() {
             "splatter(l,0,1,filter=area,filter=area)",
             "duplicate splatter.filter",
         ),
-        ("splatter(l,0,1,filter=box)", "unknown splatter.filter box"),
-        ("splatter(l,0,1,filter=1)", ""),
+        (
+            "splatter(l,0,1,filter=box)",
+            "unknown splatter.resample box",
+        ),
+        ("splatter(l,0,1,filter=4)", "resample must be 0..=3"),
         ("splatter(l,0,filter=area)", "at least 1"),
         (
             "splatter(l,0,1,sort=area)",

@@ -2,6 +2,10 @@
 
 This file records decisions that are not already fixed by the research snapshots or the current API. The files under [research](research/README.md) are pinned reference material and proposals; they describe recommendations and prior art, not shipped behavior. Keep them intact, and add later decisions or clarifications here or in the relevant reference page.
 
+## Purpose
+
+- Matdesk is a tool for agents, driven by text files, the command line and MCP. It gets no graphical interface, node editor or viewer. Pictures are files that it writes.
+
 ## Research snapshots and MCP
 
 - `docs/research/` is read-only reference material: inventory data, prior-art comparisons and proposed contracts. Illustrative syntax and `eval`/`inspect`/`tx`/`export` or MCP-style protocol tables in [design.md](research/design.md) are research directions, not a parser, server or compatibility promise.
@@ -78,9 +82,15 @@ Placement uses an editable multi-output generator and ordinary gray coordinates.
 - A violation is `Error::Argument` (`kind: "invalid_parameter"`), located at the call that passed the value rather than inside the called graph.
 - JSON for `--interface` and `--inspect` has a fixed field order and shares one parameter shape. New fields may be added; existing ones keep their meaning. Discovery reads types from declarations and no longer guesses them from names.
 
+## Sampling
+
+- `resample=` has one name, one set of values and one default wherever a step reads between texels. A test holds every operation of the transform, warp and sampling categories to it, so new ones cannot forget it. Steps with nothing to resample refuse it instead of ignoring it.
+- Stamps first had the same choice as `filter=bilinear|area`. That spelling stays valid and means the same.
+- The fields that steer a warp are always read smoothly: nearest would only add steps to the motion.
+
 ## Stamps
 
-- `filter=area` is opt-in: version 1 graphs keep bilinear stamps bit for bit. Making it the default is a candidate for language version 2, together with any other default worth changing.
+- `resample=area` is opt-in: version 1 graphs keep bilinear stamps bit for bit. Making it the default is a candidate for language version 2, together with any other default worth changing.
 - Area reads box-averaged copies at power-of-two reductions per axis, made on demand, with up to 2x2 bilinear taps for the remainder. Copies hold the pattern multiplied by its mask.
 - Settings on calls with a repeated tail are name-only options (`NodeInfo::options`, `Entry::options`). They always have a default and never take a position, so adding one cannot change an existing call.
 - Stamps carry their candidate index. `stamp_regions` returns it as a region identity instead of adding a new field type, so every region tool works on stamps. Identities use a value range of their own, apart from the draws a layout makes with the same seed.

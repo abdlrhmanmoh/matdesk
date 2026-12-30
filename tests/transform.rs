@@ -546,7 +546,7 @@ fn resample_labels_pipes_and_catalog() {
     assert_eq!(transforms.len(), FULL.len());
     for spec in transforms {
         let last = spec.args.last().unwrap();
-        assert_eq!((last.name, last.default), ("resample", Some("0")));
+        assert_eq!((last.name, last.default), ("resample", Some("bilinear")));
     }
     let out = std::process::Command::new(env!("CARGO_BIN_EXE_matdesk"))
         .args(["--nodes", "transform"])
@@ -554,7 +554,7 @@ fn resample_labels_pipes_and_catalog() {
         .unwrap();
     let text = String::from_utf8(out.stdout).unwrap();
     assert_eq!(
-        text.matches("resample=0) -> gray|color").count(),
+        text.matches("resample=bilinear) -> gray|color").count(),
         FULL.len()
     );
 }

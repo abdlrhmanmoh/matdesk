@@ -76,12 +76,13 @@ impl Entry {
             self.output
         )
     }
-    /// Every constrained argument with its accepted range.
+    /// Every constrained number with its accepted range. Codes behind names are left out.
     pub fn ranges(&self) -> impl Iterator<Item = (&'static str, NumberRange)> + '_ {
         self.inputs
             .iter()
             .chain(&self.repeat)
             .chain(&self.options)
+            .filter(|input| input.kind.starts_with("number") || input.kind.starts_with("integer"))
             .filter_map(|input| Some((input.name, input.range?)))
     }
     /// Whether the call takes `bits=8|16|32`, the depth of its result. Everything does that

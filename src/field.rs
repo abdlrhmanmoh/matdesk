@@ -328,6 +328,16 @@ pub(crate) fn nearest([w, h]: [u32; 2], u: f64, v: f64) -> Result<usize, Error> 
     Ok(axis(v, h) * w as usize + axis(u, w))
 }
 
+/// Weights of the four texels around a place that is `t` past the second.
+pub(crate) fn catmull_rom(t: f64) -> [f64; 4] {
+    [
+        ((-0.5 * t + 1.0) * t - 0.5) * t,
+        (1.5 * t - 2.5) * t * t + 1.0,
+        ((-1.5 * t + 2.0) * t + 0.5) * t,
+        (0.5 * t - 0.5) * t * t,
+    ]
+}
+
 /// Separable Catmull-Rom (a = -0.5) over 4x4 wrapped texels. The result is unclamped
 /// and can overshoot the source range.
 pub(crate) fn bicubic<const N: usize>(
@@ -344,13 +354,7 @@ pub(crate) fn bicubic<const N: usize>(
         let (i, t) = (p.floor() as i64, p - p.floor());
         let index: [usize; 4] =
             std::array::from_fn(|k| (i - 1 + k as i64).rem_euclid(i64::from(n)) as usize);
-        let weight = [
-            ((-0.5 * t + 1.0) * t - 0.5) * t,
-            (1.5 * t - 2.5) * t * t + 1.0,
-            ((-1.5 * t + 2.0) * t + 0.5) * t,
-            (0.5 * t - 0.5) * t * t,
-        ];
-        (index, weight)
+        (index, catmull_rom(t))
     };
     let (xs, wx) = axis(u, w);
     let (ys, wy) = axis(v, h);

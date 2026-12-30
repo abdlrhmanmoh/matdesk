@@ -17,6 +17,8 @@ struct Bound<'a> {
 }
 /// Setting of every call, unless an operation or a graph has its own of that name.
 const BITS: &str = "bits";
+/// Setting of every operation that reads its input between texels.
+const RESAMPLE: &str = "resample";
 
 pub(crate) type Binding = (String, Vec<Stage>);
 pub(crate) type Batch = Vec<Binding>;
@@ -363,6 +365,10 @@ impl<'a> Parser<'a> {
                     sources.insert(key, self.argument()?);
                 } else if key == BITS {
                     bits = Some(self.argument()?);
+                } else if key == RESAMPLE {
+                    return Err(format!(
+                        "a whole graph has no {RESAMPLE}: set it on a step inside {name}, or on the step that moves its result"
+                    ));
                 } else {
                     return Err(format!("unknown argument {name}.{key}"));
                 }
@@ -596,11 +602,19 @@ impl<'a> Parser<'a> {
                     self.rest = start;
                     None
                 };
+                // The settings of stamps were once called `filter`.
+                let written = label;
+                let label = match label {
+                    Some("filter") if info.options.iter().any(|a| a.choices.contains(&"area")) => {
+                        Some(RESAMPLE)
+                    }
+                    label => label,
+                };
                 if let Some(key) = label
                     && let Some(i) = info.options.iter().position(|a| a.name == key)
                 {
                     if options[i].replace(self.argument()?).is_some() {
-                        return Err(format!("duplicate {name}.{key}"));
+                        return Err(format!("duplicate {name}.{}", written.unwrap_or(key)));
                     }
                     if self.eat(")") {
                         break;
@@ -632,6 +646,10 @@ impl<'a> Parser<'a> {
                             slots.len() - repeat.len()
                         };
                         base + i
+                    } else if key == RESAMPLE {
+                        return Err(format!(
+                            "{name} has no {RESAMPLE}: it is for steps that move, scale, bend or stamp a picture. Set it on the step that does"
+                        ));
                     } else {
                         return Err(format!("unknown argument {name}.{key}"));
                     }
@@ -672,7 +690,8 @@ impl<'a> Parser<'a> {
         })
     }
     fn choice(&mut self, name: &str, arg: &ArgInfo) -> Parsed<u64> {
-        let numeric = arg.accepts.starts_with("integer");
+        // A range on a choice covers the codes that stand for its names.
+        let numeric = arg.range.is_some();
         if arg.choices.is_empty()
             || numeric
                 && self
@@ -686,6 +705,9 @@ impl<'a> Parser<'a> {
             .iter()
             .position(|&v| v == key)
             .map(|i| i as u64)
-            .ok_or_else(|| format!("unknown {name}.{} {key}", arg.name))
+            .ok_or_else(|| {
+                let (arg, known) = (arg.name, arg.choices.join(", "));
+                format!("unknown {name}.{arg} {key}; it takes {known}")
+            })
     }
 }

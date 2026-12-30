@@ -1,7 +1,7 @@
 //! Ordered UV stamps. Only destination addresses wrap; each source is a finite patch.
 use crate::{
     Error, Field, Node, Regions, Run, StampBlend, StampFilter,
-    field::{Pixels, random},
+    field::{Filter, Pixels, catmull_rom, random},
     minify::{Patch, Source, axis},
     parallel,
     pbr::Value,
@@ -48,8 +48,15 @@ impl Node {
                 for i in 0..cols * rows {
                     let center = [f64::from(i % cols) + 0.5, f64::from(i / cols) + 0.5];
                     let uv = [center[0] / f64::from(cols), center[1] / f64::from(rows)];
-                    let side = crate::processor::execute(field, uv, *seed, u64::from(i), program)?
-                        .clamp(0., 1.);
+                    let side = crate::processor::execute(
+                        field,
+                        uv,
+                        *seed,
+                        u64::from(i),
+                        program,
+                        Filter::Bilinear,
+                    )?
+                    .clamp(0., 1.);
                     if side > 0. {
                         stamps.push(Stamp {
                             center,
@@ -323,8 +330,23 @@ fn composite<T: Copy + Send + Sync, const N: usize>(
     raster(dims, stamps, sources, filter, split, output, paint)
 }
 
-/// How a stamp reads its variant: a prepared copy and tap offsets, or plain bilinear.
+/// How a stamp reads its variant: a prepared copy and tap offsets, or the plain source.
 type Reading = Option<([u32; 2], Vec<[f64; 2]>)>;
+
+/// Catmull-Rom weights of the texels around a place in a finite patch, repeating its edge.
+fn sixteen(uv: [f64; 2], dims: [u32; 2]) -> [(usize, f64); 16] {
+    let [(xs, wx), (ys, wy)] = [0, 1].map(|a: usize| {
+        let p = uv[a] * f64::from(dims[a]) - 0.5;
+        let last = f64::from(dims[a] - 1);
+        let near: [usize; 4] =
+            std::array::from_fn(|k| (p.floor() - 1. + k as f64).clamp(0., last) as usize);
+        (near, catmull_rom(p - p.floor()))
+    });
+    std::array::from_fn(|k| {
+        let (x, y) = (k % 4, k / 4);
+        (ys[y] * dims[0] as usize + xs[x], wx[x] * wy[y])
+    })
+}
 
 /// Call `paint` for every texel that a stamp covers, in stamp order, with the stamp, the
 /// pattern times its mask, and the mask. Bands of rows are independent.
@@ -347,7 +369,7 @@ fn raster<T: Copy + Send + Sync, O: Send, const N: usize>(
         .collect();
     let mut readings: Vec<Reading> = Vec::new();
     for stamp in stamps {
-        if filter == StampFilter::Bilinear {
+        if filter != StampFilter::Area {
             readings.push(None);
             continue;
         }
@@ -406,6 +428,36 @@ fn raster<T: Copy + Send + Sync, O: Send, const N: usize>(
                         let (color, alpha) = patches[variant].sample(*key, [u, v], taps);
                         if alpha > 0. {
                             paint(out, index, color, alpha.min(1.));
+                        }
+                        continue;
+                    }
+                    if filter == StampFilter::Nearest {
+                        // Ties go right and down, as in the transforms.
+                        let [x, y] = [(u, w), (v, h)].map(|(at, n)| {
+                            ((at * f64::from(n) + 1e-9) as usize).min(n as usize - 1)
+                        });
+                        let i = y * stride + x;
+                        let alpha = mask.map_or(1., |m| f64::from(m[i]).clamp(0., 1.));
+                        if alpha > 0. {
+                            let color = split(pattern[i]).map(|x| f64::from(x) * alpha);
+                            paint(out, index, color, alpha);
+                        }
+                        continue;
+                    }
+                    if filter == StampFilter::Bicubic {
+                        let taps = sixteen([u, v], [w, h]);
+                        let alpha = mask.map_or(1., |m| {
+                            let sum = taps.iter().map(|&(i, k)| k * f64::from(m[i]));
+                            sum.sum::<f64>().clamp(0., 1.)
+                        });
+                        if alpha > 0. {
+                            let mut color = [0.; N];
+                            for &(i, k) in &taps {
+                                for (sum, x) in color.iter_mut().zip(split(pattern[i])) {
+                                    *sum += k * f64::from(x) * alpha;
+                                }
+                            }
+                            paint(out, index, color, alpha);
                         }
                         continue;
                     }
