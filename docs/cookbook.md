@@ -143,7 +143,7 @@ Use positional arguments, then name controls in any order. Skip optional control
 
 ## Discover and use nodes
 
-`matdesk --nodes [FILTER]` searches names and categories (ASCII case-insensitive substring). The 138 entries are **61 built-in DSL calls, 39 catalog calls and 38 editable graphs**, not 138 kernels. See [material authoring](authoring.md) for layout, sampling, local definitions and CLI iteration. Operators such as `*` are syntax for existing calls. `--inspect NAME` gives types, defaults, enforced numeric ranges, cross-argument rules, units in context and a standalone DSL example without rendering. Add `--json` for one machine-readable object. Discovery ignores local overrides; DSL names remain case-sensitive.
+`matdesk --nodes [FILTER]` searches names and categories (ASCII case-insensitive substring). The 139 entries are **61 built-in DSL calls, 39 catalog calls and 39 editable graphs**, not 139 kernels. See [material authoring](authoring.md) for layout, sampling, local definitions and CLI iteration. Operators such as `*` are syntax for existing calls. `--inspect NAME` gives types, defaults, enforced numeric ranges, cross-argument rules, units in context and a standalone DSL example without rendering. Add `--json` for one machine-readable object. Discovery ignores local overrides; DSL names remain case-sensitive.
 
 ```sh
 matdesk --nodes noise

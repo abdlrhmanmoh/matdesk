@@ -17,6 +17,7 @@ fn generator_defaults_are_repeatable_bounded_and_nonconstant() {
         ("smudges", "mask"),
         ("spatter", "mask"),
         ("rust", "tone"),
+        ("rust_bloom", "level"),
         ("aggregate", "tone"),
         ("gravel", "height"),
         ("leather", "height"),

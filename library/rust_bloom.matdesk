@@ -1,0 +1,30 @@
+# Rust breaking through paint: ragged specks with soft halos that run down. level goes from clean (0) over yellow stain to dark crust (1).
+matdesk 1
+graph RustBloom(
+  seed: int = 31 "Placement",
+  scale: int 1..32 = 4 "Rusty areas per tile axis",
+  amount: number 0..1 = .5 "Coverage",
+  size: int 8..128 = 34 "Specks per tile axis; fewer are larger",
+  drip: number 0..1 = .6 "How far areas and stains run down the tile",
+  halo: number 0..1 = .6 "Yellow stain around the specks"
+)
+still = fractal($seed,$scale,octaves=6,roughness=.5)
+fall = streak(fractal($seed,$scale,octaves=7,roughness=.6)-.08,.35)
+trail = fractal($seed,24,4,octaves=5)-.5
+area = blend(still,fall*.6+still*.35+trail*.75,$drip)
+wet = clamp((area-.5)*1.5+$amount,0,1)
+# Specks are islands of ragged noise; wet areas raise the sea floor until they join.
+speck = fractal($seed,$size,octaves=6,roughness=.6)
+fleck = tile(fractal($seed,$size,octaves=5,roughness=.6),2,2)
+grain = fractal($seed,220,octaves=3,roughness=.8)-.5
+rise = max(speck-.5,(fleck-.5)*.85-.03)*1.6+(wet-.5)*.55
+core = smoothstep(rise+grain*.1,.16,.42)
+soft = clamp(blur(smoothstep(rise,.06,.3),.006)*1.7,0,1)
+wash = blur(core,.018)
+tail = streak(wash,.07)*$drip
+cloud = smoothstep(wet+(speck-.5)*.3,.42,.95)*.42
+out bleed = max(soft*.6,max(tail*.8,cloud))*$halo*1.5+wash*.4 | clamp(0,1)
+out mask = smoothstep(rise+grain*.12,.17,.36)
+deep = smoothstep(rise+grain*.35,.34,.85)
+out level = max(bleed*.5,mask*(.55+deep*.4)+grain*.12*mask) | clamp(0,1)
+out height = .3+mask*(.2+(fleck-.5)*.3+grain*.2)+deep*.25 | clamp(0,1)
