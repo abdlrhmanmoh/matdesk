@@ -9,8 +9,22 @@ impl Node {
             PixelProcessor { program, .. } | PatternProcessor { program, .. } => {
                 program.iter().map(|p| p.1).collect()
             }
-            Stroke { width, .. } | CurveMap { width, .. } => vec![*width],
-            CurveLayout { min, max, .. } => vec![*min, *max],
+            CurveMap { width, .. } => vec![*width],
+            Stroke { width, ends, .. } => vec![*width, ends[0], ends[1]],
+            CurveLayout {
+                min, max, along, ..
+            } => [
+                *min,
+                *max,
+                along.step,
+                along.side,
+                along.random_side,
+                along.random_turn,
+            ]
+            .into_iter()
+            .chain(along.part)
+            .chain(along.scale)
+            .collect(),
             GridLayout {
                 stagger,
                 jitter,
@@ -344,10 +358,24 @@ impl Node {
             Stroke { width, .. } if !POSITIVE.contains(width as f64) => {
                 "stroke width must be positive"
             }
+            Stroke { ends, .. } if ends.iter().any(|&x| !UNIT_INTERVAL.contains(x as f64)) => {
+                "stroke start and end are 0..=1"
+            }
             CurveMap { width, repeats, .. }
                 if !POSITIVE.contains(width as f64) || !REPEATS.contains(repeats as f64) =>
             {
                 "curve_map requires positive width and 1..=64 repeats"
+            }
+            CurveLayout { along: a, .. }
+                if !UNIT_INTERVAL.contains(a.step as f64)
+                    || a.part.iter().any(|&x| !UNIT_INTERVAL.contains(x as f64))
+                    || a.part[0] >= a.part[1]
+                    || a.scale.iter().any(|&x| !UNIT_INTERVAL.contains(x as f64))
+                    || !crate::constraints::STAMP_SHIFT.contains(a.side as f64)
+                    || !UNIT_INTERVAL.contains(a.random_side as f64)
+                    || !DEGREES.contains(a.random_turn as f64) =>
+            {
+                "curve_layout: step, scale_start, scale_end and random_side 0..=1, from < to within 0..=1, side -256..=256, random_turn 0..=360"
             }
             CurveLayout { align, .. } if !UNIT_INTERVAL.contains(align as f64) => {
                 "curve_layout align must be 0 or 1"

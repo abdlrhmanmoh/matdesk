@@ -135,6 +135,7 @@ Placement uses an editable multi-output generator and ordinary gray coordinates.
 - No system fonts. A graph must give the same picture on every machine, so two small fonts are part of the program and others lie next to the graph.
 - Fonts, SVG and text layout are read by code of our own to keep the single dependency. It covers TrueType outlines, joined Arabic, ligatures, marks and kerning, and the parts of SVG that drawing programs write for flat art; the rest is named in a warning, never dropped silently. PostScript outlines, contextual font rules, clipping and gradients would be the next steps.
 - Curves become lines once, fine enough for 8K tiles, and are filled exactly along each of 16 lines per texel. Everything is painted on a torus, so no word can be cut at the border.
+- Settings of `curve_layout` that `stamp_*` steps could not give are part of it: they need the direction or the length of the path. A loop closes evenly rather than keeping the exact step, since a visible joint is worse than a spacing that is off by a fraction.
 - Words are a parameter type of their own rather than a string for everything: only `text` reads it.
 
 ## Regions as a whole
