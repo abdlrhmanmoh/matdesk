@@ -104,6 +104,7 @@ impl Node {
             | Node::StampRegions { .. }
             | Node::GridLayout { .. }
             | Node::ScatterLayout { .. }
+            | Node::PackedLayout { .. }
             | Node::AdjustLayout { .. }
             | Node::PatternProcessor { .. } => true,
             _ => false,

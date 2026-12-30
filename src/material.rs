@@ -35,6 +35,15 @@ impl Node {
             ScatterLayout {
                 min, max, degrees, ..
             } => vec![*min, *max, *degrees],
+            PackedLayout {
+                min,
+                max,
+                degrees,
+                gap,
+                small,
+                tight,
+                ..
+            } => vec![*min, *max, *degrees, *gap, *small, *tight],
             RingLayout {
                 size,
                 radius: [inner, outer],
@@ -425,6 +434,26 @@ impl Node {
                 || count as f64 * (max as f64).powi(2) > LAYOUT_BUDGET =>
             {
                 "scatter_layout: count <= 65536, 0 < min and max <= 1, degrees 0..360, and count * max² <= 256: fewer or smaller stamps"
+            }
+            PackedLayout {
+                count,
+                min,
+                max,
+                degrees,
+                gap,
+                small,
+                tight,
+                ..
+            } if !SCATTER_COUNT.contains(count as f64)
+                || !POSITIVE.contains(min as f64)
+                || !POSITIVE.contains(max as f64)
+                || !AT_MOST_ONE.contains(max as f64)
+                || !DEGREES.contains(degrees as f64)
+                || !crate::constraints::PACKED_GAP.contains(gap as f64)
+                || !UNIT_INTERVAL.contains(small as f64)
+                || !UNIT_INTERVAL.contains(tight as f64) =>
+            {
+                "packed_layout: count <= 65536, 0 < min and max <= 1, gap -0.75..=2, small and tight 0..=1, degrees 0..=360"
             }
             RingLayout {
                 rings,
