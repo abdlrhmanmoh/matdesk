@@ -1,0 +1,151 @@
+matdesk 1
+# Pullover | four repeats of [P1 C6 P1 K4], four twelve-course crossings
+graph cable_knit(
+  yarn_color: color = srgb(227,220,204) "Undyed yarn",
+  cable_depth: number .45..1.1 = 1 "Lift of the twisted pair",
+  fuzz: number 0..1 = .65 "Halo of loose fibres",
+  unevenness: number 0..1 = .47 "Tension variation"
+)
+surface(width=.216,height=.192,depth=.007)
+
+# Chart in stitch and course units; the repeat starts in a purl gutter.
+tug = fractal(71,14,17,octaves=3)-.5
+slip = fractal(84,21,17,octaves=3)-.5
+tension = fractal(67,46,50,octaves=3)-.5
+horizontal = blend(u()*48,u()*48+.53*tug+.43*tension,$unevenness)
+vertical = blend(v()*48,v()*48+.8*slip+.61*(fractal(19,41,45,octaves=3)-.5),$unevenness)
+x = fract(horizontal/12)*12-3.4
+rib = x-6
+# The hand tension moves a crossing slightly without changing the row count.
+z = fract(blend(vertical,vertical+.86*(fractal(182,5,6,octaves=2)-.5),$unevenness)/12)*12-6
+# At a chart boundary the outgoing front becomes the incoming back.
+swing = smoothstep(z,-2.57,2.57)*2-1
+centerline = (1.49-.115*lift)*swing
+lift = 1-smoothstep(abs(z),.1,5.65)
+bend = 1-smoothstep(abs(z),.02,2.84)
+front_x = (x-centerline)/(1+.405*bend)
+back_x = (x+centerline)/(1+.44*bend)
+# Cross section, with a soft foundation under the valley between halves.
+pad = 1-smoothstep(abs(x),1.88,3.08)
+rib_roll = 1-smoothstep(abs(rib),1.72,2.59)
+stock = .09+rib_roll*(.218+.074*(1-min(1,rib*rib*.2)))
+foundation = .08+pad*(.19+$cable_depth*.14-.125*lift)
+front_round = sqrt(max(0,1-front_x*front_x*.338))
+back_round = sqrt(max(0,1-back_x*back_x*.338))
+front = .085+front_round*(.235+$cable_depth*(.18+.285*lift))
+back = .085+back_round*(.235+$cable_depth*(.18-.083*lift))
+
+# Across the ribbon in wales, down it in courses. The course planes
+# pivot as the strips cross. The outer wales crowd on the inside turn.
+face_wale = front_x*(1.003-.006*bend)+.5
+face_course = vertical+.48*front_x*lift-.25*swing*lift
+tuck_wale = back_x*(1.003+.04*bend)+.5
+tuck_course = vertical-.39*back_x*lift+.10*swing*lift
+plain_wale = rib*.91
+plain_course = vertical+.045*rib*rib
+
+# Two mirror legs. Project onto the closest overlapping course along
+# the slant, not the closest horizontal row. Fade the loop into the next.
+face_side = fract(face_wale)-.5
+face_leg = abs(face_side)-.247
+face_arc = fract(face_course+1.64*face_leg+.5)-.5
+face_toe = face_leg-.043*face_arc*face_arc
+face_profile = 1-face_toe*face_toe*11.5-face_arc*face_arc*3.64
+face_loop = sqrt(max(0,face_profile))+.32*(1-smoothstep(abs(face_side),.27,.5))
+# Tangent/normal coordinates of the yarn, mirrored between legs.
+face_axis = face_arc-2.10*face_leg
+face_cross = (.36*face_leg+.37*face_arc)*(2*smoothstep(face_side,-.04,.04)-1)
+face_twist = fract(1.67*face_axis+2.22*face_cross+.27*tension+.72*face_cross*face_cross)-.5
+face_ply = sqrt(max(0,1-4*face_twist*face_twist))-.77
+face_filaments = sample(combed,face_cross+.154*face_axis+.035*tension+.011*face_ply,face_axis*.19)-.5
+face_thread = face_loop*(.028*face_ply+.044*face_filaments)
+
+# Two mirror legs. Project onto the closest overlapping course along
+# the slant, not the closest horizontal row. Fade the loop into the next.
+tuck_side = fract(tuck_wale)-.5
+tuck_leg = abs(tuck_side)-.247
+tuck_arc = fract(tuck_course+1.64*tuck_leg+.5)-.5
+tuck_toe = tuck_leg-.043*tuck_arc*tuck_arc
+tuck_profile = 1-tuck_toe*tuck_toe*11.5-tuck_arc*tuck_arc*3.64
+tuck_loop = sqrt(max(0,tuck_profile))+.32*(1-smoothstep(abs(tuck_side),.27,.5))
+# Tangent/normal coordinates of the yarn, mirrored between legs.
+tuck_axis = tuck_arc-2.10*tuck_leg
+tuck_cross = (.36*tuck_leg+.37*tuck_arc)*(2*smoothstep(tuck_side,-.04,.04)-1)
+tuck_twist = fract(1.67*tuck_axis+2.22*tuck_cross+.27*tension+.72*tuck_cross*tuck_cross)-.5
+tuck_ply = sqrt(max(0,1-4*tuck_twist*tuck_twist))-.77
+tuck_filaments = sample(combed,tuck_cross+.154*tuck_axis+.035*tension+.011*tuck_ply,tuck_axis*.19)-.5
+tuck_thread = tuck_loop*(.028*tuck_ply+.044*tuck_filaments)
+
+# Two mirror legs. Project onto the closest overlapping course along
+# the slant, not the closest horizontal row. Fade the loop into the next.
+plain_side = fract(plain_wale)-.5
+plain_leg = abs(plain_side)-.247
+plain_arc = fract(plain_course+1.64*plain_leg+.5)-.5
+plain_toe = plain_leg-.043*plain_arc*plain_arc
+plain_profile = 1-plain_toe*plain_toe*11.5-plain_arc*plain_arc*3.64
+plain_loop = sqrt(max(0,plain_profile))+.32*(1-smoothstep(abs(plain_side),.27,.5))
+# Tangent/normal coordinates of the yarn, mirrored between legs.
+plain_axis = plain_arc-2.10*plain_leg
+plain_cross = (.36*plain_leg+.37*plain_arc)*(2*smoothstep(plain_side,-.04,.04)-1)
+plain_twist = fract(1.67*plain_axis+2.22*plain_cross+.27*tension+.72*plain_cross*plain_cross)-.5
+plain_ply = sqrt(max(0,1-4*plain_twist*plain_twist))-.77
+plain_filaments = sample(combed,plain_cross+.154*plain_axis+.035*tension+.011*plain_ply,plain_axis*.19)-.5
+plain_thread = plain_loop*(.028*plain_ply+.044*plain_filaments)
+
+# Reverse stockinette bumps turn outwards into each recessed lane.
+gutter = abs(fract((horizontal-3.4)/12+.5)*12-6)-3.43
+# Pulled longer at a crossing; the course fans into the displaced wale.
+reach = 1-smoothstep(abs(z),.1,1.92)
+purl_span = gutter/(1+.79*reach)
+purl_row = vertical+(.24+.42*reach)*purl_span+.56*purl_span*purl_span+.42*tension
+purl_arc = fract(purl_row+.5)-.5
+purl_return = fract(purl_row)-.5
+purl = sqrt(max(0,1-purl_arc*purl_arc*8.7-purl_span*purl_span*1.22))
+return_loop = sqrt(max(0,1-purl_return*purl_return*16-(gutter+.34)*(gutter+.34)*2.4))
+purl_ply = abs(fract(2.1*gutter+2.4*purl_arc)-.5)
+# The linking loops ride up both banks.
+bed = .126+.105*smoothstep(abs(gutter),.07,.73)
+reverse = bed+max((.122+.048*purl_ply+.052*tension)*purl,.076*return_loop)
+
+# Combine relief only after knitting each strip independently.
+slub = .076+.036*tension
+face_loft = blend(.076*face_loop,slub*face_loop,$unevenness)
+tuck_loft = blend(.076*tuck_loop,slub*tuck_loop,$unevenness)
+plain_loft = blend(.076*plain_loop,slub*plain_loop,$unevenness)
+over = max(foundation-.055,front)+(face_loft*(1-.165*lift)+face_thread)*(1-smoothstep(abs(front_x),1.41,1.65))
+under = max(foundation-.055,back)+(tuck_loft+tuck_thread)*(1-smoothstep(abs(back_x),1.41,1.65))
+panel = stock+(plain_loft+plain_thread)*rib_roll
+jersey = max(reverse,panel,over,under)
+
+# Select dyed fibres in the same order as the height envelopes.
+rib_fibre = blend(sample(combed,purl_arc+.14*gutter,gutter*.25)-.5,plain_filaments,smoothstep(panel-reverse,-.025,.025))
+cord_fibre = blend(tuck_filaments,face_filaments,smoothstep(over-under,-.028,.028))
+fibre = blend(rib_fibre,cord_fibre,smoothstep(max(under,over)-max(panel,reverse),-.025,.025))
+
+# Worsted strands with scattered flyaway ends. The loose fibres are
+# separate from the plies so they lie across the gaps.
+combed = fractal(315,19,8,octaves=3,roughness=.69)
+whisker = bezier("M.09 .41C.31 .61 .45 .36 .64 .45C.75 .49 .82 .58 .93 .55")
+tuft = 1-smoothstep(stroke(whisker,.024,end=.12),-.01,.011)
+spray = scatter_layout(275,47000,.007,.02,360)
+flyaways = splatter(spray,0,tuft,blend=max,vary=.66)
+down = fractal(155,493,481,octaves=3,roughness=.73)-.5
+nap = .006*flyaways+.018*down
+spun = blur(jersey,.00065)
+out height = blend(spun,spun+nap,$fuzz)
+# Wool softens the specular normal without reducing the silhouette.
+full_normal = normal(height,$surface.scale,filter=sobel,aspect=$surface.aspect)
+out normal = normal_mix(normal(0,1),full_normal,.335)
+cavity = occlusion(height,.042,$surface.scale,aspect=$surface.aspect)
+# Extra sky occlusion inside the narrow knuckle and between the banks.
+shoulder = 1-smoothstep(abs(front_x),1.52,2.57)
+underpass = shoulder*lift*(1-smoothstep(over-under,-.15,.066))*pad
+ditch = (1-smoothstep(abs(gutter),.11,.61))*(1-smoothstep(jersey,.21,.36))
+out ao = power(cavity,2.43)*(1-.41*underpass)*(1-.123*ditch)
+# Dye and fibre variation only. Neither lighting nor cavity is in dye.
+heather = fractal(511,82,88,octaves=4,roughness=.73)-.5
+dye = blend(yarn_color,rgb(0,0,0),.04+.082*heather+.055*tension+.075*down+.165*fibre)
+out base_color = blend(dye,blend(dye,rgb(1,1,1),flyaways*.22),$fuzz)
+wool = .846+.08*heather+.105*down+.074*fibre
+out roughness = blend(wool,wool+.05*flyaways,$fuzz)
+out metallic = 0
