@@ -87,6 +87,15 @@ impl PathData {
             self.lengths.push(self.lengths[last] + length);
         }
     }
+    /// Whether it comes back to its start, on itself or whole tiles away.
+    pub(crate) fn returns(&self) -> bool {
+        let last = self.vertices[self.vertices.len() - 1];
+        let way = sub(last, self.vertices[0]);
+        self.closed || way.iter().all(|x| (x - x.round()).abs() < 1e-6)
+    }
+    pub(crate) fn length(&self) -> f64 {
+        self.lengths[self.lengths.len() - 1]
+    }
     /// Position and unit tangent at a fraction of total arc length. A corner belongs to
     /// its outgoing segment; the tolerance keeps rounding error from choosing sides.
     pub(crate) fn at(&self, fraction: f64) -> (Point, Point) {
@@ -137,6 +146,23 @@ impl PathData {
             }),
         )
     }
+    /// The same with a width that changes evenly from the start to the end.
+    fn tapered(&self, width: f32, ends: [f32; 2], w: u32, h: u32) -> Result<Field, Error> {
+        let [a, b] = ends.map(|end| f64::from(width) * 0.5 * f64::from(end));
+        let total = self.length();
+        // A wider part farther away can be nearer than the closest line.
+        let slack = (b - a).abs();
+        let at = self.raster_within(slack, w, h, move |segments, p| {
+            let edges = segments.iter().map(|segment| {
+                let (squared, t) = segment.project(p);
+                let i = segment.index;
+                let arc = self.lengths[i] + t * (self.lengths[i + 1] - self.lengths[i]);
+                squared.sqrt() - (a + (b - a) * arc / total)
+            });
+            edges.fold(f64::INFINITY, f64::min) as f32
+        });
+        Field::generate(w, h, at)
+    }
 
     fn mapped<T: Default>(
         &self,
@@ -181,6 +207,17 @@ impl PathData {
         h: u32,
         shade: impl Fn(&[Segment], Point) -> T,
     ) -> impl FnMut(usize) -> T {
+        self.raster_within(0., w, h, shade)
+    }
+
+    /// `slack` keeps segments that are this much farther away than the nearest one.
+    fn raster_within<T>(
+        &self,
+        slack: f64,
+        w: u32,
+        h: u32,
+        shade: impl Fn(&[Segment], Point) -> T,
+    ) -> impl FnMut(usize) -> T {
         const BLOCK: usize = 16;
         let (fw, fh) = (f64::from(w), f64::from(h));
         let segments = self.periodic_segments();
@@ -197,7 +234,7 @@ impl PathData {
                 }
                 let half_block = BLOCK as f64 * 0.5;
                 let center = [(x as f64 + half_block) / fw, (y as f64 + half_block) / fh];
-                let limit = nearest(&segments, center) + 2. * radius + 1e-9;
+                let limit = nearest(&segments, center) + 2. * radius + 1e-9 + slack;
                 near[column].clear();
                 near[column].extend(
                     segments
@@ -293,7 +330,14 @@ pub(crate) fn evaluate(node: &Node, w: u32, h: u32, run: &Run) -> Result<Value, 
                 )?)
             }
         }
-        Node::Stroke { path, width } => Value::Gray(run.path(path).stroke(*width, w, h)?),
+        Node::Stroke { path, width, ends } => {
+            let path = run.path(path);
+            Value::Gray(if *ends == [1.; 2] {
+                path.stroke(*width, w, h)?
+            } else {
+                path.tapered(*width, *ends, w, h)?
+            })
+        }
         _ => unreachable!("not a path operation"),
     })
 }

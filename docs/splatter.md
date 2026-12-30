@@ -112,7 +112,7 @@ height = splatter(bricks,0,brick.height,brick.mask,resample=area)
 
 ## Layouts along a curve
 
-`curve_layout(path,seed,count,min,max,align=1)` produces the same kind of layout from a [path](path.md), evenly spaced by arc length instead of random. Everything above about `splatter` (backgrounds, masks, 2–16 variants, ordering, wrapping, aliasing) applies unchanged. It has no density or random rotation of its own (add [steps](#change-a-layout) for those); size and variant use the same random lanes as `scatter_layout`, and the same `count * max² <= 64` budget applies.
+`curve_layout(path,seed,count,min,max,align=1)` produces the same kind of layout from a [path](path.md), evenly spaced by arc length instead of random. Everything above about `splatter` (backgrounds, masks, 2–16 variants, ordering, wrapping, aliasing) applies unchanged. It has no density of its own (add [steps](#change-a-layout) for that), and [settings](path.md#spacing-size-and-spread-along-a-path) for distance, size, offset and random turns; size and variant use the same random lanes as `scatter_layout`, and the same `count * max² <= 64` budget applies.
 
 ## Forest floor
 

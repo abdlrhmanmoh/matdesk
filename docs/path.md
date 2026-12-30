@@ -61,6 +61,29 @@ Paths themselves never wrap; `stroke`, `curve_map` and `splatter` do. Moving eve
 
 For a strand that repeats across the tile, use an open path whose ends are exactly one tile apart, such as `0,.88` and `1,.88`, with matching end slopes. When scattering on such a path, its two end stamps land on the same spot. To avoid that, end the path one stamp spacing early.
 
+## Curves with handles and from files
+
+- `bezier("M.1 .7C.2 .2 .4 .2 .5 .5S.8 .8 .9 .3")` takes the path data of SVG in tile coordinates: `C` gives two handles and a point, `S` continues smoothly, `Z` closes. One curve per call, within -1 to 2.
+- `svg_path("logo.svg",3)` takes the third curve of a drawing. See [drawings](drawing.md#drawings).
+- `fill(path)` is white inside, also for paths that cross the border.
+
+## Spacing, size and spread along a path
+
+`curve_layout` takes these settings by name. Without them layouts stay as they were.
+
+|Setting|Effect|
+|---|---|
+|`step=.05`|a stamp every .05 tiles instead of a fixed number; `count` is then the most. Loops, and paths that end whole tiles from their start, stretch the step a little to close evenly|
+|`from=.2,to=.8`|only this part of the path|
+|`scale_start=1,scale_end=.2`|size changes evenly along the way|
+|`side=.04`|a row beside the path, to the right of its direction; negative is left|
+|`random_side=.03`|each stamp up to this far to either side|
+|`random_turn=25`|each stamp turned by up to 25 degrees either way, from the path or from upright|
+
+Everything that changes a layout works after it: `stamp_size` with a map for any other course of the size, `stamp_move`, `stamp_turn`, `stamp_keep`.
+
+`stroke(path,width,start=1,end=0)` narrows a line to a point, for roots, cracks and hairs.
+
 ## Types, caching and errors
 
 - Paths can be aliased, passed to subgraphs as `name:path` and exported with `out`. They are not implicitly converted: transforms, blurs and arithmetic reject them. See [subgraphs](subgraphs.md).
@@ -75,4 +98,4 @@ cargo run --release -- examples/curve_scatter.matdesk --view tiled 512 target/cu
 cargo run -- --nodes path
 ```
 
-Deferred: Bézier or SVG input, variable-width strokes and ribbons, path booleans, stamp jitter and offsets, and nearest or bicubic sampling inside `splatter`.
+Deferred: ribbons of changing width and path booleans.
