@@ -11,6 +11,12 @@ impl Regions {
         })
     }
 
+    /// One value per region, looked up by its identity.
+    pub(crate) fn paint_keys(&self, value: impl Fn(u64) -> f32) -> Result<Field, Error> {
+        let values: Vec<_> = self.keys.iter().map(|&key| value(key)).collect();
+        self.paint(|k| values[k])
+    }
+
     pub(crate) fn area(&self) -> Result<Field, Error> {
         let mut sizes = vec![0u32; self.count()];
         for &label in &self.labels {

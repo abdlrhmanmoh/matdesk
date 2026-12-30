@@ -69,6 +69,103 @@ pub enum StampBlend {
     Max,
     /// Values add up.
     Add,
+    /// The lower value wins: dents and holes that cut into each other.
+    Min,
+    /// Values are taken away.
+    Subtract,
+}
+
+/// What a series of stamps is ordered or chosen by.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StampOrder {
+    Random,
+    Order,
+    Column,
+    Row,
+    Map,
+    Reverse,
+    Size,
+}
+
+/// Where a map must be high for a stamp to stay.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StampTest {
+    Center,
+    /// Everywhere under the stamp.
+    Inside,
+    /// Anywhere under the stamp.
+    Touching,
+}
+
+/// A number that every stamp has.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StampValue {
+    Order,
+    Column,
+    Row,
+    X,
+    Y,
+    Size,
+    Turn,
+    Level,
+    Variant,
+}
+
+/// One change to every stamp of a layout. Pairs are sideways and down; lengths count in
+/// cells of a grid, or in tiles on other layouts.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum LayoutChange {
+    Move {
+        shift: [f32; 2],
+        /// Odd rows sideways and odd columns down.
+        stagger: [f32; 2],
+        /// Full range of a random move per stamp.
+        jitter: [f32; 2],
+        /// The same, shared by a whole row or column.
+        slide: [f32; 2],
+        /// Move where the map is 1, towards `degrees`.
+        distance: f32,
+        degrees: f32,
+        /// Move down the slope map.
+        descend: f32,
+    },
+    Size {
+        scale: [f32; 2],
+        /// Share taken away at random, from both sides alike.
+        random: f32,
+        /// The same for width and height on their own.
+        random_axis: [f32; 2],
+        /// What the map scales: 0 both, 1 width, 2 height.
+        axis: u8,
+        /// Give up the shape of the cell.
+        square: bool,
+    },
+    Turn {
+        degrees: f32,
+        random: f32,
+        /// Random turns are multiples of this, if not zero.
+        step: f32,
+        /// Turn where the map is 1.
+        map_degrees: f32,
+        /// Share of stamps mirrored left to right and top to bottom.
+        flip: [f32; 2],
+    },
+    Keep {
+        above: f32,
+        /// Share removed at random.
+        random: f32,
+        test: StampTest,
+    },
+    /// Which variant each stamp shows.
+    Pick { by: StampOrder, count: u32 },
+    /// What lies on top.
+    Order { by: StampOrder },
+    /// Brightness, or height, of the pattern.
+    Level {
+        level: f32,
+        random: f32,
+        by: Option<StampValue>,
+    },
 }
 
 /// Scalar, linear color or tangent normal fields. Constants broadcast across the run domain;
@@ -132,6 +229,38 @@ pub enum Node {
         max: f32,
         degrees: f32,
         density: Option<String>,
+    },
+    /// Rings of stamps around the middle of the tile. Radii and size in tiles.
+    RingLayout {
+        rings: u32,
+        count: u32,
+        size: f32,
+        radius: [f32; 2],
+        /// 0 puts `count` on every ring, 1 as many as fit its length.
+        even: f32,
+        stagger: f32,
+        /// 1 joins the rings into one spiral.
+        spiral: f32,
+        /// Degrees from the first ring to one past the last.
+        twist: f32,
+        start: f32,
+        arc: f32,
+        upright: bool,
+        seed: u64,
+    },
+    AdjustLayout {
+        layout: String,
+        map: Option<String>,
+        /// Height map that stamps move or turn along.
+        slope: Option<String>,
+        seed: u64,
+        change: LayoutChange,
+    },
+    /// A number of each stamp, painted on the pieces of the same layout.
+    ReadStamps {
+        layout: String,
+        pieces: String,
+        what: StampValue,
     },
     Splatter {
         layout: String,
@@ -611,6 +740,19 @@ macro_rules! visit_inputs {
                 if let Some(density) = density {
                     visit(density);
                 }
+            }
+            Node::RingLayout { .. } => {}
+            Node::AdjustLayout {
+                layout, map, slope, ..
+            } => {
+                visit(layout);
+                for key in [map, slope].into_iter().flatten() {
+                    visit(key);
+                }
+            }
+            Node::ReadStamps { layout, pieces, .. } => {
+                visit(layout);
+                visit(pieces);
             }
             Node::Splatter {
                 layout,

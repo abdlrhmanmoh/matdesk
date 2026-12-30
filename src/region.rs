@@ -141,6 +141,11 @@ pub(crate) fn evaluate(node: &Node, run: &Run) -> Result<Field, Error> {
     let gray = |key: &str| run.get(key).unwrap();
     match node {
         Node::RegionRandom { input, seed } => region(input).shade(*seed),
+        Node::ReadStamps {
+            layout,
+            pieces,
+            what,
+        } => crate::scatter::read(run.layout(layout), region(pieces), *what),
         Node::RegionArea { input } => region(input).area(),
         Node::RegionStat {
             input,
