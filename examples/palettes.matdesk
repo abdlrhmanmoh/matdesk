@@ -1,0 +1,11 @@
+# Inspect endpoints, the middle swatch and both interpolation modes.
+matdesk 1
+graph Swatches(pivot=.5)
+import "materials/palette.matdesk"
+shadow = srgb(68,38,24)
+middle = srgb(167,108,57)
+light = srgb(233,199,142)
+ramp = u()
+out linear = ramp | @Palette(shadow=shadow,middle=middle,light=light,pivot=$pivot)
+out eased = ramp | @Palette(shadow=shadow,middle=middle,light=light,pivot=$pivot,ease=1)
+out comparison = blend(linear,eased,floor(v()*2))

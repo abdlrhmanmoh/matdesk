@@ -1,0 +1,8 @@
+# Three linear color sockets. Keep the stop positions fixed while easing each interval.
+matdesk 1
+graph Palette(input:gray, shadow:color, middle:color, light:color, pivot=.5, ease=0)
+x = clamp(input,0,1)
+low = smoothstep(x,0,$pivot)*$pivot
+high = smoothstep(x,$pivot,1)*(1-$pivot)
+t = blend(x,low+high,$ease)
+out color = gradient_stops(t,0,shadow,$pivot,middle,1,light)

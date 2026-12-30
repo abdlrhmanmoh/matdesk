@@ -1,4 +1,38 @@
-use matdesk::Session;
+use matdesk::{Session, srgb_to_linear};
+
+#[test]
+fn palette_decodes_once_and_preserves_stops_for_both_interpolations() {
+    let mut s = Session::default();
+    s.load("examples/palettes.matdesk").unwrap();
+    let stops = [[68, 38, 24], [167, 108, 57], [233, 199, 142]]
+        .map(|rgb| rgb.map(|v| srgb_to_linear(v as f32 / 255.)));
+    for (value, slot) in [(0., 0), (0.5, 1), (1., 2)] {
+        s.apply(&format!("ramp={value}")).unwrap();
+        let run = s.evaluate_outputs(&["linear", "eased"], 17, 9).unwrap();
+        for key in ["linear", "eased"] {
+            assert_eq!(run.color(key).unwrap().pixels()[0], stops[slot]);
+        }
+    }
+    for (value, lo, linear, eased) in [
+        (0.125, 0, 0.25, 0.15625),
+        (0.25, 0, 0.5, 0.5),
+        (0.75, 1, 0.5, 0.5),
+    ] {
+        s.apply(&format!("ramp={value}")).unwrap();
+        let run = s.evaluate_outputs(&["linear", "eased"], 7, 3).unwrap();
+        for (key, t) in [("linear", linear), ("eased", eased)] {
+            let rgb = run.color(key).unwrap().pixels()[0];
+            for (i, v) in rgb.iter().enumerate() {
+                let expected = stops[lo][i] * (1. - t) + stops[lo + 1][i] * t;
+                assert!((v - expected).abs() < 1e-6);
+            }
+        }
+    }
+    assert!(
+        s.load_with_parameters("examples/palettes.matdesk", &[("pivot".into(), "1".into())])
+            .is_err()
+    );
+}
 
 #[test]
 fn channel_levels_are_neutral_and_a_red_edit_reuses_relief() {

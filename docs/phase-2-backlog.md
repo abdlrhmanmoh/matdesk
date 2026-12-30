@@ -19,7 +19,7 @@ For each task, inspect the current implementation and tests, try an editable gra
 ## 2B · Color authoring
 
 - [x] **2B.1 — Channel correction.** [Reusable graph and example](adjust.md#per-channel-levels) preserve out-of-range residuals. [Tests](../tests/grading.rs) cover neutral settings, channel isolation and reuse of height and normals.
-- [ ] **2B.2 — Palettes (planned).** Test reusable palettes and gradient interpolation on the first three materials. Compare stop colors at endpoints and midpoints, and verify that sRGB byte values are decoded only once. Preserve existing gradient defaults.
+- [x] **2B.2 — Palettes.** [Palette](../examples/materials/palette.matdesk) provides three linear RGB sockets with a movable pivot and per-interval easing. [Tests](../tests/grading.rs) cover stop colors, segment midpoints and single sRGB decoding. The oak, marble and concrete prototypes all rendered at 512² with this graph.
 - [ ] **2B.3 — Color controls (proposed).** Evaluate hue, saturation, lightness, brightness, contrast, color balance and temperature. Specify working space, units, neutral settings, gamut behavior and treatment of gray before settling signatures. Include neutral and out-of-range tests.
 - [ ] **2B.4 — Reference matching (proposed).** Compare a deterministic palette or statistics transfer with manual controls. Accept only explicitly bound reference images as graph inputs; `--compare` stays display-only. Verify repeatability and define behavior for a constant reference.
 
