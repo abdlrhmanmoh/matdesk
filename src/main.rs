@@ -22,6 +22,7 @@ const HELP: &str = "Usage: matdesk [OPTIONS] COMMAND
   FILE --interface [--json]        Show graph inputs, parameters and outputs
   FILE [--data] NODE WIDTH HEIGHT OUTPUT.png
   FILE --pbr WIDTH HEIGHT DIR
+  FILE --steps SIZE [OUTPUT.png] [--json]  Show and check every step
   FILE --view VIEW WIDTH [HEIGHT] OUTPUT.png [YAW PITCH ZOOM]
     VIEW: sphere, cube, plane, tiled or quad; omit camera for quad
 
@@ -255,6 +256,7 @@ fn inspect(file: &str, args: &[String], opts: &Options, workspace: &mut Workspac
     let session = load(file, opts, workspace, Some(path))?;
     let maps = session.maps();
     let run = session.evaluate_outputs(&maps, dims[0], dims[1])?;
+    warn(&run, opts);
     let mat = Material::new(&run)?;
     let start = std::time::Instant::now();
     let pixels = mat.render_rect(view, dims, camera)?;
@@ -265,6 +267,42 @@ fn inspect(file: &str, args: &[String], opts: &Options, workspace: &mut Workspac
     })?;
     println!("{name} {w}x{h} -> {path} (render {elapsed:.2?})");
     Ok(())
+}
+fn steps(file: &str, args: &[String], opts: &Options, workspace: &mut Workspace) -> Result<()> {
+    const USAGE: &str = "usage: matdesk FILE --steps SIZE [OUTPUT.png] [--json]";
+    let json = args.last().is_some_and(|s| s == "--json");
+    let (size, path) = match &args[..args.len() - usize::from(json)] {
+        [size] => (size, None),
+        [size, path] if !path.starts_with("--") => (size, Some(path.as_str())),
+        _ => return Err(USAGE.into()),
+    };
+    if opts.compare.is_some() || (opts.watch && path.is_none()) {
+        return Err("expected a PNG render".into());
+    }
+    let size: u32 = size.parse().map_err(|_| USAGE)?;
+    if !(32..=1024).contains(&size) {
+        return Err("steps are 32..=1024 texels wide".into());
+    }
+    let steps = load(file, opts, workspace, path)?.steps(size, size)?;
+    if let Some(path) = path {
+        let sheet = steps.sheet().ok_or("no step has a picture")?;
+        iteration::publish(path, opts, |p| write(p, sheet))?;
+    }
+    if json {
+        println!("{}", steps.to_json());
+    } else {
+        print!("{steps}");
+    }
+    Ok(())
+}
+/// Successful renders that are probably not what was meant go to stderr.
+fn warn(run: &Run, opts: &Options) {
+    for warning in run.warnings() {
+        match opts.error_format {
+            ErrorFormat::Text => eprintln!("matdesk: warning: {warning}"),
+            ErrorFormat::Json => eprintln!("{{\"warning\":{}}}", warning.to_json()),
+        }
+    }
 }
 fn export(run: &Run, manifest: &str, dir: &Path) -> Result<()> {
     let material = usage(export::Material::new(run))?;
@@ -343,6 +381,11 @@ fn render(args: &[String], opts: &Options, workspace: &mut Workspace) -> Result<
         return Ok(());
     }
     if let [file, flag, rest @ ..] = args
+        && flag == "--steps"
+    {
+        return steps(file, rest, opts, workspace);
+    }
+    if let [file, flag, rest @ ..] = args
         && flag == "--view"
     {
         return inspect(file, rest, opts, workspace);
@@ -370,9 +413,11 @@ fn render(args: &[String], opts: &Options, workspace: &mut Workspace) -> Result<
     if target == "--pbr" {
         let (maps, manifest) = (session.maps(), session.manifest(w, h));
         let run = session.evaluate_outputs(&maps, w, h)?;
+        warn(&run, opts);
         export(&run, &manifest, Path::new(path))?
     } else {
         let run = session.evaluate_outputs(&[target], w, h)?;
+        warn(&run, opts);
         iteration::publish(path, opts, |p| {
             let image = if linear {
                 export::data(&run, target).map_err(|_| DATA_KIND)?
