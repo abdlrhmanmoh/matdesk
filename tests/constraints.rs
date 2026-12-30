@@ -49,6 +49,7 @@ fn inspect_exposes_numeric_ranges_and_rules() {
                 .inputs
                 .iter()
                 .chain(&entry.repeat)
+                .chain(&entry.options)
                 .find(|input| input.name == name)
                 .unwrap();
             assert!(
