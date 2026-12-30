@@ -1,0 +1,68 @@
+matdesk 1
+graph WoolBlanket(
+  cream: color = srgb(241,226,199) "Undyed fleece",
+  rust: color = srgb(162,57,32) "Madder red",
+  pine: color = srgb(24,67,49) "Forest green",
+  loft: number 0..1 = .65 "Brushed nap"
+)
+surface(width=.4,height=.4,depth=.0032)
+
+# 144 ends and picks, two over / two under. Same wandering coordinates
+# carry the dye boundaries and the yarn so the bands travel with the weft.
+loom = @Cloth(seed=77,repeats=36,over=2,under=2,step=1,slub=.74,fuzz=.72)
+dx = (fractal(15,7,5)-.5)*.012 + (fractal(11,84,20)-.5)*.005 + (fractal(17,185)-.5)*.0019
+dy = (fractal(35,5,6)-.5)*.012 + (fractal(30,18,80)-.5)*.005 + (fractal(18,192)-.5)*.0019
+warp_top = warp(loom.warp,dx,dy,1)
+yarn = warp(loom.height,dx,dy,1)
+twist = warp(loom.tone,dx,dy,1)
+# Slanted plies; integer shears wrap both axes without a seam.
+cross_ply = sample(fractal(21,69,274,octaves=3),u(),2*(v()+dy)-(u()+dx))
+long_ply = sample(fractal(22,272,65,octaves=3),2*(u()+dx)+(v()+dy),v())
+sliver = blend(cross_ply,long_ply,blur(warp_top,.00072))
+slub = blend(fractal(12,9,136),fractal(10,145,11),warp_top)
+loose = fractal(86,420,octaves=3,roughness=.77)
+heather = fractal(74,45,octaves=5,roughness=.68)
+body = fractal(97,7,octaves=5,roughness=.59)
+
+# Scattered, tapered curls of raised wool
+hook = bezier("M.08 .49 C.37 .27 .46 .74 .68 .54 S.95 .62 .82 .68")
+fly = 1-smoothstep(stroke(hook,.021,start=.25,end=0),-.002,.009)
+wisp = bezier("M.07 .42 C.29 .54 .32 .38 .52 .49 Q.68 .62 .94 .54")
+tip = 1-smoothstep(stroke(wisp,.024,start=0,end=.82),-.004,.009)
+hairs = splatter(scatter_layout(7,62000,.008,.031,360),0,fly,fly,tip,tip,blend=max,vary=.43,resample=area)
+nap = warp(hairs,heather-.5,sliver-.5,.0012)
+# Local matting: the raised pile softens the trenches between picks.
+tufts = smoothstep(heather*.6+loose*.25+sliver*.15,.33,.71)
+felt = clamp(.33 + tufts*.62 + (body-.5)*.21,0,1)
+
+# Distance in picks to the middle of each panel. Broad bars, a pair of
+# fine guard lines and an outer line of the opposite dye.
+pick = fract(v()+dy+(loose-.5)*.003)*144
+red_d = abs(pick-36)
+green_d = abs(pick-108)
+red = max(1-smoothstep(red_d,9.6,10.4),histogram_band(red_d,12.4,13.6,.8),histogram_band(green_d,17.4,18.6,.8))
+green = max(1-smoothstep(green_d,9.6,10.4),histogram_band(green_d,12.4,13.6,.8),histogram_band(red_d,17.4,18.6,.8))
+red_pick = blend(red,blur(red,.004),warp_top*.65)
+green_pick = blend(green,blur(green,.004),warp_top*.65)
+
+# A padded bed beneath the woven surface
+pad = .46 + (body-.5)*.34 + (heather-.5)*.17 + (slub-.5)*.18
+crown = blend(yarn,blur(yarn,.00148),.22+felt*.58)
+bed = blur(pad + (crown-.58)*.485,.00062)
+out height = bed + (sliver-.5)*.091 + (loose-.5)*.058 + (nap*.102+tufts*.048)*$loft
+out normal = normal(height,$surface.scale,filter=sobel)
+out ao = occlusion(height,.015,$surface.scale)
+dye = blend(blend(cream,rust,red_pick),pine,green_pick)
+# Slightly different dye uptake in each length of yarn
+end_tone = random(fract(u()+dx)*144,0,51)
+pick_tone = random(0,pick,20)
+batch = blend(pick_tone,end_tone,warp_top)
+shade = clamp(.845+(twist-.5)*.32+(slub-.5)*.34+(sliver-.5)*.36+(heather-.5)*.23+(loose-.5)*.25+(batch-.5)*.121+(crown-.66)*.26,.25,1)
+spun = blend_mode(dye,rgb(.09,.055,.03),1-shade,multiply)
+lint = smoothstep(sliver*.55+loose*.45,.56,.78)
+thread = blend(spun,cream,(.012+slub*.036+batch*.039)*blur(warp_top,.00042))
+# The fine raised ends are mostly the local dye; some catch pale light.
+halo = blend(dye,cream,.2+tufts*.28)
+out base_color = blend(thread,halo,clamp(nap*.68 + lint*.26 + tufts*.053,0,1)*$loft)
+out roughness = .81 + (heather-.5)*.16 + (loose-.5)*.14 + nap*.05
+out metallic = 0

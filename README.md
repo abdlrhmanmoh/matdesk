@@ -4,6 +4,7 @@
 <h1 align="center">Matdesk</h1>
 <p align="center"><strong>Materials written as text, baked into seamless PBR maps.<br>Made for AI agents to use, readable for people.</strong></p>
 <p align="center">
+  <a href="#made-by-an-agent">Made by an agent</a> ·
   <a href="#try-it">Try it</a> ·
   <a href="#connect-an-agent">Connect an agent</a> ·
   <a href="#what-is-in-it">What is in it</a> ·
@@ -33,6 +34,84 @@
 Matdesk is a command-line tool, a Rust library and a small server for AI agents. A material is a text file: each line is one step, and steps feed each other like nodes in a graph. Matdesk runs it on the CPU and writes tiling texture maps. There is no editor window, and none is planned. The agent writes the graph, looks at the picture, fixes it and exports.
 
 The spheres on this page come from Matdesk's own preview renderer, rendered larger and scaled down. Click one above to see its graph.
+
+## Made by an agent
+
+An agent made these five materials through Matdesk's MCP server, one prompt each. All five are shown, and the graphs are exactly as it left them.
+
+<table>
+  <tr>
+    <td align="center" width="50%" rowspan="2"><a href="examples/agent/brass_hatch.matdesk"><img src="docs/images/agent_brass_hatch.jpg" alt="Brass hatch on a sphere"></a><br><sub>Brass hatch</sub></td>
+    <td align="center" width="25%"><a href="examples/agent/walnut_parquet.matdesk"><img src="docs/images/agent_walnut_parquet.jpg" alt="Walnut parquet on a sphere"></a><br><sub>Walnut parquet</sub></td>
+    <td align="center" width="25%"><a href="examples/agent/sandstone_wall.matdesk"><img src="docs/images/agent_sandstone_wall.jpg" alt="Sandstone wall on a sphere"></a><br><sub>Sandstone wall</sub></td>
+  </tr>
+  <tr>
+    <td align="center" width="25%"><a href="examples/agent/wool_blanket.matdesk"><img src="docs/images/agent_wool_blanket.jpg" alt="Wool blanket on a sphere"></a><br><sub>Wool blanket</sub></td>
+    <td align="center" width="25%"><a href="examples/agent/arabic_sign.matdesk"><img src="docs/images/agent_arabic_sign.jpg" alt="Arabic street sign on a sphere"></a><br><sub>Arabic street sign</sub></td>
+  </tr>
+</table>
+
+| Material | Minutes | Versions | Started from |
+| --- | --- | --- | --- |
+| [Brass hatch](examples/agent/brass_hatch.matdesk) | 5.9 | 4 | New graph, with the ready graphs TreadPlate, Grime, CavityDirt, Scratches and Smudges |
+| [Walnut parquet](examples/agent/walnut_parquet.matdesk) | 12.8 | 6, one of them refused | The complete material `oak_floor`, adapted, with WoodGrain and Smudges |
+| [Sandstone wall](examples/agent/sandstone_wall.matdesk) | 8.1 | 4 | New graph on Courses, after reading `limestone_paving` |
+| [Wool blanket](examples/agent/wool_blanket.matdesk) | 8.7 | 4 | New graph on Cloth |
+| [Arabic street sign](examples/agent/arabic_sign.matdesk) | 7.8 | 4 | New graph with Scratches and Grime, and the rust runs of `rusting_paint`, adapted |
+
+**Model:** Astra 6.3. **Thinking level:** High. The same for all five.
+
+Minutes run from the first call to Matdesk to the last step, by the computer's clock, checks and export included. The brass was made alone. The other four were made in parallel, so their times overlap. Versions count every graph the agent sent, refused ones too.
+
+<details>
+<summary>The prompts</summary>
+
+**Brass hatch**
+
+> Use the matdesk MCP server to make a seamless material called brass_hatch: an old brass deck plate from a ship, worn bright where people step, dark brown and slightly green in the hollows, with fine scratches. The tile is 0.5 m wide.
+
+**Walnut parquet**
+
+> Use the matdesk MCP server to make a seamless material called walnut_parquet: a herringbone floor of dark walnut, satin varnish, small differences in tone from block to block, thin dark joints and a few dull walking marks in the varnish. The tile is 1.2 m wide.
+
+**Sandstone wall**
+
+> Use the matdesk MCP server to make a seamless material called sandstone_wall: a wall of large, hand-cut yellow sandstone blocks in straight courses of different lengths, chipped corners, fine layers in the stone, sandy mortar set back from the face and a little dark weathering under the ledges. The tile is 2 m wide.
+
+**Wool blanket**
+
+> Use the matdesk MCP server to make a seamless material called wool_blanket: a thick woven wool blanket in cream with rust red and dark green stripes, visible yarn, soft fuzz and slightly uneven threads. The stripes must meet at the edges of the tile. The tile is 0.4 m wide.
+
+**Arabic street sign**
+
+> Use the matdesk MCP server to make a seamless material called arabic_sign: an old blue enamel street sign with the words شارع النيل in white, a thin white border, chipped enamel with rust showing at the chips and short rust runs below them. The enamel is glossy. The tile is 0.6 m wide and holds the sign once.
+
+Each prompt went on with the same instructions, with the material's name in place of NAME:
+
+```text
+Work until you would show it to someone, checking it with look on the sphere, tiled and up close. Fix every warning.
+Keep an honest log. Read the computer's clock for the start time before your first matdesk call and for the end time after the last one. Count every version of the graph that you saved, failed attempts included.
+When finished: export the maps at 2048 for blender. Then make the folder readme/NAME in the matdesk materials folder, copy the final graph into it as NAME.matdesk, and render the sphere there with the same matdesk program that your MCP server is set to run (look up its path in your MCP config and put it in place of MATDESK):
+MATDESK NAME.matdesk --view sphere 1440 render.png
+Write log.txt beside it with: this whole prompt, start time, end time, minutes, number of versions, which ready graphs or materials you started from, and what you think is still weak. Do not guess: write "unknown" for anything you did not measure. Leave two empty lines for me: "model:" and "thinking level:".
+```
+
+For the sign, the picture was also turned so that the words face the viewer, with `90 0 1` at the end of the command.
+
+</details>
+
+<details>
+<summary>What the agent still found weak</summary>
+
+- **Brass hatch:** the same dark patches and screw angles come back on every plate, and some raised treads look too evenly polished.
+- **Walnut parquet:** the warmer blocks repeat visibly over a large floor, and the walking marks are easy to miss in soft light.
+- **Sandstone wall:** a small pale block gives away the repeat on a wide wall, and some broken corners look rounded.
+- **Wool blanket:** the fuzz is only in the maps, so no fibers stand out at the outline, and the weave is more regular than handwoven wool.
+- **Arabic street sign:** some rust runs end in similar tips, and the sphere hides the border and the screws.
+
+</details>
+
+The letters of the sign are outlines of [Noto Naskh Arabic](THIRD_PARTY.md#lettering-in-an-example), adjusted by the agent.
 
 ## A whole material
 
@@ -124,8 +203,6 @@ The agent gets four tools:
 
 It works only inside the folder you give it, never deletes anything and needs no network. [More about the server](docs/mcp.md).
 
-<!-- Agent-made examples go here, each with its prompt, time, number of versions, model and thinking level. -->
-
 ## What is in it
 
 - **121 base nodes:** noise, shapes, blending, warping, blur, distance, scattering, flood fill, wear, normal and ambient occlusion.
@@ -138,7 +215,7 @@ It works only inside the folder you give it, never deletes anything and needs no
 - **[Export presets](docs/pbr.md#files-for-an-engine):** Blender, glTF, Godot, Unreal, Unity and specular/glossiness, or your own channel packing.
 - **Checks:** warnings for empty masks, clipped maps and edges that do not meet when tiled.
 
-The same file, size and version give the same maps, however many cores do the work.
+On one computer, the same file, size and version give the same maps, however many cores do the work. Between computers a few pixels can differ by the smallest step.
 
 ## Limits
 
