@@ -180,6 +180,26 @@ pub enum Node {
         input: String,
         scale: f32,
     },
+    /// Edges and hollows about as wide as `radius`; .5 is flat.
+    Convexity {
+        input: String,
+        radius: f32,
+        scale: f32,
+        aspect: f32,
+    },
+    /// Soft contact shadow from obstacles within `radius`; 1 is open.
+    Occlusion {
+        input: String,
+        radius: f32,
+        scale: f32,
+        aspect: f32,
+    },
+    /// Bright marks dragged one way, fading over `length`.
+    Streak {
+        input: String,
+        length: f32,
+        degrees: f32,
+    },
     Noise(Noise),
     Gradient,
     Vertical,
@@ -673,6 +693,9 @@ macro_rules! visit_inputs {
             | Node::AspectRelief { input, .. }
             | Node::Ao { input, .. }
             | Node::Curvature { input, .. }
+            | Node::Convexity { input, .. }
+            | Node::Occlusion { input, .. }
+            | Node::Streak { input, .. }
             | Node::Levels { input, .. }
             | Node::Distance { input, .. }
             | Node::Bevel { input, .. }
@@ -1140,6 +1163,7 @@ impl Graph {
                 node.rgb_value(width, height, run)?
             }
             Family::Material => Value::Gray(node.material(width, height, gray)?),
+            Family::Relief => Value::Gray(node.relief(gray)?),
             Family::Organic => Value::Gray(node.organic(width, height)?),
             Family::Stone => match node {
                 Node::NearestSource { mask, source } => {

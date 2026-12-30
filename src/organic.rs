@@ -102,6 +102,16 @@ fn layer(seed: u64, [w, h]: [u32; 2], u: f64, v: f64, directions: &Directions) -
     sum
 }
 
+/// Bend the last quarter below `limit` so that peaks stay rounded instead of clipping flat.
+fn soften(x: f64, limit: f64) -> f64 {
+    let (knee, room) = (0.75 * limit, 0.25 * limit);
+    if x <= knee {
+        x
+    } else {
+        knee + room * ((x - knee) / room).tanh()
+    }
+}
+
 /// Standard deviation of one signed layer, measured over many seeds.
 const LAYER_DEVIATION: f64 = 0.198;
 
@@ -138,25 +148,28 @@ fn fractal(
         let mut sum = 0.;
         let mut carry = 1.;
         for &(seed, cycles, weight) in layers {
-            // About one in a hundred texels reaches past 1.
+            // About one in a hundred texels lies beyond 1.
             let n = layer(seed, cycles, u, v, directions) / (LAYER_DEVIATION * 2.6);
             sum += weight
                 * match style {
                     FractalStyle::Smooth => n,
                     FractalStyle::Billow => n.abs(),
                     FractalStyle::Ridged => {
-                        let crest = (1. - n.abs()).max(0.).powi(2) * carry;
+                        // Falls off without ever going flat between crests.
+                        let crest = (-3. * n.abs()).exp() * carry;
                         carry = (crest * 2.).min(1.);
                         crest
                     }
                 };
         }
-        let value = match style {
-            FractalStyle::Smooth => 0.5 + 0.44 * sum / energy,
-            FractalStyle::Billow => 1.25 * sum / total,
-            FractalStyle::Ridged => 1.1 * sum / total,
-        };
-        value.clamp(0., 1.) as f32
+        (match style {
+            FractalStyle::Smooth => {
+                let v = 0.44 * sum / energy;
+                0.5 + soften(v.abs(), 0.5).copysign(v)
+            }
+            FractalStyle::Billow => soften(1.25 * sum / total, 1.),
+            FractalStyle::Ridged => soften(1.25 * sum / total, 1.),
+        }) as f32
     })
 }
 
@@ -193,7 +206,7 @@ fn voronoi(
                     second = d;
                 }
                 if output == VoronoiOutput::Smooth {
-                    soft += (-9. * d).exp();
+                    soft += (d + 1e-12).powi(-3);
                 }
             }
         }
@@ -202,7 +215,7 @@ fn voronoi(
             VoronoiOutput::Near => near.sqrt(),
             VoronoiOutput::Second => second.sqrt(),
             VoronoiOutput::Gap => second.sqrt() - near.sqrt(),
-            VoronoiOutput::Smooth => (-soft.ln() / 9.).max(0.).sqrt(),
+            VoronoiOutput::Smooth => soft.powf(-1. / 6.),
             VoronoiOutput::Shade => shade(),
             VoronoiOutput::Facet => {
                 // The tilt reuses position bits, so it is independent of the shade.
