@@ -157,6 +157,29 @@ pub enum Node {
     },
     Noise(Noise),
     Gradient,
+    Vertical,
+    Random {
+        x: String,
+        y: String,
+        seed: u64,
+    },
+    GradientNoise {
+        seed: u64,
+        periods: [u32; 2],
+        octaves: u8,
+    },
+    Sample {
+        input: String,
+        x: String,
+        y: String,
+        resample: u8,
+    },
+    AspectNormal {
+        input: String,
+        scale: f32,
+        aspect: f32,
+        sobel: bool,
+    },
     Wave {
         cycles: [u32; 2],
         phase: f32,
@@ -463,6 +486,8 @@ macro_rules! visit_inputs {
             | Node::Constant(_)
             | Node::Rgb(_)
             | Node::Noise(_)
+            | Node::Vertical
+            | Node::GradientNoise { .. }
             | Node::Gradient
             | Node::Wave { .. }
             | Node::Cells { .. }
@@ -533,6 +558,12 @@ macro_rules! visit_inputs {
                 y: c,
                 ..
             }
+            | Node::Sample {
+                input: a,
+                x: b,
+                y: c,
+                ..
+            }
             | Node::Warp {
                 input: a,
                 x: b,
@@ -574,6 +605,7 @@ macro_rules! visit_inputs {
             | Node::Subtract(a, b)
             | Node::Add(a, b)
             | Node::Multiply(a, b)
+            | Node::Random { x: a, y: b, .. }
             | Node::Binary { a, b, .. } => {
                 visit(a);
                 visit(b);
@@ -586,6 +618,7 @@ macro_rules! visit_inputs {
             | Node::NormalEncode { input, .. }
             | Node::NormalDecode { input, .. }
             | Node::SobelNormal { input, .. }
+            | Node::AspectNormal { input, .. }
             | Node::Normal { input, .. }
             | Node::Ao { input, .. }
             | Node::Curvature { input, .. }
@@ -1043,6 +1076,8 @@ impl Graph {
             | Node::NormalCombine { .. }
             | Node::SobelNormal { .. }
             | Node::RgbChannels { .. }
+            | Node::Sample { .. }
+            | Node::AspectNormal { .. }
             | Node::Normal { .. } => unreachable!(),
             Node::Channel { input, component } => {
                 let color = run.color(input).unwrap().pixels();
@@ -1083,6 +1118,20 @@ impl Graph {
             | Node::FlowWarp { .. }
             | Node::DirectionalBlur { .. }
             | Node::DirectionalWarp { .. } => node.material(width, height, gray)?,
+            Node::Vertical => Field::generate(width, height, |i| {
+                ((i / width as usize) as f32 + 0.5) / height as f32
+            })?,
+            Node::Random { x, y, seed } => {
+                Field::pointwise(width, height, [input(x), input(y)], |[x, y]| {
+                    let index = |a: f32| a.floor() as i32 as u32 as u64;
+                    crate::field::random(*seed, index(x) << 32 | index(y))
+                })?
+            }
+            Node::GradientNoise {
+                seed,
+                periods,
+                octaves,
+            } => crate::gradient::render(width, height, *seed, *periods, *octaves)?,
             Node::Gradient => Field::generate(width, height, |i| {
                 ((i % width as usize) as f32 + 0.5) / width as f32
             })?,

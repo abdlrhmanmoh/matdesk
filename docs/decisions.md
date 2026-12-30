@@ -10,8 +10,14 @@ This file records decisions that are not already fixed by the research snapshots
 ## Cache scope
 
 - The engine cache belongs to one `Session` and lives in memory. It holds content-keyed evaluated fields and has a default budget of 512 MiB (`Session::set_cache_budget`, with zero disabling storage). Eviction is GreedyDual-Size with deterministic tie handling; see [sessions and cache](incremental.md#cache).
-- There is no disk cache, serialized cache, cross-process cache or whole-file digest. Dropping a session drops its cache. `Graph::evaluate` and `Graph::evaluate_outputs` called directly do not cache; the CLI evaluates through a fresh `Graph` and starts cold on every invocation.
+- There is no disk cache, serialized cache, cross-process cache or whole-file digest. Dropping a session drops its cache. `Graph::evaluate` and `Graph::evaluate_outputs` called directly do not cache; the CLI starts a fresh `Session` on every invocation.
 - The budget covers cached entry buffers and bookkeeping, not live runs, temporary allocations or the previous cache held during a failed/pending run.
+
+## Authoring additions
+
+Version 1 gains additive syntax and operations. Division and unary field negation lower to existing math. Local graphs use typed sockets and explicit outputs, not lexical captures. Root overrides retain numeric spelling and compile together before bitmap binding. Only explicit `--watch` keeps a CLI session alive; poll the root file, retain cached fields across reloads, and publish single PNGs by rename only after success. Stdin, discovery and multi-file exports stay one-shot. Comparisons are display-only.
+
+Placement uses an editable multi-output generator and ordinary gray coordinates. Random keys are pairs of floored signed 32-bit indices (wrap before hashing). Absolute sampling shares transform filters. Gradient noise is separate from value noise. Normal aspect means physical width / height, with scale relative to height; default 1 preserves existing results. AO and curvature retain their square-tile neighborhoods; anisotropic distances would need independent calibration.
 
 ## Errors and CLI
 
@@ -29,7 +35,7 @@ This file records decisions that are not already fixed by the research snapshots
   - `node`, `call`, `graph`, `line`: location fields carried by the error, when known. `line` is one-based and counts in `graph` when present; failures set through the Rust API can omit it.
   - `file`: deepest file path named by an `Error::File` wrapper, when loading from disk.
   - Unknown optional values are JSON `null`. Strings are JSON-escaped; the serializer is hand-written in `src/error.rs` so the crate keeps its single dependency.
-- **Batch processing:** there is no batch or multi-file CLI mode and no continue-on-error semantics. One invocation runs one command and stops on the first error. Callers that need many files use a shell loop, separate invocations or one Rust `Session`. If batch mode is added later, its partial-output and exit-status contract must be documented as a new decision rather than inferred.
+- **Batch processing:** there is no batch or multi-file CLI mode and no continue-on-error semantics. One-shot invocations stop on the first error. After a successful first render, `--watch` instead reports one diagnostic per failed reload and waits for the next root save. Callers that need many files use a shell loop, separate invocations or one Rust `Session`. If batch mode is added later, its partial-output and exit-status contract must be documented as a new decision rather than inferred.
 
 ## Threads and worker panics
 
@@ -46,5 +52,5 @@ This file records decisions that are not already fixed by the research snapshots
 ## Discovery and verification
 
 - Bitmap files are supplied by the CLI or Rust caller as [explicit snapshots](raster.md), not opened from a graph expression. Resampling and decoded sample values are part of node identity. Binding paths are not. Linear RGB8 data packing is opt-in; ordinary Color PNG output retains the sRGB transfer.
-- Discovery is compiled from descriptors: 49 built-in DSL calls, 38 catalog calls and 7 editable bundled graphs, 94 entries total. `src/bundled.rs` registers bundled graphs; file-local imports override them at load time and are intentionally not indexed.
+- Discovery is compiled from descriptors: 54 built-in DSL calls, 39 catalog calls and 8 editable bundled graphs, 101 entries total. `src/bundled.rs` registers bundled graphs; file-local imports override them at load time and are intentionally not indexed.
 - The standard checks are `cargo fmt --check`, `cargo test --all-targets` and `cargo clippy --all-targets -- -D warnings`, run locally; no hosted CI workflow is configured.

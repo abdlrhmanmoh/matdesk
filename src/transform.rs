@@ -111,7 +111,8 @@ impl Node {
     /// Resampling code of a transform node; `None` for every other operation.
     pub(crate) fn resample(&self) -> Option<u8> {
         match self {
-            Self::Transform2D { resample, .. }
+            Self::Sample { resample, .. }
+            | Self::Transform2D { resample, .. }
             | Self::Translate { resample, .. }
             | Self::Rotate { resample, .. }
             | Self::Scale { resample, .. }
@@ -223,19 +224,38 @@ fn map_for(node: &Node) -> Option<(&str, Map)> {
 }
 
 pub(crate) fn evaluate(node: &Node, w: u32, h: u32, run: &Run) -> Result<Option<Value>, Error> {
-    let Some((input, map)) = map_for(node) else {
-        return Ok(None);
-    };
     let filter = match node.resample() {
         Some(1) => Filter::Nearest,
         Some(2) => Filter::Bicubic,
         _ => Filter::Bilinear,
     };
-    let uv = |i: usize| ((i % w as usize) as f64 + 0.5, (i / w as usize) as f64 + 0.5);
+    if let Node::Sample { input, x, y, .. } = node {
+        let [x, y] = [x, y].map(|key| run.get(key).unwrap().pixels());
+        return lookup(run, input, w, h, filter, |i| {
+            (f64::from(x[i]), f64::from(y[i]))
+        });
+    }
+    let Some((input, map)) = map_for(node) else {
+        return Ok(None);
+    };
+    lookup(run, input, w, h, filter, |i| {
+        map.apply(
+            ((i % w as usize) as f64 + 0.5) / w as f64,
+            ((i / w as usize) as f64 + 0.5) / h as f64,
+        )
+    })
+}
+fn lookup(
+    run: &Run,
+    input: &str,
+    w: u32,
+    h: u32,
+    filter: Filter,
+    uv: impl Fn(usize) -> (f64, f64) + Sync,
+) -> Result<Option<Value>, Error> {
     if let Some(field) = run.get(input) {
         let out = Field::parallel(w, h, |i| {
-            let (x, y) = uv(i);
-            let (u, v) = map.apply(x / w as f64, y / h as f64);
+            let (u, v) = uv(i);
             field
                 .sample_with(u, v, filter)
                 .expect("finite transformed coordinates")
@@ -244,8 +264,7 @@ pub(crate) fn evaluate(node: &Node, w: u32, h: u32, run: &Run) -> Result<Option<
     } else {
         let field = run.color(input).unwrap();
         let out = RgbField::parallel(w, h, |i| {
-            let (x, y) = uv(i);
-            let (u, v) = map.apply(x / w as f64, y / h as f64);
+            let (u, v) = uv(i);
             field
                 .sample_with(u, v, filter)
                 .expect("finite transformed coordinates")

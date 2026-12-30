@@ -11,7 +11,7 @@
 - **1M.2: [call syntax](incremental.md).** Unordered labels, skipped defaults, readable blend and sampling choices, multiline calls and leading pipes. Reordering named arguments preserves cache reuse. Graph parameters remain numeric; no general enum declarations.
 
 - **1M.1: slope filters.** [Mean/min/max and signed scalar slope warp](cookbook.md#slope-filters) preserve the mean default and explicit XY warp. [Editable example](../examples/slope.matdesk).
-- **Unified discovery (94 entries).** [CLI and Rust API](cookbook.md#discover-and-use-nodes) cover 49 built-in DSL calls, 38 catalog operations and 7 embedded graphs. File-local imports can override these graphs; they are not indexed. No dynamic package discovery.
+- **Unified discovery (101 entries).** [CLI and Rust API](cookbook.md#discover-and-use-nodes) cover 54 built-in DSL calls, 39 catalog operations and 8 embedded graphs. File-local imports can override these graphs; they are not indexed. No dynamic package discovery.
 
 - [Math and adjustments](adjust.md): 22 catalog entries including grayscale conversion, curves and gradient stops, plus one blend operation with 12 modes.
 - [Transforms](transform.md): 11 operations with bilinear, nearest and bicubic sampling.
@@ -47,6 +47,8 @@
 
 - **1X — [Processors](processors.md).** Bounded, seeded gray pixel programs and grid stamp size programs. [Embossed dots](../examples/processors.matdesk).
 
+- **[Material authoring](authoring.md).** Division, field negation, variadic min/max, sRGB bytes and local definitions. CLI help, parameter overrides, reference pairs, watch mode and rectangular views. Physical normal aspect, wrapped sampling, per-piece randomness, gradient noise and the editable Bricks layout. [Compact wall](../examples/brick_wall/compact.matdesk) and [visual regression checks](visual-regression.md).
+
 ## Verification through 1X
 
 `cargo test --all-targets` passed 197 tests. The processor example rendered height at 384×256. Processor tests cover wrapped taps, one versus four workers, selective cache invalidation, rejected edits and overflow. The trim example rendered base color at 384×256 and height at 512² and 2048². Formatting and Clippy with warnings denied passed. Render smoke checks included [grid height](../examples/grid.matdesk) at 512² and 2048², [worn paint](../examples/wear.matdesk) at 384×256 and 512², and the supplied-map workflow in [wear](wear.md). These are functional checks, not benchmark results or a pixel-diff baseline.
@@ -55,6 +57,6 @@
 
 See the [material authoring gap review](node-gap-review.md) for baseline semantics. Preserve old graphs; measure progress by useful editable materials, not menu size.
 
-No further feature is scheduled. Suggested next task: turn the processor and trim smoke renders into repeatable visual regression checks, including non-square, 512² and 2048² domains. Record baseline generation and comparison tolerances.
+The [brick wall backlog](authoring-backlog.md) now has [working examples](authoring.md). Potential follow-ups: watch imported dependencies, evaluate physical aspect for AO and curvature, and extend [visual baselines](visual-regression.md) beyond height.
 
 Deferred research direction, not a current commitment: a compact CPU-only stdio MCP server over sessions (eval, inspect, tx, export), project-relative access and optional contact sheets, as proposed in the [research design](research/design.md). MCP remains deferred; see [decisions](decisions.md#research-snapshots-and-mcp). Track visual regressions on non-square, 512 and 2048 renders. Defer mesh workflows, HDRI and volumes. The [research inventory](research/inventory.md) is not the shipped catalog.

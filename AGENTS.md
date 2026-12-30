@@ -2,7 +2,7 @@
 
 Public repository: write workflow comparisons in Matdesk’s own terminology. Keep local paths, private reference documents and competitor branding out of files and commit messages. Preserve upstream credits and license notices.
 
-**Handoff:** Through 1X: [scalar processors](docs/processors.md) share a bounded instruction set in src/processor.rs. Pixel programs render gray; pattern programs control stamp size in src/scatter.rs. See [example](examples/processors.matdesk) and tests/processors.rs. The [roadmap](docs/roadmap.md) has no further committed feature. Suggested next task: establish repeatable visual regression checks for the processor and trim examples on rectangular, 512² and 2048² domains; document baselines separately from performance measurements. Preserve version 1 graphs. General enum parameters and MCP remain deferred.
+**Handoff:** Through [material authoring](docs/authoring.md): [scalar processors](docs/processors.md), placement, noise, expressions, local graphs and CLI iteration. The [compact wall](examples/brick_wall/compact.matdesk) uses the editable [Bricks layout](library/bricks.matdesk). Run [visual regression checks](docs/visual-regression.md) for processor and trim examples before and after kernel changes. Keep baselines separate from performance measurements. See the [roadmap](docs/roadmap.md#follow-up) and record settled choices in [decisions](docs/decisions.md). Preserve version 1 graphs. General enum parameters and MCP remain deferred.
 
 Read [the research index](docs/research/README.md) and [design proposal](docs/research/design.md) before changing the engine. These are pinned research notes, not claims of implemented behavior. Check the current source and tests first.
 

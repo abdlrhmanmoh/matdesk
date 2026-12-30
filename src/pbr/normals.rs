@@ -52,7 +52,7 @@ pub(super) fn combine(base: [f32; 3], detail: [f32; 3]) -> [f32; 3] {
     unit([a + u * delta, b + v * delta, z * c - radius * parallel])
 }
 
-pub(super) fn sobel(height: &Field, scale: f32) -> Result<RgbField, Error> {
+pub(super) fn sobel(height: &Field, scale: f32, aspect: f64) -> Result<RgbField, Error> {
     let [w, h] = height.dimensions();
     let p = height.pixels();
     let at = |i| f64::from(p[i]);
@@ -64,6 +64,6 @@ pub(super) fn sobel(height: &Field, scale: f32) -> Result<RgbField, Error> {
         let dx = (at(tl) - at(tr)) + 2. * (at(l) - at(r)) + (at(bl) - at(br));
         let dy = (at(bl) - at(tl)) + 2. * (at(b) - at(t)) + (at(br) - at(tr));
         let k = f64::from(scale) / 8.;
-        unit([dx * f64::from(w) * k, dy * f64::from(h) * k, 1.])
+        unit([dx * f64::from(w) * k / aspect, dy * f64::from(h) * k, 1.])
     })
 }

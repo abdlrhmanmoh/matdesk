@@ -126,19 +126,29 @@ impl<'a> Material<'a> {
     }
     /// Row-major sRGB8. Quad uses four size-square panels with preset cameras.
     pub fn render(&self, view: View, size: u32, camera: Camera) -> Result<Vec<u8>, Error> {
-        if !(1..=4096).contains(&size) {
+        self.render_rect(view, [size, size], camera)
+    }
+    /// Render rectangular panels without stretching the sphere or cube.
+    pub fn render_rect(
+        &self,
+        view: View,
+        [w, h]: [u32; 2],
+        camera: Camera,
+    ) -> Result<Vec<u8>, Error> {
+        let size = w.min(h);
+        if ![w, h].iter().all(|n| (1..=4096).contains(n)) {
             return Err(Error::InvalidExtent);
         }
         if view == View::Quad {
-            let mut out = vec![0; 12 * size as usize * size as usize];
-            let stride = 3 * size as usize;
+            let mut out = vec![0; 12 * w as usize * h as usize];
+            let stride = 3 * w as usize;
             for (k, v) in [View::Sphere, View::Cube, View::Plane, View::Tiled]
                 .into_iter()
                 .enumerate()
             {
-                let panel = self.render(v, size, v.camera())?;
+                let panel = self.render_rect(v, [w, h], v.camera())?;
                 for (y, row) in panel.chunks_exact(stride).enumerate() {
-                    let start = ((k / 2 * size as usize + y) * 2 + k % 2) * stride;
+                    let start = ((k / 2 * h as usize + y) * 2 + k % 2) * stride;
                     out[start..start + stride].copy_from_slice(row)
                 }
             }
@@ -163,7 +173,7 @@ impl<'a> Material<'a> {
                     let [x, y, z] = rotate(v.p);
                     let half = size as f32 * 0.5;
                     let scale = half * zoom * 0.94;
-                    v.p = [half + x * scale, half - y * scale, z];
+                    v.p = [w as f32 * 0.5 + x * scale, h as f32 * 0.5 - y * scale, z];
                     v.n = rotate(v.n);
                     v.t = rotate(v.t);
                     v
@@ -210,13 +220,16 @@ impl<'a> Material<'a> {
             View::Plane | View::Tiled => {
                 let repeats = if view == View::Plane { 1. } else { 3. };
                 grid(size.clamp(32, 384) as usize, &|u, v| {
-                    self.plane(u, v, repeats)
+                    let mut point = self.plane(u, v, repeats);
+                    point.p[0] *= w as f32 / size as f32;
+                    point.p[1] *= h as f32 / size as f32;
+                    point
                 })
             }
             View::Quad => unreachable!(),
         }
-        let width = size as usize;
-        let mut rgb = vec![38; 3 * width * width];
+        let width = w as usize;
+        let mut rgb = vec![38; 3 * width * h as usize];
         crate::parallel::rows(&mut rgb, 3 * width, 3 * 8192, |top, rgb| {
             self.draw(&patches, Frame::new(width, top, rgb));
             Ok(())

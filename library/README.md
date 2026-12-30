@@ -18,12 +18,13 @@ Single-output instances work like ordinary fields. To use an edited copy immedia
 | [Dirt](dirt.matdesk) | `mask` | Patchy deposits. Raise `amount` for coverage, `grit` for breakup. |
 | [Stains](stains.matdesk) | `mask` | Liquid pools. Raise `amount` for coverage, `rim` for the dried edge. |
 | [Ridges](ridges.matdesk) | `height` | Folded noise. Positive integer `scale` sets base cycles per tile. Try `sharpness` 1–8. |
+| [Bricks](bricks.matdesk) | `edge`, `id`, local coordinates and more | Alternating courses with [per-piece fields](../docs/authoring.md#placement-and-noise). Use `b=@Bricks()` then `b.edge`. |
 | [Studs](studs.matdesk) | `height` | Rounded crowns. `repeats` 1–1024 suggested, `cutoff` below 1, positive `gamma`. |
 | [Twill](twill.matdesk) | `height` | Diagonal crossover. `repeats` counts groups of four threads (positive integer, up to 1024); reduce it for small images. |
 | [Grunge](grunge.matdesk) | `mask` | Dry broken deposits. Integer `scale` sets base cycles, `amount` sets coverage and `breakup` adds patch detail. |
 | [Fabric](fabric.matdesk) | `height` | Alternating plain weave. `repeats` is the number of two-thread repeats on each axis (integer 1–64); `fuzz` adds grain. |
 
-All outputs are Gray in [0,1]. White means more coverage or higher relief. Use integer seeds. For Dirt and Stains, `scale` is a positive integer cycle count (higher = smaller patches). Start with 0–1 for amount, grit, rim and fuzz. These are suggested ranges, not UI constraints. At small resolutions use fewer repeats to avoid aliasing. Fabric is a height pattern, not a complete cloth shader.
+Except for Bricks layout data, outputs are Gray in [0,1]. White means more coverage or higher relief. Use integer seeds. For Dirt and Stains, `scale` is a positive integer cycle count (higher = smaller patches). Start with 0–1 for amount, grit, rim and fuzz. These are suggested ranges, not UI constraints. At small resolutions use fewer repeats to avoid aliasing. Fabric is a height pattern, not a complete cloth shader.
 
 ## Stitched canvas
 
@@ -38,7 +39,7 @@ The bond and stitch mask do not depend on either graph. Changing aging only affe
 
 ## Adding a bundled generator
 
-Write a self-contained `.matdesk` file here with a short first-line `# ` summary including units, a [`matdesk N` version header](../docs/subgraphs.md#file-version), a unique PascalCase header, numeric defaults and one explicit output. No imports, graph calls or required sockets in bundled sources. Register its lowercase `generator/category` and `include_str!` in `src/bundled.rs` and rebuild. Discovery reads defaults and output types from the graph; `seed`, `scale` and `repeats` denote unsigned integers here, other controls are numbers. Update `src/discovery.rs` if introducing other integer controls. Types are hints; consuming operations validate literals. Update the table, counts and source parity tests in `tests/discovery.rs`. Keep names unique ignoring ASCII case across the full index.
+Write a self-contained `.matdesk` file here with a short first-line `# ` summary including units, a [`matdesk N` version header](../docs/subgraphs.md#file-version), a unique PascalCase header, numeric defaults and at least one explicit output. List the primary output first for the discovery example. No imports, graph calls or required sockets in bundled sources. Register its lowercase `generator/category` and `include_str!` in `src/bundled.rs` and rebuild. Discovery reads defaults and output types from the graph; `seed`, `scale` and `repeats` denote unsigned integers here, other controls are numbers. Update `src/discovery.rs` if introducing other integer controls. Types are hints; consuming operations validate literals. Update the table, counts and source parity tests in `tests/discovery.rs`. Keep names unique ignoring ASCII case across the full index.
 
 From the repository root:
 

@@ -1,0 +1,125 @@
+# Seamless brick wall: stretcher and header courses alternate, joints of pale lime mortar.
+# Square tile, 24 courses each way. Distances are in course heights unless noted.
+matdesk 1
+graph BrickWall(seed=418, joint=.2, wear=1, dirt=1)
+
+u = pixel_processor(0,0,u,1)
+v = pixel_processor(0,0,v,1)
+
+# Courses: 7 stretchers, then 14 headers centered over their joints.
+y = v*24 + (fbm(21,3,8,2)-.5)*.26
+line = floor(y)
+row = modulo(line,24)
+header = modulo(row,2)
+count = blend(7,14,header)
+len = divide(24,count)
+rv = row*.0416667 - v
+drift = noise(35,14,24) | warp(0-u,rv,1)
+x = u*count - header*.5 - (drift-.5)*.2
+
+# Head joints slip a little sideways.
+slip = noise($seed,14,24)
+reach = divide(.24,len)
+near = (slip | warp(modulo(round(x),count)*.0714286-u,rv,1)) - .5
+piece = floor(x - near*reach)
+cu = modulo(piece,count)*.0714286 - u
+fromleft = (slip | warp(cu,rv,1)) - .5
+fromright = (slip | warp(modulo(piece+1,count)*.0714286-u,rv,1)) - .5
+left = (x - piece - fromleft*reach)*len
+right = (piece + 1 + fromright*reach - x)*len
+px = (left-right)*.5
+top = y - line
+py = top - .5
+
+# Independent values per brick.
+tone = noise(101,14,24) | warp(cu,rv,1)
+age = noise(202,14,24) | warp(cu,rv,1)
+seat = noise(303,14,24) | warp(cu,rv,1)
+turn = noise(404,14,24) | warp(cu,rv,1)
+grit = noise(505,14,24) | warp(cu,rv,1)
+pick = noise(606,14,24) | warp(cu,rv,1)
+# Offsets that give each brick its own patch of the noise fields.
+ou = tone*.37 + seat*.21
+ov = age*.41 + turn*.17
+# A minority of bricks is visibly weathered; the rest stay crisp.
+old = age | smoothstep(.45,.95) | multiply($wear)
+
+# Bent noise. Whole-tile shears (u+v, v-u) turn the finer lattices off the axes.
+bendx = fbm(66,65,65,3)-.5
+bendy = fbm(67,65,65,3)-.5
+lump = fbm(61,32,32,3)-.5 | warp(bendx,bendy,.016)
+crumb = fbm(62,80,80,4)-.5 | warp(v+bendx*.01,bendy*.01-u,1)
+sand = fbm(63,218,218,2)-.5 | warp(v+crumb*.006,bendx*.006-u,1)
+fine = noise(64,617,617)-.5 | warp(crumb,sand,.004)
+
+# Outline: rounded rectangle, slight tilt, then worn arrises and a few chips.
+lean = px*(turn-.5)*blend(.03,.05,old)
+ex = min(left,right) - $joint*.5 - (seat-.5)*.05
+ey = min(top+lean,1-top-lean) - $joint*.48 - (grit-.5)*.04
+round_ = blend(.06,.17,old)
+ax = max(0,round_-ex)
+ay = max(0,round_-ey)
+box = round_ - sqrt(ax*ax+ay*ay) + max(0,min(ex,ey)-round_)
+chip = lump + crumb*.5 + (turn-.5)*.16 + py*.1 | smoothstep(.17,.36)
+bite = lump*blend(.03,.08,old) + crumb*blend(.03,.07,old) + sand*blend(.02,.035,old) + chip*blend(.045,.08,old)
+edge = box - bite
+clay = edge | smoothstep(-.014,.014)
+shoulder = edge | smoothstep(-.03,.045)
+crown = box | smoothstep(-.02,.25)
+
+# Face texture. Stretchers and weathered bricks are coarser than fresh headers.
+coarse = blend(blend(.5,.18,header),.9,old)
+cloud = fbm(71,20,30,4)-.5 | warp(ou+bendx*.03,ov+bendy*.02,1)
+blotch = fbm(72,57,71,5)-.5 | warp(ou+bendx*.02,ov+bendy*.015,1)
+drag = fbm(73,36,133,4)-.5 | warp(ou+bendx*.016,ov+px*.005+bendy*.012,1)
+crease = abs(cloud+drag*.35-.04) | remap(0,.012,1,0)
+crack = crease*smoothstep(turn+crumb*.8,.8,1)
+# Pale diagonal pressing marks on some fresh faces.
+sweep = fbm(75,24,16,3) | warp(ou+py*.03+bendx*.01,ov+px*.013,1) | smoothstep(.5,.68)
+press = sweep*(1-old)*smoothstep(turn,.4,.75)
+
+# Relief.
+bed = fbm(81,47,47,4)-.5 | warp(bendx,bendy,.02)
+clod = fbm(82,126,126,3) | warp(v+bendx*.012,crumb*.012-u,1) | smoothstep(.34,.66)
+mortar = .24 + bed*.3 + clod*.16 + crumb*.12 + sand*.2 + fine*.05
+face = .70 + (seat-.5)*blend(.05,.11,old) + px*(tone-.5)*.03 + py*(grit-.5)*.08
+worn = crown*blend(.03,.08,old) + (cloud*.09+blotch*.12+drag*.08)*blend(.25,.9,old)
+skin = (crumb*.06 + sand*.11 + fine*.05)*coarse - crack*.04
+out height = blend(mortar,face+worn+skin,shoulder) | blur(.0002) | clamp(0,1)
+out normal = normal(height,.0095,filter=sobel)
+out ao = height | ao(.0095)
+
+# Dirt, only in places: a few bricks are stained upward from the lower arris, and
+# a few short runs of joint are grimy. Everything else stays clean.
+stained = pick | smoothstep(.86,.92)
+low = max(py*1.1,.34-edge*2.4)
+stain = stained*(low + cloud*.9 + blotch*.9 + drag*.5 + crumb*.6 + sand*.35 | smoothstep(-.05,.62))
+grimy = fbm(91,7,9,3) + crumb*.2 + bed*.2 | smoothstep(.64,.78)
+out dirt = blend(grimy*.6,stain*.85,clay)*$dirt | clamp(0,1)
+
+# Fired clay, linear pigments. The dark and slate bricks are fired that way.
+kiln = tone + cloud*.16
+warm = kiln | gradient_stops(
+    0,rgb(.235,.098,.068), .22,rgb(.305,.114,.070), .45,rgb(.375,.142,.083),
+    .62,rgb(.385,.162,.110), .78,rgb(.440,.172,.082), 1,rgb(.490,.214,.092))
+faded = blend_mode(warm,rgb(.90,.95,.95),max(1-header,old),multiply)
+brown = blotch + cloud + .5 | gradient_map(rgb(.115,.066,.050),rgb(.215,.108,.070))
+fired = blend(faded,brown,smoothstep(grit,.87,.9)*.85)
+blue = blotch + cloud + .5 | gradient_map(rgb(.070,.072,.072),rgb(.185,.185,.178))
+body = blend(fired,blue,smoothstep(seat,.965,.975)*.8)
+pressed = blend(body,rgb(.48,.28,.21),press*.36)
+grain = 1 + (sand*.55+fine*.45+crumb*.25)*coarse + (blotch*.35+drag*.25)*blend(.4,1,old) - crack*.35
+clay_color = blend_mode(pressed,rgb_channels(grain,grain,grain),1,multiply)
+# Pale lime grains in some stretchers.
+fleck = fine*.6 + sand*.5 + (turn-.5)*.12 | smoothstep(.33,.4)
+limed = blend(clay_color,rgb(.52,.50,.43),fleck*(1-header)*.55)
+
+# Lumpy lime mortar with a thin shadowed line under each brick.
+pale = bed*.9 + (clod-.5)*.26 + crumb*.4 + sand*.6 + fine*.25 + .6
+lime = pale | gradient_stops(0,rgb(.085,.078,.064), .3,rgb(.205,.190,.158), .6,rgb(.390,.370,.315), 1,rgb(.660,.645,.575))
+recess = smoothstep(py+crumb*.1,.38,.43)*(1-smoothstep(py,.45,.5))
+joint_color = blend_mode(lime,rgb(.40,.38,.36),recess*.6,multiply)
+clean = blend(joint_color,limed,clay)
+out base_color = blend(clean,blend_mode(clean,rgb(.24,.225,.215),1,multiply),dirt)
+out roughness = blend(.94,.79+coarse*.1-press*.1+crumb*.1,clay) + dirt*.05 | clamp(.5,1)
+out metallic = 0

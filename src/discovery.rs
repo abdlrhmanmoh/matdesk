@@ -177,7 +177,11 @@ static INDEX: LazyLock<Vec<Entry>> = LazyLock::new(|| {
             min_repeat: 0,
             output,
             rules: "",
-            example: format!("result=@{}()", def.name),
+            example: if def.outputs().len() == 1 {
+                format!("result=@{}()", def.name)
+            } else {
+                format!("layout=@{}(); result=layout.{}", def.name, def.outputs()[0])
+            },
         });
     }
     entries.sort_by_cached_key(|e| e.name.to_ascii_lowercase());

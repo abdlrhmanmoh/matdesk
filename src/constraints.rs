@@ -74,6 +74,7 @@ impl fmt::Display for NumberRange {
     }
 }
 
+pub(crate) const BYTE: NumberRange = NumberRange::between(0., 255.);
 pub(crate) const POSITIVE: NumberRange = NumberRange::greater(0.);
 pub(crate) const NONNEGATIVE: NumberRange = NumberRange::at_least(0.);
 pub(crate) const UNIT_INTERVAL: NumberRange = NumberRange::between(0., 1.);

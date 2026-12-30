@@ -229,7 +229,10 @@ impl Node {
     /// never uniform, so strokes and splatter need no entry.
     fn spreads(&self, run: &Run) -> bool {
         match self {
-            Self::PixelProcessor { .. }
+            Self::Gradient
+            | Self::Vertical
+            | Self::GradientNoise { .. }
+            | Self::PixelProcessor { .. }
             | Self::PatternProcessor { .. }
             | Self::GridLayout { .. }
             | Self::ScatterLayout { .. }
@@ -360,12 +363,19 @@ impl Node {
             Self::NormalCombine { .. } => Err(Error::InvalidParameter(
                 "normal_combine expects two normals",
             )),
-            Self::SobelNormal { input, .. } | Self::Normal { input, .. } if k(input) == Gray => {
+            Self::AspectNormal { input, .. }
+            | Self::SobelNormal { input, .. }
+            | Self::Normal { input, .. }
+                if k(input) == Gray =>
+            {
                 Ok(Normal)
             }
-            Self::GradientMap { .. } | Self::SobelNormal { .. } | Self::Normal { .. } => Err(
-                Error::InvalidParameter("expected scalar input and RGB gradient endpoints"),
-            ),
+            Self::AspectNormal { .. }
+            | Self::GradientMap { .. }
+            | Self::SobelNormal { .. }
+            | Self::Normal { .. } => Err(Error::InvalidParameter(
+                "expected scalar input and RGB gradient endpoints",
+            )),
             Self::Grayscale { input } if k(input) == Color => Ok(Gray),
             Self::Grayscale { .. } => {
                 Err(Error::InvalidParameter("grayscale expects a color input"))
@@ -407,6 +417,14 @@ impl Node {
             | Self::HistogramSelect { .. }
             | Self::Curve { .. } => Err(Error::InvalidParameter(
                 "math and adjustment inputs must be gray",
+            )),
+            Self::Sample { input, x, y, .. }
+                if matches!(k(input), Gray | Color) && k(x) == Gray && k(y) == Gray =>
+            {
+                Ok(k(input))
+            }
+            Self::Sample { .. } => Err(Error::InvalidParameter(
+                "sample expects gray or color and two gray coordinates",
             )),
             Self::Transform2D { input, .. }
             | Self::Translate { input, .. }
@@ -459,6 +477,10 @@ impl Node {
         }
     }
     pub(crate) fn rgb_value(&self, w: u32, h: u32, run: &Run) -> Result<Value, Error> {
+        let aspect = match self {
+            Self::AspectNormal { aspect, .. } => f64::from(*aspect),
+            _ => 1.,
+        };
         let field = match self {
             Self::Rgb(c) => RgbField::generate(w, h, |_| *c)?,
             Self::GradientMap {
@@ -514,18 +536,31 @@ impl Node {
                     |[b, d], []| normals::combine(b, d),
                 )?));
             }
-            Self::SobelNormal { input, scale } => {
+            Self::AspectNormal {
+                input,
+                scale,
+                sobel: true,
+                ..
+            }
+            | Self::SobelNormal { input, scale } => {
                 return Ok(Value::Normal(normals::sobel(
                     run.get(input).unwrap(),
                     *scale,
+                    aspect,
                 )?));
             }
-            Self::Normal { input, scale } => {
+            Self::AspectNormal {
+                input,
+                scale,
+                sobel: false,
+                ..
+            }
+            | Self::Normal { input, scale } => {
                 let f = run.get(input).unwrap();
                 let p = &f.pixels().to_slice();
                 return Ok(Value::Normal(RgbField::parallel(w, h, |i| {
                     let [l, r, u, d] = neighbors(p, f.dimensions(), i, 1, 1);
-                    let x = (l - r) * w as f64 * 0.5 * *scale as f64;
+                    let x = (l - r) * w as f64 * 0.5 * *scale as f64 / aspect;
                     let y = (d - u) * h as f64 * 0.5 * *scale as f64;
                     let len = (x * x + y * y + 1.).sqrt();
                     [x, y, 1.].map(|v| (v / len) as f32)
