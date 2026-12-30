@@ -1,0 +1,41 @@
+# Cushions of moss built from thousands of small leafy shoots. clump is the cushion shape, tone is a random value per shoot, tip is white at the shoot tops.
+matdesk 1
+graph MossClumps(
+  seed: int = 3 "Placement",
+  clumps: int 8..2048 = 420 "Cushions per tile",
+  clump_size: number .02...6 = .16 "Largest cushion",
+  shoots: int 256..32768 = 12000 "Shoots per tile",
+  shoot_size: number .005...04 = .032 "Longest shoot",
+  lush: number 0..1 = .6 "0 for a flat worn mat, 1 for deep cushions"
+)
+local Cushion(seed=1)
+    x = u()-.5
+    y = v()-.5
+    edge = sqrt(x*x+y*y)*2+(fractal($seed,3,octaves=4)-.5)*.35
+    out mask = 1-smoothstep(edge,.9,1)
+    out height = sqrt(clamp(1-edge*edge,0,1))
+end
+local Shoot(seed=1, leaves=7)
+    # A star of narrow leaves around a raised tip.
+    x = u()-.5
+    y = v()-.5
+    r = sqrt(x*x+y*y)*2
+    spoke = polar(sample(wave(1,0),u()*$leaves+(fractal($seed,4,octaves=3)-.5)*.7+v()*.35,0))
+    leaf = smoothstep(spoke+(1-r)*.35-.52,0,.14)
+    out mask = max(leaf*(1-smoothstep(r,.85,1)),1-smoothstep(r,.2,.32))
+    out height = (1-r*.7)*(.45+spoke*.55)
+end
+a = @Cushion(seed=1)
+b = @Cushion(seed=2)
+bed = splatter(scatter_layout($seed,$clumps,.04,$clump_size,360),0,a.height,a.mask,b.height,b.mask,filter=area,blend=max,vary=.6)
+mat = fractal($seed,9,octaves=6)
+out clump = bed*.75+mat*.25
+s0 = @Shoot(seed=1,leaves=5)
+s1 = @Shoot(seed=2,leaves=6)
+s2 = @Shoot(seed=3,leaves=7)
+stand = scatter_layout($seed,$shoots,.01,$shoot_size,360)
+pile = splatter(stand,0,s0.height,s0.mask,s1.height,s1.mask,s2.height,s2.mask,filter=area,blend=max,vary=.65)
+which = stamp_tops(stand,s0.height,s0.mask,s1.height,s1.mask,s2.height,s2.mask,filter=area,vary=.65)
+out tone = region_random(which,4)
+out tip = smoothstep(pile,.45,.85)
+out height = .05+clump*(.2+$lush*.65)+pile*.2 | clamp(0,1)

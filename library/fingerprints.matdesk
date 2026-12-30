@@ -1,0 +1,40 @@
+# Greasy fingerprints left by a hand, one by one and in groups, some pressed and some dragged. Use mask in roughness.
+matdesk 1
+graph Fingerprints(
+  seed: int = 4 "Where the glass was touched",
+  count: int 0..512 = 24 "Prints per tile",
+  size: number .01...4 = .09 "Largest print",
+  ridges: int 3..40 = 13 "Skin ridges across a finger",
+  smeared: number 0..1 = .4 "Share of the prints that were dragged",
+  pressure: number 0..1 = .6 "How complete the prints are"
+)
+local Print(seed=1, ridges=13, core=.12, lean=.2, drag=0, pressure=.6)
+    x = u()-.5
+    y = v()-.5
+    wx = (fractal($seed,3,octaves=3,roughness=.4)-.5)*.08
+    wy = (fractal($seed,4,octaves=3,roughness=.4)-.5)*.08
+    # Ridges bend over a core and run flat below it.
+    ax = x-$lean*.15+wx
+    ay = (y+$core)*.75+wy
+    loop = sqrt(ax*ax+ay*ay*(1-smoothstep(y,.02,.4)*.4))
+    line = sample(wave(1,0),loop*$ridges*2,0)
+    skin = smoothstep(line+(fractal($seed,40,octaves=3,roughness=.8)-.5)*.5,.3,.65)
+    rim = sqrt(x*x*2.3+y*y*1.05)*2+(fractal($seed,5,octaves=5)-.5)*.35
+    shape = 1-smoothstep(rim,.72,.95)
+    worn = smoothstep(fractal($seed,6,octaves=6,roughness=.6)+$pressure*.6,.55,.85)
+    clear = shape*worn*(.25+skin*.75)
+    pulled = blend(clear,shape*(.35+fractal($seed,40,3,octaves=4)*.5)*(1-smoothstep(y,-.1,.45)*.6),$drag)
+    out mask = shape
+    out mark = pulled
+end
+a = @Print(seed=1,ridges=$ridges,core=.1,lean=.3,pressure=$pressure)
+b = @Print(seed=2,ridges=$ridges,core=.16,lean=-.4,pressure=$pressure)
+c = @Print(seed=3,ridges=$ridges,core=.02,lean=0,pressure=$pressure)
+d = @Print(seed=4,ridges=$ridges,core=.1,lean=.2,drag=1,pressure=$pressure)
+e = @Print(seed=5,ridges=$ridges,core=.14,lean=.1,drag=.6,pressure=$pressure)
+# Fingers land in groups, mostly upright.
+where = smoothstep(fractal($seed,3,octaves=4),.3,.55)
+clean = splatter(scatter_layout($seed,$count,.04,$size,55,where),0,a.mark,a.mask,b.mark,b.mask,c.mark,c.mask,filter=area,blend=max,vary=.5)
+other = fractal($seed,2,octaves=4)
+wiped = splatter(scatter_layout($seed,$count,.04,$size,80,smoothstep(other,.45,.6)*(where*0+$smeared)),0,d.mark,d.mask,e.mark,e.mask,filter=area,blend=max,vary=.5)
+out mask = max(clean,wiped)

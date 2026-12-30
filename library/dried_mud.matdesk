@@ -1,0 +1,29 @@
+# Mud that dried and shrank into plates with raised rims. crack is white in the gaps, tone is a random value per plate, rim grows toward the plate edge.
+matdesk 1
+graph DriedMud(
+  seed: int = 6 "Crack layout",
+  scale: int 1..32 = 5 "Large plates per tile axis",
+  width: number .005...3 = .034 "Gap between plates",
+  curl: number 0..1 = .5 "How far rims rise",
+  fine: number 0..1 = .5 "Hair cracks inside the plates",
+  silt: number 0..1 = .4 "Dust and crumbs that fill the gaps"
+)
+c = @Cracks(seed=$seed,scale=$scale,width=$width,branches=.75,wobble=.35)
+skin = fractal($seed,24,octaves=7,roughness=.55)-.5
+crumb = fractal($seed,90,octaves=5,roughness=.75)-.5
+d = c.distance
+# Gaps have crooked, crumbled walls.
+open = 1-smoothstep((d+skin*.02+crumb*.012)/$width,.35,.9)
+out crack = max(open,c.mask*.9)
+plates = flood_fill(smoothstep(d-.02,0,.0001))
+own = region_random(plates,3)
+tip = region_gradient(plates,50)-.5
+out tone = own
+out rim = (1-smoothstep(d,.02,.3))*(1-crack)
+hair = @Cracks(seed=$seed,scale=16,width=.03,branches=.4,wobble=.8)
+some = smoothstep(fractal($seed,5,octaves=5)+$fine*.5,.62,.8)
+thin = hair.mask*some*(1-crack)
+swell = fractal($seed,3,octaves=4)-.5
+plate = .62+(own-.5)*.1+tip*.08+swell*.12+rim*rim*$curl*.24+skin*.07+crumb*.05-thin*.12
+floor_level = .1+$silt*.25+crumb*.22+skin*.1
+out height = blend(plate,floor_level,crack) | clamp(0,1)
