@@ -781,6 +781,67 @@ fn edit(mut text: String, edits: &Value) -> Result<String> {
     Ok(text)
 }
 
+/// Complete materials an agent can start from, as name and text.
+const MATERIALS: [(&str, &str); 15] = [
+    (
+        "asphalt_road",
+        include_str!("../examples/asphalt_road.matdesk"),
+    ),
+    (
+        "cobbled_street",
+        include_str!("../examples/cobbled_street.matdesk"),
+    ),
+    ("denim", include_str!("../examples/denim.matdesk")),
+    (
+        "gravel_ground",
+        include_str!("../examples/gravel_ground.matdesk"),
+    ),
+    (
+        "limestone_paving",
+        include_str!("../examples/limestone_paving.matdesk"),
+    ),
+    ("oak_floor", include_str!("../examples/oak_floor.matdesk")),
+    ("old_brick", include_str!("../examples/old_brick.matdesk")),
+    (
+        "painted_steel",
+        include_str!("../examples/painted_steel.matdesk"),
+    ),
+    (
+        "quarry_tiles",
+        include_str!("../examples/quarry_tiles.matdesk"),
+    ),
+    (
+        "rusting_paint",
+        include_str!("../examples/rusting_paint.matdesk"),
+    ),
+    (
+        "terrazzo_tiles",
+        include_str!("../examples/terrazzo_tiles.matdesk"),
+    ),
+    ("tin_roof", include_str!("../examples/tin_roof.matdesk")),
+    (
+        "washed_concrete",
+        include_str!("../examples/washed_concrete.matdesk"),
+    ),
+    (
+        "weathered_boards",
+        include_str!("../examples/weathered_boards.matdesk"),
+    ),
+    (
+        "worn_leather",
+        include_str!("../examples/worn_leather.matdesk"),
+    ),
+];
+
+/// The comment that opens every one of them.
+fn about(source: &str) -> &str {
+    source.lines().next().unwrap_or("").trim_start_matches("# ")
+}
+
+fn plain(name: &str) -> String {
+    name.to_lowercase().replace(['_', '@'], "")
+}
+
 fn find(query: &str) -> String {
     let line = |e: &discovery::Entry| {
         let first = e.summary.split_inclusive(". ").next().unwrap_or("");
@@ -789,7 +850,12 @@ fn find(query: &str) -> String {
     if query.is_empty() {
         let mut entries: Vec<_> = discovery::nodes("").collect();
         entries.sort_by_key(|e| e.category);
-        let mut out = format!("{GUIDE}\n# Everything there is, by category\n");
+        let materials: Vec<_> = MATERIALS
+            .iter()
+            .map(|(name, source)| format!("- {name}: {}", about(source)))
+            .collect();
+        let guide = GUIDE.replace("{MATERIALS}", &materials.join("\n"));
+        let mut out = format!("{guide}\n# Everything there is, by category\n");
         let mut category = "";
         for e in entries {
             if e.category != category {
@@ -803,22 +869,19 @@ fn find(query: &str) -> String {
     }
     let mut out = String::new();
     // Several exact names at once save the agent a round trip each.
-    let names: Vec<_> = query
-        .split([',', ' '])
-        .filter(|w| !w.is_empty())
-        .map(discovery::inspect)
-        .collect();
-    if let Some(entries) = names.into_iter().collect::<Option<Vec<_>>>() {
-        for entry in entries {
-            out += &entry.documentation();
-            out += "\n";
+    let exact = |name: &str| {
+        let material = MATERIALS.iter().find(|(m, _)| plain(m) == plain(name));
+        match material {
+            Some((name, source)) => Some(format!("{name}.matdesk, a complete material:\n{source}")),
+            None => discovery::inspect(name).map(|e| e.documentation()),
         }
-        return out;
-    }
+    };
+    let names = query.split([',', ' ']).filter(|w| !w.is_empty());
+    let found: Option<Vec<_>> = names.map(exact).collect();
     let words: Vec<_> = query
         .to_lowercase()
         .split(|c: char| !c.is_alphanumeric() && c != '_')
-        .filter(|w| w.len() > 1)
+        .filter(|w| w.len() > 2)
         .map(str::to_owned)
         .collect();
     let mut hits: Vec<_> = discovery::nodes("")
@@ -833,15 +896,60 @@ fn find(query: &str) -> String {
         })
         .collect();
     hits.sort_by_key(|(score, _)| std::cmp::Reverse(*score));
+    let mut whole: Vec<_> = MATERIALS
+        .iter()
+        .filter_map(|(name, source)| {
+            let text = format!("{name} {}", source.to_lowercase());
+            let score = words.iter().filter(|w| text.contains(*w)).count();
+            (score > 0).then_some((score, name, about(source)))
+        })
+        .collect();
+    whole.sort_by_key(|(score, ..)| std::cmp::Reverse(*score));
+    let mut materials = String::new();
+    for (_, name, about) in whole.iter().take(5) {
+        materials += &format!("  {name}: {about}\n");
+    }
+    if !materials.is_empty() {
+        materials.insert_str(
+            0,
+            "Complete materials to start from, ask for the name to get the text:\n",
+        );
+    }
+    if let Some(found) = found {
+        for text in &found {
+            out += text;
+            out += "\n";
+        }
+        // One plain word such as rust may mean more than the node of that name.
+        let material = MATERIALS
+            .iter()
+            .any(|(m, _)| plain(m) == plain(query.trim()));
+        if found.len() == 1 && !words.is_empty() && !material {
+            for (_, e) in (hits.iter())
+                .filter(|(_, e)| e.name.to_lowercase().contains(&words[0]))
+                .filter(|(_, e)| plain(e.name) != plain(query.trim()))
+                .take(5)
+            {
+                out += &format!("See also {}", line(e));
+            }
+            for (_, name, about) in &whole {
+                if name.contains(&words[0]) || about.to_lowercase().contains(&words[0]) {
+                    out += &format!("Complete material {name}: {about}\n");
+                }
+            }
+        }
+        return out;
+    }
     for (_, entry) in hits.iter().take(20) {
         out += &line(entry);
     }
     match hits.len() {
+        0 if !materials.is_empty() => materials,
         0 => format!(
             "Nothing matches {query:?}. Call find_nodes without a query for the full list.\n"
         ),
-        1..=20 => out,
-        n => out + &format!("and {} more; add a word\n", n - 20),
+        1..=20 => out + &materials,
+        n => out + &format!("and {} more; add a word\n", n - 20) + &materials,
     }
 }
 
@@ -1005,7 +1113,7 @@ fn base64_pads_short_ends() {
 #[test]
 fn the_guide_examples_render_without_warnings() {
     let examples: Vec<_> = GUIDE.split("```text\n").skip(1).collect();
-    assert_eq!(examples.len(), 2);
+    assert_eq!(examples.len(), 3);
     for (i, example) in examples.iter().enumerate() {
         let mut session = Session::default();
         let text = example.split("```").next().unwrap();
