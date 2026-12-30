@@ -177,7 +177,10 @@ mod tests {
                 assert!(distance >= (a.side + b.side) * 0.5 * 1.1 - 1e-9);
             }
         }
-        let covered: f64 = stamps.iter().map(|s| s.side * s.side * 0.7854).sum();
+        let covered: f64 = stamps
+            .iter()
+            .map(|s| s.side * s.side * std::f64::consts::FRAC_PI_4)
+            .sum();
         assert!(covered > 0.55, "{covered}");
     }
     #[test]
