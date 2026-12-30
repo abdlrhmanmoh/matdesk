@@ -184,7 +184,7 @@ mod tests {
     fn contrast_is_told_by_its_size() {
         let board = |cell: usize| {
             picture(|x, y| {
-                [if (x / cell + y / cell) % 2 == 0 {
+                [if (x / cell + y / cell).is_multiple_of(2) {
                     90
                 } else {
                     140
