@@ -88,6 +88,11 @@ Placement uses an editable multi-output generator and ordinary gray coordinates.
 - Stamps first had the same choice as `filter=bilinear|area`. That spelling stays valid and means the same.
 - The fields that steer a warp are always read smoothly: nearest would only add steps to the motion.
 
+## Seam check
+
+- A seam is found by evaluating the graph for the neighboring tile, not by judging pixels. That needs no threshold for "a strong edge" and cannot mistake a joint for a cut. Steps that read their own place get `Run::origin`; every other step is shared with the tile itself, so graphs without ramps and turns cost nothing.
+- It is a warning. Pixels, exit codes and version 1 results do not change.
+
 ## Stamps
 
 - `resample=area` is opt-in: version 1 graphs keep bilinear stamps bit for bit. Making it the default is a candidate for language version 2, together with any other default worth changing.

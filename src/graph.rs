@@ -853,7 +853,7 @@ impl Stage {
     pub fn written_here(&self) -> bool {
         self.origin.as_ref().is_none_or(|o| o.graph.is_none())
     }
-    fn warning(&self, kind: &'static str, message: String) -> Warning {
+    pub fn warning(&self, kind: &'static str, message: String) -> Warning {
         let origin = self.origin.as_ref();
         Warning {
             node: binding(&self.name).split('#').next().unwrap().into(),
@@ -881,7 +881,7 @@ impl Stage {
 pub struct Graph {
     pub(crate) nodes: Vec<Stage>,
     indices: HashMap<Arc<str>, usize>,
-    kinds: Vec<Kind>,
+    pub(crate) kinds: Vec<Kind>,
 }
 
 /// `evaluate` retains targets and ancestors; `evaluate_outputs` retains targets only.
@@ -893,6 +893,8 @@ pub struct Run<'a> {
     warnings: Vec<Warning>,
     /// Depths that visited steps ask for.
     depths: HashMap<&'a str, Depth>,
+    /// Tile that steps reading their own place are rendered for; [0, 0] is the tile itself.
+    pub(crate) origin: [f64; 2],
 }
 impl<'a> Run<'a> {
     pub(crate) fn of(fields: HashMap<&'a str, Arc<Value>>) -> Self {
@@ -902,6 +904,7 @@ impl<'a> Run<'a> {
             hits: 0,
             warnings: Vec::new(),
             depths: HashMap::new(),
+            origin: [0.; 2],
         }
     }
     /// The depth that the graph sets for a step, also through aliases. `None` means that
@@ -1196,7 +1199,7 @@ impl Graph {
     }
 
     /// Unique targets and ancestors in topological order, not looking behind `stop`.
-    fn closure(&self, targets: &[usize], stop: impl Fn(usize) -> bool) -> Vec<usize> {
+    pub(crate) fn closure(&self, targets: &[usize], stop: impl Fn(usize) -> bool) -> Vec<usize> {
         let mut stack = targets.to_vec();
         let mut needed = HashSet::new();
         while let Some(i) = stack.pop() {
@@ -1209,7 +1212,7 @@ impl Graph {
         plan
     }
 
-    fn compute(
+    pub(crate) fn compute(
         &self,
         i: usize,
         width: u32,
@@ -1250,7 +1253,9 @@ impl Graph {
             };
             (key, value)
         };
-        Some(Run::of(node.inputs().map(read).collect()))
+        let mut previews = Run::of(node.inputs().map(read).collect());
+        previews.origin = run.origin;
+        Some(previews)
     }
 
     fn kernel(&self, i: usize, width: u32, height: u32, run: &Run<'_>) -> Result<Value, Error> {
@@ -1298,7 +1303,14 @@ fn scalar(node: &Node, width: u32, height: u32, run: &Run) -> Result<Value, Erro
             ..
         } => {
             let filter = node.filter();
-            crate::processor::pixels(gray(input), width, height, *seed, program, filter)?
+            crate::processor::pixels(
+                gray(input),
+                [width, height],
+                run.origin,
+                *seed,
+                program,
+                filter,
+            )?
         }
         Node::Channel { input, component } => {
             let color = run.color(input).unwrap().pixels();
@@ -1315,7 +1327,7 @@ fn scalar(node: &Node, width: u32, height: u32, run: &Run) -> Result<Value, Erro
         } => crate::pbr::relief(gray(input), *scale, *aspect, *ao)?,
         Node::FloodFill { input } => return Ok(Value::Region(Regions::fill(gray(input))?)),
         Node::Vertical => Field::generate(width, height, |i| {
-            ((i / width as usize) as f32 + 0.5) / height as f32
+            ((i / width as usize) as f32 + 0.5) / height as f32 + run.origin[1] as f32
         })?,
         Node::Random { x, y, seed } => {
             Field::pointwise(width, height, [input(x), input(y)], |[x, y]| {
@@ -1329,7 +1341,7 @@ fn scalar(node: &Node, width: u32, height: u32, run: &Run) -> Result<Value, Erro
             octaves,
         } => crate::gradient::render(width, height, *seed, *periods, *octaves)?,
         Node::Gradient => Field::generate(width, height, |i| {
-            ((i % width as usize) as f32 + 0.5) / width as f32
+            ((i % width as usize) as f32 + 0.5) / width as f32 + run.origin[0] as f32
         })?,
         Node::Invert(key) => {
             let a = input(key);

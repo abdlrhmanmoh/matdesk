@@ -312,8 +312,9 @@ fn inspect(file: &str, args: &[String], opts: &Options, workspace: &mut Workspac
     }
     let session = load(file, opts, workspace, Some(path))?;
     let maps = session.maps();
+    let seams = session.seams(&maps);
     let run = session.evaluate_outputs(&maps, dims[0], dims[1])?;
-    warn(&run, opts);
+    warn(&run, &seams, opts);
     let mat = Material::new(&run)?;
     let start = std::time::Instant::now();
     let pixels = mat.render_rect(view, dims, camera)?;
@@ -353,8 +354,8 @@ fn steps(file: &str, args: &[String], opts: &Options, workspace: &mut Workspace)
     Ok(())
 }
 /// Successful renders that are probably not what was meant go to stderr.
-fn warn(run: &Run, opts: &Options) {
-    for warning in run.warnings() {
+fn warn(run: &Run, seams: &[matdesk::Warning], opts: &Options) {
+    for warning in run.warnings().iter().chain(seams) {
         match opts.error_format {
             ErrorFormat::Text => eprintln!("matdesk: warning: {warning}"),
             ErrorFormat::Json => eprintln!("{{\"warning\":{}}}", warning.to_json()),
@@ -493,12 +494,14 @@ fn render(args: &[String], opts: &Options, workspace: &mut Workspace) -> Result<
         {
             return Err(format!("--bits {name}: expected one of {}", maps.join(", ")).into());
         }
+        let seams = session.seams(&maps);
         let run = session.evaluate_outputs(&maps, w, h)?;
-        warn(&run, opts);
+        warn(&run, &seams, opts);
         export(&run, &manifest, Path::new(path), opts)?
     } else {
+        let seams = session.seams(&[target]);
         let run = session.evaluate_outputs(&[target], w, h)?;
-        warn(&run, opts);
+        warn(&run, &seams, opts);
         if opts.normal16 && run.normal(target).is_none() {
             return Err("expected tangent normal".into());
         }

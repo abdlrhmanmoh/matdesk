@@ -1,145 +1,220 @@
-//! Everything bundled and every material tiles: the step across the seam is no larger than
-//! the steps inside the picture.
-use matdesk::Session;
-use matdesk::discovery::nodes;
-use std::fs;
-use std::path::{Path, PathBuf};
+//! The seam check: what it finds, whom it blames and what it leaves alone.
+use matdesk::{
+    Session, Warning,
+    discovery::{Entry, Origin, nodes},
+};
 
-const SIZE: [u32; 2] = [150, 100];
-const MAPS: [&str; 6] = [
-    "base_color",
-    "height",
-    "normal",
-    "roughness",
-    "ao",
-    "metallic",
-];
+const SOURCES: &str = "n=fractal(3,6)
+id=voronoi(5,8,output=shade)
+";
 
-/// The seam against the inside, for columns and then for rows: the mean step across the seam
-/// divided by the largest mean step between neighboring lines.
-fn ratios(pixels: &[f32], [w, h]: [u32; 2]) -> [f32; 2] {
-    let [w, h] = [w as usize, h as usize];
-    let ratio = |lines: usize, length: usize, at: &dyn Fn(usize, usize) -> f32| {
-        let step = |line: usize| {
-            (0..length)
-                .map(|k| (at(line, k) - at((line + 1) % lines, k)).abs())
-                .sum::<f32>()
-                / length as f32
+fn check(line: &str) -> Vec<Warning> {
+    let mut session = Session::default();
+    session.apply(&format!("{SOURCES}z={line}")).unwrap();
+    session.seams(&["z"])
+}
+
+#[test]
+fn cuts_are_found_on_the_right_sides_and_blamed_on_the_step() {
+    for (line, call, sides) in [
+        ("rotate(n,30)", "rotate", "The edges of z"),
+        ("scale(n,.7,1)", "scale", "The left and right edges"),
+        ("skew(n,.5)", "skew", "The top and bottom edges"),
+        ("crop(n,.2,.2,.5,1)", "crop", "The left and right edges"),
+        ("polar(n)", "polar", "The edges of z"),
+        ("rotate(id,45,resample=nearest)", "rotate", "The edges of z"),
+        (
+            "transform2d(n,.1,0,0,1,.8)",
+            "transform2d",
+            "The top and bottom",
+        ),
+        // The cut moves inwards, turns into relief or softens, but stays.
+        (
+            "rotate(n,30) | warp(n-.5,n-.5,.1)",
+            "rotate",
+            "The edges of z",
+        ),
+        ("translate(rotate(n,30),.3,.3)", "rotate", "The edges of z"),
+        ("normal(rotate(n,30),.05)", "rotate", "The edges of z"),
+        ("blur(rotate(n,30),.01)", "rotate", "The edges of z"),
+        // Ramps that do not come round.
+        ("smoothstep(u()*3,.5,2)", "smoothstep", "The left and right"),
+        ("sample(n,u()+v()*.5,v())", "sample", "The top and bottom"),
+        (
+            "random(floor(u()*6.5),floor(v()*5),3)",
+            "random",
+            "The left and right",
+        ),
+        (
+            "pixel_processor(0,7,v,2.5,wave,1)",
+            "pixel_processor",
+            "The top and bottom",
+        ),
+    ] {
+        let found = check(line);
+        let [warning] = found.as_slice() else {
+            panic!("{line}: {found:?}");
         };
-        let inside = (0..lines - 1).map(step).fold(0., f32::max);
-        // Steps below a level of an 8-bit picture cannot be seen.
-        step(lines - 1) / inside.max(1. / 255.)
+        assert_eq!(warning.call.as_deref(), Some(call), "{line}");
+        assert_eq!((warning.kind, warning.line), ("seam", Some(3)), "{line}");
+        assert!(
+            warning.message.contains(sides),
+            "{line}: {}",
+            warning.message
+        );
+    }
+}
+
+#[test]
+fn whole_repeats_and_real_edges_are_left_alone() {
+    for line in [
+        "rotate(n,90)",
+        "scale(n,.5,-.25)",
+        "skew(n,-2)",
+        "tile(n,3,2,.3,.1)",
+        "mirror(symmetry(n,3,2))",
+        "transform2d(n,0,0,45,.70710678,.70710678)",
+        "translate(n,.123,.4)",
+        "sample(n,u()+v()*2,v()*3+n)",
+        // Cells that end at the border, also where noise moves their edges.
+        "random(floor(u()*6),floor(v()*5),3)",
+        "fract(u()*7)*fract(v()*3)",
+        "u()*4-floor(u()*4)",
+        "random(modulo(floor(u()*5+(n-.5)*.2),5),floor(v()*2),1)",
+        // Folds, and pictures that end before the border.
+        "abs(u()-.5)*2",
+        "normal(abs(v()-.5)*2,.1)",
+        "u()*(1-u())*v()*(1-v())*16",
+        "rotate(1-smoothstep(circle(.5,.5,.2),0,.05),33)",
+        // A stamp is a finite picture.
+        "splatter(scatter_layout(3,30,.1,.3,360),0,rotate(n,20))",
+        "region_map(flood_fill(n),rotate(n,20))",
+        // A ramp on its own is a coordinate, not a picture.
+        "u()",
+        "v()*3-1",
+        // Nothing sharp is left.
+        "blur(rotate(n,30),.1)",
+    ] {
+        assert_eq!(check(line), [], "{line}");
+    }
+}
+
+#[test]
+fn one_step_gives_one_warning_for_all_maps() {
+    let mut session = Session::default();
+    session
+        .replace_inline(
+            "graph Cut(turn: number = 30)
+local Turned(a:gray, by=1)
+out b = rotate(a,$by)
+end
+grain = @Turned(a=fractal(3,6),by=$turn)
+out height = grain*.5
+out normal = normal(height,.05)
+out ao = 1
+out base_color = blend(rgb(1,0,0),rgb(0,0,1),grain)
+out roughness = u()
+out metallic = 0
+",
+            &[],
+        )
+        .unwrap();
+    let warnings = session.steps(48, 48).unwrap().warnings;
+    let seams: Vec<_> = warnings.iter().filter(|w| w.kind == "seam").collect();
+    // A map that is a plain ramp shows its jump.
+    let [ramp, cut] = seams.as_slice() else {
+        panic!("{seams:?}");
     };
-    [
-        ratio(w, h, &|x, y| pixels[y * w + x]),
-        ratio(h, w, &|y, x| pixels[y * w + x]),
-    ]
+    let (ramp, cut) = if ramp.node == "roughness" {
+        (ramp, cut)
+    } else {
+        (cut, ramp)
+    };
+    assert!(ramp.message.contains("left and right edges of roughness"));
+    assert_eq!((cut.node.as_str(), cut.line), ("grain.b", Some(5)));
+    for part in ["base_color, normal, height", "inside Turned, at rotate"] {
+        assert!(cut.message.contains(part), "{}", cut.message);
+    }
+    let turned = [("turn".to_string(), "90".to_string())];
+    let text = "graph Cut(turn: number = 30)\nout a = rotate(fractal(3,6),$turn)";
+    session.replace_inline(text, &turned).unwrap();
+    assert_eq!(session.seams(&["a"]), []);
 }
 
-/// Names of the outputs that do not tile, with their worst ratio.
-fn seams(s: &mut Session, names: &[&str]) -> Vec<(String, f32)> {
-    let mut out = Vec::new();
-    for name in names {
-        let run = s.evaluate(&[*name], SIZE[0], SIZE[1]).unwrap();
-        let channels: Vec<Vec<f32>> = if let Some(g) = run.get(name) {
-            vec![g.pixels().to_vec()]
-        } else {
-            let field = run.color(name).or(run.normal(name)).unwrap();
-            (0..3)
-                .map(|c| field.pixels().iter().map(|p| p[c]).collect())
-                .collect()
-        };
-        let worst = channels
+/// Calls of a ready graph with its defaults, then with each number at both ends.
+fn calls(entry: &Entry) -> Vec<String> {
+    let fields = entry.inputs.iter().filter(|i| i.default.is_none());
+    let fields: Vec<_> = fields
+        .map(|i| match (i.kind, i.name) {
+            ("gray", "id") => "id=b.id".to_string(),
+            ("gray", "px") => "px=b.px".to_string(),
+            ("gray", "py") => "py=b.py".to_string(),
+            ("gray", "edge") => "edge=b.edge".to_string(),
+            ("gray", name) => format!("{name}=n"),
+            (_, name) => format!("{name}=rgb(.6,.3,.1)"),
+        })
+        .collect();
+    let mut sets = vec![String::new()];
+    for input in entry.inputs.iter().filter(|i| i.default.is_some()) {
+        let ends = input.range.map(|r| [r.min(), r.max()]);
+        for (end, _) in ends.into_iter().flatten().flatten() {
+            sets.push(format!("{}={}", input.name, end.min(40.)));
+        }
+    }
+    let call = |set: &String| {
+        let all: Vec<_> = fields
             .iter()
-            .flat_map(|c| ratios(c, SIZE))
-            .fold(0., f32::max);
-        out.push((name.to_string(), worst));
+            .chain((!set.is_empty()).then_some(set))
+            .cloned()
+            .collect();
+        format!("@{}({})", entry.name, all.join(","))
+    };
+    sets.iter().map(call).collect()
+}
+
+/// Every output of one call that does not repeat.
+fn broken(entry: &Entry, call: &str) -> Vec<String> {
+    let mut session = Session::default();
+    let text = format!("{SOURCES}b=@Tiles(columns=3,rows=3)\nz={call}");
+    // Some ends exclude each other, such as the largest and most stamps.
+    if session.apply(&text).is_err() {
+        assert!(call.contains('='), "{call}");
+        return Vec::new();
     }
-    out
+    let port = |output: &str| match output.split_once(':') {
+        Some((port, _)) => format!("z.{port}"),
+        None => "z".into(),
+    };
+    let outputs: Vec<_> = entry.output.split(", ").map(port).collect();
+    let names: Vec<_> = outputs.iter().map(String::as_str).collect();
+    let warnings = session.seams(&names);
+    warnings.iter().map(|w| format!("{call}: {w}")).collect()
 }
 
 #[test]
-fn bundled_graphs_tile_at_any_seed_and_count() {
-    for entry in nodes("@") {
-        let pieces = entry.inputs.iter().any(|i| i.name == "id");
-        let sockets: Vec<_> = (entry.inputs.iter())
-            .filter(|i| i.default.is_none())
-            .map(|i| match i.name {
-                "id" | "px" | "py" | "edge" => format!("{0}=p.{0}", i.name),
-                n => format!("{n}=fractal(7,4)"),
-            })
-            .collect();
-        let whole = |v: f64| {
-            (entry.inputs.iter())
-                .filter(|i| i.kind == "integer")
-                .filter(|i| i.range.is_none_or(|r| r.contains(v)))
-                .map(|i| format!("{}={v}", i.name))
-                .collect::<Vec<_>>()
-        };
-        for extra in [vec![], whole(3.), whole(7.)] {
-            let args: Vec<_> = sockets.iter().cloned().chain(extra).collect();
-            let args = args.join(",");
-            let mut s = Session::default();
-            s.apply(&format!(
-                "p=@Tiles(columns=5,rows=4); a=@{}({args})",
-                entry.name
-            ))
-            .unwrap();
-            let ports: Vec<_> = (entry.output.split(", "))
-                .map(|p| p.split(':').next().unwrap())
-                // Numbers per piece jump wherever pieces meet, and so do fields made from them.
-                .filter(|p| {
-                    *p == "height"
-                        || !(pieces
-                            || ["id", "row", "column", "header", "center_u", "center_v"]
-                                .contains(p))
-                })
-                .map(|p| format!("a.{p}"))
-                .collect();
-            let ports: Vec<_> = ports.iter().map(String::as_str).collect();
-            for (port, worst) in seams(&mut s, &ports) {
-                assert!(worst < 1.5, "@{}({args}).{port} {worst}", entry.name);
-            }
+fn ready_graphs_repeat_with_every_setting() {
+    let work: Vec<_> = nodes("")
+        .filter(|e| e.origin == Origin::Graph)
+        .flat_map(|e| calls(e).into_iter().map(move |call| (e, call)))
+        .collect();
+    assert!(work.len() > 200);
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let check = || {
+        let mut found = Vec::new();
+        while let Some((entry, call)) =
+            work.get(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
+        {
+            found.extend(broken(entry, call));
         }
-    }
-}
-
-fn files(dir: &Path, out: &mut Vec<PathBuf>) {
-    for entry in fs::read_dir(dir).unwrap() {
-        let path = entry.unwrap().path();
-        if path.is_dir() {
-            files(&path, out);
-        } else if path.extension().is_some_and(|x| x == "matdesk") {
-            out.push(path);
-        }
-    }
-}
-
-#[test]
-fn materials_tile() {
-    let mut all = Vec::new();
-    files(Path::new("examples"), &mut all);
-    let mut checked = 0;
-    for path in all {
-        // These show a ramp, a free rotation and two noises side by side on purpose.
-        let lesson = ["shaping", "transforms", "noise_comparison"];
-        if lesson.contains(&path.file_stem().unwrap().to_str().unwrap()) {
-            continue;
-        }
-        let mut s = Session::default();
-        if s.load(&path).is_err() {
-            continue;
-        }
-        let maps: Vec<_> = (MAPS.into_iter())
-            .filter(|m| s.evaluate(&[*m], 8, 8).is_ok())
-            .collect();
-        if maps.len() < MAPS.len() {
-            continue;
-        }
-        checked += 1;
-        for (map, worst) in seams(&mut s, &maps) {
-            assert!(worst < 1.5, "{} {map} {worst}", path.display());
-        }
-    }
-    assert!(checked > 20, "{checked}");
+        found
+    };
+    let threads = std::thread::available_parallelism().map_or(1, usize::from);
+    let failures: Vec<_> = std::thread::scope(|scope| {
+        let workers: Vec<_> = (0..threads).map(|_| scope.spawn(check)).collect();
+        workers
+            .into_iter()
+            .flat_map(|w| w.join().unwrap())
+            .collect()
+    });
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
 }

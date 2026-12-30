@@ -37,6 +37,7 @@ out metallic = 0
 - **Order of work.** Shape the height first. Derive normal, ao and wear masks from it, then color and roughness from the same masks, so that the maps agree.
 - **Depth** is what makes relief believable. Paint is 0.1 to 0.5 mm thick, rust and plaster 1 to 4 mm, brick joints 5 to 10 mm, cobbles 20 to 40 mm. `occlusion` is nearly white on shallow materials, and that is right.
 - **Repetition.** With 2 or 3 periods one big shape dominates and the eye finds it in every tile. Use 4 or more for the largest shapes, and check `view=tiled`.
+- **Tiling.** Everything repeats by itself except turns other than 90 degrees, `scale` by anything but 1/2, 1/3 and so on, `crop`, `polar` and ramps of `u()` or `v()` that do not come round. A warning names the step that breaks it. Always fix it.
 - **Stretch.** Different periods per axis give directions: `fractal(5,60,2)` makes vertical streaks, `fractal(5,4,120)` brushed horizontal lines.
 - **Metal.** metallic is 1 on bare metal and 0 elsewhere. Steel is about srgb(180,178,174) with roughness .25 to .5. It looks dark in `view=flat`, so judge it on the sphere.
 - **Bit depth.** Every call takes `bits=8`, `16` or `32`, and `x | bits(16)` does it for an expression. Steps already work in 32-bit float, so a lower depth only loses precision for what follows, and 8 and 16 cut values to 0..1. Set `bits=16` on the step behind a map or mask to save that file with 16 bits: worth it for the roughness and normal of glossy surfaces and for maps that will be graded later. Choices in export_maps win over the graph.
