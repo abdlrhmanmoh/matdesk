@@ -1,4 +1,4 @@
-use crate::{Error, Extremum, Field};
+use crate::{Error, Extremum, Field, field::Filter};
 
 /// A symmetric line has period 180 degrees. Measure angle and distance in texels.
 pub(super) fn line(
@@ -7,6 +7,7 @@ pub(super) fn line(
     degrees: f32,
     samples: u8,
     extrema: Option<Extremum>,
+    filter: Filter,
 ) -> Result<Field, Error> {
     let [w, h] = src.dimensions();
     if radius == 0. {
@@ -30,7 +31,11 @@ pub(super) fn line(
         for j in 1..=samples {
             for t in [-f64::from(j), f64::from(j)] {
                 let tap = src
-                    .sample((x + t * dx) / f64::from(w), (y + t * dy) / f64::from(h))
+                    .sample_with(
+                        (x + t * dx) / f64::from(w),
+                        (y + t * dy) / f64::from(h),
+                        filter,
+                    )
                     .expect("finite line tap");
                 acc = match extrema {
                     Some(Extremum::Min) => acc.min(f64::from(tap)),
@@ -53,6 +58,7 @@ pub(super) fn flow(
     y: &Field,
     amount: f32,
     steps: u8,
+    filter: Filter,
 ) -> Result<Field, Error> {
     let [w, h] = src.dimensions();
     if amount == 0. {
@@ -73,7 +79,7 @@ pub(super) fn flow(
             dx = x.sample(u, v).expect("finite flow position");
             dy = y.sample(u, v).expect("finite flow position");
         }
-        src.sample(u + dt * f64::from(dx), v + dt * f64::from(dy))
+        src.sample_with(u + dt * f64::from(dx), v + dt * f64::from(dy), filter)
             .expect("finite source position")
     })
 }

@@ -323,6 +323,7 @@ impl Node {
             | Self::RegionMap {
                 input,
                 pattern: source,
+                ..
             } if k(input) == Region && k(source) == Gray => Ok(Gray),
             Self::RegionStat { .. } | Self::RegionMap { .. } => Err(Error::InvalidParameter(
                 "expected a region and a gray field",

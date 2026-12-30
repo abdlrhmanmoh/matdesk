@@ -2,8 +2,9 @@
 use crate::catalog::{ArgInfo, ArgKind, Args, NodeInfo, Op, Parsed};
 use crate::constraints::{
     AT_MOST_ONE, BLUR_SIGMA, BYTE, CELL_PERIODS, DEGREES, EDGE_WIDTH, FBM_OCTAVES, FLOW_STEPS,
-    GRID_COUNT, LINE_RADIUS, LINE_SAMPLES, NONNEGATIVE, POSITIVE, RELIEF_RADIUS, SCATTER_COUNT,
-    SLOPE_RADIUS, SLOPE_SAMPLES, SLOPE_WARP_AMOUNT, STREAK_LENGTH, UNIT_INTERVAL, WAVE_CYCLES,
+    GRID_COUNT, LINE_RADIUS, LINE_SAMPLES, NONNEGATIVE, POSITIVE, RELIEF_RADIUS, RESAMPLE_CODES,
+    SCATTER_COUNT, SLOPE_RADIUS, SLOPE_SAMPLES, SLOPE_WARP_AMOUNT, STAMP_RESAMPLE_CODES,
+    STREAK_LENGTH, UNIT_INTERVAL, WAVE_CYCLES,
 };
 use crate::{
     BevelProfile, BevelSide, Extremum, FractalStyle, Node, Noise, StampBlend, StampFilter,
@@ -59,12 +60,21 @@ macro_rules! builtins {
 }
 
 fn stamp_filter(a: &Args) -> Parsed<StampFilter> {
-    Ok([StampFilter::Bilinear, StampFilter::Area][a.option(0)? as usize])
+    use StampFilter::*;
+    let filters = [Bilinear, Nearest, Bicubic, Area];
+    let filter = filters.get(a.option(0)? as usize);
+    filter
+        .copied()
+        .ok_or_else(|| "resample must be 0..=3".into())
+}
+/// The filter of an operation that takes it by name only, as its first setting.
+fn resample(a: &Args) -> Parsed<u8> {
+    u8::try_from(a.option(0)?).map_err(|_| "resample must be 0..=2".into())
 }
 
 builtins! {
- pixel_processor(input:"gray",seed:"integer";op:[add|mul|u|v|wave|random|tap_x|tap_y],value:"number") -> "gray","processor","At texel centers run 1..32 scalar steps on gray; wrapped additive taps in UV, wave in cycles","gradient(),7,random,.1,wave,3"
- => |a| Node::PixelProcessor{input:a.field(0)?, seed:a.integer(1)?,program:crate::processor::parse(a)?};
+ pixel_processor(input:"gray",seed:"integer";op:[add|mul|u|v|wave|random|tap_x|tap_y],value:"number" / resample:[bilinear|nearest|bicubic]="bilinear"@(RESAMPLE_CODES)) -> "gray","processor","At texel centers run 1..32 scalar steps on gray; wrapped additive taps in UV, wave in cycles","gradient(),7,random,.1,wave,3"
+ => |a| Node::PixelProcessor{input:a.field(0)?, seed:a.integer(1)?,program:crate::processor::parse(a)?,resample:resample(a)?};
  pattern_processor(input:"gray",columns:"integer"@(GRID_COUNT),rows:"integer"@(GRID_COUNT),seed:"integer";op:[add|mul|u|v|wave|random|tap_x|tap_y],value:"number") -> "layout","processor","Run 1..32 scalar steps at grid centers; clamp side to 0..1 cells, skip zero, row-major","0,8,5,7,random,.8,add,.2"
  => |a| Node::PatternProcessor{input:a.field(0)?, counts:a.pair(1)?,seed:a.integer(3)?,program:crate::processor::parse(a)?};
    bits(input:"gray|color|normal",to:"integer"/data:[off|on]="off") -> "gray|color|normal","precision","Round to what an 8- or 16-bit file holds and cut to 0..1; 32 leaves everything as it is. The same as bits= on a call, for expressions. Colors round as sRGB, or as they are with data=on","noise(7,5),8"
@@ -186,22 +196,23 @@ builtins! {
             input: a.field(0)?,
             sigma: a.number(1)?,
         };
-    slope_blur(input:"gray",guide:"gray",radius:"number"@(SLOPE_RADIUS),samples:"integer"@(SLOPE_SAMPLES),mode:[blur|min|max]="blur") -> "gray", "filter", "Center + 1–32 uphill taps; radius 0..0.25 of shorter side", "gradient(),noise(7,4),mode=min,samples=4,radius=.02"
+    slope_blur(input:"gray",guide:"gray",radius:"number"@(SLOPE_RADIUS),samples:"integer"@(SLOPE_SAMPLES),mode:[blur|min|max]="blur" / resample:[bilinear|nearest|bicubic]="bilinear"@(RESAMPLE_CODES)) -> "gray", "filter", "Center + 1–32 uphill taps; radius 0..0.25 of shorter side", "gradient(),noise(7,4),mode=min,samples=4,radius=.02"
         => |a| {
             let (input, guide) = (a.field(0)?, a.field(1)?);
             let (radius, samples) = (a.number(2)?, a.u8(3)?);
             let mode = match a.integer(4)? {
-                0 => return Ok(Node::SlopeBlur { input, guide, radius, samples }),
+                0 => return Ok(Node::SlopeBlur { input, guide, radius, samples, resample: resample(a)? }),
                 1 => Extremum::Min,
                 _ => Extremum::Max,
             };
-            Node::SlopeExtrema { input, guide, radius, samples, mode }
+            Node::SlopeExtrema { input, guide, radius, samples, mode, resample: resample(a)? }
         };
-    slope_warp(input:"gray",guide:"gray",amount:"number"@(SLOPE_WARP_AMOUNT)) -> "gray", "warp", "Sample uphill (+) or downhill (-); amount ±0.25 of shorter side", "gradient(),noise(7,4),.05"
+    slope_warp(input:"gray",guide:"gray",amount:"number"@(SLOPE_WARP_AMOUNT) / resample:[bilinear|nearest|bicubic]="bilinear"@(RESAMPLE_CODES)) -> "gray", "warp", "Sample uphill (+) or downhill (-); amount ±0.25 of shorter side", "gradient(),noise(7,4),.05"
         => |a| Node::SlopeWarp {
             input: a.field(0)?,
             guide: a.field(1)?,
             amount: a.number(2)?,
+            resample: resample(a)?,
         };
     nearest_source(mask:"gray",source:"gray|color") -> "gray|color", "distance", "Copy nearest wrapped foreground (> .5); empty gives zero, ties favor down then right", "mask=noise(7,4),source=gradient()"
         => |a| Node::NearestSource {
@@ -246,35 +257,38 @@ builtins! {
         };
     region_gradient(input:"region",degrees:"number"="0"@(DEGREES)) -> "gray", "region", "Local bounding-box ramp; clockwise from right, 0 for U and 90 for V", "flood_fill(noise(7,4)),45"
         => |a| Node::RegionGradient {input:a.field(0)?,degrees:a.number(1)?};
-    region_map(input:"region",pattern:"gray") -> "gray", "region", "Fit a gray pattern to each component box; wrapped bilinear sampling", "flood_fill(noise(7,4)),wave(2,1)"
-        => |a| Node::RegionMap {input:a.field(0)?, pattern:a.field(1)?};
+    region_map(input:"region",pattern:"gray" / resample:[bilinear|nearest|bicubic]="bilinear"@(RESAMPLE_CODES)) -> "gray", "region", "Fit a gray pattern to each component box; the pattern wraps", "flood_fill(noise(7,4)),wave(2,1)"
+        => |a| Node::RegionMap {input:a.field(0)?, pattern:a.field(1)?, resample:resample(a)?};
     region_random(input:"region",seed:"integer") -> "gray", "region", "Random shade per flood_fill region, keyed by its center so it survives resolution changes", "flood_fill(noise(7,4)),12"
         => |a| Node::RegionRandom {
             input: a.field(0)?,
             seed: a.integer(1)?,
         };
-    warp(input:"gray",x:"gray",y:"gray",amount:"number") -> "gray", "warp", "Displace by signed fields times UV amount", "gradient(),noise(1,4),0,.2"
+    warp(input:"gray",x:"gray",y:"gray",amount:"number" / resample:[bilinear|nearest|bicubic]="bilinear"@(RESAMPLE_CODES)) -> "gray", "warp", "Displace by signed fields times UV amount", "gradient(),noise(1,4),0,.2"
         => |a| Node::Warp {
             input: a.field(0)?,
             x: a.field(1)?,
             y: a.field(2)?,
             amount: a.number(3)?,
+            resample: resample(a)?,
         };
-    directional_blur(input:"gray",radius:"number"@(LINE_RADIUS),degrees:"number"@(DEGREES),samples:"integer"="8"@(LINE_SAMPLES),mode:[blur|min|max]="blur") -> "gray", "filter", "Blur both ways along a line; radius in shorter-side units, degrees clockwise from right (90 is down), samples per side plus center", "noise(7,4),.08,30,samples=6"
+    directional_blur(input:"gray",radius:"number"@(LINE_RADIUS),degrees:"number"@(DEGREES),samples:"integer"="8"@(LINE_SAMPLES),mode:[blur|min|max]="blur" / resample:[bilinear|nearest|bicubic]="bilinear"@(RESAMPLE_CODES)) -> "gray", "filter", "Blur both ways along a line; radius in shorter-side units, degrees clockwise from right (90 is down), samples per side plus center", "noise(7,4),.08,30,samples=6"
         => |a| Node::DirectionalBlur {
             input:a.field(0)?, radius:a.number(1)?, degrees:a.number(2)?, samples:a.u8(3)?,
-            extrema:match a.integer(4)? {0=>None,1=>Some(Extremum::Min),_=>Some(Extremum::Max)}
+            extrema:match a.integer(4)? {0=>None,1=>Some(Extremum::Min),_=>Some(Extremum::Max)},
+            resample:resample(a)?,
         };
-    flow_warp(input:"gray",x:"gray",y:"gray",amount:"number",steps:"integer"="4"@(FLOW_STEPS)) -> "gray", "warp", "Follow signed XY velocity in UV for 1–32 steps; sample input once at the end", "gradient(),noise(7,4)-.5,noise(9,4)-.5,.15,steps=6"
+    flow_warp(input:"gray",x:"gray",y:"gray",amount:"number",steps:"integer"="4"@(FLOW_STEPS) / resample:[bilinear|nearest|bicubic]="bilinear"@(RESAMPLE_CODES)) -> "gray", "warp", "Follow signed XY velocity in UV for 1–32 steps; sample input once at the end", "gradient(),noise(7,4)-.5,noise(9,4)-.5,.15,steps=6"
         => |a| Node::FlowWarp {
-            input:a.field(0)?, x:a.field(1)?, y:a.field(2)?, amount:a.number(3)?, steps:a.u8(4)?
+            input:a.field(0)?, x:a.field(1)?, y:a.field(2)?, amount:a.number(3)?, steps:a.u8(4)?, resample:resample(a)?
         };
-    directional_warp(input:"gray",map:"gray",amount:"number",degrees:"number") -> "gray", "warp", "UV displacement clockwise from right in degrees", "gradient(),noise(7,5),.1,30"
+    directional_warp(input:"gray",map:"gray",amount:"number",degrees:"number" / resample:[bilinear|nearest|bicubic]="bilinear"@(RESAMPLE_CODES)) -> "gray", "warp", "UV displacement clockwise from right in degrees", "gradient(),noise(7,5),.1,30"
         => |a| Node::DirectionalWarp {
             input: a.field(0)?,
             map: a.field(1)?,
             amount: a.number(2)?,
             degrees: a.number(3)?,
+            resample: resample(a)?,
         };
     rgb(r:"number",g:"number",b:"number") -> "color", "color", "Constant linear RGB", ".2,.4,.6"
         => |a| Node::Rgb([a.number(0)?, a.number(1)?, a.number(2)?]);
@@ -336,7 +350,7 @@ builtins! {
             degrees: a.number(4)?,
             density: a.optional_field(5),
         };
-    splatter(layout:"layout",background:"gray|color"; pattern:"gray|color",mask:"gray"="1" / filter:[bilinear|area]="bilinear",blend:[over|max|add]="over",vary:"number"="0"@(UNIT_INTERVAL)) -> "gray|color", "scatter", "Stamp 1..16 matching variants; for multiple variants repeat pattern,mask with every mask required; filter=area keeps shrunken patterns clean, blend=max piles heights, vary dims each stamp at random", "scatter_layout(7,20,.05,.2,360),0,1"
+    splatter(layout:"layout",background:"gray|color"; pattern:"gray|color",mask:"gray"="1" / resample:[bilinear|nearest|bicubic|area]="bilinear"@(STAMP_RESAMPLE_CODES),blend:[over|max|add]="over",vary:"number"="0"@(UNIT_INTERVAL)) -> "gray|color", "scatter", "Stamp 1..16 matching variants; for multiple variants repeat pattern,mask with every mask required; resample=area keeps shrunken patterns clean, nearest keeps masks and IDs exact, blend=max piles heights, vary dims each stamp at random", "scatter_layout(7,20,.05,.2,360),0,1"
         => |a| Node::Splatter {
             layout: a.field(0)?, background: a.field(1)?,
             patterns: a.repeat.iter().map(|p| Ok((p.field(0)?, p.optional_field(1)))).collect::<Parsed<_>>()?,
@@ -344,14 +358,14 @@ builtins! {
             blend: [StampBlend::Over, StampBlend::Max, StampBlend::Add][a.option(1)? as usize],
             vary: a.option_number(2)?,
         };
-    stamp_tops(layout:"layout"; pattern:"gray",mask:"gray"="1" / filter:[bilinear|area]="bilinear",vary:"number"="0"@(UNIT_INTERVAL)) -> "region", "scatter", "Highest stamp at each place as a region; give the heights, masks, filter and vary of a splatter with blend=max", "scatter_layout(7,20,.05,.2,360),.2+u()*.8"
+    stamp_tops(layout:"layout"; pattern:"gray",mask:"gray"="1" / resample:[bilinear|nearest|bicubic|area]="bilinear"@(STAMP_RESAMPLE_CODES),vary:"number"="0"@(UNIT_INTERVAL)) -> "region", "scatter", "Highest stamp at each place as a region; give the heights, masks, resample and vary of a splatter with blend=max", "scatter_layout(7,20,.05,.2,360),.2+u()*.8"
         => |a| Node::StampTops {
             layout: a.field(0)?,
             patterns: a.repeat.iter().map(|p| Ok((p.field(0)?, p.optional_field(1)))).collect::<Parsed<_>>()?,
             filter: stamp_filter(a)?,
             vary: a.option_number(1)?,
         };
-    stamp_regions(layout:"layout"; mask:"gray"="1" / filter:[bilinear|area]="bilinear") -> "region", "scatter", "Visible part of each stamp as a region with a stable identity; give splatter's masks in the same order", "scatter_layout(7,20,.05,.2,360),1"
+    stamp_regions(layout:"layout"; mask:"gray"="1" / resample:[bilinear|nearest|bicubic|area]="bilinear"@(STAMP_RESAMPLE_CODES)) -> "region", "scatter", "Visible part of each stamp as a region with a stable identity; give splatter's masks in the same order", "scatter_layout(7,20,.05,.2,360),1"
         => |a| Node::StampRegions {
             layout: a.field(0)?,
             masks: a.repeat.iter().map(|m| m.optional_field(0)).collect(),

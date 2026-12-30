@@ -88,6 +88,7 @@ pub(crate) const NONNEGATIVE: NumberRange = NumberRange::at_least(0.);
 pub(crate) const UNIT_INTERVAL: NumberRange = NumberRange::between(0., 1.);
 pub(crate) const AT_MOST_ONE: NumberRange = NumberRange::at_most(1.);
 pub(crate) const RESAMPLE_CODES: NumberRange = NumberRange::between(0., 2.);
+pub(crate) const STAMP_RESAMPLE_CODES: NumberRange = NumberRange::between(0., 3.);
 pub(crate) const QUANTIZE_STEPS: NumberRange = NumberRange::between(2., 1024.);
 pub(crate) const MIRROR_AXES: NumberRange = NumberRange::between(0., 2.);
 pub(crate) const REPEATS: NumberRange = NumberRange::between(1., 64.);

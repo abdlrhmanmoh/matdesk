@@ -2,7 +2,7 @@
 use crate::{
     Error, Field,
     catalog::{Args, Parsed},
-    field::random,
+    field::{Filter, random},
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -34,9 +34,10 @@ pub(crate) fn execute(
     seed: u64,
     index: u64,
     program: &[Step],
+    filter: Filter,
 ) -> Result<f32, Error> {
     use Instruction::*;
-    let mut a = input.sample(u, v)?;
+    let mut a = input.sample_with(u, v, filter)?;
     for (slot, &(op, k)) in program.iter().enumerate() {
         a = match op {
             Add => a + k,
@@ -45,8 +46,8 @@ pub(crate) fn execute(
             V => a + k * v as f32,
             Wave => 0.5 - 0.5 * (std::f32::consts::TAU * k * a).cos(),
             Random => a + k * random(seed, index * 64 + slot as u64),
-            TapX => a + input.sample(u + f64::from(k).fract(), v)?,
-            TapY => a + input.sample(u, v + f64::from(k).fract())?,
+            TapX => a + input.sample_with(u + f64::from(k).fract(), v, filter)?,
+            TapY => a + input.sample_with(u, v + f64::from(k).fract(), filter)?,
         };
         if !a.is_finite() {
             return Err(Error::NonFinite);
@@ -61,11 +62,12 @@ pub(crate) fn pixels(
     h: u32,
     seed: u64,
     program: &[Step],
+    filter: Filter,
 ) -> Result<Field, Error> {
     Field::parallel(w, h, |i| {
         let u = ((i % w as usize) as f64 + 0.5) / f64::from(w);
         let v = ((i / w as usize) as f64 + 0.5) / f64::from(h);
         // The parallel field builder rejects nonfinite pixels.
-        execute(input, [u, v], seed, i as u64, program).unwrap_or(f32::NAN)
+        execute(input, [u, v], seed, i as u64, program, filter).unwrap_or(f32::NAN)
     })
 }

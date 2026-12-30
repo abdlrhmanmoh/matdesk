@@ -1,6 +1,6 @@
 //! Read-only operations on labels. No extra planes retained by flood_fill.
 use super::{RegionStatistic, Regions};
-use crate::{Error, Field, stone::neighbors};
+use crate::{Error, Field, field::Filter, stone::neighbors};
 
 impl Regions {
     fn paint(&self, mut value: impl FnMut(usize) -> f32) -> Result<Field, Error> {
@@ -53,8 +53,8 @@ impl Regions {
         self.local(|u, v| Ok((0.5 + (dx * (u - 0.5) + dy * (v - 0.5)) / span) as f32))
     }
 
-    pub(crate) fn map(&self, pattern: &Field) -> Result<Field, Error> {
-        self.local(|u, v| pattern.sample(u, v))
+    pub(crate) fn map(&self, pattern: &Field, filter: Filter) -> Result<Field, Error> {
+        self.local(|u, v| pattern.sample_with(u, v, filter))
     }
 
     // Walk each component in an unwrapped coordinate frame. A conflicting position
