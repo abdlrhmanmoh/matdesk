@@ -1,0 +1,25 @@
+# Hand-glazed tiles: each has its own shade and a slight lean, and the glaze runs thin at the edges.
+matdesk 1
+graph GlazedTiles(
+  glaze: color = srgb(24,84,142) "Glaze",
+  pooled: color = srgb(14,28,70) "Glaze where it is thick"
+)
+surface(width=.8,height=.8,depth=.004)
+
+t = @Tiles(columns=8,rows=8,joint=.025)
+shade = random(t.column,t.row,3)
+lean = (random(t.column,t.row,7)-.5)*t.px
+waves = fractal(4,16,octaves=4)
+sand = fractal(8,170,octaves=3)
+side = t.edge+(waves-.5)*.05
+clay = smoothstep(side,0,.05)
+thin = 1-smoothstep(side,.02,.13)
+
+out height = clay*(.6+lean*.35+waves*.2)+sand*.03
+deep = blend(glaze,pooled,shade*1.1+waves*.7-.5)
+fired = blend(deep,srgb(168,160,124),thin*thin*.8)
+out base_color = blend(srgb(176,168,154),fired,clay)
+out roughness = blend(.9,.08+thin*.15,clay)
+out metallic = 0
+out normal = normal(height,$surface.scale)
+out ao = occlusion(height,.02,$surface.scale)
