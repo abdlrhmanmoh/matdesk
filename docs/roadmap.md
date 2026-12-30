@@ -1,5 +1,7 @@
 # Matdesk roadmap
 
+**Next action:** [Record a performance baseline](benchmarks.md) before changing kernels. See the [Phase 2 sequence](#follow-up) and [task checklist](phase-2-backlog.md).
+
 ## Available now
 
 - **Core groundwork.** [Located errors and JSON reports](incremental.md#errors), [file versions](subgraphs.md#file-version), single-value uniform fields, an **in-memory, session-scoped** [content-keyed cache](incremental.md#cache) (512 MiB default budget, no disk persistence), configurable worker threads with [panic isolation](decisions.md#threads-and-worker-panics) and a [region](cobblestone.md#region-identity) kind whose random shades survive resolution changes.
@@ -58,5 +60,23 @@
 See the [material authoring gap review](node-gap-review.md) for baseline semantics. Preserve old graphs; measure progress by useful editable materials, not menu size.
 
 The [brick wall backlog](authoring-backlog.md) now has [working examples](authoring.md). Watch mode tracks transitive imports, bitmap bindings and reference images. AO and curvature support the same physical aspect as normals. [Visual checks](visual-regression.md) cover 21 output/domain combinations.
+
+### Phase 2 plan
+
+The letters identify workstreams, not execution order. **Planned** means a next task, not shipped functionality. **Proposed** means a candidate to evaluate against a material or measurement. The [backlog](phase-2-backlog.md) gives acceptance criteria.
+
+| Order | Status | Workstream | Deliverable |
+|---|---|---|---|
+| 1 | Planned | 2D · Performance | Record [baseline timings and memory](benchmarks.md) before engine changes. |
+| 2 | Planned | 2A · Procedural generation | Prototype grain, veins and fractures with existing graphs first. |
+| 3 | Planned | 2B · Color | Add per-channel correction and editable palettes; check linear color handling. |
+| 4 | Planned | 2E · First materials | Publish [oak, marble and concrete](material-library.md) as editable acceptance examples for 2A and 2B. |
+| 5 | Proposed | 2C · Placement | Test stable scatter IDs, weighted selection and instance controls on terrazzo and gravel. |
+| 6 | Proposed | 2D · Optimization | Profile the new examples and address a measured bottleneck. |
+| 7 | Proposed | 2E · Library expansion | Review and publish the remaining materials individually. |
+
+### Deferred
+
+Keep the renderer CPU-first. A GPU backend and graphical node editor are outside Phase 2. General enum parameters remain deferred.
 
 Deferred research direction, not a current commitment: a compact CPU-only stdio MCP server over sessions (eval, inspect, tx, export), project-relative access and optional contact sheets, as proposed in the [research design](research/design.md). MCP remains deferred; see [decisions](decisions.md#research-snapshots-and-mcp). Track visual regressions on non-square, 512 and 2048 renders. Defer mesh workflows, HDRI and volumes. The [research inventory](research/inventory.md) is not the shipped catalog.
