@@ -14,7 +14,7 @@ pub struct Warning {
     pub call: Option<String>,
     /// Line in the document.
     pub line: Option<usize>,
-    /// Stable snake_case name: `flat`, `sparse`, `clipped`, `weak` or `unused`.
+    /// Stable snake_case name: `flat`, `sparse`, `clipped`, `weak`, `seam` or `unused`.
     pub kind: &'static str,
     pub message: String,
 }
@@ -270,12 +270,27 @@ impl Session {
                     .map(|(name, image)| (name.into(), image)),
             );
         }
+        warnings.extend(match has_maps {
+            true => self.seams(&maps),
+            false => {
+                let outputs = self.definition().outputs();
+                self.seams(&outputs.iter().map(String::as_str).collect::<Vec<_>>())
+            }
+        });
         warnings.sort_by_key(|w| w.line);
         Ok(Steps {
             steps,
             warnings,
             pictures,
         })
+    }
+    /// Results whose edges do not meet when the tile repeats, with the step that breaks
+    /// them. Renders a small copy; real edges on the border do not count. A picture bound
+    /// from a file is not judged. Plain ramps count for the maps of a material only.
+    pub fn seams(&self, names: &[&str]) -> Vec<Warning> {
+        let maps = self.maps();
+        self.graph()
+            .seams(names, names.iter().all(|name| maps.contains(name)))
     }
     /// Bindings that some declared output needs. `None` without declared outputs.
     fn used(&self) -> Option<HashSet<String>> {

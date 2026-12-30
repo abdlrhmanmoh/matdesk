@@ -40,11 +40,29 @@ Renders every binding of the document at SIZE×SIZE and puts them on one sheet i
 | `sparse` | All but 0.2% of the tile has one value. |
 | `clipped` | More than 0.5% of a map lies outside 0–1 and will be cut off on export. |
 | `weak` | The normal map is so shallow that an 8-bit file rounds it to flat. |
+| `seam` | The edges of an output do not meet when the tile repeats. Names the outputs, the sides, the step that breaks it and what would keep it. See [below](#seams). |
 | `unused` | No declared output needs the binding. |
 
 An orange frame marks the step on the sheet. `flat` is also checked on every ordinary render at its real size, and printed to stderr as `matdesk: warning: line 26, rust_mask (*): 0 everywhere, although its inputs vary`, or as one `{"warning":{...}}` object per line with `--error-format json`. The render still succeeds. A constant such as `metallic = 0` never warns.
 
-In Rust, use `Session::steps`, `Steps::sheet` and `Run::warnings`.
+`seam` is checked on every render too, for the outputs of that render.
+
+In Rust, use `Session::steps`, `Session::seams`, `Steps::sheet` and `Run::warnings`.
+
+### Seams
+
+```text
+matdesk: warning: line 4, grain (rotate): breaks the tile. The edges of height, normal do not meet, left to right or top to bottom. Turns of 90 degrees keep the tile. ...
+```
+
+The check does not measure how strong an edge looks. It renders the same steps for the neighboring tile, at 127×127 whatever the size of the render, and compares where the two begin. A joint or a change of brick on the border is the same in both and never warns. Other things it knows:
+
+- A cut that a warp or a move carries into the tile, or that a filter softens, still counts. A Gaussian blur of .03 or more hides it.
+- Stamps and the pattern of `region_map` are finite pictures and need not repeat.
+- A ramp such as `u()*3` is a coordinate. It warns only as a map of a material.
+- Folds such as `abs(u()-.5)` and shapes that end before the border are fine.
+
+It takes pictures bound from files as they are, and does not see the cut that `region_gradient` has inside a region that circles the tile. `--compare` and the `tiled` view show those.
 
 ## Conventions and limits
 

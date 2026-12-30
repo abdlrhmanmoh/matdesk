@@ -58,15 +58,15 @@ pub(crate) fn execute(
 
 pub(crate) fn pixels(
     input: &Field,
-    w: u32,
-    h: u32,
+    [w, h]: [u32; 2],
+    [du, dv]: [f64; 2],
     seed: u64,
     program: &[Step],
     filter: Filter,
 ) -> Result<Field, Error> {
     Field::parallel(w, h, |i| {
-        let u = ((i % w as usize) as f64 + 0.5) / f64::from(w);
-        let v = ((i / w as usize) as f64 + 0.5) / f64::from(h);
+        let u = ((i % w as usize) as f64 + 0.5) / f64::from(w) + du;
+        let v = ((i / w as usize) as f64 + 0.5) / f64::from(h) + dv;
         // The parallel field builder rejects nonfinite pixels.
         execute(input, [u, v], seed, i as u64, program, filter).unwrap_or(f32::NAN)
     })
