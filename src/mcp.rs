@@ -971,7 +971,7 @@ fn edit(mut text: String, edits: &Value) -> Result<String> {
 }
 
 /// Complete materials an agent can start from, as name and text.
-const MATERIALS: [(&str, &str); 20] = [
+const MATERIALS: [(&str, &str); 32] = [
     (
         "brick_wall",
         include_str!("../examples/brick_wall/wall.matdesk"),
@@ -991,8 +991,37 @@ const MATERIALS: [(&str, &str); 20] = [
         include_str!("../examples/cobbled_street.matdesk"),
     ),
     (
+        "cracked_mud",
+        include_str!("../examples/cracked_mud.matdesk"),
+    ),
+    (
+        "desert_sand",
+        include_str!("../examples/desert_sand.matdesk"),
+    ),
+    (
+        "dirty_glass",
+        include_str!("../examples/dirty_glass.matdesk"),
+    ),
+    (
+        "dusty_tiles",
+        include_str!("../examples/dusty_tiles.matdesk"),
+    ),
+    (
+        "forest_moss",
+        include_str!("../examples/forest_moss.matdesk"),
+    ),
+    ("fresh_snow", include_str!("../examples/fresh_snow.matdesk")),
+    (
+        "frosted_glass",
+        include_str!("../examples/frosted_glass.matdesk"),
+    ),
+    (
         "limestone_paving",
         include_str!("../examples/limestone_paving.matdesk"),
+    ),
+    (
+        "mossy_brick",
+        include_str!("../examples/mossy_brick.matdesk"),
     ),
     ("oak_floor", include_str!("../examples/oak_floor.matdesk")),
     ("old_brick", include_str!("../examples/old_brick.matdesk")),
@@ -1005,12 +1034,25 @@ const MATERIALS: [(&str, &str); 20] = [
         include_str!("../examples/quarry_tiles.matdesk"),
     ),
     (
+        "reeded_glass",
+        include_str!("../examples/reeded_glass.matdesk"),
+    ),
+    ("rock_cliff", include_str!("../examples/rock_cliff.matdesk")),
+    (
         "rusting_paint",
         include_str!("../examples/rusting_paint.matdesk"),
     ),
     (
         "saddle_leather",
         include_str!("../examples/saddle_leather.matdesk"),
+    ),
+    (
+        "snowy_cobbles",
+        include_str!("../examples/snowy_cobbles.matdesk"),
+    ),
+    (
+        "stained_glass",
+        include_str!("../examples/stained_glass.matdesk"),
     ),
     (
         "stone_chippings",

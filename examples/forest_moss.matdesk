@@ -1,0 +1,59 @@
+# Deep cushions of star moss, fresh green at the tips, brown and dark between them.
+matdesk 1
+graph ForestMoss(
+  seed: int = 3 "Placement",
+  clumps: int 8..2048 = 420 "Cushions per tile",
+  shoots: int 256..32768 = 12000 "Shoots per tile",
+  lush: number 0..1 = .6 "0 for a flat worn mat, 1 for deep cushions",
+  litter: int 0..4096 = 420 "Fallen needles and bits of bark",
+  dry: number 0..1 = .25 "Yellow and brown patches",
+  color_variation: number 0..1 = .5 "Difference between shoots",
+  roughness: number 0..1 = .7 "Overall roughness"
+)
+surface(width=.4,height=.4,depth=.05)
+# Colors
+moss_deep = srgb(44,52,22)
+moss_mid = srgb(104,122,48)
+moss_fresh = srgb(176,190,88)
+moss_dry = srgb(168,140,78)
+soil = srgb(58,46,34)
+litter_dark = srgb(84,60,44)
+litter_light = srgb(186,146,110)
+
+local Needle()
+    x = abs(u()-.5)
+    y = abs(v()-.5)
+    d = max(x*(15+y*34),y*2.1)
+    out mask = 1-smoothstep(d,.88,1)
+    out height = .75+(1-d)*.25
+end
+local Flake()
+    x = u()-.5
+    y = v()-.5
+    d = max(abs(x*.9+y*.4)*2.6,abs(y*.95-x*.3)*2.1)+(fractal(6,4,octaves=5)-.5)*.5
+    out mask = 1-smoothstep(d,.8,.88)
+    out height = .7+x*.5+(fractal(6,14,octaves=4)-.5)*.2
+end
+m = @MossClumps(seed=$seed,clumps=$clumps,shoots=$shoots,lush=$lush)
+clouds = fractal(4,3,octaves=8,roughness=.55)-.5
+needle = @Needle()
+flake = @Flake()
+fallen = scatter_layout($seed,$litter,.015,.07,360)
+bits = splatter(fallen,0,needle.height,needle.mask,flake.height,flake.mask,needle.height,needle.mask,filter=area)
+over = smoothstep(bits,.3,.5)
+# Shoots grow over part of the litter.
+seen = over*(1-smoothstep(m.clump+m.tip*.35-(1-bits)*.2,.55,.85))
+kind = region_random(stamp_regions(fallen,needle.mask,flake.mask,needle.mask),5)
+out height = max(m.height,(m.clump*.5+.28+bits*.12)*seen)
+out normal = normal(height,$surface.scale,filter=sobel)
+open = occlusion(height,.03,$surface.scale)
+out ao = open
+light = .12+m.tip*.5+(m.clump-.4)*.45+(m.tone-.5)*$color_variation*.35+clouds*.3
+green = gradient_stops(clamp(light,0,1),0,moss_deep,.45,moss_mid,1,moss_fresh)
+tired = smoothstep(fractal(8,5,octaves=8)+(m.tone-.5)*.35+$dry*.4,.68,.9)
+alive = blend(green,blend(moss_deep,moss_dry,clamp(light+.35,0,1)),tired*.7)
+bark = blend(litter_dark,litter_light,clamp(kind+(bits-.8),0,1))
+ground = blend(alive,bark,seen)
+out base_color = blend(ground,soil,smoothstep(1-open,.35,.8)*.8)
+out roughness = $roughness+.15-m.tip*.1 | clamp(.05,1)
+out metallic = 0

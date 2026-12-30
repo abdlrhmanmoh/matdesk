@@ -4,7 +4,7 @@ graph WetAsphalt(
   seed: int = 23 "Stones and pools",
   level: number 0..1 = .34 "Water line",
   drain: number 0..1 = 1 "Uneven ground, more separate pools",
-  damp: number 0..1 = .5 "Wet band around the pools",
+  damp: number 0..1 = .3 "Wet band around the pools",
   drops: int 0..2048 = 90 "Raindrops",
   murky: number 0..1 = .4 "Mud in the water",
   cracks: number 0..1 = .6 "Depth and dirt of the cracks"
@@ -16,13 +16,15 @@ water_color = srgb(24,26,25)
 mud_color = srgb(44,40,32)
 
 g = @AsphaltRoad(seed=$seed,cracks=$cracks)
-p = @WaterLevel(ground=g.height,seed=$seed,level=$level,drain=$drain,damp=$damp,drops=$drops)
+p = @WaterLevel(ground=g.height,seed=$seed,level=$level,drain=$drain,damp=$damp,soft=.004,drops=$drops)
 out height = p.height
 out normal = normal(height,$surface.scale,filter=sobel)
 out ao = blend(g.ao,1,p.water)
 # Wet stone is darker and glossy, deep water hides it.
-dark = blend(g.base_color,rgb(0,0,0),p.wet*.42)
+# The ground is soaked only close to the shore, and dries in a ragged line.
+soaked = smoothstep(p.wet,.3,.6)
+dark = blend(g.base_color,rgb(0,0,0),soaked*.45)
 below = blend(water_color,mud_color,$murky)
-out base_color = blend(dark,below,p.water*clamp(.25+p.deep,0,.9))
-out roughness = blend(g.roughness-p.wet*.38,.04,p.water) | clamp(.04,1)
+out base_color = blend(dark,below,p.water*clamp(.4+p.deep,0,.9))
+out roughness = blend(g.roughness-soaked*.38,.04,p.water) | clamp(.04,1)
 out metallic = 0

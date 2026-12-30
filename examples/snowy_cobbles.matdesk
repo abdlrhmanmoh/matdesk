@@ -1,0 +1,30 @@
+# Snow settling on the cobbled street. Needs cobbled_street.matdesk beside it; import another material to cover that instead.
+matdesk 1
+graph SnowyCobbles(
+  seed: int = 27 "Stones and snow",
+  amount: number 0..1 = .55 "How much snow has fallen",
+  breakup: number 0..1 = .35 "Bare patches",
+  thickness: number 0..1 = .35 "Depth of the snow",
+  rows: int 2..64 = 12 "Courses per tile, even",
+  columns: int 1..64 = 9 "Stones per course"
+)
+import "cobbled_street.matdesk"
+surface(width=2,height=2,depth=.07)
+# Colors
+snow_white = srgb(240,244,249)
+snow_shade = srgb(200,214,232)
+
+g = @CobbledStreet(seed=$seed,rows=$rows,columns=$columns)
+s = @Settle(ground=g.height,seed=$seed,amount=$amount,breakup=$breakup,thickness=$thickness,hollows=.75,grit=.25,softness=.16,smoothing=.75)
+snow = @SnowCover(seed=$seed,drifts=.2,wind=0)
+out height = s.height+(snow.height-.5)*s.mask*.12
+out normal = normal(height,$surface.scale,filter=sobel)
+open = occlusion(height,.02,$surface.scale)
+out ao = blend(g.ao,open,s.mask)
+# Melt water darkens the stone at the edge of the snow.
+melt = smoothstep(blur(s.mask,.012),.02,.5)*(1-s.mask)
+stone = blend(g.base_color,rgb(0,0,0),melt*.4)
+white = blend(snow_white,snow_shade,clamp(snow.hollow*.4+(1-open)*.8,0,1))
+out base_color = blend(stone,white,s.mask*clamp(.6+s.deep*3,0,1))
+out roughness = blend(g.roughness-melt*.35,.75-snow.glint*.5,s.mask) | clamp(.05,1)
+out metallic = 0

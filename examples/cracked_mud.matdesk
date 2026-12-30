@@ -1,0 +1,37 @@
+# Dried river mud: plates with curled rims, dust on top and darker, damp clay in the gaps.
+matdesk 1
+graph CrackedMud(
+  seed: int = 6 "Crack layout",
+  scale: int 1..32 = 5 "Large plates per tile axis",
+  width: number .005...3 = .034 "Gap between plates",
+  curl: number 0..1 = .5 "How far rims rise",
+  fine: number 0..1 = .4 "Hair cracks inside the plates",
+  dust: number 0..1 = .5 "Pale dust on the plates",
+  damp: number 0..1 = .3 "Moisture left in the gaps",
+  color_variation: number 0..1 = .5 "Difference between plates",
+  roughness: number 0..1 = .68 "Overall roughness"
+)
+surface(width=1.2,height=1.2,depth=.06)
+# Colors
+clay_dark = srgb(132,104,76)
+clay_mid = srgb(178,148,114)
+clay_light = srgb(206,178,142)
+dust_color = srgb(222,200,166)
+gap_color = srgb(84,62,44)
+
+m = @DriedMud(seed=$seed,scale=$scale,width=$width,curl=$curl,fine=$fine)
+clouds = fractal(4,3,octaves=9,roughness=.55)-.5
+speck = fractal(3,170,octaves=4,roughness=.85)-.5
+mottle = fractal(5,30,octaves=7,roughness=.65)-.5
+out height = m.height
+out normal = normal(height,$surface.scale,filter=sobel)
+open = occlusion(height,.02,$surface.scale)
+out ao = open
+tone = .48+(m.tone-.5)*$color_variation*.5+clouds*.5+mottle*.45+speck*.25
+clay = gradient_stops(clamp(tone,0,1),0,clay_dark,.5,clay_mid,1,clay_light)
+film = smoothstep(fractal(8,6,octaves=8,roughness=.6)+mottle*.4+$dust*.4+m.rim*.12,.55,.95)*(1-m.crack)
+top = blend(clay,dust_color,film*.7)
+wet = max(m.crack*(.55+$damp*.45),smoothstep(clouds+mottle*.3,.12,.35)*$damp*.6)
+out base_color = blend(blend(top,gap_color,wet*.85),gap_color,(1-open)*.4)
+out roughness = $roughness+.24+speck*.12-wet*$damp*.45 | clamp(.05,1)
+out metallic = 0

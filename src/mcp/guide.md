@@ -81,6 +81,9 @@ Otherwise build on the ready graphs. They were made beside scans of real surface
 
 - **Pieces:** Tiles, Planks, Herringbone, Chevron, BasketWeave, Hexagons, Courses (straight bricks and cobbles), Bricks. All give `edge`, `id`, `px` and `py`, so one can replace another. PieceFace turns them into crisp relief, PieceRelief into rough broken stone. Real courses are straight: keep `wander` low. Shingles overlap. PatternGrid repeats a shape of your own.
 - **Surfaces:** WoodGrain on any pieces, SplitWood (old, cracked), FlushStones (concrete), Aggregate (terrazzo, pebbles), Chippings (crushed rock), Gravel (round stones), Hide (fine leather), Leather (coarse), Plaster, DenimWeave, Cloth (plain, twill, satin, threads up close), Knit, Perforated, TreadPlate, Corrugated, WireMesh.
+- **Nature:** Rock, WindRipples (sand), DriedMud, SnowCover, MossClumps.
+- **Gathered on top:** Settle (moss, snow, dust or sand on any height; `upright=1` for walls). Blend the other maps by its mask.
+- **Glass:** CastGlass (reeded, hammered, hand-made), LeadedPanes (stained glass), Fingerprints.
 - **Water:** Water (waves, calm pools, rain rings), WaterLevel (puddles on any material, from its height).
 - **Wear, from the height:** EdgeWear, CavityDirt. **From a mask:** Leaks. **On their own:** Scratches, Cracks, Peeling, Grime, Smudges, Spatter, Rust (solid crust), RustBloom (specks through paint).
 - **Simple shapes:** Ridges, Studs, and Stains for dried liquid.
