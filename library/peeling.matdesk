@@ -1,0 +1,22 @@
+# Flaking paint. bare is white where paint is gone, rim is its lifted edge, height is the paint surface.
+matdesk 1
+graph Peeling(
+  seed: int = 21 "Where paint fails",
+  scale: int 1..64 = 4 "Bare patches per tile axis",
+  amount: number 0..1 = .45 "Coverage of bare ground",
+  flake: number 0..1 = .6 "Angular chips instead of soft patches",
+  curl: number 0..1 = .5 "Lift along the edge"
+)
+jogx = fractal($seed,29,octaves=5)-.5
+jogy = fractal($seed,31,octaves=5)-.5
+patches = fractal($seed,$scale,octaves=6)
+# Whole chips fall together, so the border follows their outline.
+big = voronoi($seed,26,output=shade) | warp(jogx,jogy,.03)
+small = voronoi($seed,71,output=shade) | warp(jogx,jogy,.012)
+loose = patches+((big-.5)*.3+(small-.5)*.17)*$flake
+out bare = loose-(.8-$amount*.62) | smoothstep(0,.012)
+near = distance(bare,.02)*50
+lift = 1-near | clamp(0,1)
+out rim = lift*lift*(1-bare)*smoothstep(patches,.25,.5)
+wrinkle = fractal($seed,90,octaves=3,style=billow)
+out height = (1-bare)*(.62+wrinkle*.05+rim*$curl*.6)

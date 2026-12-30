@@ -6,7 +6,8 @@ use crate::constraints::{
     SLOPE_RADIUS, SLOPE_SAMPLES, SLOPE_WARP_AMOUNT, STREAK_LENGTH, UNIT_INTERVAL, WAVE_CYCLES,
 };
 use crate::{
-    BevelProfile, BevelSide, Extremum, FractalStyle, Node, Noise, StampFilter, VoronoiOutput,
+    BevelProfile, BevelSide, Extremum, FractalStyle, Node, Noise, StampBlend, StampFilter,
+    VoronoiOutput,
 };
 
 macro_rules! builtins {
@@ -38,7 +39,7 @@ macro_rules! builtins {
     // are settings given by name only.
     ($($name:ident ($($arg:ident : $kind:tt $(= $default:literal)? $(@ $range:tt)?),*
         $(; $($rep:ident : $rep_kind:tt $(= $rep_default:literal)? $(@ $rep_range:tt)?),+)?
-        $(/ $($opt:ident : $opt_kind:tt = $opt_default:literal),+)?) -> $out:literal,
+        $(/ $($opt:ident : $opt_kind:tt = $opt_default:literal $(@ $opt_range:tt)?),+)?) -> $out:literal,
         $category:literal, $summary:literal, $example:literal => |$a:pat_param| $build:expr; )*) => {
         pub(crate) static OPS: &[Op] = &[$(Op {
             info: NodeInfo {
@@ -49,7 +50,7 @@ macro_rules! builtins {
                 args: builtins!(@args $($arg : $kind $(= $default)? $(@ $range)?),*),
                 repeat: builtins!(@args $($($rep : $rep_kind $(= $rep_default)? $(@ $rep_range)?),+)?),
                 min_repeat: 0 $(+ { let _ = [$(stringify!($rep)),+]; 1 })?,
-                options: builtins!(@args $($($opt : $opt_kind = $opt_default),+)?),
+                options: builtins!(@args $($($opt : $opt_kind = $opt_default $(@ $opt_range)?),+)?),
             },
             example: $example,
             build: |$a| Ok($build),
@@ -102,14 +103,14 @@ builtins! {
             roughness: a.number(4)?,
             style: [FractalStyle::Smooth, FractalStyle::Billow, FractalStyle::Ridged][a.integer(5)? as usize],
         };
-    voronoi(seed:"integer",x:"integer"@(CELL_PERIODS),y:"integer"="x"@(CELL_PERIODS),jitter:"number"="1"@(UNIT_INTERVAL),output:[near|second|gap|smooth|shade|facet]="near") -> "gray", "noise", "Random cells: distance to the nearest or second point in cell units, their gap, rounded distance, one shade per cell, or tilted facets", "47,7,5,output=shade"
+    voronoi(seed:"integer",x:"integer"@(CELL_PERIODS),y:"integer"="x"@(CELL_PERIODS),jitter:"number"="1"@(UNIT_INTERVAL),output:[near|second|gap|smooth|shade|facet|border]="near") -> "gray", "noise", "Random cells: distance to the nearest or second point or to the border in cell units, one shade per cell, or tilted facets", "47,7,5,output=shade"
         => |a| {
             use VoronoiOutput::*;
             Node::Voronoi {
                 seed: a.integer(0)?,
                 periods: a.pair(1)?,
                 jitter: a.number(3)?,
-                output: [Near, Second, Gap, Smooth, Shade, Facet][a.integer(4)? as usize],
+                output: [Near, Second, Gap, Smooth, Shade, Facet, Border][a.integer(4)? as usize],
             }
         };
     circle(x:"number",y:"number",radius:"number"@(POSITIVE)) -> "gray", "shape", "Signed UV distance to disc; negative inside", ".5,.5,.3"
@@ -333,11 +334,20 @@ builtins! {
             degrees: a.number(4)?,
             density: a.optional_field(5),
         };
-    splatter(layout:"layout",background:"gray|color"; pattern:"gray|color",mask:"gray"="1" / filter:[bilinear|area]="bilinear") -> "gray|color", "scatter", "Stamp 1..16 matching variants; for multiple variants repeat pattern,mask with every mask required; filter=area keeps shrunken patterns clean", "scatter_layout(7,20,.05,.2,360),0,1"
+    splatter(layout:"layout",background:"gray|color"; pattern:"gray|color",mask:"gray"="1" / filter:[bilinear|area]="bilinear",blend:[over|max|add]="over",vary:"number"="0"@(UNIT_INTERVAL)) -> "gray|color", "scatter", "Stamp 1..16 matching variants; for multiple variants repeat pattern,mask with every mask required; filter=area keeps shrunken patterns clean, blend=max piles heights, vary dims each stamp at random", "scatter_layout(7,20,.05,.2,360),0,1"
         => |a| Node::Splatter {
             layout: a.field(0)?, background: a.field(1)?,
             patterns: a.repeat.iter().map(|p| Ok((p.field(0)?, p.optional_field(1)))).collect::<Parsed<_>>()?,
             filter: stamp_filter(a)?,
+            blend: [StampBlend::Over, StampBlend::Max, StampBlend::Add][a.option(1)? as usize],
+            vary: a.option_number(2)?,
+        };
+    stamp_tops(layout:"layout"; pattern:"gray",mask:"gray"="1" / filter:[bilinear|area]="bilinear",vary:"number"="0"@(UNIT_INTERVAL)) -> "region", "scatter", "Highest stamp at each place as a region; give the heights, masks, filter and vary of a splatter with blend=max", "scatter_layout(7,20,.05,.2,360),.2+u()*.8"
+        => |a| Node::StampTops {
+            layout: a.field(0)?,
+            patterns: a.repeat.iter().map(|p| Ok((p.field(0)?, p.optional_field(1)))).collect::<Parsed<_>>()?,
+            filter: stamp_filter(a)?,
+            vary: a.option_number(1)?,
         };
     stamp_regions(layout:"layout"; mask:"gray"="1" / filter:[bilinear|area]="bilinear") -> "region", "scatter", "Visible part of each stamp as a region with a stable identity; give splatter's masks in the same order", "scatter_layout(7,20,.05,.2,360),1"
         => |a| Node::StampRegions {

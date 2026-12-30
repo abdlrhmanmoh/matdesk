@@ -1,0 +1,26 @@
+# Branching cracks from drying or stress. mask is white in the crack, distance grows away from it. Width in cell units.
+matdesk 1
+graph Cracks(
+  seed: int = 6 "Network layout",
+  scale: int 1..64 = 4 "Large plates per tile axis",
+  width: number .001...5 = .018 "Crack width",
+  branches: number 0..1 = .5 "Share of plates that crack again",
+  wobble: number 0..1 = .5 "How crooked the cracks run"
+)
+bendx = fractal($seed,7,octaves=7,roughness=.48)-.5
+bendy = fractal($seed,8,octaves=7,roughness=.48)-.5
+x = u()+bendx*.16*$wobble
+y = v()+bendy*.16*$wobble
+plates = sample(voronoi($seed,$scale,output=border),x,y)
+# Second cracks stop at the first ones, which gives T junctions.
+own = sample(voronoi($seed,$scale,output=shade),x,y,nearest)
+finer = tile(voronoi($seed,$scale,output=border),2,2)
+split = sample(finer,x,y)
+again = smoothstep(own-(1-$branches),0,.0001)
+# Cracks open and close along their length.
+opening = $width*(.35+fractal($seed,11,octaves=4)*1.3)
+second = 1-(1-split*.5)*again
+out distance = min(plates,second)
+wide = 1-smoothstep(plates/opening,.35,1)
+thin = (1-smoothstep(split/opening,.3,1.1))*again
+out mask = max(wide,thin*.8)

@@ -43,13 +43,24 @@ fn samples(run: &Run, name: &str) -> Vec<i64> {
     out
 }
 
+/// What feeds a field input of a bundled graph here.
+fn socket(kind: &str) -> &'static str {
+    match kind {
+        "gray" => "noise(7,4)",
+        _ => "rgb_channels(noise(7,4),u(),v())",
+    }
+}
+
 /// Another setting within the limits of each parameter, so that every one takes part.
 fn varied(entry: &Entry) -> String {
     let args: Vec<_> = entry
         .inputs
         .iter()
         .map(|i| {
-            let default: f64 = i.default.unwrap().parse().unwrap();
+            let Some(default) = i.default else {
+                return format!("{}={}", i.name, socket(i.kind));
+            };
+            let default: f64 = default.parse().unwrap();
             let range = i.range.unwrap_or(matdesk::NumberRange::at_least(0.));
             let value = [default * 0.7 + 0.1, default + 1., default - 1.]
                 .into_iter()
@@ -73,8 +84,19 @@ fn results() -> BTreeMap<String, Vec<i64>> {
     for entry in nodes("") {
         let mut s = Session::default();
         if entry.origin == Origin::Graph {
-            s.apply(&format!("a=@{0}(); b=@{0}({1})", entry.name, varied(entry)))
-                .unwrap();
+            let fields: Vec<_> = entry
+                .inputs
+                .iter()
+                .filter(|i| i.default.is_none())
+                .map(|i| format!("{}={}", i.name, socket(i.kind)))
+                .collect();
+            s.apply(&format!(
+                "a=@{0}({1}); b=@{0}({2})",
+                entry.name,
+                fields.join(","),
+                varied(entry)
+            ))
+            .unwrap();
             for port in entry.output.split(", ") {
                 let port = port.split(':').next().unwrap();
                 for (instance, settings) in [("a", "default"), ("b", "varied")] {
@@ -106,11 +128,14 @@ fn results() -> BTreeMap<String, Vec<i64>> {
 fn parameters() -> BTreeMap<String, String> {
     nodes("@")
         .flat_map(|e| {
-            e.inputs.iter().map(move |i| {
-                let limits = i.range.map_or("any".into(), |r| r.to_string());
-                let text = format!("{} {} {limits}", i.kind, i.default.unwrap());
-                (format!("@{}.{}", e.name, i.name), text)
-            })
+            e.inputs
+                .iter()
+                .filter(|i| i.default.is_some())
+                .map(move |i| {
+                    let limits = i.range.map_or("any".into(), |r| r.to_string());
+                    let text = format!("{} {} {limits}", i.kind, i.default.unwrap());
+                    (format!("@{}.{}", e.name, i.name), text)
+                })
         })
         .collect()
 }

@@ -1,0 +1,19 @@
+# Dirt gathered in the hollows of a height map. White = more dirt. Reach in tile heights, depth as the surface scale.
+matdesk 1
+graph CavityDirt(
+  height:gray,
+  seed: int = 31 "Patch variation",
+  reach: number .0005...25 = .04 "How far dirt spreads from a corner, in tile heights",
+  depth: number 0..10 = .03 "Relief in tile heights; pass $surface.scale",
+  amount: number 0..1 = .5 "Coverage",
+  grit: number 0..1 = .5 "Fine breakup",
+  aspect: number .01..100 = 1 "Tile width divided by height"
+)
+shade = 1-occlusion(height,$reach,$depth,$aspect)
+hollow = (.5-convexity(height,$reach,$depth,$aspect))*2 | clamp(0,1)
+patches = fractal($seed,4,octaves=6)-.5
+dust = fractal($seed,61,octaves=4,roughness=.7)-.5
+evidence = shade*1.5+hollow*.75
+# Noise scales the evidence, so open flats stay clean.
+settled = evidence*(1+patches*1.7+dust*2.2*$grit)
+out mask = settled*(.35+$amount*2.4)-(1-$amount)*.3 | smoothstep(0,.85)

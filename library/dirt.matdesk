@@ -1,4 +1,4 @@
-# Patchy deposits with fine granular breakup. White = more dirt. Scale in cycles per axis; strengths 0..1 suggested.
+# Patchy deposits with fine granular breakup; Grime is the natural-looking successor. White = more dirt. Scale in cycles per axis; strengths 0..1 suggested.
 matdesk 1
 graph Dirt(
   seed: int = 47 "Pattern variation",

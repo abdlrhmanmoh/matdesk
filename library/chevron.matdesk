@@ -1,0 +1,22 @@
+# Chevron parquet: slanted boards that meet in points. turn is 1 in mirrored columns. edge is the distance to the joint, px and py the position from the piece center, all in short sides.
+matdesk 1
+graph Chevron(
+  columns: int 1..64 = 2 "Pairs of board columns per tile",
+  rows: int 1..256 = 10 "Boards per column",
+  slant: int 0..64 = 3 "Rise over one column in board heights",
+  joint: number 0...9 = .03 "Joint width in board widths",
+  aspect: number .01..100 = 1 "Surface width divided by height"
+)
+x = u()*$columns*2
+column = floor(x)
+out turn = modulo(column,2)
+f = blend(x-column,1-x+column,turn)
+s = v()*$rows+f*$slant
+line = floor(s)
+out id = modulo(line,$rows)*$columns*2+column
+# Slanted boards are thinner than their spacing along the column.
+run = $aspect*$rows/(2*$columns)
+thin = run/sqrt(run*run+$slant*$slant)
+out px = (f-.5)*run/thin/thin
+out py = s-line-.5
+out edge = min((.5-abs(py)),(.5-abs(f-.5))*run/thin)-$joint*.5
