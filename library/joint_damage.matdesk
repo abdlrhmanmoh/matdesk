@@ -1,0 +1,113 @@
+# Shells broken out of a tile grid around its joint crossings and along its sides, a thin glaze over a coarse body. Lies on @Tiles of the same columns, rows and aspect without stagger. chip is the broken part, rim the pale edge of the glaze, shallow marks chips that lost the glaze only, height is 1 where nothing broke.
+matdesk 1
+graph JointDamage(
+  seed: int = 4 "Which crossings broke, and how",
+  columns: int 1..256 = 6 "Tiles across, as in Tiles",
+  rows: int 1..256 = 6 "Tiles down, as in Tiles",
+  aspect: number .01..100 = 1 "Surface width divided by height",
+  amount: number 0..1 = .5 "Share of crossings with damage",
+  size: number .05...45 = .38 "Longest reach from a crossing, in short sides",
+  sides: number 0..1 = .3 "Smaller shells along the sides of the tiles",
+  shallow: number 0..1 = .25 "Share of chips that lost only the glaze",
+  ragged: number 0..1 = .2 "0 for smooth round shells, 1 for a torn outline",
+  rim: number 0...1 = .014 "Width of the pale edge, in short sides"
+)
+wide = $aspect*$rows/$columns
+short = min(wide,1)
+x = u()*$columns
+y = v()*$rows
+# Every place belongs to its nearest crossing, and there to one of four tiles.
+cx = floor(x+.5)
+cy = floor(y+.5)
+dx = (x-cx)*wide/short
+dy = (y-cy)/short
+right = floor(x)-cx+1
+low = floor(y)-cy+1
+cross = modulo(cx,$columns)+modulo(cy,$rows)*$columns
+quarter = cross*4+right+low*2
+local Outline(x: gray, y: gray, ragged=.2)
+    swing = (sample(fractal(24,3,octaves=3,roughness=.4),x,y)-.5)*.16
+    torn = (sample(fractal(25,9,octaves=6,roughness=.55),x,y)-.5)*.22
+    out wobble = swing*(.25+$ragged)+torn*$ragged
+end
+cross_x = dx+random(cross,20,$seed)
+cross_y = dy+random(cross,21,$seed)
+
+# Two round shells side by side, along either joint, struck from the crossing.
+hurt = $amount*1.02-random(cross,1,$seed)
+hit = smoothstep(hurt,0,.001)*smoothstep(.8-random(quarter,3,$seed),0,.001)
+force = $size*(.45+.55*random(cross,2,$seed))*(.68+.32*random(quarter,4,$seed))
+split = .15+.4*random(quarter,5,$seed)
+other = .55+.45*random(quarter,6,$seed)
+ax = abs(dx)
+ay = abs(dy)
+shell_a = sqrt((ax-force*split)*(ax-force*split)+ay*ay)-force*(1-split)
+shell_b = sqrt(ax*ax+(ay-force*other*split)*(ay-force*other*split))-force*other*(1-split)
+near = blend(1,min(shell_a,shell_b),hit)
+# Half rounds along the upright and the level joints.
+up = modulo(cx,$columns)+modulo(floor(y),$rows)*$columns
+flat = modulo(floor(x),$columns)+modulo(cy,$rows)*$columns
+uk = up*2+right
+fk = flat*2+low
+uy = (y-floor(y)-.5-(random(uk,7,$seed)-.5)*.3)/short
+fx2 = (x-floor(x)-.5-(random(fk,8,$seed)-.5)*.3)*wide/short
+ur = $size*(.2+.45*random(uk,9,$seed))
+fr = $size*(.2+.45*random(fk,10,$seed))
+sink_u = random(uk,11,$seed)*.6
+sink_f = random(fk,12,$seed)*.6
+side_u = sqrt((ax+ur*sink_u)*(ax+ur*sink_u)+uy*uy)-ur
+side_f = sqrt((ay+fr*sink_f)*(ay+fr*sink_f)+fx2*fx2)-fr
+away_u = blend(1,side_u,smoothstep($sides*.6-random(uk,13,$seed),0,.001))
+away_f = blend(1,side_f,smoothstep($sides*.6-random(fk,14,$seed),0,.001))
+from_flat = smoothstep(away_u-away_f,0,.0001)
+# A shell carries its own patch of break and outline, so that no line crosses it.
+key = blend(up,flat+.5,from_flat)*2
+side_x = blend(dx,fx2,from_flat)+random(key,22,$seed)
+side_y = blend(uy,dy,from_flat)+random(key,23,$seed)
+near_edge = near+@Outline(x=cross_x,y=cross_y,ragged=$ragged)
+side_edge = min(away_u,away_f)+@Outline(x=side_x,y=side_y,ragged=$ragged)
+from_side = smoothstep(near_edge-side_edge,0,.0001)
+fx = blend(cross_x,side_x,from_side)
+fy = blend(cross_y,side_y,from_side)
+edge = min(near_edge,side_edge)
+out chip = 1-smoothstep(edge,-.003,.003)
+out into = clamp(0-edge,0,.5)
+
+# One draw per shell: only the glaze went, or the body broke too.
+draw = blend(random(quarter,15,$seed),blend(random(uk,16,$seed),random(fk,17,$seed),from_flat),from_side)
+light = smoothstep($shallow-draw,0,.001)
+out shallow = light*chip
+lip = $rim*(.35+1.3*sample(fractal(26,6,octaves=4),fx,fy))
+out rim = chip*(1-smoothstep(into-lip,-.002,.002))*smoothstep($rim,0,.002)
+
+# The body breaks in large tilted planes, with ledges that follow the outline, a coarse grain and pits.
+bx = fx+(sample(fractal(27,10,octaves=5),fx,fy)-.5)*.09
+by = fy+(sample(fractal(28,10,octaves=5),fx,fy)-.5)*.09
+planes = sample(voronoi(29,5,output=facet),bx,by)-.5
+facets = sample(voronoi(30,17,output=facet),bx,by)-.5
+grain = sample(fractal(31,16,octaves=7,roughness=.66),fx,fy)-.5
+hollow = sample(fractal(32,6,octaves=6,roughness=.55,style=billow),fx,fy)
+wave = into*16+planes*1.6+grain*1.2
+step = floor(wave)+smoothstep(wave-floor(wave),.5,1)
+ledge = clamp((wave-step)*.5,-.5,.5)
+pit = 1-smoothstep(sample(voronoi(33,42),bx,by)+grain*.7,.06,.3)
+crumble = planes*.75+facets*.2+grain*.26+ledge*.24-pit*.06-smoothstep(hollow,.45,.8)*.14
+bowl = .3+.38*smoothstep(into,0,.24)
+ground = blend(.62-(bowl-.3)+crumble*.62,.86-smoothstep(into,0,.12)*.05+facets*.05+grain*.1,light)
+out height = blend(1,blend(clamp(ground,.02,.92),.93,rim),chip)
+out tone = clamp(.52+planes*.6+facets*.25+grain*.6+ledge*.3-pit*.2,0,1)
+# The worst corner of every tile: 0 and 1 above, 2 and 3 below. PieceCracks starts there.
+tx = floor(x)
+ty = floor(y)
+k0 = modulo(tx,$columns)+modulo(ty,$rows)*$columns
+k1 = modulo(tx+1,$columns)+modulo(ty,$rows)*$columns
+k2 = modulo(tx,$columns)+modulo(ty+1,$rows)*$columns
+k3 = modulo(tx+1,$columns)+modulo(ty+1,$rows)*$columns
+s0 = ($amount*1.02-random(k0,1,$seed))*smoothstep(.8-random(k0*4+3,3,$seed),0,.001)
+s1 = ($amount*1.02-random(k1,1,$seed))*smoothstep(.8-random(k1*4+2,3,$seed),0,.001)
+s2 = ($amount*1.02-random(k2,1,$seed))*smoothstep(.8-random(k2*4+1,3,$seed),0,.001)
+s3 = ($amount*1.02-random(k3,1,$seed))*smoothstep(.8-random(k3*4,3,$seed),0,.001)
+above = max(s0,s1)
+below = max(s2,s3)
+out corner = blend(smoothstep(s1-s0,0,.0001),2+smoothstep(s3-s2,0,.0001),smoothstep(below-above,0,.0001))
+out broken = smoothstep(max(above,below),0,.001)

@@ -151,6 +151,7 @@ fn calls(entry: &Entry) -> Vec<String> {
             ("gray", "py") => "py=b.py".to_string(),
             ("gray", "edge") => "edge=b.edge".to_string(),
             ("gray", name) => format!("{name}=n"),
+            ("path", name) => format!("{name}=path(0,1,0,.5,.3,.3,.7,.7,1,.5)"),
             (_, name) => format!("{name}=rgb(.6,.3,.1)"),
         })
         .collect();
@@ -158,7 +159,9 @@ fn calls(entry: &Entry) -> Vec<String> {
     for input in entry.inputs.iter().filter(|i| i.default.is_some()) {
         let ends = input.range.map(|r| [r.min(), r.max()]);
         for (end, _) in ends.into_iter().flatten().flatten() {
-            sets.push(format!("{}={}", input.name, end.min(40.)));
+            // Large counts take long and show nothing more.
+            let low = input.range.and_then(|r| r.min()).map_or(0., |(low, _)| low);
+            sets.push(format!("{}={}", input.name, end.min(low.max(40.))));
         }
     }
     let call = |set: &String| {
@@ -176,11 +179,9 @@ fn calls(entry: &Entry) -> Vec<String> {
 fn broken(entry: &Entry, call: &str) -> Vec<String> {
     let mut session = Session::default();
     let text = format!("{SOURCES}b=@Tiles(columns=3,rows=3)\nz={call}");
-    // Some ends exclude each other, such as the largest and most stamps.
-    if session.apply(&text).is_err() {
-        assert!(call.contains('='), "{call}");
-        return Vec::new();
-    }
+    session
+        .apply(&text)
+        .unwrap_or_else(|e| panic!("{call}: {e}"));
     let port = |output: &str| match output.split_once(':') {
         Some((port, _)) => format!("z.{port}"),
         None => "z".into(),

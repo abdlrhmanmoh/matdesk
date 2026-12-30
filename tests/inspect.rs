@@ -88,3 +88,55 @@ fn flat_is_the_whole_tile_in_its_real_proportions() {
     }
     fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn light_from_behind_shines_through_glass_only() {
+    use matdesk::{
+        Light,
+        inspect::{Material, View},
+    };
+    let picture = |clear: f32, light: Light| {
+        let mut s = matdesk::Session::default();
+        s.apply(&format!(
+            "height=.5; normal=normal(height,.1); ao=1; base_color=rgb(.05,.1,.5)
+            roughness=.1; metallic=0; transmission={clear}"
+        ))
+        .unwrap();
+        let run = s
+            .evaluate(
+                &[
+                    "height",
+                    "normal",
+                    "ao",
+                    "base_color",
+                    "roughness",
+                    "metallic",
+                    "transmission",
+                ],
+                32,
+                32,
+            )
+            .unwrap();
+        let flat = matdesk::export::Material::new(&run)
+            .unwrap()
+            .with_light(light)
+            .preview();
+        let ball = Material::new(&run)
+            .unwrap()
+            .with_light(light)
+            .render(View::Sphere, 48, View::Sphere.camera())
+            .unwrap();
+        let middle = 3 * (24 * 48 + 24) + 2;
+        [flat.bytes[3 * (16 * 32 + 16) + 2], ball[middle]]
+    };
+    let (front, behind) = (picture(1., Light::Front), picture(1., Light::Behind));
+    assert!(
+        front.iter().zip(&behind).all(|(f, b)| *b > f + 30),
+        "{front:?} {behind:?}"
+    );
+    let (front, behind) = (picture(0., Light::Front), picture(0., Light::Behind));
+    assert!(
+        front.iter().zip(&behind).all(|(f, b)| *f > b + 30),
+        "{front:?} {behind:?}"
+    );
+}

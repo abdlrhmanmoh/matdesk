@@ -1,0 +1,43 @@
+# One crack with side branches along a line of your own. s is the way along it from its start and t the way across, in any unit, so it stays on whatever carries them.
+matdesk 1
+graph CrackLine(
+  s: gray,
+  t: gray,
+  key: gray = .3 "Random number of this crack, 0 to 1",
+  length: gray = .8 "Length, in the unit of s",
+  width: gray = .012 "Width at the start, in the unit of s",
+  branches: number 0..1 = .6 "Chance of each of three side branches",
+  crooked: number 0..1 = .5 "0 for a nearly straight run, 1 for wide bends"
+)
+# A quarter of a noise tile per unit, on a row of its own.
+bends = fractal(31,9,octaves=5,roughness=.46)-.5
+line = key*.717+.13
+bend = .12+$crooked*.75
+walk = sample(bends,s*.25+key,line)
+ahead = sample(bends,s*.25+key+.002,line)
+turn = (ahead-walk)*bend/.008
+off = t-(walk-sample(bends,key,line))*bend
+left = clamp(1-s/length,0,1)
+half = width*.5*(.3+.7*left)*(.7+.6*sample(fractal(32,40,octaves=3),s*.25+key,line))
+soft = width*.22
+main = (clamp(.5-(abs(off)/sqrt(1+turn*turn)-half)*.5/soft,0,1))*smoothstep(s,0,.002)*smoothstep(left,0,.02)
+r = floor(key*9973)
+side = floor(random(r,1,5)*2)*2-1
+local Side(way: gray, t: gray, begin: gray, bend: gray, key: gray, at: gray, slope: gray, reach: gray, half: gray, soft: gray, row=1)
+    on = way-at
+    lane = .5+$row*.13
+    from = sample(fractal(31,9,octaves=5,roughness=.46),at*.25+key+$row*.31,lane)
+    walk = sample(fractal(31,9,octaves=5,roughness=.46),way*.25+key+$row*.31,lane)
+    ahead = sample(fractal(31,9,octaves=5,roughness=.46),way*.25+key+$row*.31+.002,lane)
+    rise = slope+(ahead-walk)*.4/.008
+    away = abs(t-(sample(fractal(31,9,octaves=5,roughness=.46),at*.25+key,key*.717+.13)-begin)*bend-slope*on-(walk-from)*.4)/sqrt(1+rise*rise)
+    rest = clamp(1-on/reach,0,1)
+    out mask = (clamp(.5-(away-half*(.35+.5*rest))*.5/soft,0,1))*smoothstep(on,0,.002)*smoothstep(rest,0,.05)
+end
+one = @Side(row=1,way=s,t=t,begin=sample(bends,key,line),bend=bend,key=key,at=length*(.1+.2*random(r,2,5)),slope=side*(.5+.9*random(r,3,5)),reach=length*(.2+.35*random(r,4,5)),half=half,soft=soft)
+two = @Side(row=2,way=s,t=t,begin=sample(bends,key,line),bend=bend,key=key,at=length*(.34+.2*random(r,5,5)),slope=(0-side)*(.45+.9*random(r,6,5)),reach=length*(.18+.3*random(r,7,5)),half=half,soft=soft)
+three = @Side(row=3,way=s,t=t,begin=sample(bends,key,line),bend=bend,key=key,at=length*(.6+.15*random(r,8,5)),slope=side*(.4+.8*random(r,9,5)),reach=length*(.12+.2*random(r,10,5)),half=half,soft=soft)
+has1 = smoothstep($branches-random(r,11,5),0,.001)
+has2 = smoothstep($branches-random(r,12,5),0,.001)
+has3 = smoothstep($branches-random(r,13,5),0,.001)
+out mask = max(main,one*has1*.9,two*has2*.85,three*has3*.75)

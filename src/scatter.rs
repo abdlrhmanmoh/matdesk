@@ -87,6 +87,12 @@ impl Stamp {
 /// Keeps region identities apart from the draws a layout makes with the same seed.
 const IDENTITY: u64 = 1 << 32;
 
+/// A side from `min` to `max`. A graph that sets only the largest may go below the smallest.
+fn between(min: f32, max: f32, share: f64) -> f64 {
+    let [low, high] = [min.min(max), max].map(f64::from);
+    low + (high - low) * share
+}
+
 /// Paint a number of each stamp on its piece.
 pub(crate) fn read(stamps: &[Stamp], pieces: &Regions, what: StampValue) -> Result<Field, Error> {
     let keys = stamps.iter().map(|s| IDENTITY | u64::from(s.id));
@@ -201,7 +207,7 @@ impl Node {
                     {
                         continue;
                     }
-                    let side = *min as f64 + (*max as f64 - *min as f64) * draw(3);
+                    let side = between(*min, *max, draw(3));
                     let (sin, cos) = (*degrees as f64 * draw(4)).to_radians().sin_cos();
                     stamps.push(Stamp {
                         sin,
@@ -251,7 +257,7 @@ impl Node {
                         };
                         let (mut center, tangent) = path.at(from + (to - from) * share);
                         let [mut cos, mut sin] = if *align == 1 { tangent } else { [1., 0.] };
-                        let mut side = *min as f64 + (*max as f64 - *min as f64) * draw(3);
+                        let mut side = between(*min, *max, draw(3));
                         if along.scale != [1.; 2] {
                             let [a, b] = along.scale.map(f64::from);
                             side *= a + (b - a) * share;

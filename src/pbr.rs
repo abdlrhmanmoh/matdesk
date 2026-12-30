@@ -612,6 +612,7 @@ impl Node {
             | Self::RoundedBox { .. } => Ok(Gray),
             Self::Blend { .. }
             | Self::HeightMask { .. }
+            | Self::SmoothExtremum { .. }
             | Self::Random { .. }
             | Self::Invert(_)
             | Self::Subtract(..)
@@ -626,6 +627,7 @@ impl Node {
             | Self::Occlusion { .. }
             | Self::Streak { .. }
             | Self::Distance { .. }
+            | Self::LineDistance { .. }
             | Self::Bevel { .. }
             | Self::AdvancedBevel { .. }
             | Self::EdgeDetect { .. }
@@ -646,6 +648,7 @@ impl Node {
             Self::FloodFill { .. }
             | Self::Blend { .. }
             | Self::HeightMask { .. }
+            | Self::SmoothExtremum { .. }
             | Self::Random { .. }
             | Self::Invert(_)
             | Self::Subtract(..)
@@ -660,6 +663,7 @@ impl Node {
             | Self::Occlusion { .. }
             | Self::Streak { .. }
             | Self::Distance { .. }
+            | Self::LineDistance { .. }
             | Self::Bevel { .. }
             | Self::AdvancedBevel { .. }
             | Self::EdgeDetect { .. }
@@ -862,7 +866,7 @@ pub fn srgb_to_linear(x: f32) -> f32 {
 /// Linear preview of a plane, lit from the upper left. Reflections are those of a floor seen
 /// at an angle, the same for every texel, so that the picture of a tile still repeats.
 pub fn shade(base: [f32; 3], n: [f32; 3], ao: f32, roughness: f32, metallic: f32) -> [f32; 3] {
-    shade_glass(base, n, ao, roughness, metallic, None)
+    shade_glass(base, n, ao, roughness, metallic, None, studio::Light::Front)
 }
 /// The same with a share of the diffuse light replaced by what lies behind.
 pub(crate) fn shade_glass(
@@ -872,6 +876,7 @@ pub(crate) fn shade_glass(
     roughness: f32,
     metallic: f32,
     glass: Option<studio::Glass>,
+    light: studio::Light,
 ) -> [f32; 3] {
     let dot = |v: [f32; 3]| (v[0] * n[0] + v[1] * n[1] + v[2] * n[2]).clamp(0., 1.);
     let nl = dot([-0.6, 0.48, 0.64]);
@@ -886,6 +891,7 @@ pub(crate) fn shade_glass(
     std::array::from_fn(|i| {
         let body = base[i] * (1. - m);
         let through = glass.map_or(0., |g| clear * body * g.behind[i]);
-        a * (body * (1. - clear) * (0.23 + 1.18 * nl) + mirrored[i]) + through
+        let front = body * (1. - clear) * (0.23 + 1.18 * nl) + mirrored[i];
+        light.expose(light.front() * a * front + through)
     })
 }

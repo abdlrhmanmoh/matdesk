@@ -97,6 +97,7 @@ impl Node {
             Self::Wave { .. } => (Material, Never, 4),
             Self::Fbm { octaves, .. } => (Material, Never, 4 * u64::from(*octaves)),
             Self::Levels { .. } | Self::Blend { .. } => (Material, Inputs, 1),
+            Self::SmoothExtremum { .. } => (Material, Inputs, 1),
             Self::HeightMask { .. } | Self::Warp { .. } | Self::DirectionalWarp { .. } => {
                 (Material, Inputs, 4)
             }
@@ -123,6 +124,7 @@ impl Node {
             Self::Streak { .. } => (Relief, Inputs, 32),
 
             Self::Cells { .. } => (Stone, Never, 16),
+            Self::LineDistance { .. } => (Stone, Inputs, 8),
             Self::EdgeDetect { .. } | Self::HistogramScan { .. } => (Stone, Inputs, 1),
             Self::SlopeWarp { .. } => (Stone, Inputs, 4),
             Self::AxialEdges { width, .. } => (Stone, Inputs, 4 * u64::from(*width)),

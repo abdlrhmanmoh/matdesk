@@ -1,0 +1,74 @@
+# Old glazed wall tiles: crazed and cracked, chipped around the joints down to a red body, with stains and thin rust runs.
+matdesk 1
+graph ChippedTiles(
+  seed: int = 11 "Layout of all damage",
+  chips: number 0..1 = .5 "Joint crossings with broken corners",
+  chip_size: number .05...45 = .4 "Longest reach of a chip, in tiles",
+  ragged: number 0..1 = .1 "0 for smooth round chips, 1 for torn ones",
+  cracks: number 0..1 = .5 "Long cracks across a tile",
+  crazing: number 0..1 = .35 "Fine net in the glaze",
+  dirt: number 0..1 = .5 "Ageing, runs and dirty joints",
+  rust: number 0..1 = .12 "Thin rust runs",
+  glaze_color: color = srgb(214,210,199) "Glaze",
+  glaze_warm: color = srgb(208,197,172) "Glaze of the warmer tiles",
+  clay_color: color = srgb(196,116,68) "Broken body",
+  clay_dark: color = srgb(112,64,40) "Hollows in the body",
+  clay_light: color = srgb(222,160,110) "Crumbs of the body",
+  slip_color: color = srgb(188,180,160) "Ground under the glaze",
+  joint_dark: color = srgb(30,26,20) "Dirty joint",
+  joint_light: color = srgb(120,110,92) "Clean joint",
+  stain_color: color = srgb(168,136,84) "Ageing",
+  grey_color: color = srgb(92,88,78) "Dirty water",
+  rust_color: color = srgb(150,92,30) "Rust",
+  crack_color: color = srgb(44,36,28) "Cracks"
+)
+# Six by six tiles of 150 mm.
+surface(width=.9,height=.9,depth=.012)
+t = @Tiles(columns=6,rows=6,joint=.055)
+d = @JointDamage(seed=$seed,columns=6,rows=6,amount=$chips,size=$chip_size,ragged=$ragged)
+grit = fractal(13,190,octaves=3,roughness=.8)-.5
+broad = fractal(14,6,octaves=6,roughness=.55) | auto_levels()
+tile = smoothstep(t.edge,0,.004)
+chip = d.chip*tile
+glaze = tile*(1-chip)
+
+# Glaze: nearly flat, soft at the edge, each tile a little tilted.
+tilt = t.px*(random(t.id,1,$seed)-.5)*.05+t.py*(random(t.id,2,$seed)-.5)*.05+(random(t.id,3,$seed)-.5)*.04
+soft_edge = 1-power(1-clamp(t.edge/.03,0,1),2.5)
+top = .84+tilt+(broad-.5)*.02-(1-soft_edge)*.07
+long = @PieceCracks(px=t.px,py=t.py,id=t.id,start=d.corner,push=d.broken,seed=$seed,amount=$cracks)*glaze
+net = @Crazing(id=t.id,seed=$seed,cells=24,amount=$crazing)
+fine = net.mask*glaze
+
+# Joint: crumbly, low, with loose dirt.
+lump = fractal(15,60,octaves=6,roughness=.62)
+joint_h = .2+(lump-.5)*.34+grit*.1+d.chip*.06
+out height = blend(joint_h,blend(top-long*.05-fine*.012,(top-.02)*(.12+.88*d.height),chip),tile) | clamp(0,1)
+out normal = normal(height,$surface.scale,filter=sobel,aspect=$surface.aspect)
+out ao = occlusion(height,.012,$surface.scale,aspect=$surface.aspect)
+
+# Stains start at the level joints and at chips.
+wash = sample(fractal(16,34,3,octaves=5,roughness=.5),u()+random(t.id,4,$seed),v()+random(t.id,5,$seed)) | auto_levels()
+near_joint = 1-smoothstep(t.edge+(broad-.5)*.08,0,.16)
+own = random(t.id,6,$seed)
+age = clamp((smoothstep(wash*.7+broad*.45,.42,1)*.9+near_joint*.55*broad)*(.25+own)*$dirt*1.7,0,1)
+foot = max((1-smoothstep(abs(t.edge),0,.006))*smoothstep(0-t.py,.3,.4),chip)
+grey = @Leaks(source=foot,seed=$seed,length=.13,amount=$dirt,wander=.05)*glaze*smoothstep(own,.35,.7)*smoothstep($dirt,0,.2)
+red = @Trickles(source=foot,seed=$seed,lanes=84,amount=$rust,length=.12)
+red_run = red.mask*glaze
+black = @Trickles(source=foot*smoothstep(random(t.id,9,$seed),.5,.51),seed=77,lanes=66,amount=$dirt,length=.12,beads=.7,width=.18)
+black_run = black.mask*glaze*smoothstep($dirt,0,.3)*.8
+
+warm = clamp(random(t.id,7,$seed)*1.1+(broad-.5)*.3,0,1)
+glaze_c = blend(blend(glaze_color,glaze_warm,warm),stain_color,age*.6)
+run_c = blend(blend(blend(glaze_c,grey_color,grey*.6),rust_color,red_run*.85),joint_dark,max(black_run,red.bead*glaze*.6)*.8)
+line_c = blend(run_c,crack_color,max(long*.92,fine*(.3+.45*net.grown)))
+soot = smoothstep(d.into+(lump-.5)*.2+(random(t.id,8,$seed)-.5)*.1,.06,.2)*$dirt
+clay_c = blend(gradient_stops(d.tone+grit*.35,.1,clay_dark,.5,clay_color,.95,clay_light),joint_light,soot*(.25+.5*broad))
+slip_c = blend(slip_color,joint_light,clamp((lump-.45)*2.2,0,1)*(.3+$dirt*.6))
+chip_c = blend(blend(clay_c,slip_c,smoothstep(d.shallow,.4,.6)),blend(glaze_color,slip_color,.35),d.rim)
+joint_c = blend(joint_dark,joint_light,clamp((lump-.42)*2+grit*.8+.35-$dirt*.5,0,1))
+out base_color = blend(joint_c,blend(line_c,chip_c,chip),tile)
+wet = .22+broad*.06+grit*.04+age*.2+grey*.3+red_run*.35+black_run*.3+long*.4+fine*.1
+out roughness = blend(.95,blend(wet,.92,chip),tile) | clamp(.15,1)
+out metallic = 0
