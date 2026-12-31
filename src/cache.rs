@@ -5,6 +5,7 @@ use std::{
     fmt::Write,
     hash::{BuildHasher, Hash, Hasher, RandomState},
     sync::Arc,
+    time::Duration,
 };
 
 /// One operation with exact parameters and the ids of its inputs. Lookups compare all
@@ -65,9 +66,10 @@ impl<S: BuildHasher> Identities<S> {
             .retain(|shape, id| !matches!(shape.node, Node::Bitmap(_)) || live.contains(id));
     }
     /// Occasionally forget shapes that neither `live` ids nor their ancestors use.
-    pub fn sweep(&mut self, live: impl Iterator<Item = u64>) {
+    /// Gives those that are left, or nothing when it is too early.
+    pub fn sweep(&mut self, live: impl Iterator<Item = u64>) -> Option<HashSet<u64>> {
         if self.ids.len() <= self.limit {
-            return;
+            return None;
         }
         let mut live: HashSet<_> = live.collect();
         let mut newest_first: Vec<_> = self.ids.iter().map(|(shape, &id)| (id, shape)).collect();
@@ -80,6 +82,7 @@ impl<S: BuildHasher> Identities<S> {
         }
         self.ids.retain(|_, id| live.contains(id));
         self.limit = (2 * self.ids.len()).max(1024);
+        Some(live)
     }
 }
 
@@ -96,6 +99,19 @@ struct Entry {
     rank: (u64, u64),
 }
 
+/// What the warnings and estimates of a step need, kept longer than its value.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Seen {
+    /// Words for a value without contrast.
+    pub blank: Option<String>,
+    /// It is even because what it reads is.
+    pub meant: bool,
+    /// Share outside 0..1 that fewer bits cut off.
+    pub outside: f64,
+    /// Time that it took to make.
+    pub took: Duration,
+}
+
 /// Fixed cost of an entry besides its buffers, including its identity.
 const OVERHEAD: usize = size_of::<Value>()
     + size_of::<(Key, Entry)>()
@@ -109,6 +125,8 @@ const OVERHEAD: usize = size_of::<Value>()
 pub(crate) struct Cache {
     entries: HashMap<Key, Entry>,
     queue: BTreeMap<(u64, u64), Key>,
+    /// Of every value made while the budget was above 0, also those that left.
+    seen: HashMap<Key, Seen>,
     floor: u64,
     clock: u64,
     bytes: usize,
@@ -119,6 +137,7 @@ impl Default for Cache {
         Self {
             entries: HashMap::new(),
             queue: BTreeMap::new(),
+            seen: HashMap::new(),
             floor: 0,
             clock: 0,
             bytes: 0,
@@ -132,6 +151,19 @@ impl Cache {
     }
     pub fn get(&self, key: Key) -> Option<&Arc<Value>> {
         self.entries.get(&key).map(|e| &e.value)
+    }
+    pub fn seen(&self, key: Key) -> Option<&Seen> {
+        self.seen.get(&key)
+    }
+    /// The first word stands: an alias has the key of its source.
+    pub fn see(&mut self, key: Key, seen: Seen) {
+        if self.budget > 0 {
+            self.seen.entry(key).or_insert(seen);
+        }
+    }
+    /// Forget what was seen of shapes that are forgotten.
+    pub fn forget(&mut self, known: impl Fn(u64) -> bool) {
+        self.seen.retain(|key, _| known(key.id));
     }
     pub fn ids(&self) -> impl Iterator<Item = u64> {
         self.entries.keys().map(|key| key.id)
@@ -255,7 +287,7 @@ mod tests {
         let a = table.id(&Node::Constant(1.), vec![]);
         let b = table.id(&invert, vec![a]);
         let c = table.id(&Node::Constant(2.), vec![]);
-        table.sweep([b].into_iter());
+        assert!(table.sweep([b].into_iter()).is_some());
         assert_eq!(table.id(&Node::Constant(1.), vec![]), a);
         assert_eq!(table.id(&invert, vec![a]), b);
         assert!(table.id(&Node::Constant(2.), vec![]) > c);
