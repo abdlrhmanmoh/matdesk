@@ -296,20 +296,6 @@ impl Field {
         })
     }
 
-    /// Like `parallel`, with a memory for what neighbors share.
-    pub(crate) fn scan<S>(
-        width: u32,
-        height: u32,
-        memory: impl Fn() -> S + Sync,
-        pixel: impl Fn(&mut S, usize) -> f32 + Sync,
-    ) -> Result<Self, Error> {
-        let (dims, len) = layout(width, height)?;
-        Ok(Self {
-            dims,
-            data: crate::parallel::pixels_with(len, |x| x.is_finite(), memory, pixel)?,
-        })
-    }
-
     /// Periodic bilinear lookup. Texel (x,y) is centered at ((x+.5)/width,(y+.5)/height).
     pub fn sample(&self, u: f64, v: f64) -> Result<f32, Error> {
         let pixels = self.pixels();

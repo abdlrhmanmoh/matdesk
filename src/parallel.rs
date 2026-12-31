@@ -178,6 +178,30 @@ pub(crate) fn each<T: Send, M>(
     })
 }
 
+/// Fill a map of `width` texels per row, some rows at a time. `run` gets the first row
+/// and a memory for what rows share, which may only save work.
+pub(crate) fn bands<S>(
+    [width, height]: [u32; 2],
+    memory: impl Fn() -> S + Sync,
+    run: impl Fn(&mut S, usize, &mut [f32]) + Sync,
+) -> Result<Vec<f32>, Error> {
+    let width = width as usize;
+    let len = width
+        .checked_mul(height as usize)
+        .filter(|len| *len > 0)
+        .ok_or(Error::InvalidExtent)?;
+    let mut out = zeros(len)?;
+    rows(&mut out, width, 8192, |first, band| {
+        run(&mut memory(), first, band);
+        if band.iter().all(|x| x.is_finite()) {
+            Ok(())
+        } else {
+            Err(Error::NonFinite)
+        }
+    })?;
+    Ok(out)
+}
+
 /// Evaluate an expensive per-pixel function. Cheap arithmetic is faster serially.
 pub(crate) fn pixels<T: Copy + Default + Send>(
     len: usize,
