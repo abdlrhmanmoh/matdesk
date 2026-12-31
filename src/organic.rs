@@ -146,7 +146,8 @@ impl Bumps {
         self.gather(row, directions);
         let columns = self.cells[0] as usize;
         let points = &self.points;
-        let point = |k: usize, a: i64| points[k * columns + a.rem_euclid(columns as i64) as usize];
+        let point =
+            |k: usize, a: i64| points[k * columns + crate::wrap(a, columns as i64) as usize];
         cells(xs, |column, span| {
             let (xs, out) = (&xs[span.clone()], &mut out[span]);
             let around = |n: usize| {
@@ -425,7 +426,7 @@ impl Points {
     }
     #[inline(always)]
     fn at(&self, column: i64, row: i64) -> ([f64; 2], u64) {
-        let wrap = |i: i64, axis: usize| i.rem_euclid(i64::from(self.periods[axis])) as u64;
+        let wrap = |i: i64, axis: usize| crate::wrap(i, i64::from(self.periods[axis])) as u64;
         let (column, row) = (wrap(column, 0), wrap(row, 1));
         if self.table.is_empty() {
             return self.make([column, row]);

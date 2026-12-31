@@ -41,9 +41,9 @@ pub(crate) fn axis(uv: f64, n: u32) -> (usize, usize, f64) {
 
 /// The same with the other edge as the neighbor.
 fn ring(uv: f64, n: u32) -> (usize, usize, f64) {
-    let p = uv.rem_euclid(1.) * f64::from(n) - 0.5;
+    let p = crate::turn(uv) * f64::from(n) - 0.5;
     let (n, a) = (i64::from(n), p.floor() as i64);
-    let wrap = |i: i64| i.rem_euclid(n) as usize;
+    let wrap = |i: i64| crate::wrap(i, n) as usize;
     (wrap(a), wrap(a + 1), p - p.floor())
 }
 

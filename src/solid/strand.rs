@@ -333,7 +333,7 @@ impl Pile {
                                 let along = (part as f64 + t) / last;
                                 let place = [along, 0.5 + 0.5 * side, f64::from(strand.clump)];
                                 let row = (y - rows.start as i64) as usize * w;
-                                band[row + x.rem_euclid(w as i64) as usize].put(z, label, place);
+                                band[row + crate::wrap(x, w as i64) as usize].put(z, label, place);
                             }
                         }
                     }

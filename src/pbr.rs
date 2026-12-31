@@ -173,9 +173,9 @@ impl RgbField {
             return Err(Error::NonFinite);
         }
         let axis = |uv: f64, n: u32| {
-            let p = uv.rem_euclid(1.0) * f64::from(n) - 0.5;
+            let p = crate::turn(uv) * f64::from(n) - 0.5;
             let i = p.floor() as i64;
-            let wrap = |k: i64| k.rem_euclid(i64::from(n)) as u32;
+            let wrap = |k: i64| crate::wrap(k, i64::from(n)) as u32;
             (wrap(i), wrap(i + 1), p - p.floor())
         };
         let [w, h] = self.dims;
