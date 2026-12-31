@@ -1,6 +1,7 @@
 //! A small model that is always there: a box with a round knob, each in a slot of its own,
 //! on one UV layout.
 use super::{mesh::Mesh, obj};
+use crate::mathlib::Math as _;
 use std::{f32::consts::TAU, fmt::Write as _};
 
 struct Text {
@@ -56,7 +57,7 @@ pub(super) fn make() -> Mesh {
     const STEPS: usize = 32;
     const RADIUS: f32 = 0.15;
     const TOP: [f32; 2] = [0.3, 0.42];
-    let ring = |i: usize| (TAU * i as f32 / STEPS as f32).sin_cos();
+    let ring = |i: usize| (TAU * i as f32 / STEPS as f32).m_sin_cos();
     let mut wall = Vec::new();
     for i in 0..=STEPS {
         let (s, c) = ring(i);

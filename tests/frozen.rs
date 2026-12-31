@@ -7,19 +7,21 @@ use matdesk::{
     Run, Session,
     discovery::{Entry, Origin, inspect, nodes},
 };
-use std::{collections::BTreeMap, fmt::Write as _, fs};
+use std::{collections::BTreeMap, fmt::Write as _, fs, sync::LazyLock};
 
 const RESULTS: &str = "tests/frozen/results.txt";
+/// Every bit of the same results. They hold on every system and processor.
+const EXACT: &str = "tests/frozen/exact.txt";
 const PARAMETERS: &str = "tests/frozen/parameters.txt";
 const SHARED: &str = "tests/frozen/shared.matdesk";
 const SIZE: [u32; 2] = [96, 72];
 /// Every twelfth texel per axis, and the mean of all of them for the rest.
 const STEP: usize = 12;
-/// Values are thousandths. Math libraries differ in the last bits, never this much.
+/// Values are thousandths.
 const SLACK: i64 = 2;
 
-fn samples(run: &Run, name: &str) -> Vec<i64> {
-    let channels: Vec<Vec<f32>> = if let Some(f) = run.get(name) {
+fn channels(run: &Run, name: &str) -> Vec<Vec<f32>> {
+    if let Some(f) = run.get(name) {
         vec![f.pixels().to_vec()]
     } else if let Some(r) = run.region(name) {
         vec![r.preview().pixels().to_vec()]
@@ -28,7 +30,18 @@ fn samples(run: &Run, name: &str) -> Vec<i64> {
         (0..3)
             .map(|c| f.pixels().iter().map(|p| p[c]).collect())
             .collect()
-    };
+    }
+}
+
+/// One number for all bits of a result.
+fn digest(channels: &[Vec<f32>]) -> u64 {
+    let bytes = channels.iter().flatten().flat_map(|x| x.to_le_bytes());
+    bytes.fold(0xcbf2_9ce4_8422_2325, |sum, byte| {
+        (sum ^ u64::from(byte)).wrapping_mul(0x100_0000_01b3)
+    })
+}
+
+fn samples(channels: &[Vec<f32>]) -> Vec<i64> {
     let unit = |x: f64| (x * 1000.).round() as i64;
     let mut out = Vec::new();
     for pixels in channels {
@@ -83,13 +96,17 @@ fn varied(entry: &Entry) -> String {
     args.join(",")
 }
 
-fn results() -> BTreeMap<String, Vec<i64>> {
+/// Samples and digest of every result.
+static RESULTS_NOW: LazyLock<BTreeMap<String, (Vec<i64>, u64)>> = LazyLock::new(results);
+
+fn results() -> BTreeMap<String, (Vec<i64>, u64)> {
     let mut out = BTreeMap::new();
     let mut record = |label: String, s: &mut Session, name: &str| {
         let run = s
             .evaluate(&[name], SIZE[0], SIZE[1])
             .unwrap_or_else(|e| panic!("{label}: {e}"));
-        assert!(out.insert(label, samples(&run, name)).is_none());
+        let all = channels(&run, name);
+        assert!(out.insert(label, (samples(&all), digest(&all))).is_none());
     };
     for entry in nodes("") {
         let mut s = Session::default();
@@ -182,7 +199,9 @@ fn join(samples: &[i64]) -> String {
 
 #[test]
 fn published_results_never_change() {
-    let now = results();
+    let now: BTreeMap<_, _> = (RESULTS_NOW.iter())
+        .map(|(name, (samples, _))| (name.clone(), samples))
+        .collect();
     if std::env::var_os("MATDESK_FREEZE").is_some() {
         let title = "Mean and samples in thousandths, from a 96x72 render.";
         let rows = now.iter().map(|(k, v)| (k.clone(), join(v)));
@@ -196,7 +215,7 @@ fn published_results_never_change() {
             continue;
         };
         let old: Vec<i64> = text.split(' ').map(|x| x.parse().unwrap()).collect();
-        let worst = old.iter().zip(new).map(|(a, b)| (a - b).abs()).max();
+        let worst = old.iter().zip(new.iter()).map(|(a, b)| (a - b).abs()).max();
         if old.len() != new.len() || worst > Some(SLACK) {
             problems.push(format!("{name} changed by up to {}/1000", worst.unwrap()));
         }
@@ -212,6 +231,57 @@ fn published_results_never_change() {
          name:\n{}",
         problems.join("\n")
     );
+}
+
+fn exact() -> BTreeMap<String, String> {
+    let mut all: BTreeMap<_, _> = (RESULTS_NOW.iter())
+        .map(|(name, (_, sum))| (name.clone(), *sum))
+        .collect();
+    // The usual sizes go through grouped steps, and this one keeps many on the way.
+    let mut s = Session::default();
+    s.load("examples/weathered_steel.matdesk").unwrap();
+    for name in s.maps() {
+        let run = s.evaluate_outputs(&[name], 320, 256).unwrap();
+        all.insert(
+            format!("weathered_steel {name}"),
+            digest(&channels(&run, name)),
+        );
+    }
+    (all.into_iter())
+        .map(|(name, sum)| (name, format!("{sum:016x}")))
+        .collect()
+}
+
+/// The same graph gives the same maps on any computer. A row that differs only on one of
+/// them means that a result comes from the system or the processor.
+#[test]
+fn every_bit_is_the_same_everywhere() {
+    let now = exact();
+    if std::env::var_os("MATDESK_FREEZE").is_some() {
+        let title = "All bits of a 96x72 render as one number.";
+        freeze(EXACT, title, now.clone().into_iter());
+    }
+    let known = read(EXACT);
+    let off: Vec<_> = (known.iter())
+        .filter(|(name, sum)| now.get(*name) != Some(sum))
+        .map(|(name, _)| name.as_str())
+        .collect();
+    assert!(off.is_empty(), "other bits: {}", off.join(", "));
+    assert_eq!(now.len(), known.len(), "run with MATDESK_FREEZE=1");
+}
+
+/// The test above again, with one worker and without the wide instructions.
+#[test]
+fn neither_workers_nor_wide_instructions_change_a_bit() {
+    let run = std::process::Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", "every_bit_is_the_same_everywhere"])
+        .env("MATDESK_PLAIN", "1")
+        .env("RUST_TEST_THREADS", "1")
+        .env_remove("MATDESK_FREEZE")
+        .output()
+        .unwrap();
+    let text = String::from_utf8_lossy(&run.stdout);
+    assert!(run.status.success() && text.contains("1 passed"), "{text}");
 }
 
 /// A control may be added or get wider limits. Its default and type stay.

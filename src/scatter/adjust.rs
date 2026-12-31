@@ -5,6 +5,7 @@ use crate::constraints::{
     DEGREES, NONNEGATIVE, NumberRange, SIGNED_DEGREES, STAMP_SHIFT, STAMP_SIZE, UNIT_INTERVAL,
     VARIANT_COUNT,
 };
+use crate::mathlib::Math as _;
 use crate::{Error, Field, LayoutChange, StampOrder, StampTest, StampValue, field::random};
 
 /// How far apart, in tiles, a slope is measured.
@@ -133,7 +134,7 @@ fn downhill(map: Option<&Field>, [u, v]: [f64; 2]) -> Result<Option<[f64; 2]>, E
         Ok(ahead - f64::from(map.sample(u - du, v - dv)?))
     };
     let [x, y] = [rise(REACH, 0.)?, rise(0., REACH)?];
-    let length = x.hypot(y);
+    let length = x.m_hypot(y);
     Ok((length > 1e-6).then(|| [-x / length, -y / length]))
 }
 
@@ -152,7 +153,7 @@ pub(super) fn value(stamps: &[Stamp], what: StampValue) -> Vec<f32> {
         StampValue::X => s.uv()[0],
         StampValue::Y => s.uv()[1],
         StampValue::Size => (s.area() / widest).sqrt(),
-        StampValue::Turn => (s.sin.atan2(s.cos).to_degrees() / 360.).rem_euclid(1.),
+        StampValue::Turn => (s.sin.m_atan2(s.cos).to_degrees() / 360.).rem_euclid(1.),
         StampValue::Level => s.level,
         StampValue::Variant => s.choice,
     };

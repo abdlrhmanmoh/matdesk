@@ -1,5 +1,6 @@
 //! Stamps that keep their distance: large ones first, small ones where room is left.
 use super::Stamp;
+use crate::mathlib::Math as _;
 use crate::{Error, field::random};
 
 pub(super) struct Plan {
@@ -61,7 +62,7 @@ impl Shelf {
                         let d = (a - b).abs();
                         d.min(1. - d)
                     };
-                    let distance = near(at[0], *cx).hypot(near(at[1], *cy));
+                    let distance = near(at[0], *cx).m_hypot(near(at[1], *cy));
                     room = room.min(distance / spread - radius);
                     if room <= 0. {
                         return room;
@@ -86,7 +87,7 @@ impl Plan {
         let draw = |i: u32, lane: u64| f64::from(random(self.seed, u64::from(i) * lanes + lane));
         let power = 1. + 4. * f64::from(self.small);
         let mut wanted: Vec<_> = (0..self.count)
-            .map(|i| (min + (max - min) * draw(i, 0).powf(power), i))
+            .map(|i| (min + (max - min) * draw(i, 0).m_powf(power), i))
             .collect();
         wanted.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)));
         let spread = 1. + f64::from(self.gap);
@@ -138,7 +139,7 @@ impl Plan {
             shelf.expect("sizes only fall").add(at, radius);
             let (sin, cos) = (f64::from(self.degrees) * draw(i, 1))
                 .to_radians()
-                .sin_cos();
+                .m_sin_cos();
             stamps.push(Stamp {
                 sin,
                 cos,
@@ -173,7 +174,8 @@ mod tests {
         let near = |a: f64, b: f64| (a - b).abs().min(1. - (a - b).abs());
         for (i, a) in stamps.iter().enumerate() {
             for b in &stamps[..i] {
-                let distance = near(a.center[0], b.center[0]).hypot(near(a.center[1], b.center[1]));
+                let distance =
+                    near(a.center[0], b.center[0]).m_hypot(near(a.center[1], b.center[1]));
                 assert!(distance >= (a.side + b.side) * 0.5 * 1.1 - 1e-9);
             }
         }

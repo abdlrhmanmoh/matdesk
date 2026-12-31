@@ -1,4 +1,5 @@
 //! Box-averaged copies of a finite patch, made at the sizes that stamps need.
+use crate::mathlib::Math as _;
 use crate::{Error, field::Pixels, parallel};
 use std::collections::HashMap;
 
@@ -75,7 +76,7 @@ impl<'a, T: Copy + Sync, const N: usize> Patch<'a, T, N> {
         }
         let key: [u32; 2] = std::array::from_fn(|a| {
             let limit = self.dims[a].ilog2();
-            (spread[a].max(1.).log2() as u32).min(limit)
+            (spread[a].max(1.).m_log2() as u32).min(limit)
         });
         let dims: [u32; 2] = std::array::from_fn(|a| self.dims[a] >> key[a]);
         if key != [0; 2] && !self.levels.contains_key(&key) {
@@ -85,7 +86,7 @@ impl<'a, T: Copy + Sync, const N: usize> Patch<'a, T, N> {
         let rest = std::array::from_fn(|a| {
             let left = spread[a] * f64::from(dims[a]) / f64::from(self.dims[a]);
             if left > 1. {
-                (1. - left.powi(-2)).sqrt()
+                (1. - left.m_powi(-2)).sqrt()
             } else {
                 0.
             }

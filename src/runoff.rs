@@ -1,5 +1,6 @@
 //! Drops that run over a height field: down a wall or a slope, around what sticks out,
 //! slowly over ledges, into the low places of a floor.
+use crate::mathlib::Math as _;
 use crate::{
     Error, Field, Node, Run,
     field::random,
@@ -130,7 +131,7 @@ impl Runoff {
             };
             // Big drops get further. Their dirt goes with them.
             let mut water = 0.2 + 1.8 * draw(3) * draw(4);
-            let reach = length * (0.15 + 2. * draw(6).powf(2.2));
+            let reach = length * (0.15 + 2. * draw(6).m_powf(2.2));
             let (mut dirt, mut drift) = (0., draw(5) - 0.5);
             let mut way = [cos * fall, sin * fall];
             let (mut waited, mut spill) = (0., 0);
@@ -158,7 +159,7 @@ impl Runoff {
                 };
                 spill -= i32::from(spill > 0);
                 // Wet ground pulls: look a little ahead on both sides.
-                let long = way[0].hypot(way[1]).max(1e-6);
+                let long = way[0].m_hypot(way[1]).max(1e-6);
                 let [dx, dy] = way.map(|c| c / long);
                 let ahead = [x + 2.5 * dx / aspect, y + 2.5 * dy];
                 let side = [-dy * 2. / aspect, dx * 2.];
@@ -166,17 +167,17 @@ impl Runoff {
                     let film = read(&ran, ahead[0] + s * side[0], ahead[1] + s * side[1]);
                     film / (film + 1.5)
                 };
-                let pull = join * 1.6 * (wet(1.) - wet(-1.)) * fall.max(px.hypot(py)).min(1.);
+                let pull = join * 1.6 * (wet(1.) - wet(-1.)) * fall.max(px.m_hypot(py)).min(1.);
                 drift = drift * 0.97
                     + (random(self.seed ^ 0x5bd1, (u64::from(n) << 20) + step as u64) as f64 - 0.5)
                         * 0.035;
                 let turn = pull + drift * fall;
-                let speed = px.hypot(py);
+                let speed = px.m_hypot(py);
                 way = [
                     way[0] * 0.55 + 0.45 * (px - dy * turn),
                     way[1] * 0.55 + 0.45 * (py + dx * turn),
                 ];
-                let long = way[0].hypot(way[1]);
+                let long = way[0].m_hypot(way[1]);
                 // Slow water stands, and more of it dries in the same place.
                 let slow = (0.12 / (speed + 0.02)).min(4.);
                 add(&mut ran, x, y, water * STRIDE);
@@ -221,7 +222,7 @@ impl Runoff {
                 f64::from(sigma),
                 self.aspect,
             )?;
-            let share = |v: &f32| 1. - (-v.max(0.) / full).exp();
+            let share = |v: &f32| 1. - (-v.max(0.) / full).m_exp();
             Ok(field.pixels().iter().map(share).collect())
         };
         Ok([

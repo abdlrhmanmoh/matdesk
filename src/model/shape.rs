@@ -4,6 +4,7 @@ use super::{
     layout::Place,
     vector::{V, add, beside, cross, dot, length, mix, mul, sub, unit},
 };
+use crate::mathlib::Math as _;
 use crate::{Error, Field, RgbField, field::random, parallel};
 use std::f32::consts::{PI, TAU};
 
@@ -56,7 +57,7 @@ impl Atlas {
         let near = (0..3)
             .map(|k| {
                 let (a, b) = (p[(k + 1) % 3], p[(k + 2) % 3]);
-                let side = (b[0] - a[0]).hypot(b[1] - a[1]);
+                let side = (b[0] - a[0]).m_hypot(b[1] - a[1]);
                 weights[k] * area.abs() / side.max(1e-9)
             })
             .fold(f32::MAX, f32::min);
@@ -119,7 +120,7 @@ impl Atlas {
                     let [x, y] = spread(k);
                     let (x, y) = ((x + turn[0]).fract(), (y + turn[1]).fract());
                     let (side, up_part) = (x.sqrt(), (1. - x).sqrt());
-                    let (s, c) = (TAU * y).sin_cos();
+                    let (s, c) = (TAU * y).m_sin_cos();
                     let way = add(
                         add(mul(t, side * c), mul(b, side * s)),
                         mul(at.normal, up_part),
@@ -199,7 +200,7 @@ impl Atlas {
                                 continue;
                             }
                             let gap = (source[j] - own) / grain;
-                            let alike = alike * (1. - gap * gap).max(0.).powi(2);
+                            let alike = alike * (1. - gap * gap).max(0.).m_powi(2);
                             const TAPS: [f32; 3] = [6., 4., 1.];
                             let weight = TAPS[dx.unsigned_abs() as usize]
                                 * TAPS[dy.unsigned_abs() as usize]
@@ -252,7 +253,7 @@ impl Atlas {
             0.5 * f64::from(length(cross(ab, ac)))
         };
         let whole: f64 = (0..mesh.faces.len()).map(area).sum();
-        let dense = (13. / f64::from(width).powi(2)).min(MOST / whole.max(1e-300));
+        let dense = (13. / f64::from(width).m_powi(2)).min(MOST / whole.max(1e-300));
         let [low, high] = mesh.bounds;
         let cell = width.max(1e-6 * mesh.size());
         let counts = [0, 1, 2].map(|a| ((high[a] - low[a]) / cell) as u32 + 1);
@@ -335,7 +336,7 @@ impl Dots {
                         let down = -dot(gap, n);
                         if down > 0. && alike > 0. {
                             let turned = (1. - alike * alike).max(0.).sqrt();
-                            if down * down > dot(gap, gap) * (turned + 0.25).powi(2) {
+                            if down * down > dot(gap, gap) * (turned + 0.25).m_powi(2) {
                                 continue;
                             }
                         }

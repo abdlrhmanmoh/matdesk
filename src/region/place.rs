@@ -1,6 +1,7 @@
 //! Where each region lies as a whole, and operations that go by it. A piece that others
 //! hide in part, or that crosses the edge of the tile, is one piece here.
 use super::{RegionColors, RegionFit, RegionLay, RegionNumber, RegionSteer, Regions};
+use crate::mathlib::Math as _;
 use crate::{
     Error, Field, StampFilter,
     field::random,
@@ -261,7 +262,7 @@ impl Regions {
                 let angle = f64::from(steer.degrees)
                     + f64::from(steer.random) * (draws[k][0] - 0.5)
                     + f64::from(steer.map_degrees) * maps[k];
-                let (dy, dx) = angle.to_radians().sin_cos();
+                let (dy, dx) = angle.to_radians().m_sin_cos();
                 let grow: [f64; 2] = if steer.even {
                     [dx / short, dy / short]
                 } else {
@@ -469,7 +470,7 @@ impl Regions {
             let count = sources.len();
             let share = picks.as_ref().map_or(d[5], |p| p[k].clamp(0., 1.));
             let variant = ((share * count as f64) as usize).min(count - 1);
-            let pace = [0, 1].map(|a: usize| grow[a][0].hypot(grow[a][1]));
+            let pace = [0, 1].map(|a: usize| grow[a][0].m_hypot(grow[a][1]));
             let (key, taps) = if plan.filter == StampFilter::Area {
                 let spread = std::array::from_fn(|a| pace[a] * dims[a]);
                 let (key, rest) = patches[variant].prepare(spread)?;

@@ -1,5 +1,6 @@
 //! Many thin strands on a ground: hair, wool, straw, grass.
 use super::pile::{Onto, Piece, Pile, SIDE};
+use crate::mathlib::Math as _;
 use crate::{Error, Field, field::random, parallel};
 use std::f64::consts::{FRAC_PI_2, PI, TAU};
 
@@ -115,7 +116,7 @@ impl Fibers {
                     let shift = f64::from(random(self.seed ^ 0x636c, id * 4 + c as u64)) - 0.5;
                     (at[c] + 0.5 + shift * loose * 0.95) / n
                 });
-                let far = (place[0] - root[0]).hypot(place[1] - root[1]);
+                let far = (place[0] - root[0]).m_hypot(place[1] - root[1]);
                 if far < best.0 {
                     best = (far, place, id);
                 }
@@ -192,8 +193,8 @@ impl Fibers {
         };
         for k in 0..=n {
             let s = k as f64 / n as f64;
-            let hold = (1. - bundle) * (1. - clump * s.powf(1.2));
-            let (sin, cos) = (f64::from(self.twist) * TAU * s).sin_cos();
+            let hold = (1. - bundle) * (1. - clump * s.m_powf(1.2));
+            let (sin, cos) = (f64::from(self.twist) * TAU * s).m_sin_cos();
             let [ax, ay] = away.map(|c| c * hold);
             let x = center[0] + ax * cos - ay * sin + way[0];
             let y = center[1] + ax * sin + ay * cos + way[1];
@@ -208,9 +209,9 @@ impl Fibers {
             let wiggle = sway(lane, phase + s * 7.) * 1.3 + sway(lane ^ 1, phase + s * 17.) * 0.7;
             let angle = start + bow * s + wiggle * kink;
             let tilt = rise * (1. - droop * 1.6 * s);
-            let (sin, cos) = tilt.sin_cos();
-            way[0] += angle.cos() * cos * part;
-            way[1] += angle.sin() * cos * part;
+            let (sin, cos) = tilt.m_sin_cos();
+            way[0] += angle.m_cos() * cos * part;
+            way[1] += angle.m_sin() * cos * part;
             up = (up + sin * part).max(0.);
         }
         // A stiff strand lies on a straight line through the ground below it, raised half
@@ -316,7 +317,7 @@ impl Pile {
                             for x in left..=right {
                                 let px = (x as f64 + 0.5) / wide - a[0];
                                 let t = ((px * dx + py * dy) / square).clamp(0., 1.);
-                                let far = (px - dx * t).hypot(py - dy * t);
+                                let far = (px - dx * t).m_hypot(py - dy * t);
                                 let radius = a[3] + (b[3] - a[3]) * t;
                                 let drawn = radius.max(least);
                                 if far > drawn {

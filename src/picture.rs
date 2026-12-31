@@ -1,4 +1,5 @@
 //! Pictures that a graph reads from its folder, placed on the tile like a sticker.
+use crate::mathlib::Math as _;
 use crate::{
     Error, Field, Pixels, Placement, RgbField,
     minify::{Patch, taps},
@@ -215,8 +216,8 @@ impl Picture {
         let texel = [aspect / f64::from(w), 1. / f64::from(h)];
         // One texel of the tile in shares of the picture.
         let step = [
-            f64::hypot(cos * texel[0], sin * texel[1]) / side[0],
-            f64::hypot(sin * texel[0], cos * texel[1]) / side[1],
+            f64::m_hypot(cos * texel[0], sin * texel[1]) / side[0],
+            f64::m_hypot(sin * texel[0], cos * texel[1]) / side[1],
         ];
         let spread = [0, 1].map(|a| step[a] * f64::from(self.dims[a]));
         let (key, rest) = if plan.nearest {

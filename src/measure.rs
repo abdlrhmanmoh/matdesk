@@ -1,4 +1,5 @@
 //! Figures of a picture: its color, and how much its lightness varies at three sizes.
+use crate::mathlib::Math as _;
 use crate::srgb_to_linear;
 use std::fmt;
 
@@ -50,14 +51,14 @@ impl Repetition {
             };
             let mut wave = [[0f64; 2]; 3];
             for (i, color) in colors.iter().enumerate() {
-                let (sin, cos) = phase(i).sin_cos();
+                let (sin, cos) = phase(i).m_sin_cos();
                 for c in 0..3 {
                     wave[c][0] += color[c] * cos * 2. / colors.len() as f64;
                     wave[c][1] += color[c] * sin * 2. / colors.len() as f64;
                 }
             }
             for (i, value) in broad.iter_mut().enumerate() {
-                let (sin, cos) = phase(i).sin_cos();
+                let (sin, cos) = phase(i).m_sin_cos();
                 for c in 0..3 {
                     value[c] += wave[c][0] * cos + wave[c][1] * sin;
                 }
@@ -179,7 +180,7 @@ impl Measure {
             }
             let word = if ratio < 1. { "less" } else { "more" };
             found.push((
-                ratio.ln().abs() / 0.22,
+                ratio.m_ln().abs() / 0.22,
                 format!("{word} {name} contrast, {a:.1} against {b:.1}"),
             ));
         }
@@ -208,7 +209,7 @@ impl fmt::Display for Measure {
 
 fn lab_curve(t: f64) -> f64 {
     if t > 216. / 24389. {
-        t.cbrt()
+        t.m_cbrt()
     } else {
         (24389. / 27. * t + 16.) / 116.
     }
@@ -254,7 +255,7 @@ impl Grid {
     fn variance(&self) -> f64 {
         let count = self.values.len() as f64;
         let mean = self.values.iter().map(|v| f64::from(*v)).sum::<f64>() / count;
-        let square = |v: &f32| (f64::from(*v) - mean).powi(2);
+        let square = |v: &f32| (f64::from(*v) - mean).m_powi(2);
         self.values.iter().map(square).sum::<f64>() / count
     }
 }
@@ -294,7 +295,7 @@ mod tests {
             let rgb: Vec<u8> = (0..256 * 128)
                 .flat_map(|i| {
                     let x = (i % 256) as f64 / 256.;
-                    [(120. + 40. * (x * waves * std::f64::consts::TAU).sin()) as u8; 3]
+                    [(120. + 40. * (x * waves * std::f64::consts::TAU).m_sin()) as u8; 3]
                 })
                 .collect();
             Repetition::new([256, 128], &rgb)

@@ -352,7 +352,7 @@ It works only inside the folder you give it, never deletes anything and needs no
 - **[Export presets](docs/pbr.md#files-for-an-engine):** Blender, glTF, Godot, Unreal, Unity and specular/glossiness, or your own channel packing.
 - **Checks:** warnings for empty masks, clipped maps and edges that do not meet when tiled.
 
-On one computer, the same file, size and version give the same maps, however many cores do the work. Between computers a few pixels can differ by the smallest step.
+The engine brings its own math instead of using that of the system, so the same file, size and version give the same maps bit for bit on another computer, however many cores do the work.
 
 ## Limits
 

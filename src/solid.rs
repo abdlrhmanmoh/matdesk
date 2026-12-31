@@ -1,5 +1,6 @@
 //! Solid pieces that fall on a pile: each is turned in space, comes to rest on what lies
 //! below it and is seen from above.
+use crate::mathlib::Math as _;
 use crate::{
     Error, Field, Node, Regions, Run, parallel,
     pbr::{RgbField, Value},
@@ -28,7 +29,7 @@ fn then(first: &Turn, next: &Turn) -> Turn {
 }
 /// Around an axis of length 1, by radians.
 fn around(axis: V3, angle: f64) -> Turn {
-    let (s, c) = angle.sin_cos();
+    let (s, c) = angle.m_sin_cos();
     let [x, y, z] = axis;
     let k = 1. - c;
     [

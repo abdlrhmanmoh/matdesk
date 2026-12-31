@@ -2,6 +2,7 @@
 //! processor's cache. A `Group` runs many such steps in one pass and stores only the
 //! results that something outside of it reads. Every value is computed by the same
 //! operations in the same order wherever it lands, so grouping never changes a bit.
+use crate::mathlib::Math as _;
 use crate::{
     BinaryOp, Error, Field, Node, UnaryOp, parallel,
     pbr::{Kind, RgbField, Value, normals},
@@ -481,7 +482,7 @@ fn kernel<'b>(
             for (i, out) in out.iter_mut().enumerate() {
                 let (u, v) = center_uv(i);
                 let turns = x * u + y * v + offset;
-                *out = (0.5 - 0.5 * (std::f64::consts::TAU * turns).cos()) as f32;
+                *out = (0.5 - 0.5 * (std::f64::consts::TAU * turns).m_cos()) as f32;
             }
         }
         Node::Circle { center, radius } | Node::RoundedBox { center, radius, .. } => {
@@ -494,9 +495,9 @@ fn kernel<'b>(
                 *out = if let Node::RoundedBox { size, .. } = step.node {
                     let x = x - f64::from(size[0]) * 0.5 + r;
                     let y = y - f64::from(size[1]) * 0.5 + r;
-                    (x.max(0.).hypot(y.max(0.)) + x.max(y).min(0.) - r) as f32
+                    (x.max(0.).m_hypot(y.max(0.)) + x.max(y).min(0.) - r) as f32
                 } else {
-                    (x.hypot(y) - r) as f32
+                    (x.m_hypot(y) - r) as f32
                 };
             }
         }
@@ -541,7 +542,7 @@ fn kernel<'b>(
                     let v = f64::from(a) / f64::from(b);
                     (if b == 0. { 0. } else { v }) as f32
                 }),
-                BinaryOp::Power => two(a, b, out, |a, b| f64::from(a).powf(f64::from(b)) as f32),
+                BinaryOp::Power => two(a, b, out, |a, b| f64::from(a).m_powf(f64::from(b)) as f32),
                 BinaryOp::Min => two(a, b, out, |a, b| f64::from(a).min(f64::from(b)) as f32),
                 BinaryOp::Max => two(a, b, out, |a, b| f64::from(a).max(f64::from(b)) as f32),
                 BinaryOp::Modulo => two(a, b, out, |a, b| {
@@ -735,7 +736,7 @@ fn kernel<'b>(
             let span = f64::from(*white) - lo;
             let exponent = 1. / f64::from(*gamma);
             one(read(0), out, |a| {
-                ((f64::from(a) - lo) / span).clamp(0., 1.).powf(exponent) as f32
+                ((f64::from(a) - lo) / span).clamp(0., 1.).m_powf(exponent) as f32
             });
         }
         Node::SmoothExtremum { soft, larger, .. } => {
@@ -809,7 +810,7 @@ fn height_mask(a: f32, b: f32, mask: f32, contrast: f32) -> f32 {
     // Multiply B:A odds by 2^stops. Scale the smaller weight
     // down instead of overflowing the larger one.
     let stops = (f64::from(b) - f64::from(a)) * f64::from(contrast);
-    let gain = (-stops.abs()).exp2();
+    let gain = (-stops.abs()).m_exp2();
     let (wa, wb) = if stops > 0. {
         ((1. - t) * gain, t)
     } else {

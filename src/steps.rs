@@ -1,4 +1,5 @@
 //! Every step of a graph at a glance: one picture, numbers and likely mistakes.
+use crate::mathlib::Math as _;
 use crate::{
     Depth, Error, Kind, Run, Session,
     export::{self, Format, Image},
@@ -112,7 +113,7 @@ impl Stats {
         let f = run.color(name).or(run.normal(name))?;
         let samples: Vec<_> = f.pixels().iter().flatten().copied().collect();
         let lean = |f: &crate::RgbField| {
-            let sideways = f.pixels().iter().map(|[x, y, _]| x.hypot(*y));
+            let sideways = f.pixels().iter().map(|[x, y, _]| x.m_hypot(*y));
             sideways.fold(0., f32::max)
         };
         Some(Self {
@@ -177,7 +178,7 @@ fn short(x: f32) -> String {
     // Two digits that count, so that a thin mask does not read as nothing.
     let digits = match x.abs() {
         0. ..0.0001 => 0,
-        size @ ..0.1 => (1. - size.log10().floor()) as usize,
+        size @ ..0.1 => (1. - size.m_log10().floor()) as usize,
         _ => 2,
     };
     let text = format!("{x:.digits$}");

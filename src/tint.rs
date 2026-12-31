@@ -1,5 +1,6 @@
 //! Changes of whole colors, and colors taken from another picture. Works in Oklab, whose
 //! steps look even (Björn Ottosson, 2020, public domain).
+use crate::mathlib::Math as _;
 use crate::{
     Error, Field, Node, Run, linear_to_srgb,
     pbr::{RgbField, Value},
@@ -44,7 +45,7 @@ pub(crate) fn evaluate(node: &Node, w: u32, h: u32, run: &Run) -> Result<Value, 
             RgbField::parallel(w, h, |i| {
                 let [l, a, b] = to_lab(input[i]);
                 let at = |n: usize, usual: f32| maps[n].as_ref().map_or(usual, |map| map[i]);
-                let (sin, cos) = at(0, 0.).to_radians().sin_cos();
+                let (sin, cos) = at(0, 0.).to_radians().m_sin_cos();
                 let (rich, warm) = (at(1, 1.).max(0.), at(2, 0.));
                 let l = mean + (l - mean) * at(3, 1.).max(0.) + at(4, 0.);
                 // Nothing dark enough to be black takes on a color.
@@ -151,9 +152,9 @@ impl Ranks {
 
 /// Linear sRGB to Oklab.
 fn to_lab([r, g, b]: [f32; 3]) -> [f32; 3] {
-    let l = (0.412_221_46 * r + 0.536_332_55 * g + 0.051_445_995 * b).cbrt();
-    let m = (0.211_903_5 * r + 0.680_699_5 * g + 0.107_396_96 * b).cbrt();
-    let s = (0.088_302_46 * r + 0.281_718_85 * g + 0.629_978_7 * b).cbrt();
+    let l = (0.412_221_46 * r + 0.536_332_55 * g + 0.051_445_995 * b).m_cbrt();
+    let m = (0.211_903_5 * r + 0.680_699_5 * g + 0.107_396_96 * b).m_cbrt();
+    let s = (0.088_302_46 * r + 0.281_718_85 * g + 0.629_978_7 * b).m_cbrt();
     [
         0.210_454_26 * l + 0.793_617_8 * m - 0.004_072_047 * s,
         1.977_998_5 * l - 2.428_592_2 * m + 0.450_593_7 * s,
@@ -161,9 +162,9 @@ fn to_lab([r, g, b]: [f32; 3]) -> [f32; 3] {
     ]
 }
 fn from_lab([l, a, b]: [f32; 3]) -> [f32; 3] {
-    let x = (l + 0.396_337_78 * a + 0.215_803_76 * b).powi(3);
-    let y = (l - 0.105_561_346 * a - 0.063_854_17 * b).powi(3);
-    let z = (l - 0.089_484_18 * a - 1.291_485_5 * b).powi(3);
+    let x = (l + 0.396_337_78 * a + 0.215_803_76 * b).m_powi(3);
+    let y = (l - 0.105_561_346 * a - 0.063_854_17 * b).m_powi(3);
+    let z = (l - 0.089_484_18 * a - 1.291_485_5 * b).m_powi(3);
     [
         4.076_741_7 * x - 3.307_711_6 * y + 0.230_969_94 * z,
         -1.268_438 * x + 2.609_757_4 * y - 0.341_319_4 * z,

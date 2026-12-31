@@ -2,6 +2,7 @@
 //! left and a strip of light behind the right shoulder. Computed, not loaded. Blurred by
 //! roughness in closed form, so a preview costs no samples and has no noise.
 
+use crate::mathlib::Math as _;
 type V = [f32; 3];
 
 fn dot(a: V, b: V) -> f32 {
@@ -12,7 +13,7 @@ fn mix(a: V, b: V, t: f32) -> V {
 }
 /// A step from 0 to 1 around zero, blurred over about `width`.
 fn soft(x: f32, width: f32) -> f32 {
-    0.5 + 0.5 * (1.3 * x / width).tanh()
+    0.5 + 0.5 * (1.3 * x / width).m_tanh()
 }
 
 /// A bright rectangle seen along `axis`, `half` its half sides as tangents.
@@ -97,7 +98,7 @@ pub(crate) const ABOVE: V = [0., -0.743, 0.669];
 
 /// Share of light that a surface of this refractive index mirrors straight on.
 pub(crate) fn mirror(ior: f32) -> f32 {
-    ((ior - 1.) / (ior + 1.)).powi(2)
+    ((ior - 1.) / (ior + 1.)).m_powi(2)
 }
 
 /// Where the light of a preview comes from.
@@ -136,7 +137,7 @@ impl Light {
     pub(crate) fn expose(self, x: f32) -> f32 {
         match self {
             Self::Front => x,
-            Self::Behind => 1. - (-x.max(0.)).exp(),
+            Self::Behind => 1. - (-x.max(0.)).m_exp(),
         }
     }
 }
@@ -147,8 +148,8 @@ fn sky(at: [f32; 2], roughness: f32) -> V {
     let [x, y] = at.map(|t| t * TAU);
     // Frost hides the clouds.
     let clouds = 0.42 / (1. + 6. * roughness * roughness);
-    let shape = (2. * x + (y + 1.).sin() * 1.3).sin() * (3. * y + x.cos()).cos()
-        + 0.5 * (5. * x + 2. * y).sin() * (4. * y - x).sin();
+    let shape = (2. * x + (y + 1.).m_sin() * 1.3).m_sin() * (3. * y + x.m_cos()).m_cos()
+        + 0.5 * (5. * x + 2. * y).m_sin() * (4. * y - x).m_sin();
     let bright = 1.9 * (1. + clouds * shape);
     [bright, bright * 1.01, bright * 1.05]
 }
@@ -158,8 +159,8 @@ pub(crate) fn board(at: [f32; 2], roughness: f32) -> V {
     use std::f32::consts::{PI, TAU};
     let blur = 0.015 + 0.9 * roughness * roughness;
     // One wave spans two fields. Blur softens the edges first, then the whole pattern.
-    let fade = (-2. * (PI * 4. * blur).powi(2) * 0.1).exp();
-    let wave = |x: f32| ((x * 4. * TAU).sin() / (0.1 + 12. * blur)).tanh();
+    let fade = (-2. * (PI * 4. * blur).m_powi(2) * 0.1).m_exp();
+    let wave = |x: f32| ((x * 4. * TAU).m_sin() / (0.1 + 12. * blur)).m_tanh();
     let shade = 0.34 + 0.2 * fade * wave(at[0]) * wave(at[1]);
     [shade, shade, shade * 1.03]
 }
@@ -199,10 +200,10 @@ pub(crate) fn reflection(
     let facing = dot(normal, view).clamp(0., 1.);
     let mirrored = std::array::from_fn(|i| 2. * dot(normal, view) * normal[i] - view[i]);
     let light = surroundings(mirrored, roughness);
-    let edge = (1. - facing).powi(5);
+    let edge = (1. - facing).m_powi(5);
     std::array::from_fn(|i| {
         let straight = straight * (1. - metallic) + base[i] * metallic;
-        let grazing = (1. - roughness).powi(2).max(straight);
+        let grazing = (1. - roughness).m_powi(2).max(straight);
         (straight + (grazing - straight) * edge) * light[i]
     })
 }

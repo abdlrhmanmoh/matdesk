@@ -1,11 +1,14 @@
-//! Sine, powers and the like for Windows builds.
+//! Sine, powers and the like, the same on every system.
 //!
-//! Rust takes these from the C library. The one in Windows rounds the last bits its own way
-//! and may change with an update, and a few graphs grow that into another picture. The
-//! Linux release carries musl's. Defining the C names here makes the linker use the same
-//! formulas on Windows, so that a graph gives the same maps on both: `libm` is musl's code
-//! in Rust, except for the exponentials, logarithms, powers and the cube root, which are
-//! ported below. Functions with exact results, such as `floor` and `fmod`, need nothing.
+//! Rust takes these from the C library of the system. Each rounds the last bits its own
+//! way and may change with an update, and a few graphs grow that into another picture. So
+//! the engine calls the functions here and never those of `f32` and `f64`:
+//! `tests/same_everywhere.rs` refuses them. What the standard defines to the last bit is
+//! used as it is: arithmetic, square root, remainder and rounding.
+//!
+//! The formulas are those of musl, which the first Linux releases carried, so published
+//! materials keep their pixels. `libm` is musl's code in Rust, except for the
+//! exponentials, logarithms, powers and the cube root, which are ported below.
 //!
 //! Ported from musl 1.2.4, src/math/{exp,exp2,log,log2,pow,expf,exp2f,logf,log2f,powf}.c
 //! with their tables, Copyright (c) 2017-2018, Arm Limited, MIT; and cbrt.c, Copyright (C)
@@ -16,36 +19,140 @@
 mod tables;
 use tables::*;
 
-macro_rules! define {
-    ($module:ident: $($name:ident($($x:ident),+) $t:ty;)+) => {$(
-        #[unsafe(no_mangle)]
-        extern "C" fn $name($($x: $t),+) -> $t {
-            $module::$name($($x),+)
+/// Functions whose last bit the standard leaves open, by the names of the standard library
+/// with `m_` in front.
+#[rustfmt::skip]
+pub trait Math: Copy {
+    fn m_sin(self) -> Self;
+    fn m_cos(self) -> Self;
+    fn m_tan(self) -> Self;
+    fn m_asin(self) -> Self;
+    fn m_acos(self) -> Self;
+    fn m_atan(self) -> Self;
+    fn m_atan2(self, x: Self) -> Self;
+    fn m_tanh(self) -> Self;
+    fn m_exp(self) -> Self;
+    fn m_exp2(self) -> Self;
+    fn m_ln(self) -> Self;
+    fn m_log2(self) -> Self;
+    fn m_log10(self) -> Self;
+    fn m_powf(self, power: Self) -> Self;
+    fn m_powi(self, power: i32) -> Self;
+    fn m_cbrt(self) -> Self;
+    fn m_hypot(self, other: Self) -> Self;
+    fn m_sin_cos(self) -> (Self, Self) {
+        (self.m_sin(), self.m_cos())
+    }
+}
+macro_rules! math {
+    ($t:ty, $sin:path, $cos:path, $tan:path, $asin:path, $acos:path, $atan:path, $atan2:path, $tanh:path,
+     $exp:path, $exp2:path, $ln:path, $log2:path, $log10:path, $pow:path, $cbrt:path, $hypot:path) => {
+        impl Math for $t {
+            fn m_sin(self) -> Self {
+                $sin(self)
+            }
+            fn m_cos(self) -> Self {
+                $cos(self)
+            }
+            fn m_tan(self) -> Self {
+                $tan(self)
+            }
+            fn m_asin(self) -> Self {
+                $asin(self)
+            }
+            fn m_acos(self) -> Self {
+                $acos(self)
+            }
+            fn m_atan(self) -> Self {
+                $atan(self)
+            }
+            fn m_atan2(self, x: Self) -> Self {
+                $atan2(self, x)
+            }
+            fn m_tanh(self) -> Self {
+                $tanh(self)
+            }
+            fn m_exp(self) -> Self {
+                $exp(self)
+            }
+            fn m_exp2(self) -> Self {
+                $exp2(self)
+            }
+            fn m_ln(self) -> Self {
+                $ln(self)
+            }
+            fn m_log2(self) -> Self {
+                $log2(self)
+            }
+            fn m_log10(self) -> Self {
+                $log10(self)
+            }
+            fn m_powf(self, power: Self) -> Self {
+                $pow(self, power)
+            }
+            /// Squares step by step. Compilers are free to choose another order.
+            #[inline]
+            fn m_powi(self, power: i32) -> Self {
+                let (mut square, mut left, mut result) = (self, power.unsigned_abs(), 1.);
+                loop {
+                    if left & 1 == 1 {
+                        result *= square;
+                    }
+                    left >>= 1;
+                    if left == 0 {
+                        break;
+                    }
+                    square *= square;
+                }
+                if power < 0 { 1. / result } else { result }
+            }
+            fn m_cbrt(self) -> Self {
+                $cbrt(self)
+            }
+            fn m_hypot(self, other: Self) -> Self {
+                $hypot(self, other)
+            }
         }
-    )+};
+    };
 }
-define! {
-    libm:
-    acos(x) f64; asin(x) f64; atan(x) f64; atan2(y, x) f64; cos(x) f64; hypot(x, y) f64;
-    log10(x) f64; sin(x) f64; tan(x) f64; tanh(x) f64;
-    acosf(x) f32; asinf(x) f32; atanf(x) f32; atan2f(y, x) f32; cbrtf(x) f32; cosf(x) f32;
-    hypotf(x, y) f32; log10f(x) f32; sinf(x) f32; tanf(x) f32; tanhf(x) f32;
-}
-define! {
-    ported:
-    cbrt(x) f64; exp(x) f64; exp2(x) f64; log(x) f64; log2(x) f64; pow(x, y) f64;
-    expf(x) f32; exp2f(x) f32; logf(x) f32; log2f(x) f32; powf(x, y) f32;
-}
-
-/// The optimizer joins a sine and a cosine of the same angle into this.
-#[unsafe(no_mangle)]
-extern "C" fn sincos(x: f64, sin: &mut f64, cos: &mut f64) {
-    (*sin, *cos) = libm::sincos(x);
-}
-#[unsafe(no_mangle)]
-extern "C" fn sincosf(x: f32, sin: &mut f32, cos: &mut f32) {
-    (*sin, *cos) = libm::sincosf(x);
-}
+math!(
+    f64,
+    libm::sin,
+    libm::cos,
+    libm::tan,
+    libm::asin,
+    libm::acos,
+    libm::atan,
+    libm::atan2,
+    libm::tanh,
+    ported::exp,
+    ported::exp2,
+    ported::log,
+    ported::log2,
+    libm::log10,
+    ported::pow,
+    ported::cbrt,
+    libm::hypot
+);
+math!(
+    f32,
+    libm::sinf,
+    libm::cosf,
+    libm::tanf,
+    libm::asinf,
+    libm::acosf,
+    libm::atanf,
+    libm::atan2f,
+    libm::tanhf,
+    ported::expf,
+    ported::exp2f,
+    ported::logf,
+    ported::log2f,
+    libm::log10f,
+    ported::powf,
+    libm::cbrtf,
+    libm::hypotf
+);
 
 mod ported {
     use super::*;

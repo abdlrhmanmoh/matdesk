@@ -1,5 +1,6 @@
 //! Read-only operations on labels. No extra planes retained by flood_fill.
 use super::{RegionStatistic, Regions};
+use crate::mathlib::Math as _;
 use crate::{Error, Field, field::Filter, stone::neighbors};
 
 impl Regions {
@@ -55,7 +56,7 @@ impl Regions {
     }
 
     pub(crate) fn gradient(&self, degrees: f32) -> Result<Field, Error> {
-        let (dy, dx) = f64::from(degrees).to_radians().sin_cos();
+        let (dy, dx) = f64::from(degrees).to_radians().m_sin_cos();
         let span = dx.abs() + dy.abs();
         self.local(|u, v| Ok((0.5 + (dx * (u - 0.5) + dy * (v - 0.5)) / span) as f32))
     }

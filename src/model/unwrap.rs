@@ -4,6 +4,7 @@ use super::{
     mesh::Mesh,
     vector::{V, cross, dot, flat, length, mul, sub, unit},
 };
+use crate::mathlib::Math as _;
 use std::{
     collections::{BTreeMap, HashMap},
     sync::OnceLock,
@@ -234,7 +235,7 @@ fn tangents(mesh: &Mesh, slopes: &[Option<Slope>], laid: &[u32]) -> Vec<[V; 3]> 
             let side = |other: usize| unit(flat(sub(points[other], points[k]), n));
             let turn = dot(side((k + 1) % 3), side((k + 2) % 3))
                 .clamp(-1., 1.)
-                .acos();
+                .m_acos();
             let sum = sums.entry((shade[c], slope.straight)).or_default();
             for a in 0..3 {
                 sum[a] += f64::from(turn * t[a]);

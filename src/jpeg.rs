@@ -1,6 +1,7 @@
 //! JPEG photos as input: 8 bits, gray or color, sequential or progressive.
 //! Follows ITU-T T.81. Turned photos come upright by their Exif orientation.
 
+use crate::mathlib::Math as _;
 type Result<T> = std::result::Result<T, String>;
 
 const LARGEST: usize = 1 << 26;
@@ -580,7 +581,7 @@ fn samples(block: &[i16; 64], table: &[u16]) -> [u8; 64] {
             std::array::from_fn(|u| {
                 let angle = (2 * x + 1) as f64 * u as f64 * std::f64::consts::PI / 16.;
                 let weight = if u == 0 { 0.5f64.sqrt() } else { 1. };
-                (angle.cos() * weight / 2.) as f32
+                (angle.m_cos() * weight / 2.) as f32
             })
         })
     });

@@ -14,9 +14,7 @@ The program uses only libraries that are part of Windows 10 and 11.
 
 ## Same maps
 
-A graph gives the same files on Windows as from the released Linux program, byte for byte. Sine, powers and the like come from the system's C library otherwise and differ in the last bits, so the Windows build carries the formulas of the Linux release: [`src/mathlib.rs`](../src/mathlib.rs). This holds for the target above. A build with Microsoft's compiler uses Microsoft's functions and is not checked.
-
-The published Linux program itself is a musl build. `cargo test` on an ordinary Linux uses glibc, and one operation, `runoff`, can grow a difference in the last bit into another way for a drop. With the settings in `tests/frozen/results.txt`, `@WaterPaths ... varied` therefore fails on musl and on Windows; every other row holds.
+A graph gives the same files on Windows as on Linux, byte for byte. The engine brings its own sine, powers and the like and never asks the system for them: see [decisions](decisions.md#the-same-result-everywhere).
 
 ## Names and paths
 

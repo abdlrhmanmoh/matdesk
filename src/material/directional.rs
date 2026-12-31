@@ -1,3 +1,4 @@
+use crate::mathlib::Math as _;
 use crate::{Error, Extremum, Field, field::Filter};
 
 /// A symmetric line has period 180 degrees. Measure angle and distance in texels.
@@ -19,7 +20,7 @@ pub(super) fn line(
         0. => (0., step),
         90. => (step, 0.),
         angle => {
-            let (s, c) = f64::from(angle).to_radians().sin_cos();
+            let (s, c) = f64::from(angle).to_radians().m_sin_cos();
             (s * step, c * step)
         }
     };

@@ -126,11 +126,20 @@ Placement uses an editable multi-output generator and ordinary gray coordinates.
 - A color parameter is an optional field input whose default is a constant, not a third kind of number. A caller can therefore replace it with a color or with a picture, nested graphs pass it on like any field, and nothing new reaches the kernels.
 - The default is written with the existing `srgb()` and `rgb()`, so there is one spelling of a color everywhere and never a doubt about its encoding.
 
+## The same result everywhere
+
+- The same graph gives the same maps on any computer and any system, bit for bit. What an agent makes on one machine, another one can make again.
+- Sine, powers and roots other than the square root come from `src/mathlib.rs` on every system, not from its C library. C libraries round the last bit in their own way, and running water or a pile grows one bit into another picture. The formulas are those of musl, which the released Linux programs had from the start, so published maps keep their pixels.
+- The wide (AVX2) copies of kernels do the same arithmetic in the same order, and nothing is fused. `MATDESK_PLAIN=1` in the environment leaves them out, to check that.
+- `tests/frozen/exact.txt` holds all bits of every operation and shared graph, with usual and with other settings, as one number each. `tests/frozen.rs` checks them, once more with one worker and without wide instructions. `tests/same_everywhere.rs` reads the source and refuses calls of the system's math.
+- Checked on x86-64 with glibc and with musl. The Windows program has the same source and imports no such function; other processors were not tried.
+- The size of a preview is not covered: a slow computer may get a smaller picture in time. Maps never depend on speed.
+
 ## Published graphs
 
 - One exception, on 31 December 2026: piles and running water. Their ground was made anew for every size, its last bits differed, and since each piece decides where the next ones lie, `bark_mulch`, `crushed_stone`, `woodland_floor` and the streaks of `weathered_concrete` were arranged differently at each size. An agent approved one picture and exported another. No arrangement could match all of the published ones. They now have that of 2048 pixels, the usual export, everywhere: maps of that size stay the same byte for byte, others change. The rows of `ForestLitter`, `StonePile`, `WoodChips`, `WaterPaths` and `runoff` in `tests/frozen/results.txt` were made again for this, no others.
 - A bundled or shared graph keeps its pixels, control types and defaults once it is on `main`. Improvements get a new name. Saved materials call these graphs by name and hold no copy, so an edit would change them without a trace.
-- `tests/frozen/results.txt` stores the mean and 48 samples per channel of a 96x72 render in thousandths, with a slack of 2, because math libraries differ in the last bits. It complements the exact [visual baseline](visual-regression.md), which needs the reference platform. The rows were checked against `c639cc8`, before any of the agent-facing work.
+- `tests/frozen/results.txt` stores the mean and 48 samples per channel of a 96x72 render in thousandths, with a slack of 2. `exact.txt` beside it holds every bit. It complements the exact [visual baseline](visual-regression.md), which needs the reference platform. The rows were checked against `c639cc8`, before any of the agent-facing work.
 
 ## Review of steps
 

@@ -1,3 +1,4 @@
+use crate::mathlib::Math as _;
 #[cfg(test)]
 mod tests;
 
@@ -188,7 +189,7 @@ fn line_distance(field: &Field, cap: f32) -> Result<Field, Error> {
         let down = slope(
             [-2, -1, 0, 1, 2].map(|d| (y as i64 + d).rem_euclid(high as i64) as usize * wide + x),
         );
-        let rise = across.hypot(down) * unit;
+        let rise = across.m_hypot(down) * unit;
         match a[i].abs() {
             0. => 0.,
             value => (value / rise.max(f32::MIN_POSITIVE)).min(cap),
@@ -245,7 +246,7 @@ fn periodic_edt(src: &Field, inside: bool, mut sites: Option<&mut [usize]>) -> V
             if !dx.is_finite() {
                 continue;
             }
-            let cost = dx.powi(2);
+            let cost = dx.m_powi(2);
             let y = j as f64 - h as f64;
             let mut start = f64::NEG_INFINITY;
             while let Some(&(p, c, s, _)) = hull.last() {
@@ -276,7 +277,7 @@ fn periodic_edt(src: &Field, inside: bool, mut sites: Option<&mut [usize]>) -> V
             if let Some(indices) = &mut sites {
                 indices[y * w + x] = site;
             }
-            d[y * w + x] = c + (y as f64 - p).powi(2);
+            d[y * w + x] = c + (y as f64 - p).m_powi(2);
         }
     }
     d
@@ -370,7 +371,7 @@ fn cells(w: u32, h: u32, seed: u64, [nx, ny]: [u32; 2], jitter: f32) -> Result<F
                 .step_by(stride)
                 .flat_map(move |row| &sites[row - r..=row + r])
         };
-        let dist = |(u, v): (f64, f64)| (u - x).powi(2) + (v - y).powi(2);
+        let dist = |(u, v): (f64, f64)| (u - x).m_powi(2) + (v - y).m_powi(2);
         // Own site <= sqrt(2); sites beyond the 5x5 square are >= 2 away.
         let mut a = sites[center];
         let mut best = dist(a);
@@ -384,7 +385,7 @@ fn cells(w: u32, h: u32, seed: u64, [nx, ny]: [u32; 2], jitter: f32) -> Result<F
         let mut edge = f64::INFINITY;
         for r in 2..=5 {
             for &b in square(r) {
-                let sep = (a.0 - b.0).powi(2) + (a.1 - b.1).powi(2);
+                let sep = (a.0 - b.0).m_powi(2) + (a.1 - b.1).m_powi(2);
                 if sep > 0. {
                     edge = edge.min((dist(b) - best) / (2. * sep.sqrt()));
                 }

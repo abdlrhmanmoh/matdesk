@@ -1,4 +1,5 @@
 use super::{Error, Field};
+use crate::mathlib::Math as _;
 
 #[derive(Clone, Copy, Default)]
 struct Complex(f64, f64);
@@ -28,7 +29,7 @@ impl Plan {
             .collect();
         let roots = (0..size / 2)
             .map(|i| {
-                let (sin, cos) = (-std::f64::consts::TAU * i as f64 / size as f64).sin_cos();
+                let (sin, cos) = (-std::f64::consts::TAU * i as f64 / size as f64).m_sin_cos();
                 Complex(cos, sin)
             })
             .collect();
@@ -134,6 +135,7 @@ pub(super) fn convolve(
 mod tests {
     use super::super::pass;
     use super::Field;
+    use crate::mathlib::Math as _;
 
     fn fir(src: &Field, sigma: f32, horizontal: bool) -> Field {
         let [w, h] = src.dimensions();
@@ -141,7 +143,7 @@ mod tests {
         let s = sigma as f64 * n as f64;
         let r = (3. * s).ceil() as i64;
         let taps: Vec<_> = (-r..=r)
-            .map(|j| (j, (-0.5 * (j as f64 / s).powi(2)).exp()))
+            .map(|j| (j, (-0.5 * (j as f64 / s).m_powi(2)).m_exp()))
             .collect();
         let sum: f64 = taps.iter().map(|t| t.1).sum();
         Field::generate(w, h, |i| {

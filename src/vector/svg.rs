@@ -7,6 +7,7 @@ use super::{
     trace::{Contour, Numbers, Trace},
     xml::{self, Element},
 };
+use crate::mathlib::Math as _;
 use std::collections::HashMap;
 
 /// Bytes of one file.
@@ -51,8 +52,8 @@ fn transform(text: &str) -> Option<Matrix> {
                 let [x, y] = <[f64; 2]>::try_from(center).unwrap_or_default();
                 [c, s, -s, c, x - c * x + s * y, y - s * x - c * y]
             }
-            ("skewX", &[angle]) => [1., 0., angle.to_radians().tan(), 1., 0., 0.],
-            ("skewY", &[angle]) => [1., angle.to_radians().tan(), 0., 1., 0., 0.],
+            ("skewX", &[angle]) => [1., 0., angle.to_radians().m_tan(), 1., 0., 0.],
+            ("skewY", &[angle]) => [1., angle.to_radians().m_tan(), 0., 1., 0., 0.],
             _ => return None,
         };
         all = chain(all, one);

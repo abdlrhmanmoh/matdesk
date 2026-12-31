@@ -1,5 +1,6 @@
 //! Tileable noise without lattice alignment. Every cell holds one jittered feature point,
 //! so nothing lines up with the axes. Only the hash key wraps, never the geometry.
+use crate::mathlib::Math as _;
 use crate::{Error, Field};
 use std::f64::consts::TAU;
 
@@ -73,7 +74,7 @@ struct Directions([[f64; 2]; 256]);
 impl Directions {
     fn new() -> Self {
         Self(std::array::from_fn(|i| {
-            let (s, c) = (TAU * i as f64 / 256.).sin_cos();
+            let (s, c) = (TAU * i as f64 / 256.).m_sin_cos();
             [c, s]
         }))
     }
@@ -201,7 +202,7 @@ fn soften(x: f64, limit: f64) -> f64 {
     if x <= knee {
         x
     } else {
-        knee + room * ((x - knee) / room).tanh()
+        knee + room * ((x - knee) / room).m_tanh()
     }
 }
 
@@ -219,7 +220,7 @@ fn fractal(
 ) -> Result<Field, Error> {
     let gain = f64::from(roughness);
     // Weights come from the request alone, so every size shares one tone range.
-    let weights = (0..octaves).map(|n| gain.powi(n.into()));
+    let weights = (0..octaves).map(|n| gain.m_powi(n.into()));
     let total: f64 = weights.clone().sum();
     let energy = weights.clone().map(|a| a * a).sum::<f64>().sqrt();
     let mut layers = Vec::new();
@@ -332,7 +333,7 @@ impl Fractal {
                     FractalStyle::Ridged => {
                         for ((sum, n), carry) in sum.iter_mut().zip(&*layer).zip(&mut *carry) {
                             // Falls off without ever going flat between crests.
-                            let crest = (-3. * unit(*n).abs()).exp() * *carry;
+                            let crest = (-3. * unit(*n).abs()).m_exp() * *carry;
                             *carry = (crest * 2.).min(1.);
                             *sum += weight * crest;
                         }
@@ -574,7 +575,7 @@ impl Voronoi {
             if self.output == VoronoiOutput::Smooth {
                 for i in 0..len {
                     let dx = xs[i] - a - 0.5 - mx;
-                    soft[i] += (dx * dx + dy * dy + 1e-12).powi(-3);
+                    soft[i] += (dx * dx + dy * dy + 1e-12).m_powi(-3);
                 }
             }
         }
@@ -601,7 +602,7 @@ impl Voronoi {
                 let sites = there.around(sites.at[owner], &self.points);
                 border(sites.offsets(place[0], place[1]), offset, near)
             }
-            VoronoiOutput::Smooth => found.soft[i].powf(-1. / 6.),
+            VoronoiOutput::Smooth => found.soft[i].m_powf(-1. / 6.),
             VoronoiOutput::Shade => shade(),
             VoronoiOutput::Facet => {
                 // The tilt reuses position bits, so it is independent of the shade.
@@ -629,7 +630,7 @@ fn border([dx, dy]: [[f64; 25]; 2], offset: [f64; 2], near: f64) -> f64 {
     let mut edge = f64::INFINITY;
     for n in 0..25 {
         if rough[n] <= limit {
-            let apart = (dx[n] - offset[0]).hypot(dy[n] - offset[1]);
+            let apart = (dx[n] - offset[0]).m_hypot(dy[n] - offset[1]);
             if apart > 0. {
                 edge = edge.min(above[n] / (2. * apart));
             }

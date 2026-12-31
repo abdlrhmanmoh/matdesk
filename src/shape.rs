@@ -1,5 +1,6 @@
 //! Shapes with a relief of their own, for stamps and masks. Edges are averaged over the
 //! texel; the inside is read at its center.
+use crate::mathlib::Math as _;
 use crate::{Error, Field};
 use std::f64::consts::PI;
 
@@ -152,23 +153,23 @@ impl Shape {
         // Angle from straight up, folded into half a corner.
         let fold = |n: u32| {
             let half = PI / f64::from(n);
-            let turn = x.atan2(-y).rem_euclid(2. * half);
-            (x.hypot(y), turn.min(2. * half - turn), half)
+            let turn = x.m_atan2(-y).rem_euclid(2. * half);
+            (x.m_hypot(y), turn.min(2. * half - turn), half)
         };
         let sides = |other| if self.sides == 0 { other } else { self.sides };
         match self.outline {
-            Outline::Disc => x.hypot(y),
+            Outline::Disc => x.m_hypot(y),
             Outline::Square => x.abs().max(y.abs()),
-            Outline::Capsule => (x.abs() - (1. - inner)).max(0.).hypot(y) / inner,
+            Outline::Capsule => (x.abs() - (1. - inner)).max(0.).m_hypot(y) / inner,
             Outline::Polygon => {
                 let (r, turn, half) = fold(sides(6));
-                r * (half - turn).cos() / half.cos()
+                r * (half - turn).m_cos() / half.m_cos()
             }
             Outline::Star => {
                 let (r, turn, half) = fold(sides(5));
-                let (s, c) = half.sin_cos();
+                let (s, c) = half.m_sin_cos();
                 // The straight edge from the tip to the waist.
-                let (across, along) = turn.sin_cos();
+                let (across, along) = turn.m_sin_cos();
                 r * (across * (1. - inner * c) / (inner * s) + along)
             }
             Outline::Cross => {
@@ -179,7 +180,7 @@ impl Shape {
                 let thick = 1.4 * inner;
                 let bite = (1. - thick / 2.).max(0.85);
                 let from = thick - 1. + bite;
-                let rise = (1. - x.hypot(y)).min((x - from).hypot(y) - bite);
+                let rise = (1. - x.m_hypot(y)).min((x - from).m_hypot(y) - bite);
                 1. - rise / (thick / 2.)
             }
             Outline::Drop => {
@@ -191,9 +192,9 @@ impl Shape {
                 let a = (1. - b * b).sqrt();
                 let k = a * up - b * across;
                 let out = if k < 0. {
-                    across.hypot(up) - BALL
+                    across.m_hypot(up) - BALL
                 } else if k > a * tall {
-                    across.hypot(up - tall)
+                    across.m_hypot(up - tall)
                 } else {
                     a * across + b * up - BALL
                 };
@@ -221,8 +222,8 @@ impl Shape {
             Top::Dome => (1. - t * t).max(0.).sqrt(),
             Top::Parabola => 1. - t * t,
             Top::Bell => {
-                let end = (-4.5_f64).exp();
-                ((-4.5 * t * t).exp() - end) / (1. - end)
+                let end = (-4.5_f64).m_exp();
+                ((-4.5 * t * t).m_exp() - end) / (1. - end)
             }
             Top::Wedge => ((x + 1.) / 2.).clamp(0., 1.),
         };
@@ -297,10 +298,10 @@ impl View {
     fn new(cube: &Cube) -> Self {
         // The two sides in view, whichever quarter the cube is turned to.
         let turn = f64::from(cube.degrees).rem_euclid(90.).to_radians();
-        let (ts, tc) = f64::from(cube.tilt).to_radians().sin_cos();
+        let (ts, tc) = f64::from(cube.tilt).to_radians().m_sin_cos();
         // Normals of the left and right side on the ground, x to the right and y away.
-        let left = [-(PI / 2. - turn).sin(), -(PI / 2. - turn).cos()];
-        let right = [turn.sin(), -turn.cos()];
+        let left = [-(PI / 2. - turn).m_sin(), -(PI / 2. - turn).m_cos()];
+        let right = [turn.m_sin(), -turn.m_cos()];
         let axis = |up: f64, [x, y]: [f64; 2]| {
             // Screen right, down and near of a direction in space.
             [x, -y * ts - up * tc, up * ts - y * tc]

@@ -1,6 +1,7 @@
 //! Lines with a width as outlines that overlap: one for each stretch, corner and end. All
 //! turn the same way, so that the nonzero rule joins them.
 use super::{Point, trace::Contour};
+use crate::mathlib::Math as _;
 use std::f64::consts::PI;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -41,7 +42,7 @@ pub(crate) fn outline(
     out: &mut Vec<Vec<Point>>,
 ) {
     let half = pen.width / 2.;
-    let step = 2. * (1. - (flat / half).min(1.)).acos();
+    let step = 2. * (1. - (flat / half).min(1.)).m_acos();
     let round = (2. * PI / step).ceil().clamp(8., 512.) as u32;
     // No outline here has fewer than three points or more than `round`.
     let full = |out: &Vec<Vec<Point>>| {
@@ -58,7 +59,7 @@ pub(crate) fn outline(
         let disc = |at: Point| {
             (0..round)
                 .map(|i| {
-                    let (s, c) = (2. * PI * f64::from(i) / f64::from(round)).sin_cos();
+                    let (s, c) = (2. * PI * f64::from(i) / f64::from(round)).m_sin_cos();
                     [at[0] + half * c, at[1] + half * s]
                 })
                 .collect()
@@ -84,7 +85,7 @@ pub(crate) fn outline(
             .map(|i| {
                 let (a, b) = (points[i], points[(i + 1) % n]);
                 let d = [b[0] - a[0], b[1] - a[1]];
-                let length = d[0].hypot(d[1]);
+                let length = d[0].m_hypot(d[1]);
                 d.map(|x| x / length)
             })
             .collect();
@@ -164,7 +165,7 @@ fn dashed(contour: &Contour, pen: &Pen) -> Vec<Contour> {
     }
     let total: f64 = points
         .windows(2)
-        .map(|p| f64::hypot(p[1][0] - p[0][0], p[1][1] - p[0][1]))
+        .map(|p| f64::m_hypot(p[1][0] - p[0][0], p[1][1] - p[0][1]))
         .sum();
     let usable = pattern.iter().all(|&x| x >= 0.) && period > 0.;
     if !usable || total / period * pattern.len() as f64 > MOST_DASHES {
@@ -181,7 +182,7 @@ fn dashed(contour: &Contour, pen: &Pen) -> Vec<Contour> {
     let mut dash = vec![points[0]];
     for pair in points.windows(2) {
         let (a, b) = (pair[0], pair[1]);
-        let length = f64::hypot(b[0] - a[0], b[1] - a[1]);
+        let length = f64::m_hypot(b[0] - a[0], b[1] - a[1]);
         let mut done = 0.;
         while length - done > left {
             done += left;

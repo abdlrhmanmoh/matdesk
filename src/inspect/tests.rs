@@ -52,7 +52,7 @@ fn the_sphere_takes_the_shape_of_the_height_map() {
         };
         let image = material.render(View::Sphere, 200, camera).unwrap();
         let far = |angle: f32| {
-            let (s, c) = angle.to_radians().sin_cos();
+            let (s, c) = angle.to_radians().m_sin_cos();
             (0..100)
                 .rev()
                 .find(|&r| {

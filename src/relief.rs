@@ -1,5 +1,6 @@
 //! Relief measured over a chosen radius, and marks that run one way across the surface.
 //! Distances are fractions of the physical tile height, like the `normal` scale.
+use crate::mathlib::Math as _;
 use crate::{Error, Field, Node, material::pass};
 use std::f64::consts::TAU;
 
@@ -139,10 +140,10 @@ fn occlusion(src: &Field, radius: f32, scale: f32, aspect: f32) -> Result<Field,
         .iter()
         .map(|(reach, blurred)| {
             // Obstacles fade in from the full radius, so the shadow ends softly.
-            let near = 1. - (reach / (radius * 1.15)).powi(2);
+            let near = 1. - (reach / (radius * 1.15)).m_powi(2);
             let gain = (f64::from(scale) * near / reach) as f32;
             let taps: [Tap; DIRECTIONS] = std::array::from_fn(|k| {
-                let (s, c) = (TAU * (k as f64 + 0.5) / DIRECTIONS as f64).sin_cos();
+                let (s, c) = (TAU * (k as f64 + 0.5) / DIRECTIONS as f64).m_sin_cos();
                 let dx = reach * c / f64::from(aspect) * f64::from(w);
                 Tap::new(dx, reach * s * f64::from(h), w)
             });
@@ -183,7 +184,7 @@ fn streak(src: &Field, length: f32, degrees: f32) -> Result<Field, Error> {
         90. => (1., 0.),
         180. => (0., -1.),
         270. => (-1., 0.),
-        angle => f64::from(angle).to_radians().sin_cos(),
+        angle => f64::from(angle).to_radians().m_sin_cos(),
     };
     let short = reach.sqrt().ceil().max(1.);
     let long = (reach / short).ceil();
