@@ -39,6 +39,10 @@ impl EngineConfig {
     pub const fn new(threads: usize) -> Self {
         Self { threads }
     }
+    /// What applies on this thread now.
+    pub fn current() -> Self {
+        Self::new(workers())
+    }
     /// Run `f` on this thread with these worker settings; kernels spawned from it
     /// inherit the same limit. Nested calls restore the previous setting.
     /// The setting is thread-local and applies to work started inside `f`.

@@ -259,11 +259,20 @@ impl RgbField {
         h: u32,
         at: impl Fn(usize) -> [f32; 3] + Sync,
     ) -> Result<Self, Error> {
+        Self::scan(w, h, || (), |(), i| at(i))
+    }
+    /// Like `parallel`, with a memory for what neighbors share.
+    pub(crate) fn scan<S>(
+        w: u32,
+        h: u32,
+        memory: impl Fn() -> S + Sync,
+        at: impl Fn(&mut S, usize) -> [f32; 3] + Sync,
+    ) -> Result<Self, Error> {
         let n = Self::texels(w, h)?;
         let finite = |p: &[f32; 3]| p.iter().all(|x| x.is_finite());
         Ok(Self {
             dims: [w, h],
-            data: crate::parallel::pixels(n, finite, at)?,
+            data: crate::parallel::pixels_with(n, finite, memory, at)?,
         })
     }
 }

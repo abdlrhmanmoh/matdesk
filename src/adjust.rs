@@ -1,8 +1,5 @@
 //! Adjustments that look at the whole map. Those of single texels are in `block`.
-use crate::{
-    Error, Field, Node, Run,
-    pbr::Value,
-};
+use crate::{Error, Field, Node, Run, pbr::Value};
 
 pub(crate) fn evaluate(node: &Node, w: u32, h: u32, run: &Run) -> Result<Value, Error> {
     let gray = |name: &str| run.get(name).unwrap().pixels();

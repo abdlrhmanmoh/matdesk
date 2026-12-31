@@ -131,7 +131,10 @@ impl<'a> Group<'a> {
                 Input::Step(i) => Source::Step(i),
                 Input::Value(value) => {
                     let next = self.planes.len();
-                    let i = *self.known.entry(std::ptr::from_ref(value).addr()).or_insert(next);
+                    let i = *self
+                        .known
+                        .entry(std::ptr::from_ref(value).addr())
+                        .or_insert(next);
                     if i == next {
                         self.planes.push(value);
                     }
@@ -340,7 +343,9 @@ impl Memory {
             let size = n * channels(step.kind);
             let read = |k: usize| -> &[f32] {
                 match step.inputs[k] {
-                    Source::Step(k) => &self.slots[plan.slots[k]][..n * channels(group.steps[k].kind)],
+                    Source::Step(k) => {
+                        &self.slots[plan.slots[k]][..n * channels(group.steps[k].kind)]
+                    }
                     Source::Plane(p) => {
                         let (data, m) = texels(group.planes[p]);
                         if self.even[p].is_empty() {
@@ -481,8 +486,9 @@ fn kernel<'b>(
         }
         Node::Circle { center, radius } | Node::RoundedBox { center, radius, .. } => {
             let r = f64::from(*radius);
-            let delta =
-                |u: f64, c: f32| ((u - f64::from(c).rem_euclid(1.) + 0.5).rem_euclid(1.) - 0.5).abs();
+            let delta = |u: f64, c: f32| {
+                ((u - f64::from(c).rem_euclid(1.) + 0.5).rem_euclid(1.) - 0.5).abs()
+            };
             for (i, out) in out.iter_mut().enumerate() {
                 let (u, v) = center_uv(i);
                 let (x, y) = (delta(u, center[0]), delta(v, center[1]));
@@ -586,7 +592,11 @@ fn kernel<'b>(
                 one(read(0), out, |a| snap(f64::from(a)) as f32);
             } else {
                 let seen = |x: f32| f64::from(crate::linear_to_srgb(x.clamp(0., 1.)));
-                one(read(0), out, |x| crate::srgb_to_linear(snap(seen(x)) as f32));
+                one(
+                    read(0),
+                    out,
+                    |x| crate::srgb_to_linear(snap(seen(x)) as f32),
+                );
             }
         }
         Node::HistogramRange { low, high, .. } => {

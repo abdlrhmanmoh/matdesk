@@ -1487,12 +1487,7 @@ struct Waiting<'a> {
     held: usize,
 }
 impl<'a> Waiting<'a> {
-    fn add(
-        &mut self,
-        step: (usize, &'a str, &'a Node),
-        uses: &HashMap<&'a str, usize>,
-        run: &Run,
-    ) {
+    fn add(&mut self, step: (usize, &'a str, &'a Node), uses: &HashMap<&'a str, usize>, run: &Run) {
         for input in step.2.inputs() {
             let reads = self.reads.entry(input).or_default();
             *reads += 1;
@@ -1908,8 +1903,9 @@ impl Graph {
         keep.dedup();
         match group.run(&keep) {
             Ok((values, looks)) => {
-                let values: HashMap<_, _> =
-                    (keep.into_iter()).zip(values.into_iter().map(Arc::new)).collect();
+                let values: HashMap<_, _> = (keep.into_iter())
+                    .zip(values.into_iter().map(Arc::new))
+                    .collect();
                 for &(i, name, _) in &steps {
                     let place = places[name];
                     let look = match looks[place] {
