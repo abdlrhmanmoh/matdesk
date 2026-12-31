@@ -164,6 +164,21 @@ pub enum PileShow {
     Kind,
 }
 
+/// The size at which piles come to rest: that of the usual export, in the proportions of
+/// the tile.
+pub(crate) fn still_size(dims: [u32; 2]) -> [u32; 2] {
+    const LONGEST: u64 = 2048;
+    let most = u64::from(dims[0].max(dims[1]));
+    dims.map(|n| ((u64::from(n) * LONGEST + most / 2) / most).max(1) as u32)
+}
+
+fn below<'a>(run: &'a Run, onto: &str) -> pile::Onto<'a> {
+    match run.get(onto) {
+        Some(ground) => pile::Onto::Ground(ground),
+        None => pile::Onto::Pile(run.pile(onto)),
+    }
+}
+
 pub(crate) fn evaluate(node: &Node, w: u32, h: u32, run: &Run) -> Result<Value, Error> {
     match node {
         Node::Solid {
@@ -199,12 +214,15 @@ pub(crate) fn evaluate(node: &Node, w: u32, h: u32, run: &Run) -> Result<Value, 
             solids,
             plan,
         } => {
-            let solids: Vec<_> = solids.iter().map(|key| run.solid(key)).collect();
-            let onto = match run.get(onto) {
-                Some(ground) => pile::Onto::Ground(ground),
-                None => pile::Onto::Pile(run.pile(onto)),
+            // Without a run at the one size this is that size, or a check of its own.
+            let still = run.still.as_deref().unwrap_or(run);
+            let drawn: Vec<_> = solids.iter().map(|key| run.solid(key)).collect();
+            let still = pile::Still {
+                stamps: still.layout(layout),
+                solids: solids.iter().map(|key| still.solid(key)).collect(),
+                onto: still.contains(onto).then(|| below(still, onto)),
             };
-            Pile::new([w, h], run.layout(layout), onto, &solids, plan).map(Value::Pile)
+            Pile::new([w, h], &still, below(run, onto), &drawn, plan).map(Value::Pile)
         }
         Node::Fibers {
             onto,
@@ -214,10 +232,7 @@ pub(crate) fn evaluate(node: &Node, w: u32, h: u32, run: &Run) -> Result<Value, 
             plan,
             samples,
         } => {
-            let onto = match run.get(onto) {
-                Some(ground) => pile::Onto::Ground(ground),
-                None => pile::Onto::Pile(run.pile(onto)),
-            };
+            let onto = below(run, onto);
             let gray = |key: &'_ Option<String>| key.as_deref().map(|k| run.get(k).unwrap());
             let maps = strand::Maps {
                 density: gray(density),

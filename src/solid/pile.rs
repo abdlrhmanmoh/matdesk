@@ -23,6 +23,16 @@ const MOST_SAMPLES: usize = 6144;
 /// Points that are held at a time.
 const BATCH: f64 = 6e6;
 
+/// What decides where pieces come to rest. It is worked out at one size, whatever size is
+/// drawn: where one piece lies decides where the next ones do, so that the last bit of a
+/// ground made for another size would end in another pile.
+pub(super) struct Still<'a> {
+    pub stamps: &'a [Stamp],
+    pub solids: Vec<&'a Solid>,
+    /// Nothing where the pile below has come to rest already.
+    pub onto: Option<Onto<'a>>,
+}
+
 pub(super) enum Onto<'a> {
     Ground(&'a Field),
     Pile(&'a Pile),
@@ -168,7 +178,7 @@ impl Pile {
                     labels: filled(len, 0)?,
                     places: filled(len, [0; 3])?,
                     pieces: Vec::new(),
-                    top: coarse(ground).into_iter().map(|x| x * scale).collect(),
+                    top: raised(ground, scale),
                     layers: 0,
                 }
             }
@@ -207,11 +217,12 @@ impl Pile {
 
     pub(super) fn new(
         dims: [u32; 2],
-        stamps: &[Stamp],
+        still: &Still,
         onto: Onto,
         solids: &[&Solid],
         plan: &PilePlan,
     ) -> Result<Self, Error> {
+        let stamps = still.stamps;
         let area = |stamp: &Stamp| {
             let (_, [x, y]) = stamp.footprint();
             x * y
@@ -222,6 +233,11 @@ impl Pile {
             ));
         }
         let mut pile = Self::over(dims, onto, plan.scale, plan.samples)?;
+        match &still.onto {
+            Some(Onto::Ground(ground)) => pile.top = raised(ground, plan.scale),
+            Some(Onto::Pile(below)) => pile.top.clone_from(&below.top),
+            None => {}
+        }
         let mut poses = Vec::with_capacity(stamps.len());
         for group in stamps.chunks(GROUP) {
             // Shapes can be made side by side, but pieces fall one after the other.
@@ -231,7 +247,7 @@ impl Pile {
                 for (stamp, out) in group[start..].iter().zip(chunk) {
                     let (_, size) = stamp.footprint();
                     let step = (REST / (size[0].max(size[1]) * SIDE as f64)).min(0.12);
-                    let solid = solids[stamp.variant(solids.len())];
+                    let solid = still.solids[stamp.variant(solids.len())];
                     *out = solid.meshes(piece(plan.seed, stamp.id()), step);
                 }
                 Ok(())
@@ -330,6 +346,11 @@ impl Pile {
 /// The number that shapes one piece.
 fn piece(seed: u64, id: u32) -> u64 {
     seed.rotate_left(32) ^ u64::from(id)
+}
+
+/// The ground on the grid where pieces come to rest, in tile widths.
+fn raised(ground: &Field, scale: f32) -> Vec<f32> {
+    coarse(ground).into_iter().map(|x| x * scale).collect()
 }
 
 /// Mean of a field in each cell of the grid.
