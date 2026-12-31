@@ -249,9 +249,10 @@ pub enum ModelRead {
         reach: f32,
         rays: u32,
     },
-    /// Width in meters.
+    /// Width in meters, or 0 for one that fits, times a factor.
     Bend {
         width: f32,
+        scale: f32,
         show: ModelBend,
     },
     /// Mask of a slot or object.
@@ -262,18 +263,23 @@ pub enum ModelRead {
     /// Normals of a height in the layout: meters from 0 to 1.
     Relief {
         depth: f32,
+        /// Adds a part of the longest side of the model.
+        share: f32,
     },
 }
 impl ModelRead {
     /// What is outside its limits, if anything.
     pub(crate) fn issue(&self) -> Option<&'static str> {
-        use crate::constraints::{NONNEGATIVE, RAYS, SIGNED_DEGREES, UNIT_INTERVAL};
+        use crate::constraints::{NONNEGATIVE, POSITIVE, RAYS, SIGNED_DEGREES, UNIT_INTERVAL};
         let ok = match self {
             Self::Occlusion { reach, rays } => {
                 NONNEGATIVE.contains(f64::from(*reach)) && RAYS.contains(f64::from(*rays))
             }
-            Self::Bend { width: x, .. } | Self::Relief { depth: x } => {
-                NONNEGATIVE.contains(f64::from(*x))
+            Self::Bend { width, scale, .. } => {
+                NONNEGATIVE.contains(f64::from(*width)) && POSITIVE.contains(f64::from(*scale))
+            }
+            Self::Relief { depth, share } => {
+                [depth, share].iter().all(|x| NONNEGATIVE.contains(f64::from(**x)))
             }
             Self::Lay(l) => {
                 l.size.iter().all(|x| NONNEGATIVE.contains(f64::from(*x)))
@@ -284,17 +290,17 @@ impl ModelRead {
         };
         (!ok).then_some(match self {
             Self::Occlusion { .. } => "model_ao reach is 0 or more, rays 4..=1024",
-            Self::Bend { .. } => "model_edges width is 0 or more",
-            Self::Relief { .. } => "model_normal depth is 0 or more",
+            Self::Bend { .. } => "model_edges width is 0 or more, scale above 0",
+            Self::Relief { .. } => "model_normal depth and share are 0 or more",
             _ => "on_model width and height are 0 or more, blend 0..=1, degrees -360..=360",
         })
     }
     pub(crate) fn numbers(&self) -> Vec<f32> {
         match self {
             Self::Occlusion { reach, .. } => vec![*reach],
-            Self::Bend { width, .. } => vec![*width],
+            Self::Bend { width, scale, .. } => vec![*width, *scale],
             Self::Lay(l) => vec![l.size[0], l.size[1], l.blend, l.degrees],
-            Self::Relief { depth } => vec![*depth],
+            Self::Relief { depth, share } => vec![*depth, *share],
             _ => vec![],
         }
     }
@@ -326,7 +332,9 @@ pub(crate) fn evaluate(node: &Node, w: u32, h: u32, run: &Run, set: usize) -> Re
         ModelRead::Number(what) => atlas.number(*what).map(Value::Gray),
         ModelRead::Color(what) => atlas.color(*what).map(Value::Color),
         ModelRead::Occlusion { reach, rays } => atlas.occlusion(*reach, *rays).map(Value::Gray),
-        ModelRead::Bend { width, show } => atlas.bend(*width, *show).map(Value::Gray),
+        ModelRead::Bend { width, scale, show } => {
+            atlas.bend(*width, *scale, *show).map(Value::Gray)
+        }
         ModelRead::Part(name) => {
             let part = model.find(name)?;
             Field::parallel(w, h, |i| {
@@ -345,8 +353,7 @@ pub(crate) fn evaluate(node: &Node, w: u32, h: u32, run: &Run, set: usize) -> Re
             Ok(Value::Region(Regions::label([w, h], labels, key)))
         }
         ModelRead::Lay(plan) => {
-            let [low, high] = atlas.model.mesh.bounds;
-            let longest = (0..3).fold(1e-6_f32, |m, a| m.max(high[a] - low[a]));
+            let longest = atlas.model.mesh.longest();
             let size = plan.size.map(|x| if x > 0. { x } else { longest });
             let plan = &Laying {
                 size,
@@ -359,11 +366,11 @@ pub(crate) fn evaluate(node: &Node, w: u32, h: u32, run: &Run, set: usize) -> Re
                 _ => unreachable!("checked on insert"),
             }
         }
-        ModelRead::Relief { depth } => {
+        ModelRead::Relief { depth, share } => {
             let height = run
                 .get(input.as_deref().expect("checked on insert"))
                 .unwrap();
-            atlas.relief(height, *depth).map(Value::Normal)
+            atlas.relief(height, depth + share * atlas.model.mesh.longest()).map(Value::Normal)
         }
     }
 }

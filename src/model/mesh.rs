@@ -151,6 +151,11 @@ impl Mesh {
     pub(crate) fn size(&self) -> f32 {
         super::vector::length(sub(self.bounds[1], self.bounds[0])).max(1e-9)
     }
+    /// Longest side of its box.
+    pub(crate) fn longest(&self) -> f32 {
+        let [low, high] = self.bounds;
+        (0..3).fold(1e-6, |m, a| m.max(high[a] - low[a]))
+    }
     pub(crate) fn corners(&self, face: usize) -> [V; 3] {
         self.faces[face].corners.map(|c| self.points[c as usize])
     }

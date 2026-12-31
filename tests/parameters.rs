@@ -220,7 +220,7 @@ fn bundled_and_released_graphs_describe_every_parameter() {
             checked += 1;
         }
     }
-    assert_eq!(checked, 586);
+    assert_eq!(checked, 602);
     for path in [
         "examples/oak/planks.matdesk",
         "examples/marble/slab.matdesk",
