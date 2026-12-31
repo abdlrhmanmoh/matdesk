@@ -11,6 +11,8 @@ pub enum Kind {
     Solid,
     /// Pieces that lie on each other, seen from above.
     Pile,
+    /// The surface of a model behind every texel of its UV layout.
+    Model,
     /// Connected components from `flood_fill`. Gray inputs accept one as its preview.
     Region,
     Gray,
@@ -23,6 +25,7 @@ pub(crate) enum Value {
     Layout(Vec<crate::scatter::Stamp>),
     Solid(crate::solid::Solid),
     Pile(crate::solid::Pile),
+    Model(crate::model::Atlas),
     Region(Regions),
     Gray(Field),
     Color(RgbField),
@@ -35,6 +38,7 @@ impl Value {
             Self::Layout(stamps) => stamps.capacity() * size_of::<crate::scatter::Stamp>(),
             Self::Solid(s) => s.buffer_bytes(),
             Self::Pile(p) => p.buffer_bytes(),
+            Self::Model(a) => a.buffer_bytes(),
             Self::Region(r) => r.buffer_bytes(),
             Self::Gray(f) => f.buffer_bytes(),
             Self::Color(f) | Self::Normal(f) => f.data.capacity() * size_of::<[f32; 3]>(),
@@ -46,7 +50,12 @@ impl Value {
             Self::Gray(f) => Self::Gray(Field::constant(1, 1, f.pixels().uniform()?).ok()?),
             Self::Color(f) => Self::Color(RgbField::constant(1, 1, f.pixels().uniform()?).ok()?),
             Self::Normal(f) => Self::Normal(RgbField::constant(1, 1, f.pixels().uniform()?).ok()?),
-            Self::Path(_) | Self::Layout(_) | Self::Region(_) | Self::Solid(_) | Self::Pile(_) => {
+            Self::Path(_)
+            | Self::Layout(_)
+            | Self::Region(_)
+            | Self::Solid(_)
+            | Self::Pile(_)
+            | Self::Model(_) => {
                 return None;
             }
         })
@@ -66,7 +75,7 @@ impl Value {
             Self::Region(r) => (r.count() == 0).then(|| "no regions found".into()),
             Self::Layout(stamps) => stamps.is_empty().then(|| "no stamps left".into()),
             Self::Pile(p) => (p.count() == 0).then(|| "no pieces".into()),
-            Self::Path(_) | Self::Solid(_) => None,
+            Self::Path(_) | Self::Solid(_) | Self::Model(_) => None,
         }
     }
     /// Spread a one-texel value over a domain.
@@ -75,7 +84,12 @@ impl Value {
             Self::Gray(f) => Self::Gray(Field::constant(w, h, f.pixels()[0])?),
             Self::Color(f) => Self::Color(RgbField::constant(w, h, f.pixels()[0])?),
             Self::Normal(f) => Self::Normal(RgbField::constant(w, h, f.pixels()[0])?),
-            Self::Path(_) | Self::Layout(_) | Self::Region(_) | Self::Solid(_) | Self::Pile(_) => {
+            Self::Path(_)
+            | Self::Layout(_)
+            | Self::Region(_)
+            | Self::Solid(_)
+            | Self::Pile(_)
+            | Self::Model(_) => {
                 unreachable!("not a field")
             }
         })
@@ -84,7 +98,7 @@ impl Value {
     pub(crate) fn compact(&self) -> bool {
         match self {
             Self::Path(_) | Self::Layout(_) => true,
-            Self::Region(_) | Self::Solid(_) | Self::Pile(_) => false,
+            Self::Region(_) | Self::Solid(_) | Self::Pile(_) | Self::Model(_) => false,
             Self::Gray(f) => f.pixels().uniform().is_some(),
             Self::Color(f) | Self::Normal(f) => f.pixels().uniform().is_some(),
         }
@@ -537,6 +551,19 @@ impl Node {
             Self::Fibers { .. } => Err(Error::InvalidParameter(
                 "fibers takes a gray ground or an earlier pile, and gray maps",
             )),
+            Self::ColorMask { input, pick, .. } if k(input) == Color && k(pick) == Color => {
+                Ok(Gray)
+            }
+            Self::ColorMask { .. } => {
+                Err(Error::InvalidParameter("color_mask compares two colors"))
+            }
+            Self::Model(_) => Ok(Model),
+            Self::ModelRead { model, input, read } => match k(model) {
+                Model => read.kind(input.as_deref().map(&k)),
+                _ => Err(Error::InvalidParameter(
+                    "expected a model, as from model(\"crate.glb\")",
+                )),
+            },
             Self::PileMap { pile, .. } if k(pile) == Pile => Ok(Gray),
             Self::PilePieces(pile) if k(pile) == Pile => Ok(Region),
             Self::PilePaint {

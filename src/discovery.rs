@@ -205,6 +205,7 @@ fn socket(kind: Kind) -> (&'static str, &'static str) {
     match kind {
         Kind::Gray => ("gray", "noise(7,4)"),
         Kind::Color => ("color", "rgb(.6,.3,.1)"),
+        Kind::Model => ("model", "model(block)"),
         Kind::Path => ("path", "path(0,1,0,.5,.3,.3,.7,.7,1,.5)"),
         _ => panic!("bundled graphs take gray, color and path inputs only"),
     }

@@ -722,3 +722,98 @@ fn a_bad_folder_or_option_is_refused_at_the_start() {
     assert!(!run(&["--mcp", dir, "--watch"]));
     assert!(!run(&["--mcp", dir, "--normal16"]));
 }
+
+/// Two squares in space. `side` sets the UVs of the second beside the first or on it.
+fn sheet(side: f64) -> String {
+    let mut text = String::from("vn 0 0 1\no Panel\n");
+    for (x, u) in [(0., 0.05), (1.2, 0.05 + side)] {
+        for [a, b] in [[0., 0.], [1., 0.], [1., 1.], [0., 1.]] {
+            text += &format!("v {} {b} 0\nvt {} {}\n", x + a, u + 0.4 * a, 0.05 + 0.4 * b);
+        }
+    }
+    text + "usemtl Wood\nf 1/1/1 2/2/1 3/3/1 4/4/1\nusemtl Steel\nf 5/5/1 6/6/1 7/7/1 8/8/1\n"
+}
+
+#[test]
+fn a_model_is_seen_dressed_and_exported_by_slot() {
+    let dir = folder("model");
+    let work = dir.join("work");
+    fs::write(work.join("shared.obj"), sheet(0.5)).unwrap();
+    fs::write(work.join("apart.obj"), sheet(0.)).unwrap();
+    fs::write(
+        work.join("bare.obj"),
+        "v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n",
+    )
+    .unwrap();
+    let mut c = Client::new(&work);
+    assert!(c.good("look", "{}").contains("shared.obj"));
+    let answer = c.good("look", r#"{"path":"shared.obj","size":128}"#);
+    assert!(answer.contains("Wood 50%") && answer.contains("one set of maps for the whole"));
+    assert!(answer.contains(r#""type":"image""#));
+    let answer = c.good("look", r#"{"path":"apart.obj","size":128,"yaw":20}"#);
+    assert!(answer.contains("2 sets of maps, Wood, Steel"), "{answer}");
+    let answer = c.good("look", r#"{"path":"apart.obj","size":128,"parts":"steel"}"#);
+    assert!(
+        answer.contains("share of the surface: Steel 100%"),
+        "{answer}"
+    );
+    assert!(
+        c.bad("look", r#"{"path":"apart.obj","parts":"Glass"}"#)
+            .contains("Slots: Wood, Steel")
+    );
+    assert!(
+        c.bad("look", r#"{"path":"bare.obj"}"#)
+            .contains("no usable UVs")
+    );
+    assert!(
+        c.bad("look", r#"{"path":"apart.obj","step":"a"}"#)
+            .contains("a model takes")
+    );
+
+    let graph = |file: &str| {
+        PLAIN
+            .replace(r"\nh = ", &format!(r#"\nm = model(\"{file}\")\nh = "#))
+            .replace("metallic = 0", r#"metallic = model_part(m,\"Steel\")"#)
+            .replace("normal(h,.02)", "model_normal(h,m,.02)")
+    };
+    for (name, folders) in [("shared", &["."][..]), ("apart", &["Wood", "Steel"])] {
+        let source = graph(&format!("{name}.obj"));
+        let write = format!(r#"{{"path":"{name}.matdesk","source":"{source}"}}"#);
+        let answer = c.good("write_graph", &write);
+        assert!(
+            answer.contains("a model with the slots Wood, Steel"),
+            "{answer}"
+        );
+        let look = |more: &str| format!(r#"{{"path":"{name}.matdesk","size":128{more}}}"#);
+        assert!(
+            c.good("look", &look(""))
+                .contains("The model from the front right")
+        );
+        c.good("look", &look(r#","yaw":10,"zoom":2"#));
+        assert!(
+            c.bad("look", &look(r#","view":"sphere""#))
+                .contains("fit a model")
+        );
+        let answer = c.good("look", &look(r#","step":"metallic","slot":"Steel""#));
+        assert_eq!(answer.contains("Set Steel."), name == "apart", "{answer}");
+        assert!(
+            c.bad("look", &look(r#","step":"metallic","slot":"Tin""#))
+                .contains("no slot Tin")
+        );
+        let answer = c.good("export_maps", &look("").replace("128", "64"));
+        assert!(answer.contains("MikkTSpace"), "{answer}");
+        let made = work.join(format!("exports/{name}-001"));
+        assert!(made.join("preview.png").is_file());
+        assert!(made.join(format!("source/{name}.obj")).is_file());
+        for folder in folders {
+            assert!(made.join(folder).join("normal.png").is_file());
+            let manifest = fs::read_to_string(made.join(folder).join("material.json")).unwrap();
+            assert!(
+                manifest.contains(r#""tangents":"mikktspace""#),
+                "{manifest}"
+            );
+        }
+    }
+    c.close();
+    fs::remove_dir_all(dir).unwrap();
+}

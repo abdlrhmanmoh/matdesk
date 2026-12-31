@@ -1,0 +1,32 @@
+# An oil drum on a pallet from Blender. Its three material slots lie over each other in the UV layout, so this one graph makes three sets of maps.
+matdesk 1
+graph OilDrum(
+  amount: number 0..1 = .5 "Wear of the paint",
+  rust: number 0..1 = .75 "How many chips are old and rusty",
+  dirt: number 0..1 = .5 "Dirt in corners and up from the ground",
+  seed: int = 12 "Which places are hit",
+  blue: color = srgb(30,66,108) "Paint",
+  band: color = srgb(198,192,176) "Painted band"
+)
+import "../barn_wood.matdesk"
+m = model("drum.glb")
+w = @BarnWood(warmth=.8)
+pallet = model_part(m,"Pallet")
+level = model_map(m,level)
+# The rolling hoops and the lower rim take the knocks.
+hoops = 1-smoothstep(abs(abs(level-.54)-.14),.012,.03)
+used = .35+max(hoops*.3,1-smoothstep(level,.13,.24))*.4+smoothstep(level,.96,.99)*.25
+stripe = 1-smoothstep(abs(level-.54),.085,.086)
+p = @ModelPaint(m=m,paint=blend(blue,band,stripe),where=used,amount=$amount,rust=$rust,dirt=$dirt,seed=$seed,gloss=.5)
+grime = @ModelGrime(m=m,amount=$dirt)
+dust = @ModelDust(m=m,amount=.3)
+
+wood = on_model(w.base_color,m,.6,axes=piece,vary=piece)
+boards = blend(wood,srgb(50,40,31),grime*.6)
+out base_color = blend(blend(p.base_color,boards,pallet),srgb(132,122,106),dust*.3)
+out height = blend(p.height,on_model(w.height,m,.6,axes=piece,vary=piece),pallet)
+out normal = normal_mix(p.normal,on_model(w.normal,m,.6,axes=piece,vary=piece),pallet)
+out ao = model_ao(m)
+matte = on_model(w.roughness,m,.6,axes=piece,vary=piece)
+out roughness = blend(blend(p.roughness,matte,pallet),.92,dust*.4)
+out metallic = p.metallic*(1-pallet)*(1-dust*.5)

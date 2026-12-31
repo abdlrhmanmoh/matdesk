@@ -1,0 +1,20 @@
+# Dirt in the corners of a model, under its edges and up from the ground, over UV seams. White = more dirt.
+matdesk 1
+graph ModelGrime(
+  m: model,
+  seed: int = 31 "Patch variation",
+  reach: number 0.. = 0 "How far dirt spreads from a corner in meters; 0 fits the size of the model",
+  amount: number 0..1 = .5 "Coverage",
+  ground: number 0..1 = .3 "Splashes on the lowest part",
+  grit: number 0..1 = .5 "Fine breakup",
+  size: number 0.. = 0 "Size of the pattern in meters; 0 fits the size of the model"
+)
+shade = 1-model_ao(m,$reach)
+hollow = model_edges(m,$reach*.5,hollows)
+patches = on_model(fractal($seed,4,octaves=6),m,$size)-.5
+dust = on_model(fractal($seed,61,octaves=4,roughness=.7),m,$size)-.5
+splash = smoothstep(.45-model_map(m,level)+patches*.5,0,.5)*$ground
+evidence = shade*shade*.45+hollow*.9+splash
+# Noise scales the evidence, so open flats stay clean.
+settled = evidence*(1+patches*1.7+dust*2.2*$grit)
+out mask = settled*(.35+$amount*2.4)-(1-$amount)*.3 | smoothstep(0,.95)

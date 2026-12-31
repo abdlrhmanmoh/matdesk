@@ -241,6 +241,7 @@ impl Session {
             targets.extend(maps.iter().filter(|m| !names.iter().any(|n| n == *m)));
         }
         let ior = self.volume().ior;
+        let model = self.model().filter(|_| has_maps);
         let run = self.evaluate_outputs(&targets, width, height)?;
         warnings.extend(run.warnings().iter().cloned());
         let mut pictures = Vec::new();
@@ -262,6 +263,9 @@ impl Session {
                     }),
             );
             pictures.push((step.name.clone(), picture(&run, step, &stats, map)?));
+        }
+        if let Some(model) = &model {
+            warnings.extend(crate::model::seams(model, &run, &maps));
         }
         if has_maps && let Ok(material) = export::Material::new(&run) {
             pictures.extend(
@@ -291,6 +295,10 @@ impl Session {
     /// from a file is not judged. Plain ramps count for the maps of a material only.
     pub fn seams(&self, names: &[&str]) -> Vec<Warning> {
         let maps = self.maps();
+        // The layout of a model does not repeat.
+        if self.model().is_some() {
+            return Vec::new();
+        }
         self.graph()
             .seams(names, names.iter().all(|name| maps.contains(name)))
     }

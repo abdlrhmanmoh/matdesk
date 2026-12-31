@@ -165,9 +165,18 @@ Placement uses an editable multi-output generator and ordinary gray coordinates.
 - `Node` is `#[non_exhaustive]`, so adding an operation does not break Rust callers that match on it. Removing or changing a variant still does.
 - `tests/operations.rs` derives its cases from descriptors: uniform inputs against planes of the same value, both sides of every documented range, and one worker against four.
 
+## Models
+
+- A graph that opens a [model](models.md) renders its UV layout in place of a tile, with the same steps, cache and exports. A model is a kind of its own, not a hidden setting, so one graph can still use tiles for its materials and lay them on.
+- Tiles go on by projection in space at a stated size in meters, not through the UVs, because seams and uneven texel density are the two faults that show first on a model.
+- Every texel outside the layout stands for the nearest place on the surface. Padding then needs no step of its own, and no step has to know where the layout ends.
+- Slots that share a layout make one set of maps and slots that lie over each other one each, found by drawing them. Overlap between slots with textures of their own is normal and gets no warning; overlap within a slot does.
+- glTF and OBJ are read by code of this project, without new dependencies. FBX is closed and undocumented. Unwrapping stays with the 3D program.
+- Tangents are computed in the engine after the published MikkTSpace method and checked against those of Blender.
+
 ## Discovery and verification
 
 - Bitmap inputs are supplied by the CLI or Rust caller as [explicit snapshots](raster.md). Files that a graph names itself are read by [`image`, `svg` and `text`](drawing.md). Resampling and decoded sample values are part of node identity. Binding paths are not. Linear RGB8 data packing is opt-in; ordinary Color PNG output retains the sRGB transfer.
-- Discovery is compiled from descriptors: 101 built-in DSL calls, 39 catalog calls and 84 editable bundled graphs, 224 entries total. `src/bundled.rs` registers bundled graphs; file-local imports override them at load time and are intentionally not indexed.
+- Discovery is compiled from descriptors: 111 built-in DSL calls, 39 catalog calls and 88 editable bundled graphs, 238 entries total. `src/bundled.rs` registers bundled graphs; file-local imports override them at load time and are intentionally not indexed.
 - The standard checks are `cargo fmt --check`, `cargo test --all-targets` and `cargo clippy --all-targets -- -D warnings`, run locally; no hosted CI workflow is configured.
 - [Releases](releasing.md) are made by one local script, for the same reason: it builds a static Linux program from `main`, tries the unpacked zip, and publishes only after the uploaded file came back unchanged. The file name has no version, so one link always leads to the latest.

@@ -190,6 +190,12 @@ impl Args {
             _ => Err(format!("expected option {}", i + 1)),
         }
     }
+    pub fn option_text(&self, i: usize) -> Parsed<&str> {
+        match self.options.get(i) {
+            Some(Some(Value::Text(value))) => Ok(value),
+            _ => Err(format!("expected text option {}", i + 1)),
+        }
+    }
     pub fn option_number(&self, i: usize) -> Parsed<f32> {
         match self.options.get(i) {
             Some(Some(Value::Number(value))) => Ok(*value),

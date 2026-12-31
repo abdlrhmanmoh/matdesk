@@ -95,4 +95,4 @@ The letters identify workstreams, not execution order. **Planned** means a next 
 
 Keep the renderer CPU-first. There will be no graphical interface of any kind: Matdesk is a text tool for agents, by the decision of its owner. A GPU backend is outside Phase 2. General enum parameters remain deferred.
 
-Agents work through the [stdio server](mcp.md). Track visual regressions on non-square, 512 and 2048 renders. Defer mesh workflows, HDRI and volumes. The [research inventory](research/inventory.md) is not the shipped catalog.
+Agents work through the [stdio server](mcp.md). Track visual regressions on non-square, 512 and 2048 renders. [Models with UVs](models.md) can be textured. Defer unwrapping, sculpting, HDRI and volumes. The [research inventory](research/inventory.md) is not the shipped catalog.

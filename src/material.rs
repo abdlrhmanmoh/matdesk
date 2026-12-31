@@ -51,7 +51,11 @@ impl Node {
             }
             Fibers { plan, .. } => plan.numbers(),
             PileMap { full, fill, .. } => vec![*full, *fill],
-            PilePieces(_) | PilePaint { .. } => vec![],
+            PilePieces(_) | PilePaint { .. } | Model(_) => vec![],
+            ModelRead { read, .. } => read.numbers(),
+            ColorMask {
+                tolerance, soft, ..
+            } => vec![*tolerance, *soft],
             Runoff { plan: p, .. } => vec![
                 p.scale, p.length, p.drop, p.fall, p.degrees, p.join, p.aspect,
             ],
@@ -268,6 +272,15 @@ impl Node {
             return Err(Error::NonFinite);
         }
         let issue = match *self {
+            ModelRead { ref read, .. } if read.issue().is_some() => read.issue().unwrap(),
+            ColorMask {
+                tolerance, soft, ..
+            } if ![tolerance, soft]
+                .iter()
+                .all(|x| UNIT_INTERVAL.contains(*x as f64)) =>
+            {
+                "color_mask tolerance and soft must be in 0..=1"
+            }
             PatternProcessor { counts, .. } if !counts.iter().all(|n| (1..=256).contains(n)) => {
                 "pattern_processor counts must be 1..=256"
             }

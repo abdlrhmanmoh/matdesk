@@ -1,0 +1,49 @@
+# A wooden crate from Blender: weathered boards, zinc corners with rust, a rope handle. One set of maps for its four material slots.
+matdesk 1
+graph Crate(
+  wear: number 0..1 = .5 "Rubbed and chipped edges",
+  dirt: number 0..1 = .5 "Dirt in corners and up from the ground",
+  rust: number 0..1 = .5 "Rust on the corners and bolts",
+  seed: int = 12 "Placement"
+)
+import "../barn_wood.matdesk"
+m = model("crate.glb")
+w = @BarnWood()
+metal = model_part(m,"Steel")+model_part(m,"Bolts")
+rope = model_part(m,"Rope")
+damage = @ModelWear(m=m,seed=$seed,amount=$wear)
+worn = max(damage.bare,damage.rub*.5)
+grime = @ModelGrime(m=m,amount=$dirt)
+dust = @ModelDust(m=m,amount=.35)
+coarse = on_model(fractal($seed,5) | auto_levels(),m,.3)
+fine = on_model(fractal(8,70,octaves=5,roughness=.65) | auto_levels(),m,.3)
+
+# Boards: the grain runs along each one, and each has its own cut and shade.
+wood = on_model(w.base_color,m,.6,axes=piece,vary=piece)
+shade = region_random(model_ids(m,piece),4)
+boards = color_adjust(wood,lightness=(shade-.5)*.12)
+rubbed = color_adjust(wood,lightness=.14+fine*.05,temperature=.35,saturation=1.3)
+timber = blend(boards,rubbed,worn*.8)
+
+# Corners and bolts.
+crust = smoothstep(coarse*.6+fine*.4+grime*.25,.76-$rust*.5,.9-$rust*.5)
+zinc = blend(srgb(104,107,108),srgb(138,140,139),coarse)
+rusty = gradient_stops(fine,0,srgb(44,29,23),.55,srgb(78,48,32),1,srgb(116,74,44))
+steel = blend(blend(zinc,rusty,crust),srgb(172,170,164),worn*(1-crust)*.7)
+
+# The rope follows its own layout, so the strands wind around it.
+strands = on_model(wave(2,1),m,.022,by=uv)
+hemp = blend(srgb(112,88,56),srgb(178,150,106),strands*.6+fine*.4)
+
+clean = blend(blend(timber,steel,metal),hemp,rope)
+dirty = blend(clean,srgb(50,40,31),grime*.7)
+out base_color = blend(dirty,srgb(132,120,102),dust*.3)
+relief = metal*(crust*fine*.35+(1-crust)*.15)+(1-metal)*(1-worn*.8)*.4
+out height = blend(relief,strands,rope)
+grain = on_model(w.normal,m,.6,axes=piece,vary=piece)
+flat = normal(0,.1)
+out normal = normal_combine(normal_mix(grain,flat,max(metal,rope)),model_normal(height,m,.0015))
+out ao = model_ao(m)
+plain = blend(on_model(w.roughness,m,.6,axes=piece,vary=piece),.38+crust*.45,metal)
+out roughness = blend(plain,.9,max(rope,max(grime*.6,dust*.3)))
+out metallic = metal*(1-crust)*(1-grime*.7)
