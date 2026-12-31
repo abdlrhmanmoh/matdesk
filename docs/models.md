@@ -53,7 +53,7 @@ matdesk any_prop.matdesk --set m=drum.glb --view model 640 drum.png        # one
 - **Names of parts.** `model_part(m,"Metal")` on a model without that part names every part that is missing and those that the model has. `crate.glb,Metal=Steel+Bolts,Rubber=` says that Steel and Bolts are the Metal of the graph, and that there is no Rubber. In a file the same is `model("crate.glb",names="Metal=Steel+Bolts,Rubber=")`.
 - **Settings of `model`** go behind the file in the same way: `low.glb,high=high.glb`, `scene.glb,parts=Cup+Lid`, `cup.glb,uv=2`.
 - **One that fails** does not stop the others. It is named when it happens and again at the end, and the command then reports a failure.
-- **Size.** Ready wear, dirt and paint fit the size of each model, so the same paint has larger flakes on a larger one. `size` in meters keeps flakes, chipped edges and relief the same everywhere. A size far below that of the model repeats: about a third of its length still looks natural.
+- **Size.** Ready wear, dirt and paint fit the size of each model, so the same paint has larger flakes on a larger one. `size` in meters keeps flakes, chipped edges and relief the same everywhere. The pattern repeats after that length, which soft clouds on a large flat face show first; on a model more than three times as long, choose a larger size.
 
 The graph, the file of the model and the settings decide the result, never the order of the models or what else is made in the same run. `material.json` keeps the choice as `chosen`.
 
