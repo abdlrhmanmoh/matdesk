@@ -1,0 +1,34 @@
+# Wood chips: split pieces with torn ends that lie every which way, some still pale, most weathered brown, with fine splinters between.
+matdesk 1
+graph BarkMulch(
+  seed: int = 3 "Placement and shapes",
+  count: int 16..4096 = 700 "Chips at most in the top layer",
+  size: number .03...4 = .16 "Longest chip, as a share of the tile",
+  splinters: int 1..16000 = 2600 "Fine splinters at most",
+  thick: number .05..1 = .3 "Thickness",
+  soft: number 0..1 = .15 "0 for fresh, sharp edges, 1 for worn ones",
+  rough: number 0..1 = .35 "Torn surface",
+  fresh: number 0..1 = .2 "Share of pale, freshly split chips",
+  wet: number 0..1 = 0 "Damp, darker and shiny",
+  roughness: number 0..1 = .8 "Overall roughness",
+  brown_dark: color = srgb(52,36,27) "Weathered chip, dark",
+  brown_mid: color = srgb(108,74,51) "Weathered chip, mid",
+  brown_light: color = srgb(164,124,88) "Weathered chip, light",
+  pale_dark: color = srgb(150,112,72) "Fresh chip, dark",
+  pale_light: color = srgb(216,184,138) "Fresh chip, light",
+  soil_color: color = srgb(42,32,25) "Soil"
+)
+surface(width=.4,height=.4,depth=.024)
+p = @WoodChips(seed=$seed,count=$count,size=$size,splinters=$splinters,thick=$thick,soft=$soft,rough=$rough,fill=.045,tall=.06)
+fine = fractal(6,150,octaves=4,roughness=.7)-.5
+out height = p.height+(p.grain-.5)*.02*p.mask
+out normal = normal(height,$surface.scale,filter=sobel)
+out ao = occlusion(height,.05,$surface.scale)
+shade = .06+p.tone*.6+(p.grain-.5)*1.1+(p.ring-.5)*.5+fine*.2-p.end*.14-p.deep*.2
+old = gradient_stops(shade,0,brown_dark,.45,brown_mid,1,brown_light)
+new = blend(pale_dark,pale_light,clamp(shade+.15,0,1))
+chip = blend(old,new,smoothstep(p.kind-(1-$fresh),-.005,.005))
+dry = blend(soil_color,chip,p.mask)
+out base_color = blend(dry,srgb(24,18,14),$wet*.55)
+out roughness = $roughness+(p.grain-.5)*.2+fine*.1-$wet*.45 | clamp(.05,1)
+out metallic = 0

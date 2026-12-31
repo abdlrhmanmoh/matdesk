@@ -34,7 +34,9 @@ impl Border {
                 Box::new(|i| [preview.pixels()[i], 0., 0.])
             }
             Value::Color(f) | Value::Normal(f) => Box::new(|i| f.pixels()[i]),
-            Value::Path(_) | Value::Layout(_) => return None,
+            Value::Path(_) | Value::Layout(_) | Value::Solid(_) | Value::Pile(_) => {
+                return None;
+            }
         };
         let at = |across: usize, along: usize| match axis {
             0 => texel(along * n + across),
@@ -100,7 +102,9 @@ impl Node {
             | Node::RegionLaid { input: region, .. }
             | Node::RegionTilt { input: region, .. }
             | Node::RegionColor { input: region, .. } => input != region,
-            Node::StampTops { .. }
+            Node::PilePaint { back, .. } => input != back,
+            Node::Solid { .. }
+            | Node::StampTops { .. }
             | Node::StampRegions { .. }
             | Node::GridLayout { .. }
             | Node::ScatterLayout { .. }

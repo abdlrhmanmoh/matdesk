@@ -193,7 +193,7 @@ fn pointwise_parallel<
 }
 
 /// Finite row-major grayscale values; not restricted to [0, 1].
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct Field {
     dims: Size,
     /// One value stands for a uniform field.

@@ -115,10 +115,12 @@ fn results() -> BTreeMap<String, Vec<i64>> {
             }
             continue;
         }
-        // Paths and layouts show through the operation that draws them.
+        // Paths, layouts and solids show through the operation that draws them.
         let shown = match entry.output.as_str() {
             "path" => "shown=stroke(result,.05)",
             "layout" => "shown=splatter(result,0,.2+u()*.8)",
+            "solid" => "shown=pile_map(pile(grid_layout(2,2),0,result,tilt=50),height,full=.5)",
+            "pile" => "shown=pile_map(result,height)",
             _ => "shown=result",
         };
         s.apply(&format!("{}\n{shown}", entry.example)).unwrap();
