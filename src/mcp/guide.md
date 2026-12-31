@@ -54,7 +54,7 @@ out metallic = 0
 - **Figures.** look gives numbers beside every picture. Contrast is the spread of lightness, 0 to 100, in fine parts (under 1/128 of the height), middle ones and coarse ones (over 1/16). The color maps of 25 scans of real surfaces, measured the same way, have 1.9 to 5.4 fine, 1.5 to 4.7 middle and 0.7 to 2.7 coarse for the middle half of them (0.5 to 10.5, 0.4 to 12 and 0.1 to 6 for all), and grays from 26 to 227. With `reference`, a PNG or JPEG photo, both get the same figures and the answer names what differs most. They say how a picture differs, not whether it is good.
 - **Colors from a photo.** look on a PNG or JPEG in the folder gives its main colors with their shares, dark to light, as `srgb()` text and as one `gradient_stops` line; `zoom` and `center` read a part. The graph stays free of the photo. `match_color(x,image("photo.jpg",1,fit=stretch))` takes all of its tones by order of brightness instead, and then needs the file. The light and shadow of a photo are part of its colors.
 - **Color as a whole.** `color_adjust(c,hue=10,saturation=.8,temperature=.2,contrast=1.1)` grades a finished color, each by a number or a map. `equalize(x)` spreads any gray evenly, so a cut at .3 covers 30% and the stops of a gradient are shares of the tile.
-- **Repetition.** With 2 or 3 periods one big shape dominates and the eye finds it in every tile. 4 or more for the largest shapes hide it. `view=tiled` shows it.
+- **Repetition.** With 2 or 3 periods one big shape dominates and the eye finds it in every tile. 4 or more for the largest shapes hide it. look gives a Repetition figure for the color: below 3 it is seldom seen, above 5 easily, and it says where the broad shapes are. One odd board or stone can still be found again, which only `view=tiled` shows. A tile of more meters with more pieces hides it best, as mossy_wall does beside mossy_brick.
 - **Tiling.** Everything repeats by itself except turns other than 90 degrees, `scale` by anything but 1/2, 1/3 and so on, `crop`, `polar` and ramps of `u()` or `v()` that do not come round. A warning names the step that breaks it, and the cut is then visible on the material.
 - **Stretch.** Different periods per axis give directions: `fractal(5,60,2)` makes vertical streaks, `fractal(5,4,120)` brushed horizontal lines.
 - **Metal.** metallic is 1 on bare metal and 0 elsewhere. Steel is about srgb(180,178,174) with roughness .25 to .5. Metal, water and anything glossy show on the sphere and the tilted plane, where they mirror a window and a sky. Flat they look dull.
@@ -72,7 +72,7 @@ Complete materials. find_nodes gives the whole text for a name, look shows one b
 
 {MATERIALS}
 
-The list starts with the best one for its subject: `brick_wall` is the reference brick and `terracotta_floor` the reference clay floor. Newer is not better by itself.
+The list goes by subject, the best of each subject first: `brick_wall` is the reference brick and `terracotta_floor` the reference clay floor. The wide ones (mossy_wall, rainy_road, snowy_street, rainy_street, dusty_floor, rusty_roof, steel_plate, oak_boards) are for large surfaces, their closer partners for a small prop. write_graph adds the model, drawing or helper graph that a ready material reads.
 
 **Materials inside materials.** Those saved in the folder can be imported, with all their outputs. Parameters pass through as deep as you nest:
 
