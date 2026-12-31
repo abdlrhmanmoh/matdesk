@@ -175,5 +175,5 @@ fn unlike(a: &[f32; 7], b: &[f32; 7]) -> f32 {
         sum * scale
     };
     let depth = (a[6] - b[6]) / a[6].min(b[6]).max(1e-6);
-    far(0..3, 60.) + far(3..6, 60.) + 400. * depth * depth
+    far(0..3, 60.) + far(3..6, 2000.) + 400. * depth * depth
 }

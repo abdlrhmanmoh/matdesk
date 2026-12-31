@@ -153,6 +153,16 @@ Placement uses an editable multi-output generator and ordinary gray coordinates.
 - The sphere of the preview is displaced per pixel instead of by a mesh, so a control for its density trades time for precision and never shows edges. Depth comes from `surface`, not from a preview setting; exaggeration is a view option and leaves the files alone.
 - `transmission` is a map like `opacity`, `ior` and `thickness` are numbers of the whole material and stand with its size in `surface`. The tint is `base_color`, as renderers have it, not another map.
 
+## Finished picture
+
+- `--final` is a second renderer beside the views, not in place of them. Views answer in a second and saved pictures of them keep their pixels; the finished one takes minutes and shows how a material sits in light.
+- It traces the triangles of the model with the tree that the bake already had. A tile becomes a mesh too: one tile, which rays meet again at every repeat, so a ground has no end and no more triangles.
+- Lamps are measured by what they do, 1 for white, not in watts: an agent can move or resize one without finding its strength again.
+- Maps are packed to what files hold, 8 bits and 16 for the normal, one set after another. Eight sets at 4096 pixels take 1.6 GB in place of 5.4.
+- Samples depend on the pixel and their number alone, sums are made in their order, and no time limit cuts them: a picture has to be the same everywhere. A picture that would take an agent's client too long is refused with a word on `export_maps`.
+- Clear glass is met by chance, not looked for from lamps. Light through glass is noisier so, and the renderer stays small.
+- The noise that is left is cleaned by a plain statistical filter, not a trained one: it invents nothing and needs no file.
+
 ## Materials inside materials
 
 - The depth ratio of a called material is applied where `.relief` is written, not to its `height`, so that graphs which mix heights by eye keep their look. Tiles are repeated by an explicit `tile`, since only the author knows which maps are used.

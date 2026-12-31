@@ -40,9 +40,17 @@ fn shoot(graph: &str, settings: &[&str], threads: &str, plain: bool) -> Vec<u8> 
 #[test]
 fn a_finished_picture_has_the_same_bytes_everywhere() {
     for (graph, settings, expected) in [
-        ("models/crate", &["fstop=2", "sky=day"][..], 0_u64),
-        ("star_glass", &["shape=wall", "sky=overcast"], 0),
-        ("weathered_steel", &[], 0),
+        (
+            "models/crate",
+            &["fstop=2", "sky=day"][..],
+            0x8c2d_8203_1fb9_4ccb_u64,
+        ),
+        (
+            "star_glass",
+            &["shape=wall", "sky=overcast"],
+            0xdc4b_e630_045f_3759,
+        ),
+        ("weathered_steel", &[], 0x6188_8507_b07b_6230),
     ] {
         let one = shoot(graph, settings, "1", true);
         assert!(one == shoot(graph, settings, "7", false), "{graph}");

@@ -12,6 +12,8 @@ target/release/matdesk examples/cobblestone.matdesk --view plane 512 target/plan
 
 `--light behind` puts a bright overcast sky behind the material in every view and dims the studio in front, so that `transmission` shows as in a window by day. The default, `front`, shows glass over a checkered board that is not part of the maps. In `look` the same choice is `light`, and an export of a material with `transmission` holds both pictures, `preview.png` and `preview_backlit.png`.
 
+For a picture with light that bounces, a lens and lamps, see [the finished picture](final.md).
+
 Single views accept all three camera numbers together. Orthographic camera at +Z, +Y up; rotate the object about Y then X in degrees, then scale the framing (0.01–20, may crop). Positive yaw moves the front right, positive pitch moves it down. Defaults: cube `32 24 .67`, plane `0 -61 1`, otherwise `0 0 1`. Back faces are culled; a plane seen from behind may disappear.
 
 For camera sweeps, keep one evaluated run alive in Rust:

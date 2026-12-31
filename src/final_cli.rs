@@ -71,6 +71,12 @@ pub fn shoot(args: &[String], opts: &Options, workspace: &mut iteration::Workspa
     if !size.iter().all(|n| (1..=8192).contains(n)) {
         return Err("a picture has 1..=8192 pixels to each side".into());
     }
+    if opts.displace.is_some() || opts.detail.is_some() || opts.light != matdesk::Light::Front {
+        return Err("--displace, --detail and --light belong to --view; see --final help".into());
+    }
+    if opts.depths.every.is_some() || !opts.depths.named.is_empty() {
+        return Err("--bits applies to --pbr or one node".into());
+    }
     let Asked { settings, maps } = read(pairs)?;
     let session = load(file, opts, workspace, Some(path))?;
     let start = Instant::now();

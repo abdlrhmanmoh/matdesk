@@ -62,6 +62,33 @@ fn a_white_ball_cannot_be_seen_in_even_light() {
     }
 }
 #[test]
+fn white_glass_cannot_be_seen_either() {
+    let settings = Settings {
+        sky: even(128),
+        ..settings(&[
+            ("lamps", "off"),
+            ("backdrop", "off"),
+            ("tone", "linear"),
+            ("samples", "512"),
+            ("denoise", "off"),
+        ])
+    };
+    let model = Arc::new(Model::new(&Mesh::block(), 1, Sets::Auto).unwrap());
+    for thickness in [0., 0.1] {
+        let glass = || Maps::glass(0.);
+        let maps = (0..model.sets().len().max(1)).map(|_| glass()).collect();
+        let volume = crate::Volume {
+            ior: 1.5,
+            thickness,
+        };
+        let studio = Studio::model(Arc::clone(&model), maps, volume).unwrap();
+        let picture = studio.shoot([24, 16], &settings, &go).unwrap().unwrap();
+        let count = picture.pixels.len() as f32;
+        let mean = picture.pixels.iter().map(|x| f32::from(*x)).sum::<f32>() / count;
+        assert!((mean - 188.).abs() < 2., "{thickness}: {mean}");
+    }
+}
+#[test]
 fn a_lamp_of_strength_one_shows_a_wall_as_it_is() {
     let settings = settings(&[
         ("shape", "wall"),

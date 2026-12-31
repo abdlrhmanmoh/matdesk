@@ -179,6 +179,12 @@ impl Maps {
             open: false,
         }
     }
+    #[cfg(test)]
+    pub(super) fn glass(rough: f32) -> Self {
+        let mut maps = Self::plain([1.; 3], rough);
+        maps.kinds[0][2] = 255;
+        maps
+    }
     pub(super) fn glows(&self) -> bool {
         self.glow.is_some()
     }
@@ -343,7 +349,6 @@ impl Scene {
         Self::new(Kind::Model(model), mesh, maps, set, ior, thick)
     }
     /// `across` cells to the side of a tile.
-    #[expect(clippy::too_many_arguments, reason = "what a surface is made of")]
     pub fn of_field(
         maps: Maps,
         height: &crate::Field,

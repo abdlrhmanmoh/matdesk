@@ -17,6 +17,7 @@ State of version 0.6.0. `matdesk --nodes` and `matdesk --inspect NAME` list what
 |Models with UVs and several material slots, and a high poly baked to a low one|[Models](models.md)|
 |A server with four tools for agents|[Agent server](mcp.md)|
 |CPU previews, a sheet of every step, checks|[Views](inspect.md)|
+|A finished picture with light that bounces, a lens and lamps|[Finished picture](final.md)|
 
 ## Known weak spots
 
