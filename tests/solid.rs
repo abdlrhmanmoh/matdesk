@@ -87,6 +87,21 @@ fn pictures_layers_and_places_follow_the_pieces() {
 }
 
 #[test]
+fn the_level_between_the_pieces_follows_their_shape() {
+    for flat in ["0", ".9"] {
+        let source = format!(
+            "{BED}\np=pile(l,0,solid_stone(flat={flat}))\nx=pile_map(p,above,full=.02,fill=.7)"
+        );
+        let map = gray(&source, 128);
+        let share = |keep: fn(f32) -> bool| {
+            map.iter().filter(|x| keep(**x)).count() as f64 / map.len() as f64
+        };
+        assert!((share(|x| x < 0.) - 0.7).abs() < 0.03, "{flat}");
+        assert!(share(|x| x > 1.) < 0.01, "{flat}");
+    }
+}
+
+#[test]
 fn refuses_what_it_cannot_pile() {
     for bad in [
         "x=pile(1,0,solid_stone())",

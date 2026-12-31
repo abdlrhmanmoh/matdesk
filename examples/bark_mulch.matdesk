@@ -19,7 +19,7 @@ graph BarkMulch(
   soil_color: color = srgb(42,32,25) "Soil"
 )
 surface(width=.4,height=.4,depth=.024)
-p = @WoodChips(seed=$seed,count=$count,size=$size,splinters=$splinters,thick=$thick,soft=$soft,rough=$rough,fill=.045,tall=.06)
+p = @WoodChips(seed=$seed,count=$count,size=$size,splinters=$splinters,thick=$thick,soft=$soft,rough=$rough,fill=.06,tall=.06)
 fine = fractal(6,150,octaves=4,roughness=.7)-.5
 out height = p.height+(p.grain-.5)*.02*p.mask
 out normal = normal(height,$surface.scale,filter=sobel)

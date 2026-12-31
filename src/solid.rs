@@ -145,6 +145,8 @@ pub struct PilePlan {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PileShow {
     Height,
+    /// Height over the level that leaves a share of the tile below it.
+    Above,
     Mask,
     X,
     Y,
@@ -197,11 +199,25 @@ pub(crate) fn evaluate(node: &Node, w: u32, h: u32, run: &Run) -> Result<Value, 
             };
             Pile::new([w, h], run.layout(layout), onto, &solids, plan).map(Value::Pile)
         }
-        Node::PileMap { pile, show, full } => {
+        Node::PileMap {
+            pile,
+            show,
+            full,
+            fill,
+        } => {
             let pile = run.pile(pile);
             let full = f64::from(*full);
+            let (floor, room) = match show {
+                PileShow::Above => {
+                    let (floor, top) = pile.levels(f64::from(*fill));
+                    (floor, full.max(top - floor))
+                }
+                _ => (0., full),
+            };
             Field::generate(w, h, |i| match show {
-                PileShow::Height => (f64::from(pile.height[i]) / full) as f32,
+                PileShow::Height | PileShow::Above => {
+                    ((f64::from(pile.height[i]) - floor) / room) as f32
+                }
                 PileShow::Mask => f32::from(pile.labels[i] != 0),
                 PileShow::X => pile.place(i)[0],
                 PileShow::Y => pile.place(i)[1],

@@ -49,7 +49,7 @@ impl Node {
             Pile { plan: p, .. } => {
                 vec![p.scale, p.tilt, p.sink, p.steady, p.lean, p.settle, p.flip]
             }
-            PileMap { full, .. } => vec![*full],
+            PileMap { full, fill, .. } => vec![*full, *fill],
             PilePieces(_) | PilePaint { .. } => vec![],
             Runoff { plan: p, .. } => vec![
                 p.scale, p.length, p.drop, p.fall, p.degrees, p.join, p.aspect,
@@ -492,7 +492,11 @@ impl Node {
             {
                 "pile: scale from 0, tilt 0..=180, settle 0..=16, sink, lean, flip and steady 0..=1"
             }
-            PileMap { full, .. } if !POSITIVE.contains(full as f64) => "pile_map: full above 0",
+            PileMap { full, fill, .. }
+                if !POSITIVE.contains(full as f64) || !UNIT_INTERVAL.contains(fill as f64) =>
+            {
+                "pile_map: full above 0, fill 0..=1"
+            }
             PilePaint { ref pictures, .. }
                 if !crate::constraints::SPLATTER_VARIANTS.contains(pictures.len() as f64) =>
             {

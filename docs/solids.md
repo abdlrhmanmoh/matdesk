@@ -38,6 +38,6 @@ band = sample(fractal(3,1,14,octaves=4),pile_map(p,x),pile_map(p,z))
 
 `layer` tells which of several piles a piece fell with, `solid` which of the solids it is. `pile_paint(p,back,picture)` lays a picture on the pieces, one for all solids or one for each.
 
-Only what is seen from above is kept: a height field has no undersides, so displacement draws a wall below the rim of a leaf or a twig that hangs free. More `sink`, or a floor such as `max(height,.2)`, keeps those walls low; the ready graphs have `fill` for it.
+Only what is seen from above is kept: a height field has no undersides, so displacement draws a wall below the rim of a leaf or a twig that hangs free. More `sink`, or soil between the pieces, keeps those walls low. `pile_map(p,above,full=.08,fill=.1)` starts at the level that a tenth of the tile lies below, whatever the shapes are. It is 1 at 0.08 tile widths above that level, or at the highest pieces if they reach further, so a change of shape does not cut the tops off. `max(x,0)` then is the soil.
 
 Ready graphs: [StonePile](../library/stone_pile.matdesk), [ForestLitter](../library/forest_litter.matdesk), [WoodChips](../library/wood_chips.matdesk), [LooseBolts](../library/loose_bolts.matdesk). Code: `src/solid.rs`.

@@ -12,7 +12,7 @@ graph CrushedStone(
   flat: number 0..1 = .35 "1 for slabs",
   spread: number 0..1 = 0 "Room between the stones, with bare ground in it",
   sunk: number 0...6 = .1 "How far the stones sink into the ground",
-  fill: number 0...3 = .06 "How far dust and fines fill the pile, as a share of the tile",
+  fill: number 0...95 = .14 "Share of the tile where dust and fines fill the gaps",
   warm: number 0..1 = .35 "Share of brown stones",
   banded: number 0..1 = .35 "Layers that run through the stones",
   dust: number 0..1 = .45 "Dust between and on the stones",

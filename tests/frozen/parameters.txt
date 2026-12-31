@@ -145,7 +145,7 @@
 @ForestLitter.bare = number 0 0..=1
 @ForestLitter.count = integer 230 8..=2048
 @ForestLitter.curl = number .35 0..=1
-@ForestLitter.fill = number .006 0..=0.3
+@ForestLitter.fill = number .05 0..=0.95
 @ForestLitter.first = integer 0 0..=2
 @ForestLitter.long = number .42 0.05..=0.8
 @ForestLitter.second = integer 1 0..=2
@@ -435,7 +435,7 @@
 @StonePile.chips = integer 1800 1..=24000
 @StonePile.count = integer 520 16..=4096
 @StonePile.faces = integer 11 0..=40
-@StonePile.fill = number .06 0..=0.3
+@StonePile.fill = number .14 0..=0.95
 @StonePile.flat = number .35 0..=1
 @StonePile.long = number .5 0..=1
 @StonePile.rough = number .4 0..=1
@@ -509,7 +509,7 @@
 @WireMesh.rows = integer 16 2..=256
 @WireMesh.wire = number .3 0.02..=0.95
 @WoodChips.count = integer 700 16..=4096
-@WoodChips.fill = number .045 0..=0.3
+@WoodChips.fill = number .06 0..=0.95
 @WoodChips.rough = number .35 0..=1
 @WoodChips.seed = integer 3 any
 @WoodChips.size = number .16 0.03..=0.4
