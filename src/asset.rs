@@ -1,5 +1,5 @@
 //! Quoted text in graphs, and the files that some of it names.
-use crate::{Picture, vector::font, vector::font::Font, vector::svg};
+use crate::{Mesh, Picture, vector::font, vector::font::Font, vector::svg};
 use std::{collections::BTreeMap, path::Path, sync::Arc};
 
 /// Follows quotes through source text. `\"` inside them does not end them.
@@ -61,6 +61,7 @@ pub(crate) enum Asset {
     /// Markup of an SVG file.
     Drawing(Arc<str>),
     Picture(Arc<Picture>),
+    Model(Arc<Mesh>),
 }
 /// By the text that names them. A file that failed says why where it is used.
 pub(crate) type Files = BTreeMap<String, Result<Asset, String>>;
@@ -70,6 +71,7 @@ pub(crate) enum AssetKind {
     Font,
     Drawing,
     Picture,
+    Model,
 }
 impl AssetKind {
     /// What a quoted name with this ending is read as.
@@ -79,6 +81,7 @@ impl AssetKind {
             "ttf" | "otf" => Self::Font,
             "svg" => Self::Drawing,
             "png" | "jpg" | "jpeg" => Self::Picture,
+            "glb" | "gltf" | "obj" => Self::Model,
             _ => return None,
         })
     }
@@ -87,6 +90,7 @@ impl AssetKind {
             Self::Font => font::LARGEST,
             Self::Drawing => svg::LARGEST,
             Self::Picture => 256 << 20,
+            Self::Model => crate::model::LARGEST,
         }
     }
     pub fn read(self, path: &Path) -> Result<Asset, String> {
@@ -96,6 +100,9 @@ impl AssetKind {
         if size > largest as u64 {
             return Err(format!("the file is over {} MB", largest >> 20));
         }
+        if self == Self::Model {
+            return Mesh::read(path).map(|mesh| Asset::Model(Arc::new(mesh)));
+        }
         let data = std::fs::read(path).map_err(io)?;
         Ok(match self {
             Self::Font => Asset::Font(Arc::new(Font::parse(data)?)),
@@ -104,6 +111,7 @@ impl AssetKind {
                 Asset::Drawing(text.into())
             }
             Self::Picture => Asset::Picture(Arc::new(Picture::decode(&data)?)),
+            Self::Model => unreachable!("read above"),
         })
     }
 }

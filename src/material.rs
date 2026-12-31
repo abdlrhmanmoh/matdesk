@@ -51,7 +51,11 @@ impl Node {
             }
             Fibers { plan, .. } => plan.numbers(),
             PileMap { full, fill, .. } => vec![*full, *fill],
-            PilePieces(_) | PilePaint { .. } => vec![],
+            PilePieces(_) | PilePaint { .. } | Model(_) => vec![],
+            ModelRead { read, .. } => read.numbers(),
+            ColorMask {
+                tolerance, soft, ..
+            } => vec![*tolerance, *soft],
             Runoff { plan: p, .. } => vec![
                 p.scale, p.length, p.drop, p.fall, p.degrees, p.join, p.aspect,
             ],

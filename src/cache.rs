@@ -127,6 +127,9 @@ impl Default for Cache {
     }
 }
 impl Cache {
+    pub fn budget(&self) -> usize {
+        self.budget
+    }
     pub fn get(&self, key: Key) -> Option<&Arc<Value>> {
         self.entries.get(&key).map(|e| &e.value)
     }

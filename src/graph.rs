@@ -466,6 +466,20 @@ pub enum Node {
         plan: crate::Fibers,
         samples: u32,
     },
+    /// Where a color is close to another.
+    ColorMask {
+        input: String,
+        pick: String,
+        tolerance: f32,
+        soft: f32,
+    },
+    /// A model from another program.
+    Model(Arc<crate::Model>),
+    ModelRead {
+        model: String,
+        input: Option<String>,
+        read: crate::ModelRead,
+    },
     PileMap {
         pile: String,
         show: crate::PileShow,
@@ -937,6 +951,7 @@ macro_rules! visit_inputs {
             | Node::DrawnPath { .. }
             | Node::Picture { .. }
             | Node::Cube(_)
+            | Node::Model(_)
             | Node::Circle { .. }
             | Node::RoundedBox { .. }
             | Node::Fbm { .. }
@@ -1103,6 +1118,12 @@ macro_rules! visit_inputs {
                 }
             }
             Node::PileMap { pile, .. } | Node::PilePieces(pile) => visit(pile),
+            Node::ModelRead { model, input, .. } => {
+                visit(model);
+                if let Some(input) = input {
+                    visit(input);
+                }
+            }
             Node::PilePaint {
                 pile,
                 back,
@@ -1185,6 +1206,9 @@ macro_rules! visit_inputs {
                 input: a,
                 pattern: b,
                 ..
+            }
+            | Node::ColorMask {
+                input: a, pick: b, ..
             }
             | Node::NearestSource { mask: a, source: b }
             | Node::NormalCombine { base: a, detail: b }
@@ -1358,6 +1382,10 @@ pub struct Graph {
     /// The caller pushed a setting to an end of its range. What that empties or fills is
     /// the effect of the setting, not a mistake.
     pub(crate) extreme: bool,
+    /// Which set of maps of a model is made, and whether there are more. Each shows a part
+    /// of the model only, so a mask that is empty there is no mistake.
+    pub(crate) set: usize,
+    pub(crate) several: bool,
 }
 
 /// `evaluate` retains targets and ancestors; `evaluate_outputs` retains targets only.
@@ -1433,6 +1461,13 @@ impl<'a> Run<'a> {
         match self.fields[name].as_ref() {
             Value::Pile(pile) => pile,
             _ => unreachable!("pile input checked on insert"),
+        }
+    }
+    /// For kind-checked model inputs only.
+    pub(crate) fn model(&self, name: &str) -> &crate::model::Atlas {
+        match self.fields[name].as_ref() {
+            Value::Model(atlas) => atlas,
+            _ => unreachable!("model input checked on insert"),
         }
     }
     /// Steps of the document that came out blank although their inputs vary, such as a
@@ -1718,7 +1753,7 @@ impl Graph {
             return;
         }
         blank.insert(&stage.name);
-        if self.extreme {
+        if self.extreme || self.several {
             return;
         }
         // One place of a picture, read for the whole tile, is meant to be one value.
@@ -1844,6 +1879,7 @@ impl Graph {
             Family::Drag => crate::drag::evaluate(node, run)?,
             Family::Region => crate::region::evaluate(node, run)?,
             Family::Solid => crate::solid::evaluate(node, width, height, run)?,
+            Family::Model => crate::model::evaluate(node, width, height, run, self.set)?,
             Family::Flow => crate::runoff::evaluate(node, width, height, run)?,
             Family::Tint => crate::tint::evaluate(node, width, height, run)?,
             Family::Adjust => crate::adjust::evaluate(node, width, height, run)?,

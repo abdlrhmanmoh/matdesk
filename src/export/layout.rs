@@ -514,6 +514,16 @@ impl Session {
             json::string(&mut out, &p.default);
         }
         out.push('}');
+        if let Some(model) = self.model() {
+            // The layout of a model, not a tile.
+            let sets = model.sets();
+            let set = &sets[self.set().min(sets.len() - 1)];
+            out.push_str(",\"model\":{\"set\":");
+            json::optional(&mut out, Some(set.name.as_str()).filter(|n| !n.is_empty()));
+            out.push_str(",\"slots\":");
+            json::array(&mut out, model.slots_of(set), |out, slot| json::string(out, slot));
+            out.push_str(",\"tangents\":\"mikktspace\"}");
+        }
         if clear {
             let glass = self.volume();
             out.push_str(&format!(

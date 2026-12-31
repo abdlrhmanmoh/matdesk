@@ -1,5 +1,5 @@
 use matdesk::{
-    Depth, EngineConfig, ErrorReport, Light, Run, Session,
+    Depth, EngineConfig, ErrorReport, Light, Model, Run, Session, Shot,
     export::{self, Depths, Format, Image},
 };
 use png::{BitDepth, ColorType};
@@ -8,6 +8,7 @@ use std::{
     io::{self, BufWriter, Read, Write},
     path::Path,
     process::ExitCode,
+    sync::Arc,
 };
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
@@ -30,6 +31,8 @@ const HELP: &str = "Usage: matdesk [OPTIONS] COMMAND
     VIEW: sphere, cube, plane, tiled or quad; omit camera for quad.
     flat is the lit tile straight on, without camera; from WIDTH alone it keeps the
     proportions of surface(width=,height=)
+    model shows a graph made for a model on it, from four sides or from one camera
+  MODEL.glb --model [OUTPUT.png]   What a model holds: size, slots, objects, UV problems
   --mcp FOLDER                     Serve agents over stdio, inside one folder
   --version                        Show the version
 
@@ -366,13 +369,17 @@ fn inspect(file: &str, args: &[String], opts: &Options, workspace: &mut Workspac
         return flat(file, [Some(width), height], path, opts, workspace);
     }
     let height = height.unwrap_or(width);
+    if name == "model" {
+        let dims = [width.parse()?, height.parse()?];
+        return on_model(file, dims, path, options, opts, workspace);
+    }
     let view = match name.as_str() {
         "sphere" => View::Sphere,
         "cube" => View::Cube,
         "plane" => View::Plane,
         "tiled" => View::Tiled,
         "quad" => View::Quad,
-        _ => return Err("expected flat|sphere|cube|plane|tiled|quad".into()),
+        _ => return Err("expected flat|sphere|cube|plane|tiled|quad|model".into()),
     };
     let camera = match options {
         [] => view.camera(),
@@ -409,6 +416,73 @@ fn inspect(file: &str, args: &[String], opts: &Options, workspace: &mut Workspac
     })?;
     println!("{name} {w}x{h} -> {path} (render {elapsed:.2?})");
     Ok(())
+}
+/// Pixels that maps need to look sharp on a model in a picture of this size.
+fn texels(side: u32, zoom: f64) -> u32 {
+    ((2. * f64::from(side) * zoom) as u32).clamp(512, 4096)
+}
+/// The maps of a graph on the model that they are made for.
+fn on_model(
+    file: &str,
+    dims: [u32; 2],
+    path: &str,
+    camera: &[String],
+    opts: &Options,
+    workspace: &mut Workspace,
+) -> Result<()> {
+    if !dims.iter().all(|n| (1..=4096).contains(n)) {
+        return Err("panel dimensions must be 1..=4096".into());
+    }
+    if opts.displace.is_some() || opts.detail.is_some() {
+        return Err("--displace and --detail change views of a tile, not of a model".into());
+    }
+    let shot = match camera {
+        [] => None,
+        [yaw, pitch, zoom] => Some(Shot {
+            zoom: zoom.parse()?,
+            ..Shot::from(yaw.parse()?, pitch.parse()?)
+        }),
+        _ => return Err("expected YAW PITCH ZOOM".into()),
+    };
+    let session = load(file, opts, workspace, Some(path))?;
+    let size = texels(
+        dims[0].max(dims[1]),
+        shot.map_or(1., |s| f64::from(s.zoom)),
+    );
+    let dressed = session.dress([size; 2])?.with_light(opts.light);
+    let (pixels, dims) = match shot {
+        Some(shot) => (dressed.render(dims, shot)?, dims),
+        None if dims[0] == dims[1] => (dressed.round(dims[0])?, dims.map(|n| 2 * n)),
+        None => return Err("four sides are square; give one size, or YAW PITCH ZOOM".into()),
+    };
+    iteration::publish(path, opts, |p| {
+        png(p, dims, ColorType::Rgb, BitDepth::Eight, pixels)
+    })?;
+    println!("model {}x{} -> {path}", dims[0], dims[1]);
+    Ok(())
+}
+/// What a model file holds, in words and as a picture.
+fn describe(file: &str, output: &[String]) -> Result<()> {
+    let model = Arc::new(Model::open(Path::new(file))?);
+    print!("{}", model.report());
+    match output {
+        [] => {}
+        [path] => {
+            const SIDE: u32 = 640;
+            let pixels = model.sheet(SIDE)?;
+            let dims = [2 * SIDE; 2];
+            png(Path::new(path), dims, ColorType::Rgb, BitDepth::Eight, pixels)?;
+            println!("Colors: {}", legend(&model));
+        }
+        _ => return Err("usage: matdesk MODEL.glb --model [OUTPUT.png]".into()),
+    }
+    Ok(())
+}
+/// Which slot has which color in the pictures of a bare model.
+fn legend(model: &Model) -> String {
+    let pairs = model.slots().iter().zip(model.colors());
+    let pairs: Vec<_> = pairs.map(|(slot, color)| format!("{slot} {color}")).collect();
+    pairs.join(", ")
 }
 /// The lit tile seen straight on, as large as asked and in its real proportions.
 fn flat(
@@ -491,7 +565,7 @@ fn export(
     run: &Run,
     layout: &export::Layout,
     size: [u32; 2],
-    (manifest, ior): (&str, f64),
+    (manifest, ior, model): (&str, f64, bool),
     dir: &Path,
     opts: &Options,
 ) -> Result<()> {
@@ -504,7 +578,9 @@ fn export(
             println!("{note}");
         }
     }
-    write(&dir.join("preview.png"), material.preview())?;
+    if !model {
+        write(&dir.join("preview.png"), material.preview())?;
+    }
     fs::write(dir.join("material.json"), manifest)?;
     Ok(())
 }
@@ -620,6 +696,11 @@ fn render(args: &[String], opts: &Options, workspace: &mut Workspace) -> Result<
         }
         return Ok(());
     }
+    if let [file, flag, output @ ..] = args
+        && flag == "--model"
+    {
+        return describe(file, output);
+    }
     if let [file, flag, rest @ ..] = args
         && flag == "--steps"
     {
@@ -667,7 +748,6 @@ fn render(args: &[String], opts: &Options, workspace: &mut Workspace) -> Result<
         let stem = Path::new(file).file_stem().and_then(|s| s.to_str());
         let name = session.name().or(stem.filter(|s| *s != "-"));
         let layout = export::Layout::new(&opts.request, name.unwrap_or("material"), &maps)?;
-        let manifest = session.manifest(w, h, &opts.depths, &layout);
         let roles: Vec<_> = layout.files.iter().map(|f| f.role.as_str()).collect();
         let mut named = opts.depths.named.keys();
         if let Some(name) = named.find(|n| !roles.contains(&n.as_str())) {
@@ -681,16 +761,26 @@ fn render(args: &[String], opts: &Options, workspace: &mut Workspace) -> Result<
             }
         }
         let ior = session.volume().ior;
-        let run = session.evaluate_outputs(&targets, w, h)?;
-        warn(&run, &seams, opts);
-        export(
-            &run,
-            &layout,
-            [w, h],
-            (&manifest, ior),
-            Path::new(path),
-            opts,
-        )?
+        let sets = session.model().map_or(vec![], |model| model.sets());
+        session.each_set(|session, i| {
+            let manifest = session.manifest(w, h, &opts.depths, &layout);
+            let run = session.evaluate_outputs(&targets, w, h)?;
+            warn(&run, &seams, opts);
+            // Each set has its own directory, named like its slot.
+            let folder = sets.get(i).map_or(String::new(), |set| set.folder());
+            if !folder.is_empty() {
+                println!("{folder}");
+            }
+            let dir = Path::new(path).join(folder);
+            let model = !sets.is_empty();
+            export(&run, &layout, [w, h], (&manifest, ior, model), &dir, opts)
+        })?;
+        if !sets.is_empty() {
+            const SIDE: u32 = 640;
+            let shown = session.dress([texels(SIDE, 1.); 2])?.round(SIDE)?;
+            let file = Path::new(path).join("preview.png");
+            png(&file, [2 * SIDE; 2], ColorType::Rgb, BitDepth::Eight, shown)?;
+        }
     } else {
         let seams = session.seams(&[target]);
         let run = session.evaluate_outputs(&[target], w, h)?;

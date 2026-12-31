@@ -774,6 +774,7 @@ impl<'a> Parser<'a> {
         let kind = match arg.accepts {
             "font" => AssetKind::Font,
             "svg" => AssetKind::Drawing,
+            "glb" => AssetKind::Model,
             _ => AssetKind::Picture,
         };
         if !self.rest.starts_with('"') {
@@ -784,6 +785,7 @@ impl<'a> Parser<'a> {
             return match kind {
                 AssetKind::Font => vector::layout::built_in(name).map(Asset::Font),
                 AssetKind::Picture => (name == "board").then(|| Asset::Picture(Picture::board())),
+                AssetKind::Model => (name == "block").then(|| Asset::Model(crate::Mesh::block())),
                 AssetKind::Drawing => None,
             }
             .ok_or_else(|| match kind {
@@ -808,6 +810,11 @@ impl<'a> Parser<'a> {
                 AssetKind::Font => {
                     return Err(format!(
                         "{name}: expected a .ttf file; copy one from this computer or elsewhere next to the graph and write \"name.ttf\""
+                    ));
+                }
+                AssetKind::Model => {
+                    return Err(format!(
+                        "{name}: expected a .glb, .gltf or .obj file. Export the model from its program as glTF, in Blender with File, Export, glTF 2.0; .blend and .fbx are not read"
                     ));
                 }
                 AssetKind::Drawing => ".svg",

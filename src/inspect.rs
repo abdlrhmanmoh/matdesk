@@ -82,7 +82,7 @@ const X: V = [1., 0., 0.];
 const Y: V = [0., 1., 0.];
 const Z: V = [0., 0., 1.];
 /// Direction of the window, the main light.
-const KEY: V = [-0.6, 0.64, 0.48];
+pub(crate) const KEY: V = [-0.6, 0.64, 0.48];
 
 // Four wrapped taps, shared by all channels. UV zero is the tile boundary.
 struct Taps {
@@ -373,9 +373,40 @@ impl<'a> Material<'a> {
         }
         1. - 0.85 * hidden.clamp(0., 1.)
     }
+    /// Settings for a model: its own shape is there already, so nothing is displaced.
+    pub(crate) fn for_model(mut self, ior: f64, light: Light) -> Self {
+        self.relief.scale = 0.;
+        self.with_ior(ior).with_light(light)
+    }
+    /// Linear light from a place on a model.
+    pub(crate) fn light(&self, corner: Corner) -> V {
+        let [u, v] = corner.uv;
+        let taps = Taps::new(self.dims, u, v);
+        let [x, y, z] = taps.rgb(self.normal);
+        let n = add(mul(corner.tangent, x), mul(corner.across, y));
+        let [a, b] = corner.at;
+        let place = Vertex {
+            p: [0.; 3],
+            n: corner.normal,
+            t: corner.tangent,
+            eye: [-0.8 * a, -0.8 * b, 1.],
+            lying: false,
+            at: corner.at,
+            pace: [0.; 2],
+            u,
+            v,
+        };
+        self.lit(&place, &taps, unit(add(n, mul(corner.normal, z))), corner.lit)
+    }
     fn shade(&self, v: Vertex) -> [u8; 3] {
         let taps = Taps::new(self.dims, v.u, v.v);
         let n = v.mapped(taps.rgb(self.normal));
+        let open = self.reached(&v, taps.scalar(self.height));
+        let shown = self.lit(&v, &taps, n, open);
+        shown.map(|c| (255. * linear_to_srgb(c.clamp(0., 1.))).round() as u8)
+    }
+    /// What leaves a spot towards the eye; `open` is the share of the window in sight.
+    fn lit(&self, v: &Vertex, taps: &Taps, n: V, open: f32) -> V {
         let base = taps.rgb(self.base);
         let ao = taps.scalar(self.ao);
         let rough = taps.scalar(self.rough);
@@ -384,7 +415,7 @@ impl<'a> Material<'a> {
         let cover = self.opacity.map_or(1., |f| taps.scalar(f));
         // Soft light from the window and the strip of the studio, which shiny surfaces mirror.
         let key = dot(n, KEY).max(0.);
-        let key = key * self.reached(&v, taps.scalar(self.height));
+        let key = key * open;
         let rim = dot(n, [0.85, 0.48, -0.21]).max(0.);
         let [facing, eye] = match v.lying {
             true => [n, unit(v.eye)].map(studio::lay),
@@ -410,10 +441,21 @@ impl<'a> Material<'a> {
             let diffuse = c * (1. - metal) * (0.28 + 1.25 * key + [0.35, 0.46, 0.63][i] * rim);
             let front = (diffuse * (1. - clear) + mirrored[i]) * ao * self.light.front();
             let lit = self.light.expose(front + clear * c * behind[i]);
-            let shown = crate::export::show(lit, glow[i], cover);
-            (255. * linear_to_srgb(shown.clamp(0., 1.))).round() as u8
+            crate::export::show(lit, glow[i], cover)
         })
     }
+}
+/// A place on a model as the camera sees it: right, up and towards the eye.
+pub(crate) struct Corner {
+    /// The three vectors that renderers mix by the normal map, not made upright.
+    pub normal: V,
+    pub tangent: V,
+    pub across: V,
+    /// Place in the picture, 0 in its middle.
+    pub at: [f32; 2],
+    pub uv: [f32; 2],
+    /// Share of the window that is in sight.
+    pub lit: f32,
 }
 #[derive(Clone, Copy)]
 struct Vertex {
