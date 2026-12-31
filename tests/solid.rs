@@ -102,6 +102,70 @@ fn the_level_between_the_pieces_follows_their_shape() {
 }
 
 #[test]
+fn strands_point_where_they_are_told() {
+    // Along a strand x grows, so on hair that points right it grows to the right.
+    let run = |more: &str| {
+        let source = format!(
+            "p=fibers(0,300,.2,.01{more},spread=0,stand=.2,curl=0,kink=0,clump=0)\nx=pile_map(p,x)"
+        );
+        let map = gray(&source, 128);
+        let slope = |step: usize| {
+            (0..128 * 127 - 1)
+                .map(|i| map[i + step] - map[i])
+                .filter(|d| d.abs() < 0.1)
+                .sum::<f32>()
+        };
+        (slope(1), slope(128))
+    };
+    let (right, down) = run(",degrees=0");
+    assert!(right > 100. && down.abs() < right * 0.2, "{right} {down}");
+    let (right, down) = run(",flow=.25,degrees=0");
+    assert!(down > 100. && right.abs() < down * 0.2, "{right} {down}");
+}
+
+#[test]
+fn maps_thin_strands_and_their_mask_is_an_opacity() {
+    let map = gray(
+        "p=fibers(0,4000,.05,.004,density=smoothstep(u(),.49,.51))\nx=pile_map(p,mask)",
+        128,
+    );
+    let mean = |from: usize| {
+        let row = |y: usize| (from..from + 40).map(move |x| y * 128 + x);
+        (0..128).flat_map(row).map(|i| map[i]).sum::<f32>() / (128. * 40.)
+    };
+    assert!(
+        mean(12) < 0.01 && mean(76) > 0.3,
+        "{} {}",
+        mean(12),
+        mean(76)
+    );
+    assert!(map.iter().any(|x| *x > 0.2 && *x < 0.8));
+}
+
+#[test]
+fn stiff_strands_bridge_hollows() {
+    let low = |stiff: &str| {
+        let source = format!(
+            "p=fibers(wave(8,0),400,.4,.01,scale=.05,degrees=0,spread=0,stand=0,curl=0,kink=0,clump=0,stiff={stiff})\nm=pile_map(p,mask)\nh=pile_map(p,height,full=.05)\nx=h*m+(1-m)"
+        );
+        gray(&source, 128).into_iter().fold(1., f32::min)
+    };
+    assert!(
+        low("0") < 0.3 && low("1") > 0.4,
+        "{} {}",
+        low("0"),
+        low("1")
+    );
+}
+
+#[test]
+fn strands_are_the_same_on_any_number_of_threads() {
+    let source = "p=fibers(fractal(2,4),20000,.1,.003,clump=.5,twist=1)\nx=pile_map(p,height)+pile_map(p,tone)";
+    let with = |threads| EngineConfig::new(threads).run(|| gray(source, 200));
+    assert_eq!(with(1), with(4));
+}
+
+#[test]
 fn refuses_what_it_cannot_pile() {
     for bad in [
         "x=pile(1,0,solid_stone())",
@@ -110,6 +174,9 @@ fn refuses_what_it_cannot_pile() {
         "x=solid_sheet(path(1,0,0,0,1,0,1,1))",
         "x=solid_cut(u())",
         "x=solid_stone(soft=2)",
+        "x=fibers(0,0,.1,.01)",
+        "x=fibers(rgb(1,0,0),9,.1,.01)",
+        "x=fibers(0,9,.1,.01,stand=2)",
         "x=pile(grid_layout(2,2),0,solid_stone(),tilt=400)",
     ] {
         assert!(Session::default().apply(bad).is_err(), "{bad}");

@@ -1,0 +1,32 @@
+# Mown lawn: thin blades of grass that stand close, cut short, with dry ones and soil between them.
+matdesk 1
+graph MownLawn(
+  seed: int = 7 "Placement",
+  count: int 100..400000 = 42000 "Blades per tile",
+  length: number .005...5 = .11 "Longest blade, as a share of the tile",
+  width: number .0002...03 = .0052 "Width of a blade, as a share of the tile",
+  stand: number 0..1 = .62 "0 for flattened grass, 1 for upright",
+  clump: number 0..1 = .3 "How firmly blades gather in tufts",
+  thin: number 0..1 = .25 "Bare places",
+  dry: number 0..1 = .14 "Share of dry blades",
+  roughness: number 0..1 = .58 "Overall roughness",
+  green_dark: color = srgb(30,44,18) "Grass near the ground",
+  green_mid: color = srgb(74,98,38) "Grass",
+  green_light: color = srgb(142,158,78) "Grass at the tips",
+  dry_color: color = srgb(168,148,96) "Dry grass",
+  soil_color: color = srgb(50,39,29) "Soil"
+)
+surface(width=.4,height=.4,depth=.024)
+soil = fractal($seed+4,20,octaves=7,roughness=.6)
+cover = 1-smoothstep(fractal($seed+6,5,octaves=4,roughness=.5),.5,.72)*$thin
+g = @Fur(ground=soil*.1,density=cover,seed=$seed,count=$count,length=$length,width=$width,degrees=90,loose=1,stand=$stand,lock=$clump,locks=.05,curl=.35,kink=.05,taper=.9,tall=.06)
+area = fractal($seed+7,4,octaves=5,roughness=.5)-.5
+out height = g.height
+out normal = normal(height,$surface.scale,filter=sobel)
+out ao = occlusion(height,.04,$surface.scale)
+shade = .02+g.along*.5+(g.tone-.5)*.45+(g.lock-.5)*.2+area*.4+(height-.5)*.4
+fresh = gradient_stops(shade,0,green_dark,.45,green_mid,1,green_light)
+blade = blend(fresh,blend(soil_color,dry_color,clamp(.35+shade,0,1)),smoothstep(g.kind-(1-$dry),-.01,.01))
+out base_color = blend(blend(soil_color,rgb(0,0,0),(1-soil)*.4),blade,g.mask)
+out roughness = $roughness+(g.tone-.5)*.16+(1-g.mask)*.3 | clamp(.05,1)
+out metallic = 0

@@ -130,7 +130,7 @@ impl Node {
             // Blurs of a flat plane round differently at each texel.
             Self::Convexity { .. } => (Relief, Never, 32),
             Self::Solid { .. } | Self::SolidJoin { .. } => (Solid, Never, 8),
-            Self::Pile { .. } => (Solid, Never, KEEP),
+            Self::Pile { .. } | Self::Fibers { .. } => (Solid, Never, KEEP),
             Self::PileMap { .. } | Self::PilePieces(_) => (Solid, Never, 1),
             Self::PilePaint { .. } => (Solid, Never, 4),
             Self::Runoff { .. } => (Flow, Never, KEEP),

@@ -1,0 +1,32 @@
+# Short fur: brown hair that lies one way, wanders a little and gathers in locks, dark at the root and fair at the tips.
+matdesk 1
+graph ShortFur(
+  seed: int = 3 "Placement",
+  count: int 100..400000 = 80000 "Hairs per tile",
+  length: number .005...5 = .14 "Longest hair, as a share of the tile",
+  width: number .0002...03 = .002 "Width of a hair, as a share of the tile",
+  degrees: number -360..360 = 80 "Where the hair points, clockwise from right",
+  wander: number 0..1 = .35 "How far that direction changes across the fur",
+  stand: number 0..1 = .4 "0 for hair that lies flat, 1 for upright",
+  lock: number 0..1 = .6 "How firmly tips gather in locks",
+  locks: number .005...5 = .045 "Distance between locks, as a share of the tile",
+  curl: number 0..1 = .25 "Bend of each hair",
+  patches: number 0..1 = .35 "Lighter and darker areas",
+  roughness: number 0..1 = .62 "Overall roughness",
+  root_color: color = srgb(46,32,24) "Hair at the root",
+  hair_color: color = srgb(118,82,54) "Hair",
+  tip_color: color = srgb(204,168,124) "Hair at the tip",
+  skin_color: color = srgb(70,52,42) "Skin below"
+)
+surface(width=.12,height=.12,depth=.0066)
+turn = (fractal($seed+3,2,octaves=2,roughness=.4)-.5)*$wander
+f = @Fur(seed=$seed,flow=turn,count=$count,length=$length,width=$width,degrees=$degrees,stand=$stand,lock=$lock,locks=$locks,curl=$curl,tall=.055)
+area = fractal($seed+7,3,octaves=4,roughness=.5)-.5
+out height = f.height
+out normal = normal_mix(normal(0,1),normal(height,$surface.scale,filter=sobel),.8)
+out ao = occlusion(height,.03,$surface.scale)
+shade = f.along*.62+(f.tone-.5)*.34+(f.lock-.5)*.22+area*$patches*.8+(height-.72)*.5+.1
+hair = gradient_stops(shade,0,root_color,.42,hair_color,.95,tip_color)
+out base_color = blend(skin_color,hair,f.mask)
+out roughness = $roughness+(f.tone-.5)*.16-f.along*.08 | clamp(.05,1)
+out metallic = 0
