@@ -220,13 +220,14 @@ impl Atlas {
 
     /// Where the surface bends within `width`: how far its neighborhood falls below the
     /// plane that touches it, or rises above.
-    pub fn bend(&self, width: f32, show: ModelBend) -> Result<Field, Error> {
+    pub fn bend(&self, width: f32, scale: f32, show: ModelBend) -> Result<Field, Error> {
         let [w, h] = self.dims;
         let width = if width > 0. {
             width
         } else {
             0.015 * self.model.mesh.size()
         };
+        let width = width * scale;
         let dots = self.dots(width);
         Field::parallel(w, h, |i| {
             let at = self.place(i);
@@ -325,8 +326,18 @@ impl Dots {
                         let gap = sub(*q, p);
                         let far = dot(gap, gap) / (width * width);
                         // The back of a thin board is not its edge.
-                        if far >= 1. || dot(*m, n) < -0.7 {
+                        let alike = dot(*m, n);
+                        if far >= 1. || alike < -0.7 {
                             continue;
+                        }
+                        // Neither is a layer that runs along below, such as the floor of a
+                        // groove or a second shell: a surface that falls away turns as well.
+                        let down = -dot(gap, n);
+                        if down > 0. && alike > 0. {
+                            let turned = (1. - alike * alike).max(0.).sqrt();
+                            if down * down > dot(gap, gap) * (turned + 0.25).powi(2) {
+                                continue;
+                            }
                         }
                         let weight = 1. - far;
                         sum += weight * dot(gap, n);
@@ -359,7 +370,7 @@ mod tests {
     fn edges_are_bright_and_flat_ground_is_clean() {
         let atlas = atlas(256);
         let width = 0.05;
-        let field = atlas.bend(width, ModelBend::Edges).unwrap();
+        let field = atlas.bend(width, 1., ModelBend::Edges).unwrap();
         let [low, high] = atlas.model.mesh.bounds;
         let mut seen = 0;
         for i in 0..atlas.spots.len() {

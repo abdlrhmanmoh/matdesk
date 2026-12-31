@@ -152,6 +152,7 @@ fn calls(entry: &Entry) -> Vec<String> {
             ("gray", "edge") => "edge=b.edge".to_string(),
             ("gray", name) => format!("{name}=n"),
             ("path", name) => format!("{name}=path(0,1,0,.5,.3,.3,.7,.7,1,.5)"),
+            ("model", name) => format!("{name}=model(block)"),
             (_, name) => format!("{name}=rgb(.6,.3,.1)"),
         })
         .collect();

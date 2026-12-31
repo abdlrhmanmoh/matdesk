@@ -1685,10 +1685,31 @@ fn base64_pads_short_ends() {
 #[test]
 fn the_guide_examples_render_without_warnings() {
     let examples: Vec<_> = GUIDE.split("```text\n").skip(1).collect();
-    assert_eq!(examples.len(), 3);
+    assert_eq!(examples.len(), 4);
     for (i, example) in examples.iter().enumerate() {
         let mut session = Session::default();
         let text = example.split("```").next().unwrap();
+        if text.contains("model(") {
+            // It names files that stand beside it.
+            let dir = std::env::temp_dir().join(format!("matdesk-guide-{}", std::process::id()));
+            fs::create_dir_all(&dir).unwrap();
+            for file in [
+                "models/crate.glb",
+                "barn_wood.matdesk",
+                "rusting_paint.matdesk",
+            ] {
+                let name = file.rsplit('/').next().unwrap();
+                fs::copy(Path::new("examples").join(file), dir.join(name)).unwrap();
+            }
+            session
+                .load_within(&dir, "a.matdesk", Some(text), &[])
+                .unwrap();
+            fs::remove_dir_all(dir).unwrap();
+            let steps = session.steps(CHECK_SIZE, CHECK_SIZE).unwrap();
+            assert!(steps.warnings.is_empty(), "{:?}", steps.warnings);
+            assert!(missing(&steps).is_empty());
+            continue;
+        }
         session.replace_inline(text, &[]).unwrap_or_else(|_| {
             session.apply(text).unwrap();
         });
