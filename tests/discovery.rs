@@ -30,7 +30,7 @@ fn parser_inventory_and_runnable_examples() {
             .evaluate(&["result"], 23, 17)
             .unwrap_or_else(|err| panic!("{}: {err}", e.example));
     }
-    assert_eq!(counts, [101, 39, 84]);
+    assert_eq!(counts, [111, 39, 88]);
     for spec in catalog() {
         let entry = inspect(spec.name).unwrap();
         assert_eq!(entry.origin, Origin::Catalog);
@@ -55,7 +55,7 @@ fn cli(args: &[&str]) -> String {
 fn search_and_inspect() {
     assert_eq!(cli(&["--nodes"]).lines().count(), nodes("").count());
     assert_eq!(cli(&["--nodes", "TrAnsForm"]).lines().count(), 11);
-    assert_eq!(cli(&["--nodes", "@"]).lines().count(), 84);
+    assert_eq!(cli(&["--nodes", "@"]).lines().count(), 88);
     assert_eq!(cli(&["--nodes", "@"]), cli(&["--nodes", "generator"]));
     assert_eq!(cli(&["--nodes", "dirT"]).lines().count(), 2);
     let weathering = cli(&["--nodes", "Weathering"]);

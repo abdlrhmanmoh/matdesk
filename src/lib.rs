@@ -27,6 +27,7 @@ mod lang;
 mod material;
 mod measure;
 mod minify;
+mod model;
 mod operation;
 mod organic;
 mod parallel;
@@ -68,6 +69,10 @@ pub use graph::{
 };
 pub use jpeg::decode_jpeg;
 pub use measure::Measure;
+pub use model::{
+    Dressed, Laying, Mesh, Model, ModelAxes, ModelBend, ModelColor, ModelIds, ModelNumber,
+    ModelRead, Set, Sets, Shot,
+};
 pub use organic::{FractalStyle, VoronoiOutput};
 pub use parallel::{DEFAULT_MAX_THREADS, EngineConfig};
 pub use parameter::{Parameter, ParameterKind};

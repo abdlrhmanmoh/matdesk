@@ -61,6 +61,10 @@ fn seams(s: &mut Session, names: &[&str], size: [u32; 2]) -> Vec<(String, f32)> 
 #[test]
 fn bundled_graphs_tile_at_any_seed_and_count() {
     for entry in nodes("@") {
+        // Those for models fill a layout, which has no other side to meet.
+        if entry.inputs.iter().any(|i| i.kind == "model") {
+            continue;
+        }
         let pieces = entry.inputs.iter().any(|i| i.name == "id");
         let sockets: Vec<_> = (entry.inputs.iter())
             .filter(|i| i.default.is_none())
@@ -131,7 +135,7 @@ fn materials_tile() {
             continue;
         }
         let mut s = Session::default();
-        if s.load(&path).is_err() {
+        if s.load(&path).is_err() || s.model().is_some() {
             continue;
         }
         let maps: Vec<_> = (MAPS.into_iter())

@@ -153,7 +153,7 @@ impl Folder {
         }
         Err("no free number for this export".into())
     }
-    /// Graph files and export directories, sorted. Hidden entries and links are left out.
+    /// Graph files, models and export directories, sorted. Hidden entries and links are left out.
     pub fn list(&self) -> Vec<String> {
         const MOST: usize = 500;
         let mut found = vec![];
@@ -172,7 +172,9 @@ impl Folder {
                     found.push(path + "/");
                 } else if kind.is_dir() && depth < 4 {
                     open.push((entry.path(), path + "/", depth + 1));
-                } else if kind.is_file() && name.ends_with(".matdesk") {
+                } else if kind.is_file()
+                    && (name.ends_with(".matdesk") || matdesk::Model::knows(&name))
+                {
                     found.push(path);
                 }
             }

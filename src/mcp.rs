@@ -1,6 +1,6 @@
 //! Model Context Protocol server over stdio, for one folder. Graph files are the only
 //! state: every call reads them again, so the person can edit them at any time.
-use crate::{Options, PictureJob, Result, encode, iteration::Image as Picture, save_all};
+use crate::{Options, PictureJob, Result, encode, iteration::Image as Picture, save_all, write};
 use matdesk::{
     Depth, ErrorReport, Light, NumberRange, Session, discovery,
     export::{self, Depths, Format, Image, Layout, Pack, Request, Target},
@@ -20,6 +20,7 @@ use std::{
 mod figures;
 mod folder;
 mod json;
+mod model;
 mod shot;
 mod variants;
 use folder::Folder;
@@ -437,6 +438,9 @@ impl Server {
             .map_err(|e| format!("Not saved. {}", self.explain(e.into(), Some(&text))))?;
         self.folder.write(path, &text)?;
         let mut answer = format!("Saved {path}.\n{}\n", session.interface());
+        if let Some(model) = session.model() {
+            answer += &model.brief();
+        }
         match session.steps(CHECK_SIZE, CHECK_SIZE) {
             Ok(mut steps) => {
                 let missing = missing(&steps);
@@ -478,23 +482,44 @@ impl Server {
         if matches!(ending.as_deref(), Some("png" | "jpg" | "jpeg")) {
             return self.look_at_photo(path, args);
         }
+        if matdesk::Model::knows(path) {
+            return self.look_at_model(path, args);
+        }
         if args.get("colors").is_some() {
             return Err("colors works when path is a picture".into());
+        }
+        if args.get("parts").is_some() {
+            return Err("parts works when path is a model file; in a graph write model(\"cup.glb\",parts=\"Cup\")".into());
         }
         let (view, step) = (args.text("view")?, args.text("step")?);
         if view.is_some() && step.is_some() {
             return Err("give either view or step".into());
         }
-        let view = view.unwrap_or("quad");
-        if view == "source" && step.is_none() {
+        if view == Some("source") {
             return Ok(self.folder.read(path)?.into());
         }
-        let zoom = args.number("zoom")?.unwrap_or(1.);
-        if !(1. ..=16.).contains(&zoom) {
-            return Err("zoom is 1 to 16".into());
+        let mut session = match self.folder.file(path) {
+            Err(_) if MATERIALS.iter().any(|(m, _)| *m == library(path)) => {
+                show_ready(library(path), &args.set()?)?
+            }
+            _ => self.load(path, &args.set()?)?,
+        };
+        let shaped = session.model().is_some();
+        let view = view.unwrap_or(if shaped { "model" } else { "quad" });
+        if shaped && !matches!(view, "model" | "flat" | "steps") {
+            return Err(format!(
+                "view={view} shows a tile, and these maps fit a model. Use view=model, flat, steps or a step"
+            )
+            .into());
         }
-        if zoom > 1. && step.is_none() && view != "flat" {
-            return Err("zoom works with step or with view=flat".into());
+        if !shaped && view == "model" {
+            return Err(
+                "view=model needs a graph that reads a model, as model(\"crate.glb\") does".into(),
+            );
+        }
+        let zoom = args.zoom()?;
+        if zoom > 1. && step.is_none() && !matches!(view, "flat" | "model") {
+            return Err("zoom works with step or with view=flat and view=model".into());
         }
         let round = step.is_none() && matches!(view, "quad" | "sphere" | "cube" | "tiled");
         let relief = |name: &str, range: NumberRange| -> Result<Option<f64>> {
@@ -517,22 +542,28 @@ impl Server {
         let detail = relief("detail", Relief::DETAIL)?;
         let center = args.center()?;
         let size = args.size("size", 128, 1024)?;
-        // Several pictures share the space.
-        let size = size.unwrap_or(if args.get("variants").is_some() {
-            960
-        } else {
-            512
+        let four = step.is_none() && view == "model";
+        let size = size.unwrap_or(match args.get("variants").is_some() || four {
+            true => 960,
+            false => 512,
         });
-        let mut session = match self.folder.file(path) {
-            Err(_) if MATERIALS.iter().any(|(m, _)| *m == library(path)) => {
-                show_ready(library(path), &args.set()?)?
+        let mut text = String::new();
+        if let Some(slot) = args.text("slot")? {
+            if view == "model" && step.is_none() {
+                return Err("slot chooses the maps for a step, view=flat or view=steps; view=model shows all".into());
             }
-            _ => self.load(path, &args.set()?)?,
+            text += &model::choose(&mut session, slot)?;
+        }
+        let camera = match step.is_none() && view == "model" {
+            true => model::camera(args, zoom, center)?,
+            false if args.get("yaw").or(args.get("pitch")).is_some() => {
+                return Err("yaw and pitch work with view=model".into());
+            }
+            false => None,
         };
         let started = std::time::Instant::now();
         let steps = session.steps(CHECK_SIZE, CHECK_SIZE)?;
         let affordable = affordable(started.elapsed());
-        let mut text = String::new();
         // Zooming renders the whole tile finer and cuts out the part.
         let wanted = ((f64::from(size) * zoom).round() as u32).min(4096);
         let fine = wanted.min(affordable.max(size));
@@ -544,6 +575,7 @@ impl Server {
             detail,
             zoom,
             center,
+            camera,
             affordable,
         };
         let mut subject = None;
@@ -569,12 +601,13 @@ impl Server {
             });
             taken.image
         };
-        if fine < wanted {
+        let whole = step.is_none() && view == "model";
+        if fine < wanted && !whole {
             text += &format!(
                 " This graph is heavy, so it was rendered at {fine} instead of {wanted} pixels to answer in time. For the full detail look at one step, or export the maps and crop them."
             );
         }
-        if zoom > 1. {
+        if zoom > 1. && !whole {
             text += &format!(
                 " Zoomed {zoom} times around {center:?}, at the detail of a {fine} pixel map."
             );
@@ -624,20 +657,11 @@ impl Server {
 
     /// A picture of the folder with its figures and main colors, or a part of it.
     fn look_at_photo(&self, path: &str, args: &Arguments) -> Result<Answer> {
-        let used = ["path", "zoom", "center", "size", "colors"];
-        if let Value::Object(given) = args.0
-            && let Some((key, _)) = given.iter().find(|(k, _)| !used.contains(&k.as_str()))
-        {
-            return Err(format!(
-                "{key} works with graphs; a picture takes {}",
-                used.join(", ")
-            )
-            .into());
-        }
-        let zoom = args.number("zoom")?.unwrap_or(1.);
-        if !(1. ..=16.).contains(&zoom) {
-            return Err("zoom is 1 to 16".into());
-        }
+        args.only(
+            &["path", "zoom", "center", "size", "colors"],
+            "graphs; a picture takes",
+        )?;
+        let zoom = args.zoom()?;
         let count = args.size("colors", 2, 12)?.unwrap_or(6);
         let size = args.size("size", 128, 1024)?.unwrap_or(512) as f64;
         let photo = self.reference(path)?;
@@ -721,7 +745,6 @@ impl Server {
         }
         let depths = args
             .depths(|name| extra.contains(&name) || layout.files.iter().any(|f| f.role == name))?;
-        let manifest = session.manifest(width, height, &depths, &layout);
         let mut targets: Vec<_> = maps.iter().chain(&extra).copied().collect();
         for source in request.packs.iter().flat_map(|p| p.sources()) {
             if session.graph().contains(source) && !targets.contains(&source) {
@@ -732,49 +755,83 @@ impl Server {
             return Err("the graph has none of the steps to pack".into());
         }
         let ior = session.volume().ior;
-        let run = session.evaluate_outputs(&targets, width, height)?;
-        // Every image is ready to compute before anything is written.
-        let material = match maps.is_empty() {
-            true => None,
-            false => Some(export::Material::new(&run)?.with_ior(ior)),
+        // A model may need several sets of maps, each in a directory of its own.
+        let model = session.model();
+        let sets: Vec<String> = match &model {
+            Some(model) => model.sets().iter().map(|set| set.folder()).collect(),
+            None => vec![String::new()],
         };
+        let (mut dir, mut name) = (PathBuf::new(), String::new());
         let mut notes = String::new();
-        let (dir, name) = self.folder.export(path)?;
-        let mut files = vec![];
+        let mut files: Vec<(String, u32)> = vec![];
+        let mut manifests = vec![];
         let result = (|| -> Result<()> {
-            let mut pictures: Vec<PictureJob> = vec![];
-            for file in &layout.files {
-                let make = || file.image(&run, material.as_ref(), [width, height], &depths);
-                pictures.push((file.stem.clone(), Box::new(make)));
-            }
-            if let Some(material) = &material {
-                let preview = || Ok((material.preview(), vec![]));
-                pictures.push(("preview".into(), Box::new(preview)));
-                if maps.contains(&"transmission") {
-                    let backlit = || Ok((material.backlit(), vec![]));
-                    pictures.push(("preview_backlit".into(), Box::new(backlit)));
-                }
-            }
-            for step in extra.iter().copied() {
-                let make = || {
-                    let image = export::field(&run, step, depths.of(step, run.depth(step)));
-                    Ok((image.map_err(|e| e.to_string())?, vec![]))
+            session.each_set(|session, set| -> Result<()> {
+                let manifest = session.manifest(width, height, &depths, &layout);
+                let run = session.evaluate_outputs(&targets, width, height)?;
+                // Every image is ready to compute before anything is written.
+                let material = match maps.is_empty() {
+                    true => None,
+                    false => Some(export::Material::new(&run)?.with_ior(ior)),
                 };
-                pictures.push((step.into(), Box::new(make)));
-            }
-            // Named before they are written, so that a failure removes them all.
-            files.extend(pictures.iter().map(|(stem, _)| (format!("{stem}.png"), 0)));
-            let saved: std::result::Result<Vec<_>, _> =
-                save_all(&dir, pictures).into_iter().collect();
-            let mut saved = saved?;
-            files = saved.iter().map(|s| (s.file.clone(), s.bits)).collect();
-            for (file, saved) in layout.files.iter().zip(&mut saved) {
-                if let Some(channels) = file.summary() {
-                    notes += &format!("{}.png: {channels}\n", file.stem);
+                if set == 0 {
+                    (dir, name) = self.folder.export(path)?;
                 }
-                for note in std::mem::take(&mut saved.notes) {
-                    notes += &format!("{note}\n");
+                let place = match sets[set].as_str() {
+                    "" => String::new(),
+                    folder => {
+                        fs::create_dir(dir.join(folder))?;
+                        format!("{folder}/")
+                    }
+                };
+                manifests.push((format!("{place}material.json"), manifest));
+                let mut pictures: Vec<PictureJob> = vec![];
+                for file in &layout.files {
+                    let make = || file.image(&run, material.as_ref(), [width, height], &depths);
+                    pictures.push((format!("{place}{}", file.stem), Box::new(make)));
                 }
+                if let Some(material) = material.as_ref().filter(|_| model.is_none()) {
+                    let preview = || Ok((material.preview(), vec![]));
+                    pictures.push(("preview".into(), Box::new(preview)));
+                    if maps.contains(&"transmission") {
+                        let backlit = || Ok((material.backlit(), vec![]));
+                        pictures.push(("preview_backlit".into(), Box::new(backlit)));
+                    }
+                }
+                for step in extra.iter().copied() {
+                    let make = || {
+                        let image = export::field(&run, step, depths.of(step, run.depth(step)));
+                        Ok((image.map_err(|e| e.to_string())?, vec![]))
+                    };
+                    pictures.push((format!("{place}{step}"), Box::new(make)));
+                }
+                // Named before they are written, so that a failure removes them all.
+                let start = files.len();
+                files.extend(pictures.iter().map(|(stem, _)| (format!("{stem}.png"), 0)));
+                let saved: std::result::Result<Vec<_>, _> =
+                    save_all(&dir, pictures).into_iter().collect();
+                let mut saved = saved?;
+                files.truncate(start);
+                files.extend(saved.iter().map(|s| (s.file.clone(), s.bits)));
+                if set > 0 {
+                    return Ok(());
+                }
+                for (file, saved) in layout.files.iter().zip(&mut saved) {
+                    if let Some(channels) = file.summary() {
+                        notes += &format!("{}.png: {channels}\n", file.stem);
+                    }
+                    for note in std::mem::take(&mut saved.notes) {
+                        notes += &format!("{note}\n");
+                    }
+                }
+                Ok(())
+            })?;
+            if model.is_some() && !maps.is_empty() {
+                let front = matdesk::Light::Front;
+                let (_, image, _) =
+                    model::dressed(&mut session, None, front, 1280, width.max(height))?;
+                files.push(("preview.png".into(), 8));
+                write(&dir.join("preview.png"), image)?;
             }
             fs::write(dir.join("source.matdesk"), &source)?;
             if sources.len() > 1 {
@@ -787,17 +844,26 @@ impl Server {
                     fs::copy(file, copy)?;
                 }
             }
-            if material.is_some() {
+            if !maps.is_empty() {
                 // Last, so that it marks a complete export.
-                fs::write(dir.join("material.json"), &manifest)?;
+                for (file, manifest) in &manifests {
+                    fs::write(dir.join(file), manifest)?;
+                }
             }
             Ok(())
         })();
         if let Err(e) = result {
+            if name.is_empty() {
+                return Err(e);
+            }
             // Only what this call made. The directory is new and nobody else knows it yet.
             let made = files.iter().map(|(file, _)| file.as_str());
-            for file in made.chain(["source.matdesk", "material.json"]) {
+            let listed = manifests.iter().map(|(file, _)| file.as_str());
+            for file in made.chain(["source.matdesk"]).chain(listed) {
                 let _ = fs::remove_file(dir.join(file));
+            }
+            for folder in sets.iter().filter(|f| !f.is_empty()) {
+                let _ = fs::remove_dir(dir.join(folder));
             }
             if sources.len() > 1 {
                 let _ = fs::remove_dir_all(dir.join("source"));
@@ -833,10 +899,18 @@ impl Server {
                 layout.normals(),
                 colors.join(", ")
             );
-            text += "preview.png is the lit tile seen straight on, at the size of the maps.\n";
-            if maps.contains(&"transmission") {
+            text += match &model {
+                Some(_) => {
+                    "Tangents of the normal map: MikkTSpace. preview.png is the model with the maps on, from four sides.\n"
+                }
+                None => "preview.png is the lit tile seen straight on, at the size of the maps.\n",
+            };
+            if model.is_none() && maps.contains(&"transmission") {
                 text += "preview_backlit.png is the same with a bright sky behind the glass.\n";
             }
+        }
+        if let Some(model) = &model {
+            text += &where_to(model);
         }
         text += &notes;
         for warning in &steps.warnings {
@@ -844,6 +918,19 @@ impl Server {
         }
         Ok(text.into())
     }
+}
+
+/// Which directory belongs to which material slot.
+fn where_to(model: &matdesk::Model) -> String {
+    let sets = model.sets();
+    if sets.len() < 2 {
+        return "One set of maps for all material slots of the model.\n".into();
+    }
+    let lines = sets.iter().map(|set| {
+        let slots = model.slots_of(set).join(", ");
+        format!("{}/ goes on: {slots}\n", set.folder())
+    });
+    lines.collect()
 }
 
 /// The largest square render that stays well inside the minute that clients wait for an
@@ -973,6 +1060,25 @@ impl<'a> Arguments<'a> {
                 Ok(Some(n as u32))
             }
             Some(_) => Err(format!("{key} is a whole number from {low} to {high}").into()),
+        }
+    }
+    /// Refuse arguments of `look` that say nothing about this kind of file.
+    fn only(&self, used: &[&str], kind: &str) -> Result<()> {
+        match self.0 {
+            Value::Object(given) => match given.iter().find(|(k, _)| !used.contains(&k.as_str())) {
+                Some((key, _)) => {
+                    Err(format!("{key} works with {kind} {}", used.join(", ")).into())
+                }
+                None => Ok(()),
+            },
+            _ => Ok(()),
+        }
+    }
+    fn zoom(&self) -> Result<f64> {
+        let zoom = self.number("zoom")?.unwrap_or(1.);
+        match (1. ..=16.).contains(&zoom) {
+            true => Ok(zoom),
+            false => Err("zoom is 1 to 16".into()),
         }
     }
     fn center(&self) -> Result<[f64; 2]> {
@@ -1588,10 +1694,31 @@ fn base64_pads_short_ends() {
 #[test]
 fn the_guide_examples_render_without_warnings() {
     let examples: Vec<_> = GUIDE.split("```text\n").skip(1).collect();
-    assert_eq!(examples.len(), 3);
+    assert_eq!(examples.len(), 4);
     for (i, example) in examples.iter().enumerate() {
         let mut session = Session::default();
         let text = example.split("```").next().unwrap();
+        if text.contains("model(") {
+            // It names files that stand beside it.
+            let dir = std::env::temp_dir().join(format!("matdesk-guide-{}", std::process::id()));
+            fs::create_dir_all(&dir).unwrap();
+            for file in [
+                "models/crate.glb",
+                "barn_wood.matdesk",
+                "rusting_paint.matdesk",
+            ] {
+                let name = file.rsplit('/').next().unwrap();
+                fs::copy(Path::new("examples").join(file), dir.join(name)).unwrap();
+            }
+            session
+                .load_within(&dir, "a.matdesk", Some(text), &[])
+                .unwrap();
+            fs::remove_dir_all(dir).unwrap();
+            let steps = session.steps(CHECK_SIZE, CHECK_SIZE).unwrap();
+            assert!(steps.warnings.is_empty(), "{:?}", steps.warnings);
+            assert!(missing(&steps).is_empty());
+            continue;
+        }
         session.replace_inline(text, &[]).unwrap_or_else(|_| {
             session.apply(text).unwrap();
         });

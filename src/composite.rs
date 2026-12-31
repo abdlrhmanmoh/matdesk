@@ -276,9 +276,16 @@ impl Definition {
             assets: HashMap::new(),
         };
         let definition = loader.file(&path)?;
-        let assets = loader.assets.into_keys();
+        // A model can need files of its own.
+        let further = loader.assets.values().filter_map(|asset| match asset {
+            Ok(Asset::Model(mesh)) => Some(mesh.files.clone()),
+            _ => None,
+        });
+        let further: Vec<PathBuf> = further.flatten().collect();
+        let assets = loader.assets.into_keys().chain(further);
         let mut files: Vec<_> = loader.loaded.into_keys().chain(assets).collect();
         files.sort_unstable();
+        files.dedup();
         Ok((definition, files))
     }
     pub fn inline(source: &str) -> Result<Self, Error> {
@@ -344,6 +351,7 @@ impl Definition {
                     "normal" => Kind::Normal,
                     "path" => Kind::Path,
                     "region" => Kind::Region,
+                    "model" => Kind::Model,
                     _ if value.starts_with("int") || value.starts_with("number") => {
                         return Err(err(format!(
                             "expected a default for {key}, e.g. {key}: number = 1"

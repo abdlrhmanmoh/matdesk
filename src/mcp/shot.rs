@@ -1,5 +1,5 @@
 //! One picture of a material or of one of its steps.
-use super::{color, crop, figures, missing};
+use super::{color, crop, figures, missing, model};
 use crate::Result;
 use matdesk::{
     Light, Session, Steps,
@@ -16,6 +16,8 @@ pub(super) struct Shot<'a> {
     pub detail: Option<f64>,
     pub zoom: f64,
     pub center: [f64; 2],
+    /// How a model is seen; None is from four sides.
+    pub camera: Option<matdesk::Shot>,
     /// The largest tile that answers in time.
     pub affordable: u32,
 }
@@ -89,13 +91,20 @@ impl Shot<'_> {
             )
             .into());
         }
+        if self.view == "model" {
+            return self.on_model(session, size);
+        }
         let shape = match self.view {
             "quad" => Some((View::Quad, size / 2)),
             "sphere" => Some((View::Sphere, size)),
             "cube" => Some((View::Cube, size)),
             "tiled" => Some((View::Tiled, size)),
             "flat" => None,
-            _ => return Err("view is quad, sphere, cube, flat, tiled, steps or source".into()),
+            _ => {
+                return Err(
+                    "view is quad, sphere, cube, flat, tiled, model, steps or source".into(),
+                );
+            }
         };
         let mut text = match self.view {
             "quad" => "Sphere, cube, tilted plane and the tile repeated.".to_owned(),
@@ -148,6 +157,28 @@ impl Shot<'_> {
             text,
             figures: figures::of_material(&run)?,
             subject,
+        })
+    }
+
+    fn on_model(&self, session: &mut Session, size: u32) -> Result<Taken> {
+        let light = self.light.unwrap_or(Light::Front);
+        let sets = session.model().map_or(1, |m| m.sets().len());
+        let most = (f64::from(self.affordable) / (sets as f64).sqrt()) as u32;
+        let (dressed, image, maps) = model::dressed(session, self.camera, light, size, most)?;
+        let mut text = match self.camera {
+            None => "The model from the front right, the back left, above and below".to_owned(),
+            Some(shot) => format!("The model from yaw {}, pitch {}", shot.yaw, shot.pitch),
+        };
+        text += &format!(", with maps of {maps} pixels.");
+        if sets > 1 {
+            text +=
+                &format!(" All {sets} sets of maps are on it; the figures are those of the first.");
+        }
+        Ok(Taken {
+            image,
+            text,
+            figures: figures::of_material(dressed.run())?,
+            subject: None,
         })
     }
 }

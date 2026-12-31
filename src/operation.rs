@@ -15,6 +15,8 @@ pub(crate) enum Family {
     Flow,
     /// Pieces with a shape in space.
     Solid,
+    /// Models from other programs.
+    Model,
     Material,
     Stone,
     Organic,
@@ -133,6 +135,15 @@ impl Node {
             Self::Pile { .. } | Self::Fibers { .. } => (Solid, Never, KEEP),
             Self::PileMap { .. } | Self::PilePieces(_) => (Solid, Never, 1),
             Self::PilePaint { .. } => (Solid, Never, 4),
+            Self::ColorMask { .. } => (Tint, Inputs, 4),
+            Self::Model(_) => (Model, Never, 16),
+            Self::ModelRead { read, .. } => match read {
+                crate::ModelRead::Occlusion { .. } | crate::ModelRead::Bend { .. } => {
+                    (Model, Never, KEEP)
+                }
+                crate::ModelRead::Lay(_) => (Model, Never, 32),
+                _ => (Model, Never, 4),
+            },
             Self::Runoff { .. } => (Flow, Never, KEEP),
             Self::Occlusion { .. } => (Relief, Never, KEEP),
             Self::Streak { .. } => (Relief, Inputs, 32),

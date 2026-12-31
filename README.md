@@ -304,11 +304,12 @@ It works only inside the folder you give it, never deletes anything and needs no
 
 ## What is in it
 
-- **140 base nodes:** noise, shapes, blending, warping, blur, distance, scattering, hair and fibers, piles of 3D pieces, water runoff, flood fill, wear, normal and ambient occlusion.
-- **84 [ready graphs](library/README.md):** bricks, planks, weaves, carpet, straw, wood grain, leather, rock, rust, peeling paint, scratches, leaks, water and more. Each is an editable text file.
+- **150 base nodes:** noise, shapes, blending, warping, blur, distance, scattering, hair and fibers, piles of 3D pieces, water runoff, flood fill, wear, normal and ambient occlusion.
+- **88 [ready graphs](library/README.md):** bricks, planks, weaves, carpet, straw, wood grain, leather, rock, rust, peeling paint, scratches, leaks, water and more. Each is an editable text file.
 - **51 complete materials** an agent can fetch by name and change.
 - **Graphs inside graphs:** a graph can expose numbers, colors, text and masks, and be used as one step of another. The broken plaster above is laid over a complete brick material that way, at its real depth.
 - **[Text, SVG and PNG](docs/drawing.md):** lettering in the graph, Arabic included, and shapes or pictures from files, all usable for scattering.
+- **[Models with UVs](docs/models.md):** open a `.glb`, `.gltf` or `.obj` and make its maps, with occlusion and edges read from its shape, a different material for each slot, and no visible seams.
 - **Glass and more:** optional transmission, opacity, emission and subsurface maps.
 - **Control per step:** 8, 16 or 32 [bits](docs/pbr.md#bit-depth), and nearest or smooth sampling where a step moves or stamps a picture.
 - **[Export presets](docs/pbr.md#files-for-an-engine):** Blender, glTF, Godot, Unreal, Unity and specular/glossiness, or your own channel packing.
@@ -322,6 +323,7 @@ On one computer, the same file, size and version give the same maps, however man
 - The export presets follow the engines' public documentation. They have not been tried inside the engines yet.
 - The preview is for judging a material, not a production renderer. It has no cast shadows apart from relief on the sphere.
 - Your own fonts must be TrueType (`.ttf`). OpenType `.otf` files are not supported yet.
+- Models are read from glTF and OBJ, not from FBX or `.blend`, and must have UVs already.
 - Maps are saved as PNG, up to 16 bits per channel.
 - Some materials are weaker than others. Moss and snow still look less natural than the ones shown here.
 
@@ -335,6 +337,7 @@ On one computer, the same file, size and version give the same maps, however man
 | Add wear from curvature and occlusion | [Map-driven wear](docs/wear.md) | [Worn paint](examples/wear.matdesk) |
 | Mix six channels with one height mask | [Material layers](docs/pbr.md#height-aware-material-mixing) | [Layered plates](examples/layers.matdesk) |
 | Set the real size, cut out shapes, glow | [Real-world size and extra maps](docs/pbr.md#real-world-size) | [Leaf card](examples/leaf_card.matdesk) |
+| Texture a model with UVs | [Models](docs/models.md) | [Crate](examples/models/crate.matdesk) · [Drum](examples/models/drum.matdesk) |
 | Bring words, logos and pictures | [Words, SVG files and pictures](docs/drawing.md) | [Marked crate](examples/marked_crate.matdesk) |
 | Read PNGs and pack data channels | [Raster inputs and outputs](docs/raster.md) | [Bitmap inputs](examples/bitmap.matdesk) |
 | Program pixel values and stamp sizes | [Scalar processors](docs/processors.md) | [Embossed dots](examples/processors.matdesk) |
