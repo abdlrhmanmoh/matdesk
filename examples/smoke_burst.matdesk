@@ -1,0 +1,13 @@
+# Puff of smoke that grows, rolls over and thins out as age goes from 0 to 1. A sprite; brown colors make it dust, white ones steam.
+matdesk 1
+graph SmokeBurst(
+  age: number 0..1 = .4 "Moment of its life; one export per frame",
+  seed: int 0..100000 = 400 "Shape of the puff",
+  roll: number 0..1 = .25 "How far the folds turn over",
+  dense: number 0..3 = 1 "Thickness of the smoke",
+  light: color = srgb(244,240,232) "Smoke in the light",
+  dark: color = srgb(74,78,92) "Smoke in its own shadow"
+)
+puff = @SmokePuff(age=$age,seed=$seed,roll=$roll,dense=$dense,light=light,dark=dark)
+out base_color = puff.base_color
+out opacity = puff.opacity

@@ -1,7 +1,7 @@
 //! What the server keeps between two calls: the last session with the results of its steps,
 //! and an export that nobody waited for. Neither is a state of its own. Every call reads its
 //! files again, and a result counts only for a step whose content and inputs are the same.
-use super::{CHECK_SIZE, MATERIALS, PARTS};
+use super::{CHECK_SIZE, PARTS, ready};
 use crate::Result;
 use matdesk::Session;
 use std::{
@@ -153,7 +153,7 @@ pub(super) fn show_ready(
     let dir = std::env::temp_dir().join(format!("matdesk-{}-{count}", std::process::id()));
     fs::create_dir(&dir)?;
     let loaded = (|| -> Result<()> {
-        for (name, source) in MATERIALS {
+        for (name, source) in ready() {
             fs::write(dir.join(format!("{name}.matdesk")), source)?;
         }
         for (name, bytes) in PARTS {
@@ -165,7 +165,7 @@ pub(super) fn show_ready(
         Ok(())
     })();
     // Only the copies made above.
-    for (name, _) in MATERIALS {
+    for (name, _) in ready() {
         let _ = fs::remove_file(dir.join(format!("{name}.matdesk")));
     }
     for (name, _) in PARTS {

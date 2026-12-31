@@ -63,6 +63,7 @@ out metallic = 0
 - **Sampling.** Steps that move, bend or stamp a picture take `resample=`. The default bilinear suits heights, noise and color. Use `nearest` for IDs, regions and hard masks, above all before `edge_detect` or `flood_fill`: it keeps edges sharp and invents no values in between. Use `area` for stamps drawn small.
 - **Engines.** Programs differ in packed channels, file names and the direction of the normal map. The `target` of export_maps sets them: blender, gltf, godot, unreal, unity or specgloss. For any other program use `normals`, `glossiness` and `pack`.
 - **A model with UVs.** Put a `.glb`, `.gltf` or `.obj` file into the folder. look on it shows the model, its UV layout, its size, the names of its slots and objects, and what is wrong with the UVs. A graph that opens it with `m = model("crate.glb")` makes maps for that layout; the section on models below has a full example.
+- **Sprites.** A graph with only `out base_color` and `out opacity` is one picture with alpha: a spell, smoke, an icon, a frame. look shows it on a checkerboard, on black and on white, export_maps saves one PNG, and nothing has to repeat. Color under the soft edge counts, so let it go on beyond the mask instead of fading it to black. Light needs color divided by its strongest channel c and `power(c,.4545)` as opacity. Sizes are shares of the picture; for lines on the pixel grid pass the saved width and height as parameters, as `@UiFrame` does. A frame of an animation is one export with another value in `set`.
 - **Limits.** Values are clamped to 0..1 when written. Keep height inside that range or flat patches appear.
 - **Fine detail** separates a real surface from a drawn one. Color and roughness vary there at 2 to 8 pixels, as `fractal(5,220,octaves=3,roughness=.8)-.5` does with a small weight, and the height is broadly uneven. Colors within one real material differ less than one expects.
 
@@ -73,6 +74,12 @@ Complete materials. find_nodes gives the whole text for a name, look shows one b
 {MATERIALS}
 
 The list goes by subject, the best of each subject first: `brick_wall` is the reference brick and `terracotta_floor` the reference clay floor. The wide ones (mossy_wall, rainy_road, snowy_street, rainy_street, dusty_floor, rusty_roof, steel_plate, oak_boards) are for large surfaces, their closer partners for a small prop. write_graph adds the model, drawing or helper graph that a ready material reads.
+
+Finished sprites, for the few times that no material is asked for:
+
+{SPRITES}
+
+They are thin; `@MagicCircle`, `@SmokePuff` and `@UiFrame` do the work and have more settings.
 
 **Materials inside materials.** Those saved in the folder can be imported, with all their outputs. Parameters pass through as deep as you nest:
 

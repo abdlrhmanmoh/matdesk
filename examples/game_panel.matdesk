@@ -1,0 +1,20 @@
+# Panel with a metal border for menus and dialogs, sharp at the size it is saved at. A sprite; save it at 160 by 160 to stretch it with corners of 64 pixels.
+matdesk 1
+graph GamePanel(
+  w: number 16..8192 = 640 "Width in pixels, the same as the saved size",
+  h: number 16..8192 = 360 "Height in pixels, the same as the saved height",
+  ornament: number 0..1 = 1 "Corner stars; 0 for buttons, with margin 5, notch 6, line 2, gap 2 and glow_width 8",
+  margin: number 0..64 = 14 "Room for the shadow",
+  notch: number 1..40 = 18 "Round cut in the corners",
+  line: number 1..12 = 4 "Width of the border",
+  gap: number 0..20 = 4 "Between the border and the hairline",
+  glow_width: number 1..400 = 40 "How far the light inside the border reaches",
+  metal: color = srgb(222,172,92) "Border",
+  panel: color = srgb(18,26,40) "Panel",
+  lit: color = srgb(46,82,110) "Light inside the border"
+)
+# Only the proportions count for a sprite
+surface(width=$w,height=$h,depth=1)
+frame = @UiFrame(w=$w,h=$h,ornament=$ornament,margin=$margin,notch=$notch,line=$line,gap=$gap,glow_width=$glow_width,metal=metal,panel=panel,lit=lit)
+out base_color = frame.base_color
+out opacity = frame.opacity

@@ -1,5 +1,5 @@
 //! Which files an export writes: the maps as they are, or what one engine reads.
-use super::{Depths, Format, Image, Material, OPTIONAL_MAPS, encode};
+use super::{Depths, Format, Image, Material, OPTIONAL_MAPS, Sprite, encode};
 use crate::{Pixels, Run, Session, inspect::MAPS, json, linear_to_srgb};
 
 /// Programs differ in file names, in what shares a picture, in which way green points in a
@@ -167,6 +167,10 @@ enum Content {
     Diffuse,
     Specular,
     Packed(Vec<Channel>),
+    /// Color with opacity in alpha, from a graph that may be no material.
+    Sprite {
+        premultiplied: bool,
+    },
 }
 
 /// One file of an export.
@@ -185,7 +189,8 @@ impl File {
             Content::Map("base_color" | "emissive")
             | Content::Cutout
             | Content::Diffuse
-            | Content::Specular => "srgb",
+            | Content::Specular
+            | Content::Sprite { .. } => "srgb",
             _ => "linear",
         }
     }
@@ -197,7 +202,9 @@ impl File {
     fn origin(&self) -> &str {
         match &self.content {
             Content::Map(name) => name,
-            Content::Cutout | Content::Diffuse | Content::Specular => "base_color",
+            Content::Cutout | Content::Diffuse | Content::Specular | Content::Sprite { .. } => {
+                "base_color"
+            }
             Content::NormalDown => "normal",
             Content::Glossiness => "roughness",
             Content::Packed(_) => "",
@@ -207,9 +214,11 @@ impl File {
     fn channels(&self) -> Vec<String> {
         match &self.content {
             Content::Packed(channels) => channels.iter().map(Channel::to_string).collect(),
-            Content::Cutout => ["base_color", "base_color", "base_color", "opacity"]
-                .map(String::from)
-                .into(),
+            Content::Cutout | Content::Sprite { .. } => {
+                ["base_color", "base_color", "base_color", "opacity"]
+                    .map(String::from)
+                    .into()
+            }
             _ => Vec::new(),
         }
     }
@@ -225,6 +234,12 @@ pub struct Request {
     pub glossiness: bool,
     /// Further pictures.
     pub packs: Vec<Pack>,
+}
+
+fn file_name(material: &str) -> String {
+    let plain = |c: char| c.is_ascii_alphanumeric() || c == '_';
+    let safe = material.chars().map(|c| if plain(c) { c } else { '_' });
+    safe.collect()
 }
 
 /// The files of one export in writing order, without the preview.
@@ -247,15 +262,7 @@ impl Layout {
                 target.name()
             ));
         }
-        let material: String = (material.chars())
-            .map(|c| {
-                if c.is_ascii_alphanumeric() || c == '_' {
-                    c
-                } else {
-                    '_'
-                }
-            })
-            .collect();
+        let material = file_name(material);
         let has = |map: &str| maps.contains(&map);
         let mut contents: Vec<(&str, Content)> = Vec::new();
         for &map in maps {
@@ -322,6 +329,18 @@ impl Layout {
             normals_down,
         })
     }
+    /// One picture with alpha, called like the graph.
+    pub fn sprite(name: &str, premultiplied: bool) -> Self {
+        Self {
+            files: vec![File {
+                role: "sprite".into(),
+                stem: file_name(name),
+                content: Content::Sprite { premultiplied },
+            }],
+            target: Target::Maps,
+            normals_down: false,
+        }
+    }
     /// Where the relief of the normal map turns its green: up as in OpenGL, or down.
     pub fn normals(&self) -> &'static str {
         if self.normals_down {
@@ -368,6 +387,10 @@ impl File {
         if let Content::Packed(channels) = &self.content {
             return self.pack(channels, run, dimensions, depth);
         }
+        if let Content::Sprite { premultiplied } = self.content {
+            let sprite = Sprite::new(run).map_err(|e| e.to_string())?;
+            return Ok((sprite.image(premultiplied, depth), Vec::new()));
+        }
         let Some(m) = material else {
             return Err(format!("{} needs a complete material", self.role));
         };
@@ -401,7 +424,7 @@ impl File {
                 });
                 encode(dimensions, 4, depth, samples)
             }
-            Content::Packed(_) => unreachable!("handled above"),
+            Content::Packed(_) | Content::Sprite { .. } => unreachable!("handled above"),
         };
         Ok((image, Vec::new()))
     }
@@ -452,6 +475,12 @@ impl File {
     }
     /// What the channels hold, for people: `R ao, G roughness, B metallic`.
     pub fn summary(&self) -> Option<String> {
+        if let Content::Sprite { premultiplied } = self.content {
+            return Some(match premultiplied {
+                true => "opacity in alpha, color premultiplied by it".into(),
+                false => "opacity in alpha, straight color".into(),
+            });
+        }
         let channels = self.channels();
         if channels.is_empty() || self.content == Content::Cutout {
             return (self.content == Content::Cutout).then(|| "opacity in alpha".into());

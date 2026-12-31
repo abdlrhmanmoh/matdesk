@@ -277,8 +277,14 @@ impl Session {
                     .map(|(name, image)| (name.into(), image)),
             );
         }
+        // One picture does not repeat, and a dot in it is no mistake.
+        let sprite = self.is_sprite();
+        if sprite {
+            warnings.retain(|w| w.kind != "sparse");
+        }
         warnings.extend(match has_maps {
             true => self.seams(&maps),
+            false if sprite => vec![],
             false => {
                 let outputs = self.definition().outputs();
                 self.seams(&outputs.iter().map(String::as_str).collect::<Vec<_>>())

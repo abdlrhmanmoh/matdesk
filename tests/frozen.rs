@@ -78,6 +78,9 @@ fn varied(entry: &Entry) -> String {
             if i.kind == "gray" || i.kind == "color" {
                 return format!("{}={}", i.name, socket(i.kind));
             }
+            if i.kind == "text" {
+                return format!("{}=\"R2\"", i.name);
+            }
             let default: f64 = default.parse().unwrap();
             let range = i.range.unwrap_or(matdesk::NumberRange::at_least(0.));
             let value = [
