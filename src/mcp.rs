@@ -1600,6 +1600,30 @@ const STYLIZED: &[(&str, &str)] = &[
         "stylized_grass",
         include_str!("../examples/stylized_grass.matdesk"),
     ),
+    (
+        "stylized_stone_blocks",
+        include_str!("../examples/stylized_stone_blocks.matdesk"),
+    ),
+    (
+        "stylized_roof_tiles",
+        include_str!("../examples/stylized_roof_tiles.matdesk"),
+    ),
+    (
+        "stylized_cobbles",
+        include_str!("../examples/stylized_cobbles.matdesk"),
+    ),
+    (
+        "stylized_plaster",
+        include_str!("../examples/stylized_plaster.matdesk"),
+    ),
+    (
+        "stylized_cliff",
+        include_str!("../examples/stylized_cliff.matdesk"),
+    ),
+    (
+        "stylized_dirt_path",
+        include_str!("../examples/stylized_dirt_path.matdesk"),
+    ),
 ];
 
 /// Finished sprites, for effects and interfaces. They are few and stay apart from the

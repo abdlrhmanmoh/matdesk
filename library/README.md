@@ -103,7 +103,7 @@ Single-output instances work like ordinary fields. To use an edited copy immedia
 | [Perforated](perforated.matdesk), [WireMesh](wire_mesh.matdesk) | `hole` or `gap`, `height` | Punched sheet with round holes or slots, and woven wire. The masks also serve as opacity. |
 | [TreadPlate](tread_plate.matdesk), [Corrugated](corrugated.matdesk) | `mask` or `lap` and `dent`, `height` | Raised lozenges, and wavy or folded (`square=1`) sheet. |
 
-Stylized, for materials that look painted. Made for the [stylized planks](../examples/stylized_planks.matdesk), [bricks](../examples/stylized_bricks.matdesk) and [grass](../examples/stylized_grass.matdesk).
+Stylized, for materials that look painted. Made for the [stylized planks](../examples/stylized_planks.matdesk), [bricks](../examples/stylized_bricks.matdesk), [grass](../examples/stylized_grass.matdesk), [stone blocks](../examples/stylized_stone_blocks.matdesk), [roof tiles](../examples/stylized_roof_tiles.matdesk), [cobbles](../examples/stylized_cobbles.matdesk), [plaster](../examples/stylized_plaster.matdesk), [cliff](../examples/stylized_cliff.matdesk) and [dirt path](../examples/stylized_dirt_path.matdesk). They share a range of colors and the side the light comes from.
 
 | Graph | Output | Artist controls |
 |---|---|---|

@@ -1,0 +1,50 @@
+# Stylized roof tiles, painted: broad rounded clay tiles in overlapping rows, coral to deep red, each lighter towards its tip with a drawn rim.
+matdesk 1
+graph StylizedRoofTiles(
+  seed: int = 5 "Which tiles",
+  columns: int 1..64 = 7 "Tiles per row",
+  rows: int 2..64 = 8 "Rows per tile, even",
+  round: number 0..1 = .8 "Lower edge: 0 straight, 1 half round",
+  uneven: number 0..1 = .85 "Difference in length and seat",
+  chips: number 0..1 = .25 "Tiles that are split",
+  light: number 0..1 = .65 "Painted light and shadow",
+  edge: number 0..1 = .7 "Painted rim on the lower edges",
+  patches: number 0..1 = .4 "Brush strokes on each tile",
+  variation: number 0..1 = .5 "Difference between tiles",
+  roughness: number 0..1 = .6 "Overall roughness",
+  clay_dark: color = srgb(136,54,58) "Clay, dark",
+  clay_mid: color = srgb(204,92,66) "Clay",
+  clay_light: color = srgb(240,142,88) "Clay, light",
+  odd_color: color = srgb(162,78,96) "The odd tile",
+  rim_color: color = srgb(255,190,130) "Drawn rim",
+  warm: color = srgb(255,222,160) "Hue of the painted light",
+  cool: color = srgb(92,70,126) "Hue of the painted shadow"
+)
+surface(width=2,height=2,depth=.05)
+s = @Shingles(seed=$seed,columns=$columns,rows=$rows,round=$round,joint=.05,uneven=$uneven,thickness=.7)
+t = random(s.id,1,$seed)
+# What shows through the gap between two tiles lies deep in the shade.
+on = smoothstep(s.edge,-.004,.014)*smoothstep(s.py,-.6,-.56)
+# A split up from the tip of a chosen few.
+bend = (sample(fractal(33,24,octaves=2),s.py*.09+t,random(s.id,8,$seed))-.5)*.3
+gape = max(.035*smoothstep(s.py,-.25-.1,.6),.0001)
+split = clamp(1.2-abs(s.px-(random(s.id,9,$seed)-.5)*.5-s.py*(t-.5)*.4-bend)/gape,0,1)*smoothstep(s.py,-.3,-.1)*smoothstep(random(s.id,10,$seed),1-$chips*.4,1.0001-$chips*.4)
+arch = 1-4*s.px*s.px
+hand = sample(fractal(9,9,octaves=2,roughness=.35),u()+random(s.id,11,$seed),v()+random(s.id,12,$seed))-.5
+# The tip is a rounded lip, wider on some tiles.
+lip = clamp(s.edge/(.07+random(s.id,2,$seed)*.06),0,1)
+strokes = @BrushStrokes(id=s.id,seed=$seed,count=900,size=.13,thin=.35,degrees=90,spread=22,dry=.6)
+out height = s.height*.72+(arch*.17+hand*.07+(strokes.tone-.5)*.02)*on-(1-sqrt(lip*(2-lip)))*.12*on-split*.2*on+.04 | clamp(0,1)
+out normal = normal(height,$surface.scale,filter=sobel)
+out ao = occlusion(height,.02,$surface.scale)
+paint = @PaintedLight(height=height,seed=$seed,depth=$surface.scale,reach=.003,rim_width=.004,breaks=9,shade_width=.03)
+# From the shade of the row above down to the sunny tip.
+fall = smoothstep(s.py+hand*.3,-.55,.5)
+shade = .1+fall*.62*(.5+$light*.75)+(t-.5)*.7*$variation+(strokes.tone-.5)*.7*$patches
+clay = blend(gradient_stops(clamp(shade,0,1),0,clay_dark,.5,clay_mid,1,clay_light),odd_color,smoothstep(random(s.id,6,$seed),.85,.86)*$variation*(1-fall*.4))
+drawn = smoothstep(s.edge,.012,.03)*(1-smoothstep(s.edge+hand*.09,.05,.085))*smoothstep(s.py,-.05,.25)*(.35+.65*smoothstep(hand,-.16,.05))
+rimmed = blend(blend(clay,clay_dark,split*.8),rim_color,drawn*$edge*.75)
+painted = @PaintedColor(color=blend(clay_dark,rimmed,on),light=paint.light,rim=paint.rim*.3,shade=paint.shade,strength=$light,edge=$edge,hollow=.6,warm=warm,cool=cool)
+out base_color = painted
+out roughness = blend(.85,$roughness+(strokes.tone-.5)*.14-drawn*.1,on) | clamp(0,1)
+out metallic = 0

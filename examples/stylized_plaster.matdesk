@@ -1,0 +1,52 @@
+# Stylized plaster wall, painted: cream plaster in broad trowel strokes, broken away in places down to the brick, with a thick pale rim and a few cracks. Needs stylized_bricks.matdesk beside it; import another wall to show that instead.
+matdesk 1
+graph StylizedPlaster(
+  seed: int = 4 "Where plaster is gone",
+  broken: number 0..1 = .26 "How much of it is gone",
+  cracks: number 0..1 = .5 "Cracks that start at the holes",
+  light: number 0..1 = .6 "Painted light and shadow",
+  edge: number 0..1 = .6 "Painted highlight on the edges",
+  strokes: number 0..1 = .5 "Trowel strokes in the color",
+  roughness: number 0..1 = .78 "Overall roughness",
+  plaster_dark: color = srgb(214,170,132) "Plaster, in the shade",
+  plaster_mid: color = srgb(238,206,160) "Plaster",
+  plaster_light: color = srgb(252,232,192) "Plaster, light",
+  under_color: color = srgb(204,164,134) "Rough coat below",
+  warm: color = srgb(255,222,160) "Hue of the painted light",
+  cool: color = srgb(92,70,126) "Hue of the painted shadow"
+)
+import "stylized_bricks.matdesk"
+surface(width=4,height=4,depth=.06)
+w = @StylizedBricks()
+wall_h = tile(w.height,2,2)
+wall_c = tile(w.base_color,2,2)
+wall_r = tile(w.roughness,2,2)
+area = equalize(fractal($seed,7,octaves=2,roughness=.3))
+# Chunks break off in flat angular pieces, not along a cloud.
+chunk = warp(voronoi(8,26,output=shade),fractal(9,20,octaves=2)-.5,fractal(10,20,octaves=2)-.5,.012)
+gone = area+(chunk-.5)*.13+(fractal(11,40,octaves=2)-.5)*.05
+top = smoothstep(1-gone,$broken*.55,$broken*.55+.012)
+base = smoothstep(1-gone,$broken*.55-.05,$broken*.55-.035)
+broad = @BrushStrokes(seed=$seed,count=420,size=.24,thin=.38,degrees=-24,spread=70,dry=.5)
+fine = @BrushStrokes(seed=31,count=1500,size=.1,thin=.3,degrees=20,spread=90,dry=.7)
+tone = broad.tone*.65+fine.tone*.35
+wobble = fractal(12,14,octaves=3,roughness=.45)-.5
+lines = line_distance(warp(voronoi(13,5,output=border),fractal(14,18,octaves=3)-.5,fractal(15,18,octaves=3)-.5,.03),.02)
+reach = smoothstep(area,.8-$broken*.3-$cracks*.3,1-$broken*.3)*$cracks*2
+crack = clamp(1-lines/max(.0028*reach,.00001),0,1)*smoothstep(reach,.1,.3)*top
+swell = fractal(16,5,octaves=2)-.5
+out height = blend(blend(wall_h*.5,.52+fine.tone*.05+wobble*.06,base),.74+swell*.1+(blur(broad.tone,.004)-.5)*.05-crack*.16,top) | clamp(0,1)
+out normal = normal(height,$surface.scale,filter=sobel)
+out ao = occlusion(height,.014,$surface.scale)
+paint = @PaintedLight(height=height,seed=$seed,depth=$surface.scale,reach=.0018,rim_width=.003,breaks=14,shade_width=.014)
+shade = .52+(tone-.5)*1.1*$strokes+swell*.5
+skin = blend(gradient_stops(clamp(shade,0,1),.05,plaster_dark,.5,plaster_mid,.95,plaster_light),plaster_dark,crack*.8)
+coat = color_adjust(under_color,lightness=(fine.tone-.5)*.1)
+layers = blend(coat,skin,top)
+painted = @PaintedColor(color=layers,light=paint.light,rim=paint.rim,shade=paint.shade,strength=$light,edge=$edge,hollow=.5,warm=warm,cool=cool)
+# The wall below brings its own light; the plaster throws a shadow on it from above left.
+cast = smoothstep(blur(translate(base,.0035,.0065),.002),.3,.8)*(1-base)
+dim = blend(wall_c,blend_mode(wall_c,cool,1,multiply),cast*$light)
+out base_color = blend(dim,painted,base)
+out roughness = blend(wall_r,blend(.9,$roughness+(tone-.5)*.14,top),base) | clamp(0,1)
+out metallic = 0
