@@ -75,7 +75,7 @@ pub fn publish(path: &str, opts: &Options, write: impl FnOnce(&Path) -> Result<(
         if let Some(reference) = &opts.compare {
             pair(&tmp, Path::new(reference), opts.crop)?;
         }
-        fs::rename(&tmp, path)?;
+        matdesk::replace(&tmp, path)?;
         Ok(())
     })();
     if result.is_err() {

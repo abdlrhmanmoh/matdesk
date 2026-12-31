@@ -1,0 +1,45 @@
+تجربة Matdesk على ويندوز
+========================
+
+Matdesk برنامج مجاني ومفتوح المصدر بيعمل خامات (materials) للـ 3D.
+محتاجين نتأكد إنه شغال على ويندوز حقيقي. مش هتسطّب حاجة، ومفيش حاجة بتتبعت من جهازك.
+البرنامج بيكتب جوه الـ folder ده بس.
+
+1. فك الـ zip كله الأول: كليك يمين عليه، وبعدين Extract All.
+2. افتح الـ folder الجديد، ودوس double-click على matdesk-check.exe
+3. ممكن ويندوز يطلعلك شاشة زرقا مكتوب فيها "Windows protected your PC".
+   ده بيحصل لأن البرنامج من غير توقيع رقمي (unsigned)، يعني ويندوز مايعرفش مين عمله.
+   لو واثق في اللي بعتهولك: دوس More info، وبعدين Run anyway.
+   لو مش مرتاح، اقفلها وقوله، وده برضه رد مفيد.
+4. هتفتح شاشة سودا وتكتب سطور OK لمدة كام دقيقة. سيبها لحد ما تخلص.
+5. في الآخر بتسألك سؤالين. اكتب y لو أيوه أو n لو لأ، ودوس Enter.
+6. ابعت الملفين دول من نفس الـ folder:
+   matdesk-result.txt
+   matdesk-picture.png
+
+الملف النصي مفيهوش اسمك ولا اسم جهازك ولا أماكن ملفاتك. فيه نسخة ويندوز ونوع المعالج والوقت.
+بعدها امسح الـ folder كله، ومش هيفضل حاجة.
+
+
+Trying Matdesk on Windows
+=========================
+
+Matdesk is a free, open source program that makes materials for 3D.
+We need to know that it works on a real Windows computer. Nothing is installed,
+nothing is sent, and it writes only in this folder.
+
+1. Unpack the whole zip first: right click it, then Extract All.
+2. Open the new folder and double click matdesk-check.exe
+3. Windows may show a blue window, "Windows protected your PC". That is because
+   the program is not signed, so Windows does not know who made it.
+   If you trust the person who sent it: More info, then Run anyway.
+   If you would rather not, close it and tell them. That helps as well.
+4. A black window opens and writes OK lines for a few minutes. Let it finish.
+5. It asks two questions at the end. Type y or n and press Enter.
+6. Send back these two files from the same folder:
+   matdesk-result.txt
+   matdesk-picture.png
+
+The text file has no name, computer name or folder in it. It has the version of
+Windows, the kind of processor and times. Delete the folder afterwards and
+nothing is left.

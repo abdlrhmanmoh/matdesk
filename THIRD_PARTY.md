@@ -17,3 +17,7 @@ The words in [arabic_sign.matdesk](examples/agent/arabic_sign.matdesk) are outli
 The CLI (src/main.rs) and `image` (src/picture.rs) use the image-rs Developers' [png 0.18.1](https://crates.io/crates/png/0.18.1) unmodified. No upstream kernels or example assets were copied. See [MIT notices and package links](docs/png-notices.md) for all active third-party packages; retain them with distributions.
 
 Checked Cargo.lock, cargo metadata, packaged licenses and cargo tree -e features. The default build uses flate2's Rust backend with miniz_oxide, not native zlib. All active dependencies offer MIT; simd-adler32 is MIT only, the others also offer Apache-2.0 (adler2 additionally 0BSD, miniz_oxide additionally Zlib). Optional lock entries zlib-rs (Zlib), sirocco and adler32furious (MIT OR Apache-2.0) are not in the active tree.
+
+## Math on Windows
+
+Only the Windows program contains this. It uses [libm 0.2.16](https://crates.io/crates/libm/0.2.16) (The Rust Project Developers and the authors of musl, MIT) unmodified, and `src/mathlib.rs` ports ten functions and their tables from [musl 1.2.4](https://git.musl-libc.org/cgit/musl/tree/src/math?h=v1.2.4) (Arm Limited, MIT) and the cube root (Sun Microsystems, by way of FreeBSD and musl). Changes: translated to Rust, without exception flags, other rounding modes and fused operations. [Notices](docs/libm-notices.md); retain them with the Windows distribution.

@@ -210,7 +210,7 @@ impl Error {
             }
             Self::File { path, cause } => {
                 // Walk inward so an imported file wins over the document that loaded it.
-                report.file = Some(path.display().to_string());
+                report.file = Some(crate::shown(path));
                 cause.fill_report(report);
             }
             Self::Syntax { line, .. } | Self::UnsupportedVersion { line, .. }
@@ -262,7 +262,7 @@ impl std::fmt::Display for Error {
             ),
             Self::WorkerPanic => f.write_str("worker thread panicked"),
             Self::Node(e) => e.fmt(f),
-            Self::File { path, cause } => write!(f, "{}: {cause}", path.display()),
+            Self::File { path, cause } => write!(f, "{}: {cause}", crate::shown(path)),
             _ => write!(f, "{self:?}"),
         }
     }

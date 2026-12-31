@@ -17,6 +17,7 @@ mod drag;
 mod error;
 pub mod export;
 mod field;
+mod files;
 mod gradient;
 mod graph;
 pub mod inspect;
@@ -25,6 +26,8 @@ mod json;
 mod label;
 mod lang;
 mod material;
+#[cfg(all(windows, target_env = "gnu"))]
+mod mathlib;
 mod measure;
 mod minify;
 mod model;
@@ -63,6 +66,7 @@ pub use catalog::{ArgInfo, ArgKind, NodeInfo, catalog, describe_node};
 pub use constraints::NumberRange;
 pub use error::{Error, ErrorReport, NodeError};
 pub use field::{Field, Filter as BitmapFilter, Noise, Pixels};
+pub use files::{refused, repeated, replace, shown};
 pub use graph::{
     Along, BevelProfile, BevelSide, BinaryOp, Extend, Extremum, Falloff, Graph, LayoutChange, Node,
     Run, Smear, StampBlend, StampFilter, StampOrder, StampTest, StampValue, UnaryOp,

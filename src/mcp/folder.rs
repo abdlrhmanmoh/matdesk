@@ -18,24 +18,29 @@ pub const EXPORTS: &str = "exports";
 
 /// Plain names separated by slashes: no way up, no hidden files.
 fn names(path: &str) -> Result<Vec<&str>> {
+    let wrong = |why| format!("path {path:?}: {why}").into();
+    if path.contains('\\') {
+        return Err(wrong("put / between folders, not \\"));
+    }
     let parts: Option<Vec<_>> = Path::new(path)
         .components()
         .map(|c| match c {
             Component::Normal(name) => name
                 .to_str()
-                .filter(|s| !s.starts_with('.') && !s.contains(['\\', ':']))
+                .filter(|s| !s.starts_with('.') && !s.contains(':'))
                 .filter(|s| !s.chars().any(char::is_control)),
             _ => None,
         })
         .collect();
-    parts
+    let parts = parts
         .filter(|p| !p.is_empty() && !path.ends_with('/'))
         .ok_or_else(|| {
-            format!(
-                "path {path:?}: use a plain relative path inside the folder, such as stone.matdesk"
-            )
-            .into()
-        })
+            wrong("use a plain relative path inside the folder, such as stone.matdesk")
+        })?;
+    match parts.iter().find_map(|name| matdesk::refused(name)) {
+        Some(why) => Err(wrong(why)),
+        None => Ok(parts),
+    }
 }
 fn graph(path: &str) -> Result<Vec<&str>> {
     let parts = names(path)?;
@@ -50,9 +55,9 @@ impl Folder {
     pub fn new(path: &Path) -> Result<Self> {
         let root = path
             .canonicalize()
-            .map_err(|e| format!("folder {}: {e}", path.display()))?;
+            .map_err(|e| format!("folder {}: {e}", matdesk::shown(path)))?;
         if !root.is_dir() {
-            return Err(format!("folder {}: not a directory", path.display()).into());
+            return Err(format!("folder {}: not a directory", matdesk::shown(path)).into());
         }
         Ok(Self { root })
     }
@@ -74,7 +79,10 @@ impl Folder {
         if fs::metadata(&file)?.len() > LARGEST {
             return Err(format!("{path} is larger than 1 MiB").into());
         }
-        Ok(fs::read_to_string(file)?)
+        // As the agent writes it, so that its edits find their place in a file from an editor
+        // on Windows.
+        let text = fs::read_to_string(file)?.replace("\r\n", "\n");
+        Ok(text.trim_start_matches('\u{feff}').into())
     }
     pub fn exists(&self, path: &str) -> Result<bool> {
         Ok(self
@@ -122,7 +130,7 @@ impl Folder {
         let tmp = dir.join(format!(".{name}.{}.tmp", std::process::id()));
         let result = (|| {
             fs::File::create_new(&tmp)?.write_all(source.as_bytes())?;
-            fs::rename(&tmp, &target)
+            matdesk::replace(&tmp, &target)
         })();
         if result.is_err() {
             let _ = fs::remove_file(tmp);

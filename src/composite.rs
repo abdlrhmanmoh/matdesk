@@ -1,5 +1,6 @@
 //! File-local graph definitions lowered to ordinary session nodes, not runtime kernels.
 use crate::asset::{self, Asset, AssetKind, Files, Quotes};
+use crate::files::{rooted, shown};
 use crate::graph::{Origin, Stage};
 use crate::surface::{Declaration, Surface};
 use crate::{Error, Kind, Node, Parameter, ParameterKind, json, lang, lang::Batch, parameter};
@@ -92,7 +93,7 @@ struct Loader<'a> {
 impl Loader<'_> {
     fn file(&mut self, path: &Path) -> Result<Arc<Definition>, Error> {
         (self.observe)(path);
-        let io = |e| err(format!("{}: {e}", path.display()));
+        let io = |e| err(format!("{}: {e}", shown(path)));
         let draft = self.draft.as_ref().filter(|(key, _)| key == path);
         let key = match (&self.root, draft) {
             (_, Some((key, _))) => key.clone(),
@@ -104,7 +105,7 @@ impl Loader<'_> {
                 .filter(|key| key.starts_with(root) && key.is_file())
                 .ok_or_else(|| {
                     let name = path.strip_prefix(root).unwrap_or(path);
-                    err(format!("{}: no such graph in the folder", name.display()))
+                    err(format!("{}: no such graph in the folder", shown(name)))
                 })?,
         };
         if let Some(def) = self.loaded.get(&key) {
@@ -114,7 +115,7 @@ impl Loader<'_> {
             return Err(err(format!(
                 "recursive import cycle: {:?} -> {}",
                 self.active,
-                key.display()
+                shown(&key)
             )));
         }
         if self.active.len() >= 32 {
@@ -138,7 +139,7 @@ impl Loader<'_> {
     }
     /// A picture, drawing or font next to a graph, under the same limits as an import.
     fn asset(&mut self, dir: &Path, name: &str, kind: AssetKind) -> Result<Asset, String> {
-        if Path::new(name).is_absolute() || name.contains(':') {
+        if rooted(Path::new(name)) || name.contains(':') {
             return Err(
                 "copy the file into its folder and use a path relative to the graph".into(),
             );
@@ -192,6 +193,8 @@ fn statements(source: &str) -> Vec<(usize, String)> {
     let mut current = String::new();
     let mut start = 1;
     let mut depth = 0usize;
+    // Editors on Windows may mark a text as UTF-8 at its start.
+    let source = source.strip_prefix('\u{feff}').unwrap_or(source);
     for (i, line) in source.lines().enumerate() {
         let mut quotes = Quotes::default();
         for c in line.chars() {
@@ -258,7 +261,7 @@ impl Definition {
             (Some(text), Some(dir), Some(name)) => {
                 let dir = dir
                     .canonicalize()
-                    .map_err(|e| err(format!("{}: {e}", dir.display())))?;
+                    .map_err(|e| err(format!("{}: {e}", shown(dir))))?;
                 if !dir.starts_with(root) {
                     return Err(err("expected a file inside the folder"));
                 }
@@ -474,12 +477,12 @@ impl Definition {
                     .and_then(|s| s.strip_suffix('"'))
                     .ok_or_else(|| err("expected import \"file.matdesk\""))?,
             );
-            if path.is_absolute() || path.extension().is_none_or(|x| x != "matdesk") {
+            if rooted(path) || path.extension().is_none_or(|x| x != "matdesk") {
                 return Err(err("expected relative .matdesk import"));
             }
             let child = loader.file(&dir.join(path))?;
             if child.name.is_empty() {
-                return Err(err(format!("missing graph header in {}", path.display())));
+                return Err(err(format!("missing graph header in {}", shown(path))));
             }
             let name = child.name.clone();
             if def.imports.insert(name.clone(), child).is_some() {

@@ -386,7 +386,7 @@ impl Server {
         text
     }
     fn relative(&self, text: &str) -> String {
-        let root = self.folder.root().display().to_string();
+        let root = matdesk::shown(self.folder.root());
         text.replace(&format!("{root}/"), "")
             .replace(&root, "the folder")
     }
@@ -761,6 +761,7 @@ impl Server {
             Some(model) => model.sets().iter().map(|set| set.folder()).collect(),
             None => vec![String::new()],
         };
+        crate::one_folder_each(&sets)?;
         let (mut dir, mut name) = (PathBuf::new(), String::new());
         let mut notes = String::new();
         let mut files: Vec<(String, u32)> = vec![];
@@ -877,7 +878,7 @@ impl Server {
             .collect();
         let mut text = format!(
             "Exported {width}x{height} to {name}\nFull path: {}\n{}, source.matdesk{}\n",
-            dir.display(),
+            matdesk::shown(&dir),
             list.join(", "),
             if maps.is_empty() {
                 ""
