@@ -164,14 +164,6 @@ pub enum PileShow {
     Kind,
 }
 
-/// The size at which piles come to rest: that of the usual export, in the proportions of
-/// the tile.
-pub(crate) fn still_size(dims: [u32; 2]) -> [u32; 2] {
-    const LONGEST: u64 = 2048;
-    let most = u64::from(dims[0].max(dims[1]));
-    dims.map(|n| ((u64::from(n) * LONGEST + most / 2) / most).max(1) as u32)
-}
-
 fn below<'a>(run: &'a Run, onto: &str) -> pile::Onto<'a> {
     match run.get(onto) {
         Some(ground) => pile::Onto::Ground(ground),

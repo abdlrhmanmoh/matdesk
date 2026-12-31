@@ -1,8 +1,9 @@
 //! Model Context Protocol server over stdio, for one folder. Graph files are the only
-//! state: every call reads them again, so the person can edit them at any time.
+//! state: every call reads them again, so the person can edit them at any time. Results of
+//! steps that are still the same are kept, see `kept`.
 use crate::{Options, PictureJob, Result, encode, iteration::Image as Picture, save_all, write};
 use matdesk::{
-    Depth, ErrorReport, Light, NumberRange, Session, discovery,
+    Depth, ErrorReport, Light, NumberRange, discovery,
     export::{self, Depths, Format, Image, Layout, Pack, Request, Target},
     inspect::{MAPS, Relief},
 };
@@ -20,11 +21,13 @@ use std::{
 mod figures;
 mod folder;
 mod json;
+mod kept;
 mod model;
 mod shot;
 mod variants;
 use folder::Folder;
 use json::{Value, object};
+use kept::{Held, Kept};
 use shot::Shot;
 
 /// The revision without a handshake. Every request names its version.
@@ -75,6 +78,7 @@ pub fn serve(folder: &Path, opts: &Options) -> Result<()> {
     let mut server = Server {
         folder: Folder::new(folder)?,
         handshake: false,
+        kept: Kept::default(),
     };
     // Requests without an answer yet, and whether the client gave up on them.
     static OPEN: Mutex<BTreeMap<String, bool>> = Mutex::new(BTreeMap::new());
@@ -119,6 +123,7 @@ pub fn serve(folder: &Path, opts: &Options) -> Result<()> {
             server.answer(message)
         };
         let answer = answer.filter(|_| !gone(&id));
+        server.kept.settle(answer.is_some());
         if let Some(id) = &id {
             open().remove(id);
         }
@@ -177,6 +182,7 @@ struct Server {
     folder: Folder,
     /// The client opened with `initialize`.
     handshake: bool,
+    kept: Kept,
 }
 
 impl Server {
@@ -282,7 +288,8 @@ impl Server {
                     Some(arguments @ Value::Object(_)) => arguments,
                     Some(_) => return Err(invalid("arguments must be an object")),
                 };
-                self.call(name, arguments)
+                let token = meta.and_then(|m| m.get("progressToken"));
+                kept::with_signs(token, || self.call(name, arguments))
             }
             _ => return Err(Fault(-32601, format!("Method not found: {method}"), None)),
         };
@@ -325,10 +332,11 @@ impl Server {
         };
         let result = catch_unwind(AssertUnwindSafe(run))
             .unwrap_or_else(|_| Err("internal error; the graph files are unchanged".into()));
-        let (answer, failed) = match result {
+        let (mut answer, failed) = match result {
             Ok(answer) => (answer, false),
             Err(error) => (self.explain(error, None).into(), true),
         };
+        self.kept.remind(&mut answer.text);
         let mut content = vec![object([
             ("type", "text".into()),
             ("text", answer.text.into()),
@@ -391,15 +399,17 @@ impl Server {
             .replace(&root, "the folder")
     }
 
-    fn load(&self, path: &str, set: &[(String, String)]) -> Result<Session> {
+    fn load(&self, path: &str, set: &[(String, String)]) -> Result<Held<'_>> {
         Ok(self.load_files(path, set)?.0)
     }
     /// The graph and every file that it reads.
-    fn load_files(&self, path: &str, set: &[(String, String)]) -> Result<(Session, Vec<PathBuf>)> {
+    fn load_files(
+        &self,
+        path: &str,
+        set: &[(String, String)],
+    ) -> Result<(Held<'_>, Vec<PathBuf>)> {
         let source = self.folder.read(path)?;
-        let mut session = Session::default();
-        // One picture has no later run to serve.
-        session.set_cache_budget(0);
+        let mut session = self.kept.session();
         let files = session
             .load_within(self.folder.root(), path, None, set)
             .map_err(|e| self.explain(e.into(), Some(&source)))?;
@@ -431,8 +441,7 @@ impl Server {
                 .unwrap_or_default(),
             false => vec![],
         };
-        let mut session = Session::default();
-        session.set_cache_budget(0);
+        let mut session = self.kept.session();
         session
             .load_within(self.folder.root(), path, Some(&text), &[])
             .map_err(|e| format!("Not saved. {}", self.explain(e.into(), Some(&text))))?;
@@ -500,7 +509,9 @@ impl Server {
         }
         let mut session = match self.folder.file(path) {
             Err(_) if MATERIALS.iter().any(|(m, _)| *m == library(path)) => {
-                show_ready(library(path), &args.set()?)?
+                let mut session = self.kept.session();
+                kept::show_ready(&mut session, &MATERIALS, library(path), &args.set()?)?;
+                session
             }
             _ => self.load(path, &args.set()?)?,
         };
@@ -561,9 +572,8 @@ impl Server {
             }
             false => None,
         };
-        let started = std::time::Instant::now();
         let steps = session.steps(CHECK_SIZE, CHECK_SIZE)?;
-        let affordable = affordable(started.elapsed());
+        let affordable = self.kept.affordable(&session);
         // Zooming renders the whole tile finer and cuts out the part.
         let wanted = ((f64::from(size) * zoom).round() as u32).min(4096);
         let fine = wanted.min(affordable.max(size));
@@ -766,7 +776,8 @@ impl Server {
         let mut notes = String::new();
         let mut files: Vec<(String, u32)> = vec![];
         let mut manifests = vec![];
-        let result = (|| -> Result<()> {
+        // Large maps would push out what the next look needs, and nobody asks for them twice.
+        let result = session.aside(|session| -> Result<()> {
             session.each_set(|session, set| -> Result<()> {
                 let manifest = session.manifest(width, height, &depths, &layout);
                 let run = session.evaluate_outputs(&targets, width, height)?;
@@ -830,7 +841,7 @@ impl Server {
             if model.is_some() && !maps.is_empty() {
                 let front = matdesk::Light::Front;
                 let (_, image, _) =
-                    model::dressed(&mut session, None, front, 1280, width.max(height))?;
+                    model::dressed(session, None, front, 1280, width.max(height))?;
                 files.push(("preview.png".into(), 8));
                 write(&dir.join("preview.png"), image)?;
             }
@@ -852,7 +863,7 @@ impl Server {
                 }
             }
             Ok(())
-        })();
+        });
         if let Err(e) = result {
             if name.is_empty() {
                 return Err(e);
@@ -917,6 +928,7 @@ impl Server {
         for warning in &steps.warnings {
             text += &format!("warning: {warning}\n");
         }
+        self.kept.exported.replace(Some(text.clone()));
         Ok(text.into())
     }
 }
@@ -934,42 +946,10 @@ fn where_to(model: &matdesk::Model) -> String {
     lines.collect()
 }
 
-/// The largest square render that stays well inside the minute that clients wait for an
-/// answer, judged by how long the small check took.
-fn affordable(check: std::time::Duration) -> u32 {
-    const PATIENCE: f64 = 35.;
-    let scale = (PATIENCE / check.as_secs_f64().max(1e-3)).sqrt();
-    (f64::from(CHECK_SIZE) * scale).min(8192.) as u32
-}
-
 /// A ready material by the name that find_nodes gives, with or without its ending.
 fn library(path: &str) -> &str {
     path.strip_suffix(".matdesk").unwrap_or(path)
 }
-/// Load a ready material that is not in the folder, with the others it is built from.
-fn show_ready(name: &str, set: &[(String, String)]) -> Result<Session> {
-    static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-    let count = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    let dir = std::env::temp_dir().join(format!("matdesk-{}-{count}", std::process::id()));
-    fs::create_dir(&dir)?;
-    let loaded = (|| -> Result<Session> {
-        for (name, source) in MATERIALS {
-            fs::write(dir.join(format!("{name}.matdesk")), source)?;
-        }
-        let mut session = Session::default();
-        session.set_cache_budget(0);
-        let file = format!("{name}.matdesk");
-        session.load_within(&dir, file, None, set)?;
-        Ok(session)
-    })();
-    // Only the copies made above.
-    for (name, _) in MATERIALS {
-        let _ = fs::remove_file(dir.join(format!("{name}.matdesk")));
-    }
-    let _ = fs::remove_dir(&dir);
-    loaded
-}
-
 /// Required maps that the graph does not have yet.
 fn missing(steps: &matdesk::Steps) -> String {
     let lacks = |map: &&str| !steps.steps.iter().any(|s| s.name == **map);

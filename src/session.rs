@@ -39,6 +39,15 @@ impl Session {
     pub fn set_cache_budget(&mut self, bytes: usize) {
         self.cache.set_budget(bytes);
     }
+    /// Do something large without keeping its results, and without losing those kept.
+    pub fn aside<T>(&mut self, work: impl FnOnce(&mut Self) -> T) -> T {
+        let mut none = Cache::default();
+        none.set_budget(0);
+        let kept = std::mem::replace(&mut self.cache, none);
+        let result = work(self);
+        self.cache = kept;
+        result
+    }
     /// How long the steps that were made at a size took when they were, together. Kept
     /// results count as if they were made now; without a cache it is zero.
     pub fn cost(&self, width: u32, height: u32) -> std::time::Duration {

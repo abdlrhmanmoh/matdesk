@@ -41,9 +41,16 @@ pub(super) fn dressed(
     size: u32,
     most: u32,
 ) -> Result<(matdesk::Dressed, Image, u32)> {
+    // Turning the model is quick when it needs no other maps than the four sides do. It gets
+    // finer ones only where those are quick to make; zooming in is what asks for detail.
+    let round = texels(size / 2, 1.);
     let maps = match shot {
-        Some(shot) => texels(size, f64::from(shot.zoom)),
-        None => texels(size / 2, 1.),
+        Some(shot) if shot.zoom > 1. => texels(size, f64::from(shot.zoom)),
+        Some(_) => match texels(size, 1.).min(most / 2) {
+            fine if fine > round + round / 4 => fine,
+            _ => round,
+        },
+        None => round,
     };
     let maps = maps.min(most.max(512));
     let dressed = session.dress([maps; 2])?.with_light(light);

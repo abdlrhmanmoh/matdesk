@@ -41,6 +41,8 @@ pub(crate) fn evaluate(node: &Node, w: u32, h: u32, run: &Run) -> Result<Value, 
     else {
         unreachable!("not a run of water")
     };
+    // The way of a drop hangs on every bit of the ground, so that is made at one size.
+    let run = run.still.as_deref().unwrap_or(run);
     let source = source.as_deref().map(|key| run.get(key).unwrap());
     let maps = plan.maps(run.get(input).unwrap(), source)?;
     RgbField::parallel(w, h, |i| {
