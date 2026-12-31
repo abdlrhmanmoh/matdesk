@@ -820,6 +820,120 @@ fn a_model_is_seen_dressed_and_exported_by_slot() {
     fs::remove_dir_all(dir).unwrap();
 }
 
+/// The server keeps results between calls. Nobody may notice from its answers.
+#[test]
+fn answers_are_those_of_a_fresh_server_whatever_file_changed() {
+    let dir = folder("kept");
+    let work = dir.join("work");
+    let picture = |level: u8| {
+        let mut out = Vec::new();
+        let mut encoder = png::Encoder::new(&mut out, 2, 2);
+        encoder.set_color(png::ColorType::Grayscale);
+        let mut writer = encoder.write_header().unwrap();
+        writer.write_image_data(&[0, level, level, 40]).unwrap();
+        writer.finish().unwrap();
+        out
+    };
+    let part = |top: f32| format!("matdesk 1\ngraph Part()\nout a = noise(3,8)*{top}\n");
+    let graph = |rough: f32| {
+        format!(
+            "matdesk 1
+graph Cup()
+import \"part.matdesk\"
+m = model(\"cup.obj\")
+p = @Part()
+i = image(\"spots.png\")
+steel = model_part(m,\"Steel\")
+out base_color = blend(srgb(90,60,40),srgb(20,60,90),steel)
+out height = p*.5+channel(i,red)*.3
+out normal = model_normal(height,m,.02)
+out ao = model_ao(m)
+out roughness = {rough}
+out metallic = steel*smoothstep(p,7,8)
+"
+        )
+    };
+    let write = |name: &str, data: &[u8]| fs::write(work.join(name), data).unwrap();
+    write("cup.obj", sheet(0.).as_bytes());
+    write("spots.png", &picture(200));
+    write("part.matdesk", part(1.).as_bytes());
+    write("cup.matdesk", graph(0.5).as_bytes());
+    let looks = [
+        r#"{"path":"cup.matdesk","size":192}"#,
+        r#"{"path":"cup.matdesk","size":192,"yaw":70}"#,
+        r#"{"path":"cup.matdesk","size":192,"step":"height","slot":"Steel"}"#,
+        r#"{"path":"cup.matdesk","size":192,"step":"height"}"#,
+        r#"{"path":"cup.matdesk","size":192,"view":"steps"}"#,
+    ];
+    let mut kept = Client::new(&work);
+    let mut seen: Vec<String> = Vec::new();
+    let mut round = |kept: &mut Client, changed: &str| {
+        let mut fresh = Client::new(&work);
+        for look in looks {
+            let expected = fresh.good("look", look);
+            assert_eq!(kept.good("look", look), expected, "{changed}: {look}");
+            if look.contains("steps") {
+                assert!(!seen.contains(&expected), "{changed} shows nothing new");
+                seen.push(expected);
+            }
+        }
+        fresh.close();
+    };
+    round(&mut kept, "nothing");
+    write("cup.matdesk", graph(0.8).as_bytes());
+    round(&mut kept, "the graph");
+    write("part.matdesk", part(0.6).as_bytes());
+    round(&mut kept, "an import");
+    write("spots.png", &picture(120));
+    round(&mut kept, "a picture");
+    write("cup.obj", sheet(0.).replace("Steel", "Tin").as_bytes());
+    let broken = kept.bad("look", looks[0]);
+    assert!(broken.contains("Steel"), "{broken}");
+    write("cup.obj", sheet(0.).replace("v 0", "v .3").as_bytes());
+    round(&mut kept, "the model");
+    kept.close();
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn an_export_that_nobody_waited_for_is_not_lost() {
+    let dir = folder("late");
+    let work = dir.join("work");
+    let mut c = Client::new(&work);
+    c.good(
+        "write_graph",
+        &format!(r#"{{"path":"plain.matdesk","source":"{PLAIN}"}}"#),
+    );
+    // Long enough to give up on: the second message is read while the first call runs.
+    let call = |id: u8, tool: &str, arguments: &str| {
+        format!(
+            r#"{{"jsonrpc":"2.0","id":{id},"method":"tools/call","params":{{"name":"{tool}","arguments":{arguments},{META}}}}}"#
+        )
+    };
+    c.send(&call(
+        7,
+        "export_maps",
+        r#"{"path":"plain.matdesk","size":2048}"#,
+    ));
+    let made = work.join("exports/plain-001");
+    let started = std::time::Instant::now();
+    while !made.is_dir() {
+        assert!(started.elapsed().as_secs() < 100, "no export");
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
+    c.send(r#"{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":7}}"#);
+    let answer = c.ask(&call(8, "look", "{}"));
+    assert!(answer.contains(r#""id":8"#), "{answer}");
+    assert!(
+        answer.contains("Finished after you stopped waiting") && answer.contains("plain-001"),
+        "{answer}"
+    );
+    assert!(made.join("material.json").is_file());
+    assert!(!c.good("look", "{}").contains("Finished after"));
+    c.close();
+    fs::remove_dir_all(dir).unwrap();
+}
+
 #[test]
 fn a_graph_from_an_editor_on_windows_can_be_edited() {
     let dir = folder("editor");

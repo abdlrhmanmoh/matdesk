@@ -10,7 +10,11 @@ This file records decisions that are not already fixed by the research snapshots
 
 - `docs/research/` is read-only reference material: inventory data, prior-art comparisons and proposed contracts. Illustrative syntax and `eval`/`inspect`/`tx`/`export` or MCP-style protocol tables in [design.md](research/design.md) are research directions, not a parser, server or compatibility promise.
 - `matdesk --mcp FOLDER` is the shipped [agent server](mcp.md). It follows its own small design, not those tables: four tools, graph files as the only state, one folder, stdio only. There is no network listener, daemon or revision store.
-- Every call reads its graph again and uses a fresh session, so results and warnings never depend on earlier calls and hand edits count at once. A cold preview takes a fraction of a second, which is worth less than that.
+- Every call reads all its files again, so edits by hand count at once. The results of steps stay in one session of at most 512 MiB between calls (`src/mcp/kept.rs`). A fresh session for every call was the first choice, because a tile takes a fraction of a second; a model takes 20, also when only the camera turned. Results are found by the content of a step, its files and its inputs, never by a name or a path, and what a step showed is kept with it, so that answers and warnings are those of a fresh session. `tests/mcp.rs` compares the two after a change of each kind of file.
+- Exports run beside that session and keep nothing. Large maps would push out what the next look needs.
+- The size of a preview follows from the time that its steps took when they were made, not from the time of this call, and stays when it changes little. Otherwise a second look would ask for other maps than the first.
+- A model without zoom is shown with the maps of its four sides, so that turning it makes nothing new. It gets finer ones only where they are quick to make.
+- A client that sends a progress token hears every five seconds that a call goes on. An export that ends after the client gave up is named in the next answer.
 - JSON is read and written by `src/mcp/json.rs` to keep the single dependency. Numbers stay as written, since seeds exceed what a float holds.
 - `Session::load_within` confines a graph and its imports to a directory. Missing and forbidden files give the same error.
 - Exports from agents use 16-bit normals. The command line keeps 8 bits by default.
@@ -124,6 +128,7 @@ Placement uses an editable multi-output generator and ordinary gray coordinates.
 
 ## Published graphs
 
+- One exception, on 31 December 2026: piles and running water. Their ground was made anew for every size, its last bits differed, and since each piece decides where the next ones lie, `bark_mulch`, `crushed_stone`, `woodland_floor` and the streaks of `weathered_concrete` were arranged differently at each size. An agent approved one picture and exported another. No arrangement could match all of the published ones. They now have that of 2048 pixels, the usual export, everywhere: maps of that size stay the same byte for byte, others change. The rows of `ForestLitter`, `StonePile`, `WoodChips`, `WaterPaths` and `runoff` in `tests/frozen/results.txt` were made again for this, no others.
 - A bundled or shared graph keeps its pixels, control types and defaults once it is on `main`. Improvements get a new name. Saved materials call these graphs by name and hold no copy, so an edit would change them without a trace.
 - `tests/frozen/results.txt` stores the mean and 48 samples per channel of a 96x72 render in thousandths, with a slack of 2, because math libraries differ in the last bits. It complements the exact [visual baseline](visual-regression.md), which needs the reference platform. The rows were checked against `c639cc8`, before any of the agent-facing work.
 

@@ -42,4 +42,4 @@ The intermediate PNGs quantize the fields; do not expect bit equality with the p
 - A drop follows gravity along the surface. On a wall (`fall=1`) a ledge slows it and leads it sideways, on a level floor (`fall=0`) it seeks the low places, and a full place sends the next drops on. `scale` counts like in `normal`; a larger one steers more.
 - `source` shares out the starting points: a joint, a pipe, a row of bolts. `count` is the number of drops, whatever the source covers.
 - `length` is how far they get, in tile heights, a different way for each. `drop` is their size and the width of a stream. `join` makes them follow each other.
-- The water runs on a grid of 1024 by 1024 cells at every size, so the paths stay the same. A run takes 0.1 to 1 second.
+- The water runs on a grid of 1024 by 1024 cells, over a relief made 2048 texels wide whatever size is rendered, so the paths stay the same. A run takes 0.1 to 1 second.

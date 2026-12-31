@@ -403,11 +403,7 @@ impl Server {
         Ok(self.load_files(path, set)?.0)
     }
     /// The graph and every file that it reads.
-    fn load_files(
-        &self,
-        path: &str,
-        set: &[(String, String)],
-    ) -> Result<(Held<'_>, Vec<PathBuf>)> {
+    fn load_files(&self, path: &str, set: &[(String, String)]) -> Result<(Held<'_>, Vec<PathBuf>)> {
         let source = self.folder.read(path)?;
         let mut session = self.kept.session();
         let files = session
@@ -840,8 +836,7 @@ impl Server {
             })?;
             if model.is_some() && !maps.is_empty() {
                 let front = matdesk::Light::Front;
-                let (_, image, _) =
-                    model::dressed(session, None, front, 1280, width.max(height))?;
+                let (_, image, _) = model::dressed(session, None, front, 1280, width.max(height))?;
                 files.push(("preview.png".into(), 8));
                 write(&dir.join("preview.png"), image)?;
             }
@@ -1677,7 +1672,7 @@ fn the_guide_examples_render_without_warnings() {
     let examples: Vec<_> = GUIDE.split("```text\n").skip(1).collect();
     assert_eq!(examples.len(), 4);
     for (i, example) in examples.iter().enumerate() {
-        let mut session = Session::default();
+        let mut session = matdesk::Session::default();
         let text = example.split("```").next().unwrap();
         if text.contains("model(") {
             // It names files that stand beside it.

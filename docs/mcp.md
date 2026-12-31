@@ -41,7 +41,7 @@ The lists come from the program itself, so new nodes appear without any change h
 
 ## Limits
 
-Pictures are 128 to 1024 pixels and are reduced a little when the file would exceed 700 KB, since common clients refuse results above 1 MB. Maps go up to 8192 pixels, which needs several gigabytes of memory. Graph files are at most 1 MiB and messages 4 MiB. Calls run one after another; `--threads N` limits the cores. References are PNG or JPEG files without transparency.
+Pictures are 128 to 1024 pixels and are reduced a little when the file would exceed 700 KB, since common clients refuse results above 1 MB. Maps go up to 8192 pixels, which needs several gigabytes of memory. Graph files are at most 1 MiB and messages 4 MiB. Calls run one after another; `--threads N` limits the cores. Results of the last looks stay in memory, at most 512 MB, so a look from another side or after a small change is quicker than the first. A large export can take longer than some clients wait. It goes on, the files are in the folder, and the next answer names them. References are PNG or JPEG files without transparency.
 
 ## Protocol
 
