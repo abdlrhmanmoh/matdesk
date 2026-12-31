@@ -1,6 +1,6 @@
 # What works now, and what may come next
 
-State of version 0.5.0. `matdesk --nodes` and `matdesk --inspect NAME` list what the program really has; if this page disagrees with them, they are right.
+State of version 0.6.0. `matdesk --nodes` and `matdesk --inspect NAME` list what the program really has; if this page disagrees with them, they are right.
 
 ## What works now
 
