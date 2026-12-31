@@ -4,6 +4,7 @@ graph WeatheredConcrete(
   seed: int = 3 "Marks and streaks",
   streaks: number 0..1 = .6 "Dark streaks of dirt and algae",
   lime: number 0..1 = .45 "White lime below the joints",
+  uneven: number 0..1 = 0 "Streaks in groups, broad and narrow, long and short",
   rust: number 0..1 = .35 "Rust from the tie holes",
   length: number .1..2 = .55 "How far water ran, in tile heights",
   boards: number 0..1 = .5 "Print of the boards",
@@ -44,13 +45,15 @@ out normal = normal(height,$surface.scale,filter=sobel)
 out ao = occlusion(height,.02,$surface.scale)
 # Rain collects in the joints and runs on from there; some falls everywhere.
 level = (1-smoothstep(.5-py,.004,.009))*smoothstep(fractal($seed+12,7,3,octaves=4),.3,.75)
-start = max(level,.012+max(wide,0)*.03)
+group = smoothstep(fractal($seed+13,4,1,octaves=5,roughness=.55),.46,.66)
+start = blend(max(level,.012+max(wide,0)*.03),level*group+.002+max(wide,0)*.01,$uneven)
 rain = @WaterPaths(height=height,source=start,scale=$surface.scale,seed=$seed,amount=520,length=$length,drop=.007,relief=8)
 late = @WaterPaths(height=height,source=level*smoothstep(fractal($seed+8,11,4,octaves=4),.42,.7),scale=$surface.scale,seed=$seed+5,amount=170,length=$length*.45,drop=.009,relief=4,ragged=.8)
 iron = @WaterPaths(height=height,source=hole*smoothstep(random(floor(u()*4)+floor(v()*4)*4,3,$seed),.4,.41),scale=$surface.scale,seed=$seed+9,amount=60,length=$length*.3,drop=.008,relief=3)
+torn = 1-smoothstep(fractal($seed+14,9,2,octaves=6,roughness=.6),.3,.62)*1.15
 tone = .5+wide*.9+sand*.5+grain*.7*$boards+step_*.35*$boards
 clean = blend(concrete_dark,concrete_light,clamp(tone,0,1))
-wet = clamp(rain.ran*.6+rain.dried*.45+rain.stood*.25,0,1)*(.55+smoothstep(fractal($seed+10,5,3,octaves=5),.35,.7)*.6)
+wet = clamp(rain.ran*.6+rain.dried*.45+rain.stood*.25,0,1)*(.55+smoothstep(fractal($seed+10,5,3,octaves=5),.35,.7)*.6)*(1-torn*$uneven)
 grey = blend(clean,streak_color,clamp(wet*$streaks*1.15,0,.9))
 rusty = blend(grey,rust_color,clamp((iron.ran*.7+iron.dried*.5)*$rust*1.2,0,.85))
 limy = blend(rusty,lime_color,clamp((late.dried*.7+late.ran*.5)*$lime*1.3,0,.9))

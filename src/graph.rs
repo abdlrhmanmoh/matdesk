@@ -457,6 +457,15 @@ pub enum Node {
         solids: Vec<String>,
         plan: crate::PilePlan,
     },
+    /// Strands on a gray ground or on an earlier pile.
+    Fibers {
+        onto: String,
+        density: Option<String>,
+        flow: Option<String>,
+        long: Option<String>,
+        plan: crate::Fibers,
+        samples: u32,
+    },
     PileMap {
         pile: String,
         show: crate::PileShow,
@@ -1078,6 +1087,18 @@ macro_rules! visit_inputs {
                 ..
             } => {
                 for key in [layout, onto].into_iter().chain(solids) {
+                    visit(key);
+                }
+            }
+            Node::Fibers {
+                onto,
+                density,
+                flow,
+                long,
+                ..
+            } => {
+                visit(onto);
+                for key in [density, flow, long].into_iter().flatten() {
                     visit(key);
                 }
             }

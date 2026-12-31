@@ -498,6 +498,23 @@ impl Node {
             Self::Pile { .. } => Err(Error::InvalidParameter(
                 "pile takes a layout, a gray ground or an earlier pile, and 1..=16 solids",
             )),
+            Self::Fibers {
+                onto,
+                density,
+                flow,
+                long,
+                ..
+            } if matches!(k(onto), Gray | Pile)
+                && [density, flow, long]
+                    .into_iter()
+                    .flatten()
+                    .all(|m| k(m) == Gray) =>
+            {
+                Ok(Pile)
+            }
+            Self::Fibers { .. } => Err(Error::InvalidParameter(
+                "fibers takes a gray ground or an earlier pile, and gray maps",
+            )),
             Self::PileMap { pile, .. } if k(pile) == Pile => Ok(Gray),
             Self::PilePieces(pile) if k(pile) == Pile => Ok(Region),
             Self::PilePaint {

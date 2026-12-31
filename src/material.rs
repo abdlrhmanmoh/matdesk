@@ -49,6 +49,7 @@ impl Node {
             Pile { plan: p, .. } => {
                 vec![p.scale, p.tilt, p.sink, p.steady, p.lean, p.settle, p.flip]
             }
+            Fibers { plan, .. } => plan.numbers(),
             PileMap { full, fill, .. } => vec![*full, *fill],
             PilePieces(_) | PilePaint { .. } => vec![],
             Runoff { plan: p, .. } => vec![
@@ -491,6 +492,21 @@ impl Node {
                         .any(|x| !UNIT_INTERVAL.contains(*x as f64)) =>
             {
                 "pile: scale from 0, tilt 0..=180, settle 0..=16, sink, lean, flip and steady 0..=1"
+            }
+            Fibers { plan: p, .. }
+                if !crate::constraints::FIBER_COUNT.contains(p.count as f64)
+                    || !crate::constraints::FIBER_LENGTH.contains(p.length as f64)
+                    || !crate::constraints::FIBER_WIDTH.contains(p.width as f64)
+                    || !NONNEGATIVE.contains(p.scale as f64)
+                    || !SIGNED_DEGREES.contains(p.degrees as f64)
+                    || !crate::constraints::FIBER_TWIST.contains(p.twist as f64)
+                    || !crate::constraints::CLUMP_SIZE.contains(p.clumps as f64)
+                    || !UNIT_INTERVAL.contains(p.depth as f64)
+                    || p.shares()
+                        .iter()
+                        .any(|x| !UNIT_INTERVAL.contains(*x as f64)) =>
+            {
+                "fibers: count 1..=400000, length 0.001..=1, width 0.0001..=0.1, twist -8..=8, clumps 0.004..=1, the shares 0..=1"
             }
             PileMap { full, fill, .. }
                 if !POSITIVE.contains(full as f64) || !UNIT_INTERVAL.contains(fill as f64) =>

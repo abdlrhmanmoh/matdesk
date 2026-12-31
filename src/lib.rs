@@ -75,7 +75,7 @@ pub use runoff::Runoff;
 pub use session::{Edit, Session};
 pub use shape::{Cube, CubeOutput, Outline, Shape, Top};
 pub use sheet::sheet;
-pub use solid::{PilePlan, PileShow, SolidShape};
+pub use solid::{Fibers, PilePlan, PileShow, SolidShape};
 pub use steps::{Step, Steps, Warning};
 pub use studio::Light;
 pub use surface::{Surface, Volume};

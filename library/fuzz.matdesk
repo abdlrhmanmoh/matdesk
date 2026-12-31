@@ -1,0 +1,24 @@
+# Loose hairs on any material, such as the down on wool, a worn cloth or dust threads. Give the height below and its depth as in normal; height is the same surface with the hairs on it. Lay their color over yours by mask, with tone as a random value per hair.
+matdesk 1
+graph Fuzz(
+  ground: gray = 0 "Height of the material below",
+  where: gray = 1 "Where hairs grow, fewer where it is dark",
+  scale: number .0001..1 = .02 "Depth of that height as a share of the tile, surface.scale in a material",
+  seed: int = 6 "Placement",
+  count: int 10..400000 = 30000 "Hairs per tile",
+  length: number .002...5 = .05 "Longest hair, as a share of the tile",
+  width: number .0001...01 = .0009 "Width of a hair, as a share of the tile",
+  lift: number 0..1 = .35 "How far hairs rise from the surface",
+  curl: number 0..1 = .75 "Bend of the hairs",
+  kink: number 0..1 = .35 "Crooked hairs",
+  degrees: number -360..360 = 90 "Direction, clockwise from right",
+  loose: number 0..1 = 1 "1 for every direction"
+)
+hair = fibers(ground,$count,$length,$width,$seed,where,scale=$scale,degrees=$degrees,spread=$loose,stand=$lift*.5,droop=.6,clump=0,curl=$curl,kink=$kink,vary=.7,taper=.5,depth=$lift*$length*.12)
+over = pile_map(hair,height,full=$scale)
+out mask = pile_map(hair,mask)
+# Hairs are so light that they hardly raise the surface.
+out height = blend(ground,over,mask*.6)
+out tone = pile_map(hair,tone)
+out along = pile_map(hair,x)
+out rise = clamp(over-ground,0,1)

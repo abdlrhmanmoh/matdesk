@@ -9,7 +9,7 @@ use std::f64::consts::TAU;
 
 /// Cells per side of the grid on which pieces come to rest, whatever size is rendered, so
 /// that a pile looks the same at every size.
-const SIDE: usize = 512;
+pub(super) const SIDE: usize = 512;
 /// Pieces whose rest shapes are made at a time.
 const GROUP: usize = 512;
 /// Texels between the points of a mesh.
@@ -18,6 +18,8 @@ const STEP: f64 = 1.4;
 const REST: f64 = 2.5;
 /// Most tiles that the pieces of one pile may cover together.
 const COVER: f64 = 64.;
+/// Most samples across a tile. Large pictures get fewer per texel.
+const MOST_SAMPLES: usize = 6144;
 /// Points that are held at a time.
 const BATCH: f64 = 6e6;
 
@@ -34,14 +36,35 @@ pub(super) struct Piece {
 }
 #[derive(Debug)]
 pub(crate) struct Pile {
-    /// In tile widths.
+    /// Samples across and down, `samples` times as many as texels.
+    pub(super) fine: [usize; 2],
+    samples: usize,
+    /// In tile widths, one for each sample like the next two.
     pub(super) height: Vec<f32>,
     /// 0 for the ground, else 1 more than the index of a piece.
     pub(super) labels: Vec<u32>,
     places: Vec<[u16; 3]>,
     pub(super) pieces: Vec<Piece>,
-    top: Vec<f32>,
-    layers: u32,
+    pub(super) top: Vec<f32>,
+    pub(super) layers: u32,
+}
+
+/// One sample of the picture from above.
+pub(super) struct Sample<'a> {
+    height: &'a mut f32,
+    label: &'a mut u32,
+    place: &'a mut [u16; 3],
+}
+impl Sample<'_> {
+    /// Show a piece that is not below what is there.
+    pub(super) fn put(&mut self, z: f64, label: u32, place: [f64; 3]) {
+        // A flat sheet on flat ground is on top of it.
+        if z as f32 + 1e-6 >= *self.height {
+            *self.height = z as f32;
+            *self.label = label;
+            *self.place = place.map(|c| (c.clamp(0., 1.) * 65535.).round() as u16);
+        }
+    }
 }
 
 /// Where a piece lies, in tiles.
@@ -96,6 +119,92 @@ impl Pile {
         self.places[i].map(|c| f32::from(c) / 65535.)
     }
 
+    /// The ground, or an earlier pile, before anything falls on it.
+    pub(super) fn over(
+        dims: [u32; 2],
+        onto: Onto,
+        scale: f32,
+        samples: u32,
+    ) -> Result<Self, Error> {
+        let [w, h] = dims.map(|n| n as usize);
+        let most = (MOST_SAMPLES / w.max(h)).max(1);
+        let below = match &onto {
+            Onto::Pile(below) => below.samples,
+            Onto::Ground(_) => 1,
+        };
+        let samples = (samples as usize).min(most).max(below);
+        let fine = [w * samples, h * samples];
+        let len = fine[0] * fine[1];
+        // Every sample of the coarser picture stands for several.
+        let spread = |step: usize| {
+            move |i: usize| i / fine[0] / step * (fine[0] / step) + i % fine[0] / step
+        };
+        Ok(match onto {
+            Onto::Pile(below) => {
+                let from = spread(samples / below.samples);
+                if !samples.is_multiple_of(below.samples) {
+                    return Err(Error::InvalidParameter(
+                        "samples must be a multiple of those of the pile below",
+                    ));
+                }
+                Self {
+                    fine,
+                    samples,
+                    height: (0..len).map(|i| below.height[from(i)]).collect(),
+                    labels: (0..len).map(|i| below.labels[from(i)]).collect(),
+                    places: (0..len).map(|i| below.places[from(i)]).collect(),
+                    pieces: below.pieces.clone(),
+                    top: below.top.clone(),
+                    layers: below.layers + 1,
+                }
+            }
+            Onto::Ground(ground) => {
+                let from = spread(samples);
+                let pixels = ground.pixels();
+                Self {
+                    fine,
+                    samples,
+                    height: (0..len).map(|i| pixels[from(i)] * scale).collect(),
+                    labels: filled(len, 0)?,
+                    places: filled(len, [0; 3])?,
+                    pieces: Vec::new(),
+                    top: coarse(ground).into_iter().map(|x| x * scale).collect(),
+                    layers: 0,
+                }
+            }
+        })
+    }
+    /// Draw on bands of rows side by side.
+    pub(super) fn paint(
+        &mut self,
+        run: impl Fn(usize, &mut [Sample]) -> Result<(), Error> + Sync,
+    ) -> Result<(), Error> {
+        let mut samples: Vec<Sample> = self
+            .height
+            .iter_mut()
+            .zip(&mut self.labels)
+            .zip(&mut self.places)
+            .map(|((height, label), place)| Sample {
+                height,
+                label,
+                place,
+            })
+            .collect();
+        parallel::rows(&mut samples, self.fine[0], 64 * 1024, run)
+    }
+    /// The samples of one texel.
+    pub(super) fn under(&self, i: usize) -> impl Iterator<Item = usize> + use<> {
+        let (n, across) = (self.samples, self.fine[0]);
+        let texels = across / n;
+        let start = i / texels * n * across + i % texels * n;
+        (0..n * n).map(move |k| start + k / n * across + k % n)
+    }
+    /// The sample nearest to the middle of a texel.
+    pub(super) fn middle(&self, i: usize) -> usize {
+        let n = self.samples;
+        self.under(i).nth(n / 2 * n + n / 2).unwrap_or(0)
+    }
+
     pub(super) fn new(
         dims: [u32; 2],
         stamps: &[Stamp],
@@ -112,28 +221,7 @@ impl Pile {
                 "pile: the pieces cover the tile more than 64 times; use fewer or smaller ones",
             ));
         }
-        let [w, h] = dims.map(|n| n as usize);
-        let mut pile = match onto {
-            Onto::Pile(below) => Self {
-                height: below.height.clone(),
-                labels: below.labels.clone(),
-                places: below.places.clone(),
-                pieces: below.pieces.clone(),
-                top: below.top.clone(),
-                layers: below.layers + 1,
-            },
-            Onto::Ground(ground) => {
-                let level = |x: f32| x * plan.scale;
-                Self {
-                    height: ground.pixels().iter().map(|x| level(*x)).collect(),
-                    labels: filled(w * h, 0)?,
-                    places: filled(w * h, [0; 3])?,
-                    pieces: Vec::new(),
-                    top: coarse(ground).into_iter().map(level).collect(),
-                    layers: 0,
-                }
-            }
-        };
+        let mut pile = Self::over(dims, onto, plan.scale, plan.samples)?;
         let mut poses = Vec::with_capacity(stamps.len());
         for group in stamps.chunks(GROUP) {
             // Shapes can be made side by side, but pieces fall one after the other.
@@ -159,34 +247,18 @@ impl Pile {
             variant: pose.variant as u32,
             layer: pile.layers,
         }));
-        pile.draw([w, h], first, &poses, solids, plan.seed)?;
+        pile.draw(first, &poses, solids, plan.seed)?;
         Ok(pile)
     }
 
     fn draw(
         &mut self,
-        [w, h]: [usize; 2],
         first: u32,
         poses: &[Pose],
         solids: &[&Solid],
         seed: u64,
     ) -> Result<(), Error> {
-        struct Texel<'a> {
-            height: &'a mut f32,
-            label: &'a mut u32,
-            place: &'a mut [u16; 3],
-        }
-        let mut texels: Vec<Texel> = self
-            .height
-            .iter_mut()
-            .zip(&mut self.labels)
-            .zip(&mut self.places)
-            .map(|((height, label), place)| Texel {
-                height,
-                label,
-                place,
-            })
-            .collect();
+        let [w, h] = self.fine;
         let step = |pose: &Pose| {
             let wide = (pose.size[0] * w as f64).max(pose.size[1] * h as f64);
             STEP / wide.max(1e-9)
@@ -222,7 +294,7 @@ impl Pile {
                         })
                 })
                 .collect();
-            parallel::rows(&mut texels, w, 64 * 1024, |start, band| {
+            self.paint(|start, band| {
                 let rows = start as i64..(start + band.len() / w) as i64;
                 for (k, all) in meshes.iter().enumerate() {
                     let label = first + (done + k) as u32;
@@ -238,14 +310,11 @@ impl Pile {
                         for mesh in all {
                             raster(mesh, Some(&seen), |x, y, z, place| {
                                 let x = x.rem_euclid(w as i64) as usize;
-                                let texel = &mut band[(y - seen.start) as usize * w + x];
-                                // A flat sheet on flat ground is on top of it.
-                                if z as f32 + 1e-6 >= *texel.height {
-                                    *texel.height = z as f32;
-                                    *texel.label = label;
-                                    *texel.place =
-                                        place.map(|c| (c.clamp(0., 1.) * 65535.).round() as u16);
-                                }
+                                band[(y - seen.start) as usize * w + x].put(
+                                    z,
+                                    label,
+                                    place.map(f64::from),
+                                );
                             });
                         }
                     }

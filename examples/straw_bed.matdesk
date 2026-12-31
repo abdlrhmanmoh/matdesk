@@ -1,0 +1,34 @@
+# Straw: dry stalks in a deep, loose layer, some split and grey, with short broken bits between.
+matdesk 1
+graph StrawBed(
+  seed: int = 4 "Placement",
+  count: int 50..200000 = 2600 "Stalks at most in each layer",
+  length: number .02..1 = .42 "Longest stalk, as a share of the tile",
+  width: number .0005...05 = .0095 "Width of a stalk, as a share of the tile",
+  along: number 0..1 = .15 "1 for stalks that lie side by side",
+  degrees: number -360..360 = 20 "Their direction",
+  bend: number 0..1 = .12 "Bent stalks",
+  chaff: int 1..400000 = 9000 "Short broken bits between them",
+  weathered: number 0..1 = .25 "Share of grey stalks",
+  roughness: number 0..1 = .68 "Overall roughness",
+  straw_dark: color = srgb(108,80,44) "Straw, dark",
+  straw_mid: color = srgb(178,144,88) "Straw, mid",
+  straw_light: color = srgb(226,202,148) "Straw, light",
+  grey_color: color = srgb(136,126,108) "Weathered straw",
+  soil_color: color = srgb(52,41,30) "Ground"
+)
+surface(width=.4,height=.4,depth=.024)
+s = @Straw(seed=$seed,count=$count,length=$length,width=$width,along=$along,degrees=$degrees,bend=$bend,chaff=$chaff,tall=.06)
+# Grooves run along each stalk, and joints cross some of them.
+groove = sample(fractal($seed+5,2,12,octaves=4,roughness=.5),s.along*2+s.kind,s.across*.5+s.tone*7)-.5
+joint = 1-smoothstep(abs(s.along-.2-s.tone*.6),.004,.012)
+fine = fractal(6,120,octaves=4,roughness=.7)-.5
+out height = clamp(s.height+groove*.012+joint*.012,0,1)
+out normal = normal(height,$surface.scale,filter=sobel)
+out ao = occlusion(height,.04,$surface.scale)
+shade = .1+s.tone*.55+s.order*.2+groove*.4+fine*.15-joint*.3
+gold = gradient_stops(shade,0,straw_dark,.5,straw_mid,1,straw_light)
+old = blend(gold,grey_color,smoothstep(s.kind-(1-$weathered),-.01,.01)*.7)
+out base_color = blend(soil_color,old,s.mask)
+out roughness = $roughness+groove*.2+(1-s.mask)*.2 | clamp(.05,1)
+out metallic = 0
