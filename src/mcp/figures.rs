@@ -2,7 +2,7 @@
 use super::{Picture, color};
 use crate::Result;
 use matdesk::{
-    Field, Measure, Run,
+    Field, Measure, Repetition, Run,
     export::{self, Image},
 };
 
@@ -41,8 +41,8 @@ pub(super) fn of_step(run: &Run, step: &str, image: &Image) -> String {
     }
 }
 
-/// base_color, roughness and metallic of a material.
-pub(super) fn of_material(run: &Run) -> Result<String> {
+/// base_color, roughness and metallic of a material. `tile` when it repeats.
+pub(super) fn of_material(run: &Run, tile: bool) -> Result<String> {
     let image = color(export::display(run, "base_color")?);
     let mut text = format!("base_color {}.", measure(&image, ROWS));
     // Metals may be brighter than any other surface.
@@ -78,7 +78,29 @@ pub(super) fn of_material(run: &Run) -> Result<String> {
             };
         }
     }
+    if tile {
+        text += &repetition(&image);
+    }
     Ok(text)
+}
+
+/// How far the broadest shapes will show when the tile repeats, from comparing repeated
+/// pictures of the ready materials.
+fn repetition(image: &Image) -> String {
+    let found = Repetition::new(image.dimensions.map(|n| n as usize), &image.bytes);
+    let word = match found.broad {
+        x if x < 3. => "seldom seen",
+        x if x < 5. => "seen on a large surface",
+        _ => "easily seen",
+    };
+    let mut text = format!(" Repetition {:.1}, {word}", found.broad);
+    if found.broad >= 3. {
+        let [x, y] = found.at;
+        text += &format!(
+            "; the broadest shapes are strongest around [{x:.2},{y:.2}]. A planned pattern counts too"
+        );
+    }
+    text + "."
 }
 
 /// The same figures of a picture and its reference, and what differs most.

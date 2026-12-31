@@ -1,0 +1,49 @@
+# Old oak herringbone under worn floor paint: bare wood along the edges and where people walk, paint left in the grain.
+matdesk 1
+graph PaintedParquet(
+  seed: int = 3 "Which boards",
+  rings: number 1..64 = 18 "Growth rings per board width",
+  knots: number 0..1 = .4 "Share of knots",
+  stain: number 0..1 = .3 "Darker finish",
+  gloss: number 0..1 = .45 "Higher is shinier",
+  color_variation: number 0..1 = .5 "Difference between pieces",
+  dirt: number 0..1 = 1 "Dark gaps between boards",
+  wood_pale: color = srgb(192,142,102) "Wood, pale",
+  wood_light: color = srgb(176,126,90) "Wood, light",
+  wood_mid: color = srgb(154,108,78) "Wood, mid",
+  wood_dark: color = srgb(122,84,62) "Wood, dark",
+  wood_deep: color = srgb(80,56,44) "Wood, deep",
+  sapwood_color: color = srgb(216,176,130) "Sapwood",
+  stain_color: color = srgb(52,32,20) "Stain",
+  gap_color: color = srgb(52,36,27) "Gap",
+  paint: color = srgb(74,118,112) "Old floor paint",
+  worn: number 0..1 = .5 "Paint walked off"
+)
+surface(width=1.5,height=1.5,depth=.004)
+p = @Herringbone(repeats=3,ratio=5,joint=.02)
+w = @WoodGrain(id=p.id,px=p.px,py=p.py,seed=$seed,rings=$rings,knots=$knots,board=.047,fibers=500)
+wide = fractal(6,7,7,octaves=5)-.5
+g = .43+(w.grain-.43)*.72+wide*.12+(w.tone-.5)*.4*($color_variation-.5)
+honey = gradient_stops(g,.1,wood_pale,.32,wood_light,.55,wood_mid,.8,wood_dark,1,wood_deep)
+pale = blend(honey,sapwood_color,w.sap*.15)
+dark = blend(pale,stain_color,$stain*.8)
+face = smoothstep(p.edge,-.002,.006)
+# Bare boards under old paint are gray from years of scrubbing.
+wood = color_adjust(blend(gap_color,dark,max(face,1-$dirt)),saturation=.62)
+# The paint goes first on edges, on high grain and along broad walked paths.
+walk = fractal($seed,7,octaves=6)-.5
+nick = fractal(41,46,octaves=6,roughness=.72)-.5
+fine = fractal(42,170,octaves=4,roughness=.8)-.5
+rim = 1-smoothstep(p.edge,0,.09)
+gone = (random(p.id,5,3)-.5)*.3+walk*.7+nick*.7+fine*.35+rim*.3+(w.height-.6)*.45-(1-$worn)*.55+.05
+coat = (1-smoothstep(gone,0,.035))*face
+thin = smoothstep(gone,-.22,0)
+tint = blend(paint,srgb(136,160,150),clamp(random(p.id,9,3)*.35+thin*.35+fine*.4+.05,0,1))
+out base_color = blend(wood,blend(tint,stain_color,(1-smoothstep(p.edge,0,.03))*.4),coat*.96)
+bevel = smoothstep(p.edge,-.004,.03)
+rise = (w.tone-.5)*.08+(random(p.id,2,$seed)-.5)*p.py*.12
+out height = blend(.12,.5+rise+(w.height-.62)*.42*(1-coat*.6)+wide*.1+coat*.05,bevel)
+out normal = normal(height,$surface.scale,filter=sobel)
+out ao = occlusion(height,.01,$surface.scale)
+out roughness = .74-$gloss*.5+w.pores*.16-w.late*.05+(w.fiber_tone-.5)*.14+(1-face)*.3-coat*.12+thin*coat*.1 | clamp(.05,1)
+out metallic = 0

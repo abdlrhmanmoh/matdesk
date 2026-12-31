@@ -1,0 +1,33 @@
+# Three meters of road after rain with many shallow puddles, none large enough to stand out when the road repeats. wet_asphalt is the closer view. Needs asphalt_road.matdesk beside it.
+matdesk 1
+graph RainyRoad(
+  seed: int = 34 "Pools and cracks",
+  level: number 0..1 = .31 "Water line",
+  pools: int 2..32 = 13 "Pools per tile axis; 4 or more hide the repetition",
+  damp: number 0..1 = .35 "Wet band around the pools",
+  drops: int 0..2048 = 220 "Raindrops",
+  murky: number 0..1 = .4 "Mud in the water",
+  cracks: number 0..1 = .5 "Depth and dirt of the cracks",
+  water_color: color = srgb(24,26,25) "Water",
+  mud_color: color = srgb(44,40,32) "Mud",
+  crack_color: color = srgb(24,25,24) "Crack"
+)
+import "asphalt_road.matdesk"
+surface(width=3,height=3,depth=.008)
+# The stones keep their size: two tiles of the road each way, without its cracks.
+g = @AsphaltRoad(cracks=.1)
+c = @Cracks(seed=$seed,scale=4,width=.005,branches=.35,wobble=.8)
+split = c.mask*smoothstep(fractal($seed,8,octaves=6),.44,.54)*$cracks
+road = tile(g.height,2,2)
+bed = road-blur(road,.08)+.5-split*.4 | clamp(0,1)
+p = @WaterLevel(ground=bed,seed=$seed,level=$level,drain=1,patches=$pools,damp=$damp,soft=.004,drops=$drops,drop_size=.03)
+out height = p.height
+out normal = normal(height,$surface.scale,filter=sobel)
+out ao = blend(tile(g.ao,2,2),1,p.water)
+soaked = smoothstep(p.wet,.3,.6)
+dry = blend(tile(g.base_color,2,2),crack_color,split*.9)
+dark = blend(dry,rgb(0,0,0),soaked*.45)
+below = blend(water_color,mud_color,$murky)
+out base_color = blend(dark,below,p.water*clamp(.4+p.deep,0,.9))
+out roughness = blend(tile(g.roughness,2,2)-soaked*.38,.04,p.water) | clamp(.04,1)
+out metallic = 0

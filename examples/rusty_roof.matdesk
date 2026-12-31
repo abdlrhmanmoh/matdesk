@@ -1,0 +1,35 @@
+# Three meters of galvanized corrugated sheet with rust in many small spots, so a whole roof shows no pattern. tin_roof is the closer view.
+matdesk 1
+graph RustyRoof(
+  waves: int 4..128 = 36 "Ribs across the tile",
+  rust: number 0..1 = .34 "Coverage",
+  patches: int 2..64 = 16 "Rust patches per tile axis; 4 or more hide the repetition",
+  seed: int = 41 "Weather",
+  panels: int 1..16 = 4 "Sheets side by side; ribs should divide by it",
+  dents: number 0..1 = .25 "Knocks",
+  dirt: number 0..1 = .4 "Dull film",
+  spangle: int 4..256 = 130 "Zinc crystals per tile axis",
+  zinc_dark: color = srgb(142,147,150) "Zinc, dark",
+  zinc_light: color = srgb(182,186,187) "Zinc, light",
+  dull_color: color = srgb(168,166,158) "Dull",
+  stain_color: color = srgb(132,84,50) "Stain",
+  rust_dark: color = srgb(48,24,16) "Rust, dark",
+  rust_low: color = srgb(98,48,24) "Rust, low",
+  rust_mid: color = srgb(128,70,36) "Rust, mid",
+  rust_light: color = srgb(156,100,60) "Rust, light"
+)
+surface(width=3,height=3,depth=.02)
+s = @Corrugated(waves=$waves,panels=$panels,dents=$dents)
+r = @Rust(seed=$seed,amount=$rust,spots=.6,scale=$patches,drip=.25)
+crystal = voronoi($seed,$spangle,output=shade)*.6+fractal($seed,90,octaves=4)*.4
+wash = @Smudges(seed=$seed,amount=.5,size=.15,count=256)
+out height = s.height*.94+r.height*r.mask*.03+.01
+out normal = normal(height,$surface.scale,filter=sobel)
+out ao = occlusion(height,.012,$surface.scale)
+zinc = blend(zinc_dark,zinc_light,crystal)
+dull = blend(zinc,dull_color,wash*$dirt)
+stain = blend(dull,stain_color,r.bleed*.55)
+crust = gradient_stops(r.tone,0,rust_dark,.4,rust_low,.75,rust_mid,1,rust_light)
+out base_color = blend(stain,crust,r.mask)
+out roughness = blend(.36+crystal*.16+wash*.14+r.bleed*.2,.84,r.mask)
+out metallic = 1-max(r.mask,r.bleed*.6) | clamp(0,1)
