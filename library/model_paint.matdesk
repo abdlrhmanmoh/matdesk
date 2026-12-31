@@ -19,7 +19,7 @@ cloud = on_model(fractal($seed+31,3,octaves=6) | auto_levels(),m,0)
 fine = on_model(fractal($seed+32,90,octaves=5,roughness=.7) | auto_levels(),m,0)
 smears = on_model(@Smudges(seed=$seed+33),m,0)
 grime = @ModelGrime(m=m,amount=$dirt,seed=$seed+34)
-joint = model_edges(m,0,hollows,scale=.3)
+joint = model_edges(m,0,hollows,scale=.3) | smoothstep(.12,.6)
 rusty = smoothstep(w.old,1-$rust-.15,1-$rust+.15)
 
 # Sound paint: uneven, faded where it is rubbed, stained around old chips.
@@ -39,6 +39,6 @@ sound = .62-$gloss*.42+smears*.16+cloud*.06+fine*.05-w.rub*.06+w.scratch*.2
 found = blend(.34+fine*.2,.78+fine*.15,rusty)
 out roughness = blend(blend(sound+w.primer*.3,found,w.bare),.92,filth*.75) | clamp(.04,1)
 out metallic = w.bare*(1-rusty*.95)*(1-filth*.8)
-out height = w.skin*.9+w.bare*rusty*fine*.35+fine*.01-w.scratch*.12 | clamp(0,1)
-out normal = model_normal(height,m,0,share=.0007)
+out height = w.skin*.9+w.bare*rusty*fine*.2+fine*.01-w.scratch*.12 | clamp(0,1)
+out normal = model_normal(height,m,0,share=.0003)
 out bare = w.bare

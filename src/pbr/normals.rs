@@ -10,7 +10,7 @@ fn unit(v: [f64; 3]) -> [f32; 3] {
     }
 }
 
-pub(super) fn mix(a: [f32; 3], b: [f32; 3], mask: f32) -> [f32; 3] {
+pub(crate) fn mix(a: [f32; 3], b: [f32; 3], mask: f32) -> [f32; 3] {
     if mask <= 0. || a == b {
         return a;
     }
@@ -23,18 +23,18 @@ pub(super) fn mix(a: [f32; 3], b: [f32; 3], mask: f32) -> [f32; 3] {
     }))
 }
 
-pub(super) fn encode([x, y, z]: [f32; 3], flip: bool) -> [f32; 3] {
+pub(crate) fn encode([x, y, z]: [f32; 3], flip: bool) -> [f32; 3] {
     [x, if flip { -y } else { y }, z].map(|v| v * 0.5 + 0.5)
 }
 
-pub(super) fn decode(rgb: [f32; 3], flip: bool) -> [f32; 3] {
+pub(crate) fn decode(rgb: [f32; 3], flip: bool) -> [f32; 3] {
     let [x, y, z] = rgb.map(|v| 2. * f64::from(v.clamp(0., 1.)) - 1.);
     unit([x, if flip { -y } else { y }, z])
 }
 
 /// Rotate in the plane spanned by +Z and the base. The perpendicular
 /// horizontal component is fixed. Avoid dividing by 1+z near the south pole.
-pub(super) fn combine(base: [f32; 3], detail: [f32; 3]) -> [f32; 3] {
+pub(crate) fn combine(base: [f32; 3], detail: [f32; 3]) -> [f32; 3] {
     let [x, y, z] = base.map(f64::from);
     let [a, b, c] = detail.map(f64::from);
     let radius = x.hypot(y);

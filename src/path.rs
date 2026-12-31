@@ -142,13 +142,10 @@ impl PathData {
     }
     fn stroke(&self, width: f32, w: u32, h: u32) -> Result<Field, Error> {
         let half = f64::from(width) * 0.5;
-        Field::generate(
-            w,
-            h,
-            self.raster(w, h, move |segments, p| {
-                (nearest(segments, p) - half) as f32
-            }),
-        )
+        let at = self.raster(w, h, move |segments, p| {
+            (nearest(segments, p) - half) as f32
+        });
+        Field::scan(w, h, Vec::new, at)
     }
     /// The same with a width that changes evenly from the start to the end.
     fn tapered(&self, width: f32, ends: [f32; 2], w: u32, h: u32) -> Result<Field, Error> {
@@ -165,7 +162,7 @@ impl PathData {
             });
             edges.fold(f64::INFINITY, f64::min) as f32
         });
-        Field::generate(w, h, at)
+        Field::scan(w, h, Vec::new, at)
     }
 
     fn mapped<T: Default>(
@@ -175,7 +172,7 @@ impl PathData {
         width: f32,
         repeats: u32,
         sample: impl Fn(f64, f64) -> Result<T, Error>,
-    ) -> impl FnMut(usize) -> T {
+    ) -> impl Fn(&mut Near, usize) -> T {
         let width = f64::from(width);
         let total = *self.lengths.last().unwrap();
         let edge = 0.5 / f64::from(h);
@@ -210,7 +207,7 @@ impl PathData {
         w: u32,
         h: u32,
         shade: impl Fn(&[Segment], Point) -> T,
-    ) -> impl FnMut(usize) -> T {
+    ) -> impl Fn(&mut Near, usize) -> T {
         self.raster_within(0., w, h, shade)
     }
 
@@ -221,36 +218,42 @@ impl PathData {
         w: u32,
         h: u32,
         shade: impl Fn(&[Segment], Point) -> T,
-    ) -> impl FnMut(usize) -> T {
+    ) -> impl Fn(&mut Near, usize) -> T {
         const BLOCK: usize = 16;
         let (fw, fh) = (f64::from(w), f64::from(h));
         let segments = self.periodic_segments();
         // Distance is 1-Lipschitz: a segment nearest to any texel in a block is at most
         // two block radii farther from the block center than the center's own nearest.
         let radius = (BLOCK as f64 * 0.5 / fw).hypot(BLOCK as f64 * 0.5 / fh);
-        let mut near: Vec<Vec<Segment>> = Vec::new();
-        move |i: usize| {
+        let columns = (w as usize).div_ceil(BLOCK);
+        move |near: &mut Near, i: usize| {
             let (x, y) = (i % w as usize, i / w as usize);
-            let column = x / BLOCK;
-            if x % BLOCK == 0 && y % BLOCK == 0 {
-                if near.len() == column {
-                    near.push(Vec::new());
-                }
-                let half_block = BLOCK as f64 * 0.5;
-                let center = [(x as f64 + half_block) / fw, (y as f64 + half_block) / fh];
+            let (column, row) = (x / BLOCK, y / BLOCK);
+            near.resize_with(columns, Default::default);
+            let (known, near) = &mut near[column];
+            if *known != Some(row) {
+                *known = Some(row);
+                let center = [
+                    ((column * BLOCK) as f64 + BLOCK as f64 * 0.5) / fw,
+                    ((row * BLOCK) as f64 + BLOCK as f64 * 0.5) / fh,
+                ];
                 let limit = nearest(&segments, center) + 2. * radius + 1e-9 + slack;
-                near[column].clear();
-                near[column].extend(
+                near.clear();
+                near.extend(
                     segments
                         .iter()
                         .filter(|s| s.squared(center) <= limit * limit),
                 );
             }
             let p = [(x as f64 + 0.5) / fw, (y as f64 + 0.5) / fh];
-            shade(&near[column], p)
+            shade(near, p)
         }
     }
 }
+
+/// For each column of blocks the row it was last asked for, and the segments that can be
+/// nearest to a texel there.
+type Near = Vec<(Option<usize>, Vec<Segment>)>;
 
 #[derive(Debug, Clone, Copy)]
 struct Segment {
@@ -320,16 +323,18 @@ pub(crate) fn evaluate(node: &Node, w: u32, h: u32, run: &Run) -> Result<Value, 
         } => {
             let path = run.path(path);
             if let Some(gray) = run.get(pattern) {
-                Value::Gray(Field::generate(
+                Value::Gray(Field::scan(
                     w,
                     h,
+                    Vec::new,
                     path.mapped(w, h, *width, *repeats, |u, v| gray.sample(u, v)),
                 )?)
             } else {
                 let color = run.color(pattern).unwrap();
-                Value::Color(crate::RgbField::generate(
+                Value::Color(crate::RgbField::scan(
                     w,
                     h,
+                    Vec::new,
                     path.mapped(w, h, *width, *repeats, |u, v| color.sample(u, v)),
                 )?)
             }

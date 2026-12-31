@@ -627,7 +627,7 @@ fn raster<T: Copy + Send + Sync, O: Send, const N: usize>(
                 ((c - r) * n as f64).floor() as i64..((c + r) * n as f64).ceil() as i64
             };
             for y in bounds(cy / ny, h, ry / ny) {
-                let row = y.rem_euclid(h as i64) as usize;
+                let row = crate::wrap(y, h as i64) as usize;
                 if !rows.contains(&row) {
                     continue;
                 }
@@ -643,7 +643,7 @@ fn raster<T: Copy + Send + Sync, O: Send, const N: usize>(
                     // Mirrored after the test, so that neighbors still share every edge.
                     let u = if flip_u { 1. - u } else { u };
                     let v = if flip_v { 1. - v } else { v };
-                    let out = &mut band[row + x.rem_euclid(w as i64) as usize];
+                    let out = &mut band[row + crate::wrap(x, w as i64) as usize];
                     if let Some((key, taps)) = reading {
                         let (color, alpha) = patches[variant].sample(*key, [u, v], taps);
                         if alpha > 0. {

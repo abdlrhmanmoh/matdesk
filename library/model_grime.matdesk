@@ -14,7 +14,7 @@ hollow = model_edges(m,$reach*.5,hollows)
 patches = on_model(fractal($seed,4,octaves=6),m,$size)-.5
 dust = on_model(fractal($seed,61,octaves=4,roughness=.7),m,$size)-.5
 splash = smoothstep(.45-model_map(m,level)+patches*.5,0,.5)*$ground
-evidence = shade*shade*.8+hollow*.7+splash
+evidence = shade*shade*.45+hollow*.9+splash
 # Noise scales the evidence, so open flats stay clean.
 settled = evidence*(1+patches*1.7+dust*2.2*$grit)
 out mask = settled*(.35+$amount*2.4)-(1-$amount)*.3 | smoothstep(0,.95)
