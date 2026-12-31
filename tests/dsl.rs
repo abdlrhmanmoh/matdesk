@@ -144,3 +144,16 @@ fn numbers_can_be_calculated() {
         assert!(e.contains(why), "{bad}: {e}");
     }
 }
+
+#[test]
+fn text_from_editors_on_windows() {
+    let plain = "matdesk 1\n# note\na = u()\nb = a*2\n";
+    let marked = format!("\u{feff}{}", plain.replace('\n', "\r\n"));
+    let pixels = |source: &str| {
+        let mut s = Session::default();
+        s.apply(source).unwrap();
+        let run = s.evaluate(&["b"], 8, 8).unwrap();
+        run.get("b").unwrap().pixels().to_vec()
+    };
+    assert_eq!(pixels(plain), pixels(&marked));
+}

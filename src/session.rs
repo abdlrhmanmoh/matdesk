@@ -120,7 +120,7 @@ impl Session {
         let path = path.as_ref();
         let root = folder
             .canonicalize()
-            .map_err(|e| Error::Composite(format!("{}: {e}", folder.display())))?;
+            .map_err(|e| Error::Composite(format!("{}: {e}", crate::shown(folder))))?;
         let (definition, files) = Definition::load_within(&root, path, draft)?;
         self.replace_with_parameters(definition, edits)
             .map_err(|e| Error::File {

@@ -118,7 +118,10 @@ impl Set {
         if name.is_empty() && !self.name.is_empty() {
             return "set".into();
         }
-        name.into()
+        match crate::refused(name) {
+            Some(_) => format!("{name}_"),
+            None => name.into(),
+        }
     }
 }
 

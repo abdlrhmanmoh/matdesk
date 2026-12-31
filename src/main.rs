@@ -603,10 +603,29 @@ struct Saved {
     bits: u32,
     notes: Vec<String>,
 }
+/// Maps of two material slots never go into one folder.
+fn one_folder_each(folders: &[String]) -> Result<()> {
+    match matdesk::repeated(folders) {
+        Some(name) => Err(format!(
+            "two material slots would be saved in the folder {name:?}; rename one in the 3D program"
+        )
+        .into()),
+        None => Ok(()),
+    }
+}
 /// Make pictures and write them side by side, because packing a PNG takes one worker long.
 /// At most four at a time, which bounds the memory. Results keep the order.
 fn save_all(dir: &Path, pictures: Vec<PictureJob>) -> Vec<std::result::Result<Saved, String>> {
+    let stems: Vec<_> = pictures.iter().map(|(stem, _)| stem.clone()).collect();
+    if let Some(stem) = matdesk::repeated(&stems) {
+        return vec![Err(format!(
+            "two pictures would be {stem}.png; rename one step"
+        ))];
+    }
     let save = |(stem, make): &PictureJob| {
+        if let Some(why) = matdesk::refused(stem.rsplit('/').next().unwrap_or(stem)) {
+            return Err(format!("{stem}.png: {why}; rename that step"));
+        }
         let (image, notes) = make()?;
         let (file, bits) = (format!("{stem}.png"), image.format.bits());
         write(&dir.join(&file), image).map_err(|e| e.to_string())?;
@@ -813,6 +832,7 @@ fn render(args: &[String], opts: &Options, workspace: &mut Workspace) -> Result<
         }
         let ior = session.volume().ior;
         let sets = session.model().map_or(vec![], |model| model.sets());
+        one_folder_each(&sets.iter().map(|set| set.folder()).collect::<Vec<_>>())?;
         session.each_set(|session, i| {
             let manifest = session.manifest(w, h, &opts.depths, &layout);
             let run = session.evaluate_outputs(&targets, w, h)?;

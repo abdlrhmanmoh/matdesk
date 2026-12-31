@@ -21,3 +21,5 @@ A release is a tag and one file, `matdesk-linux-x86_64.zip`. The file name never
 A published version is not replaced. A mistake gets a new PATCH version.
 
 `scripts/package-linux.sh` is a separate way to build a folder, a `.tar.gz` and, when `appimagetool` is on `PATH` or `APPIMAGETOOL` names it, an `.AppImage` for the machine it runs on.
+
+The Windows zip has a script of its own, which does not publish: [Windows](windows.md).

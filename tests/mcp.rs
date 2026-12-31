@@ -586,6 +586,7 @@ fn nothing_outside_the_folder_is_read_or_written() {
     fs::write(work.join("ok.matdesk"), "graph Ok(); out height = .5").unwrap();
     let mut c = Client::new(&work);
     let outside = dir.join("secret.matdesk").display().to_string();
+    let outside = outside.replace('\\', "/");
     for path in [
         "../secret.matdesk",
         "./../secret.matdesk",
@@ -599,6 +600,7 @@ fn nothing_outside_the_folder_is_read_or_written() {
         ".git/x.matdesk",
         "a/",
         "x\\\\..\\\\y.matdesk",
+        "sub\\\\y.matdesk",
         "C:x.matdesk",
         "a\\u0000b.matdesk",
         "a\\nb.matdesk",
@@ -815,5 +817,20 @@ fn a_model_is_seen_dressed_and_exported_by_slot() {
         }
     }
     c.close();
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn a_graph_from_an_editor_on_windows_can_be_edited() {
+    let dir = folder("editor");
+    let file = dir.join("work/note.matdesk");
+    fs::write(&file, "\u{feff}n = u()\r\nm = n*2\r\nout height = m\r\n").unwrap();
+    let mut c = Client::new(&dir.join("work"));
+    c.good(
+        "write_graph",
+        r#"{"path":"note.matdesk","edits":[{"old":"n = u()\nm = n*2","new":"n = v()\nm = n*3"}]}"#,
+    );
+    let text = fs::read_to_string(&file).unwrap();
+    assert_eq!(text, "n = v()\nm = n*3\nout height = m\n");
     fs::remove_dir_all(dir).unwrap();
 }

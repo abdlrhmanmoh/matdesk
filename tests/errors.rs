@@ -148,7 +148,7 @@ fn instances_report_path_graph_and_line() {
     assert_eq!(report.call.as_deref(), Some("blur"));
     assert_eq!(report.graph.as_deref(), Some("Inner"));
     assert_eq!(report.line, Some(2));
-    assert_eq!(report.file.as_deref(), root.to_str());
+    assert_eq!(report.file, Some(matdesk::shown(&root)));
     fs::remove_dir_all(dir).unwrap();
 }
 
