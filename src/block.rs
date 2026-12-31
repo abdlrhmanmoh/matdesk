@@ -486,9 +486,8 @@ fn kernel<'b>(
         }
         Node::Circle { center, radius } | Node::RoundedBox { center, radius, .. } => {
             let r = f64::from(*radius);
-            let delta = |u: f64, c: f32| {
-                ((u - f64::from(c).rem_euclid(1.) + 0.5).rem_euclid(1.) - 0.5).abs()
-            };
+            let delta =
+                |u: f64, c: f32| (crate::turn(u - crate::turn(f64::from(c)) + 0.5) - 0.5).abs();
             for (i, out) in out.iter_mut().enumerate() {
                 let (u, v) = center_uv(i);
                 let (x, y) = (delta(u, center[0]), delta(v, center[1]));

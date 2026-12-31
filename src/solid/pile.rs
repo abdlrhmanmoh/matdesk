@@ -309,7 +309,7 @@ impl Pile {
                         let seen = rows.start + shift..rows.end + shift;
                         for mesh in all {
                             raster(mesh, Some(&seen), |x, y, z, place| {
-                                let x = x.rem_euclid(w as i64) as usize;
+                                let x = crate::wrap(x, w as i64) as usize;
                                 band[(y - seen.start) as usize * w + x].put(
                                     z,
                                     label,
@@ -493,7 +493,7 @@ fn rest(
         });
     }
     let index = |i: usize| {
-        let wrap = |v: i64| v.rem_euclid(SIDE as i64) as usize;
+        let wrap = |v: i64| crate::wrap(v, SIDE as i64) as usize;
         wrap(y0 + (i / columns) as i64) * SIDE + wrap(x0 + (i % columns) as i64)
     };
     // It falls until the wanted share of its footprint is in the ground.
