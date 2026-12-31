@@ -1402,6 +1402,8 @@ pub struct Run<'a> {
     pub(crate) origin: [f64; 2],
     /// Size of the tile in texels.
     dims: [u32; 2],
+    /// What the piles of this run come to rest on, made at `solid::still_size`.
+    pub(crate) still: Option<Box<Run<'a>>>,
 }
 impl<'a> Run<'a> {
     pub(crate) fn of(fields: HashMap<&'a str, Arc<Value>>) -> Self {
@@ -1413,6 +1415,7 @@ impl<'a> Run<'a> {
             depths: HashMap::new(),
             origin: [0.; 2],
             dims: [0; 2],
+            still: None,
         }
     }
     /// The depth that the graph sets for a step, also through aliases. `None` means that
@@ -1742,6 +1745,7 @@ impl Graph {
         let mut notes = Notes::default();
         // Steps that wait for others to share one pass over the tile with them.
         let mut waiting = Waiting::default();
+        let rest: Vec<usize> = plan.iter().copied().filter(|&i| hit(i).is_none()).collect();
         let group = outputs_only && u64::from(width) * u64::from(height) >= GROUP_MIN;
         for i in plan {
             let Stage { name, node, .. } = &self.nodes[i];
@@ -1766,6 +1770,16 @@ impl Graph {
             if node.inputs().any(|input| waiting.names.contains(input)) {
                 let done = self.finish(&mut waiting, &mut run, &mut uses, &mut notes)?;
                 record(&mut staged, done);
+            }
+            if ready.is_none() && matches!(node.as_ref(), Node::Pile { .. }) && run.still.is_none()
+            {
+                let size = crate::solid::still_size(run.dims);
+                if size != run.dims {
+                    let names = self.still(&rest);
+                    let cache = ids.zip(staged.as_mut());
+                    let still = self.run(&names, size[0], size[1], cache, true)?;
+                    run.still = Some(Box::new(still));
+                }
             }
             let value = match ready {
                 Some(value) => value,
@@ -1794,6 +1808,7 @@ impl Graph {
         let done = self.finish(&mut waiting, &mut run, &mut uses, &mut notes)?;
         record(&mut staged, done);
         run.warnings = notes.into_warnings();
+        run.still = None;
         if let Some(cache) = cache {
             match staged {
                 Some(next) => *cache = next,
@@ -1801,6 +1816,36 @@ impl Graph {
             }
         }
         Ok(run)
+    }
+
+    /// The steps that decide where the pieces of the piles in `plan` come to rest.
+    fn still(&self, plan: &[usize]) -> Vec<&str> {
+        let mut names = Vec::new();
+        for &i in plan {
+            let Node::Pile {
+                layout,
+                onto,
+                solids,
+                ..
+            } = self.nodes[i].node.as_ref()
+            else {
+                continue;
+            };
+            names.extend([layout].into_iter().chain(solids).map(String::as_str));
+            // An earlier pile brings along how it came to rest.
+            let mut below = onto.as_str();
+            while let Some(Node::Copy(source) | Node::Socket(source, _)) =
+                self.node(below).map(Arc::as_ref)
+            {
+                below = source;
+            }
+            if !matches!(self.node(below).map(Arc::as_ref), Some(Node::Pile { .. })) {
+                names.push(onto);
+            }
+        }
+        names.sort_unstable();
+        names.dedup();
+        names
     }
 
     /// Note a blank value, and warn where the document's own text first produces one.
