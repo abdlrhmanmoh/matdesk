@@ -190,6 +190,14 @@ Placement uses an editable multi-output generator and ordinary gray coordinates.
 - glTF and OBJ are read by code of this project, without new dependencies. FBX is closed and undocumented. Unwrapping stays with the 3D program.
 - Tangents are computed in the engine after the published MikkTSpace method and checked against those of Blender.
 
+## Sprites
+
+- A [sprite](sprites.md) is a graph that declares `base_color` and `opacity` but not all maps of a material. There is no keyword for it, and a complete material can be saved as one too.
+- Straight alpha is the default, because PNG means it that way. `premultiplied` multiplies the values that the file holds, after the sRGB curve, as sprite tools do.
+- Views lay it over the ground with the values on screen, not in linear light, as most 2D programs blend.
+- Warnings about borders that do not meet and about small marks are left out, since one picture does not repeat.
+- Materials stay the subject of Matdesk. Time is a parameter of the graph, and frames are separate renders.
+
 ## Discovery and verification
 
 - Bitmap inputs are supplied by the CLI or Rust caller as [explicit snapshots](raster.md). Files that a graph names itself are read by [`image`, `svg` and `text`](drawing.md). Resampling and decoded sample values are part of node identity. Binding paths are not. Linear RGB8 data packing is opt-in; ordinary Color PNG output retains the sRGB transfer.

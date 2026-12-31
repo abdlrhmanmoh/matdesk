@@ -41,6 +41,24 @@ pub(super) fn of_step(run: &Run, step: &str, image: &Image) -> String {
     }
 }
 
+/// How much of a sprite is there, and whether its border cuts it off.
+pub(super) fn of_sprite(sprite: &export::Sprite) -> String {
+    let ([solid, empty], borders) = sprite.cover();
+    let mut text = format!(
+        "{:.0}% of it is solid, {:.0}% see-through and {:.0}% empty.",
+        100. * solid,
+        100. * (1. - solid - empty),
+        100. * empty
+    );
+    if !borders.is_empty() {
+        text += &format!(
+            " It reaches the border at the {}; what goes on there is cut off.",
+            borders.join(", ")
+        );
+    }
+    text
+}
+
 /// base_color, roughness and metallic of a material. `tile` when it repeats.
 pub(super) fn of_material(run: &Run, tile: bool) -> Result<String> {
     let image = color(export::display(run, "base_color")?);

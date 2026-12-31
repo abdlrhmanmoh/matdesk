@@ -967,3 +967,45 @@ fn a_graph_from_an_editor_on_windows_can_be_edited() {
     assert_eq!(text, "n = v()\nm = n*3\nout height = m\n");
     fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn sprites_need_no_material() {
+    let dir = folder("sprites");
+    let work = dir.join("work");
+    let mut c = Client::new(&work);
+    let answer = c.good(
+        "write_graph",
+        r#"{"path":"p.matdesk","source":"graph Icon()\nsurface(width=2,height=1,depth=1)\nout base_color=rgb(1,.5,0)\nout opacity=shape(disc,.5)"}"#,
+    );
+    assert!(answer.contains("A sprite") && !answer.contains("warning"));
+    let answer = c.good("look", r#"{"path":"p.matdesk","size":128}"#);
+    assert!(answer.contains("on a checkerboard") && answer.contains("image/png"));
+    assert!(!answer.contains("reaches the border"));
+    c.good(
+        "look",
+        r#"{"path":"spell_circle","size":128,"zoom":2,"center":[0,0]}"#,
+    );
+    let answer = c.good("export_maps", r#"{"path":"p.matdesk","size":64}"#);
+    assert!(answer.contains("64x32") && answer.contains("straight color"));
+    assert!(!answer.contains("warning") && !answer.contains("material.json"));
+    let made = work.join("exports/p-001");
+    assert_eq!(&fs::read(made.join("Icon.png")).unwrap()[24..26], &[8, 6]);
+    let list = r#"{"path":"p.matdesk","size":16,"premultiplied":true,"steps":["opacity"]"#;
+    assert!(
+        c.bad("export_maps", &format!("{list}}}"))
+            .contains("sprite")
+    );
+    let answer = c.good("export_maps", &format!(r#"{list},"target":"sprite"}}"#));
+    assert!(answer.contains("premultiplied by it") && answer.contains("opacity.png"));
+    assert!(
+        c.bad(
+            "export_maps",
+            r#"{"path":"p.matdesk","target":"sprite","pack":"orm"}"#
+        )
+        .contains("pack")
+    );
+    let guide = c.good("find_nodes", "{}");
+    assert!(guide.contains("- game_panel:") && !guide.contains("{SPRITES}"));
+    c.close();
+    fs::remove_dir_all(dir).unwrap();
+}

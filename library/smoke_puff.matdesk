@@ -1,0 +1,143 @@
+# A soft puff of smoke, dust or steam on nothing, for a sprite. age runs one life from a small dense ball to thin rags; sizes are shares of the sprite.
+matdesk 1
+graph SmokePuff(
+  seed: int 0..100000 = 400 "Shape of the puff",
+  age: number 0..1 = .4 "Moment of its life: 0 just born, 1 gone. Frames are one render each",
+  roll: number 0..1 = .25 "How far the folds turn over during a life, up in the middle and down outside",
+  dense: number 0..3 = 1 "Thickness: under .5 a haze, over 1.5 solid",
+  folds: number 0..2 = 1 "Depth of the folds, 0 an even ball",
+  shade: number 0..3 = 1 "How dark the side away from the light gets",
+  light_x: number -1..1 = -.75 "Where the light comes from: -1 left, 1 right",
+  light_y: number -1..1 = -.95 "Where the light comes from: -1 above, 1 below",
+  light: color = srgb(244,240,232) "Smoke in the light",
+  dark: color = srgb(74,78,92) "Smoke in its own shadow"
+)
+# 18 slices, front to back. Each one dims the light for those behind it.
+local Slice(x: gray, y: gray, a0: gray, b0: gray, a1: gray, b1: gray, a2: gray, b2: gray, a3: gray, b3: gray, a4: gray, b4: gray, z=0, t=0, roll=0, thin=0, rough=1)
+# Where this smoke was at birth: turned back around a ring that lies level in the puff
+far = sqrt(x*x+$z*$z)
+turn = power(.3679,((far-.17)*(far-.17)+y*y)*42)*$roll
+c = 1-2*pixel_processor(turn,0,wave,1)
+s = 1-2*pixel_processor(turn,0,add,-.25,wave,1)
+back = (.17+(far-.17)*c+y*s)/max(far,.004)
+px = x*back+.5
+py = y*c-(far-.17)*s+.5
+pz = back*$z
+# a*cos(z)+b*sin(z) of two still noises is one that goes on in depth and in time
+n0 = 2.6*(sample(a0,px,py)*(1-2*pixel_processor(pz,0,mul,0.84,add,$t*0.105,wave,1))+sample(b0,px,py)*(1-2*pixel_processor(pz,0,mul,0.84,add,$t*0.105+.25,wave,1)))
+n1 = 2.6*(sample(a1,px,py)*(1-2*pixel_processor(pz,0,mul,1.68,add,$t*0.158,wave,1))+sample(b1,px,py)*(1-2*pixel_processor(pz,0,mul,1.68,add,$t*0.158+.25,wave,1)))
+n2 = 2.6*(sample(a2,px,py)*(1-2*pixel_processor(pz,0,mul,3.36,add,$t*0.245,wave,1))+sample(b2,px,py)*(1-2*pixel_processor(pz,0,mul,3.36,add,$t*0.245+.25,wave,1)))
+n3 = 2.6*(a3*(1-2*wave(0,0,$z*6.72+$t*0.600))+b3*(1-2*wave(0,0,$z*6.72+$t*0.600+.25)))
+n4 = 2.6*(a4*(1-2*wave(0,0,$z*13.44+$t*0.780))+b4*(1-2*wave(0,0,$z*13.44+$t*0.780+.25)))
+folds = abs(n1)*.62+abs(n2)*.4+abs(n3)*.24+abs(n4)*.12
+body = 1-sqrt(x*x+y*y+$z*$z*1.1)/.36+n0*.2*$rough+(folds-.58)*.62*$rough-y*.25
+out density = smoothstep(body-$thin,0,.38+$thin*.75)*(.35+.65*clamp(1.25-folds,0,1))
+end
+
+a0 = fractal($seed+0,2,octaves=1)-.5
+b0 = fractal($seed+3,2,octaves=1)-.5
+a1 = fractal($seed+7,4,octaves=1)-.5
+b1 = fractal($seed+10,4,octaves=1)-.5
+a2 = fractal($seed+14,8,octaves=1)-.5
+b2 = fractal($seed+17,8,octaves=1)-.5
+a3 = fractal($seed+21,16,octaves=1)-.5
+b3 = fractal($seed+24,16,octaves=1)-.5
+a4 = fractal($seed+28,32,octaves=1)-.5
+b4 = fractal($seed+31,32,octaves=1)-.5
+x = u()-.5
+y = v()-.5
+d0 = @Slice(x=x,y=y,a0=a0,b0=b0,a1=a1,b1=b1,a2=a2,b2=b2,a3=a3,b3=b3,a4=a4,b4=b4,z=0.4061,t=$age,roll=$roll*($age*(1.6-$age*.6)),thin=$age*$age*.4,rough=(.8+$age*.25)*$folds)
+o0 = 1-power(.0025,d0*(2.7-$age*2.45)*(1-$age*$age*$age*$age)*$dense*0.1667)
+s0 = o0
+t0 = 1-o0
+h0 = translate(d0*(15-$age*7)*$shade*0.0556,$light_x*-.036,$light_y*-.036) | blur(.0025)
+d1 = @Slice(x=x,y=y,a0=a0,b0=b0,a1=a1,b1=b1,a2=a2,b2=b2,a3=a3,b3=b3,a4=a4,b4=b4,z=0.3583,t=$age,roll=$roll*($age*(1.6-$age*.6)),thin=$age*$age*.4,rough=(.8+$age*.25)*$folds)
+o1 = 1-power(.0025,d1*(2.7-$age*2.45)*(1-$age*$age*$age*$age)*$dense*0.1667)
+s1 = s0+t0*o1*power(.02,h0)
+t1 = t0*(1-o1)
+h1 = translate(h0+d1*(15-$age*7)*$shade*0.0556,$light_x*-.036,$light_y*-.036) | blur(.0025)
+d2 = @Slice(x=x,y=y,a0=a0,b0=b0,a1=a1,b1=b1,a2=a2,b2=b2,a3=a3,b3=b3,a4=a4,b4=b4,z=0.3106,t=$age,roll=$roll*($age*(1.6-$age*.6)),thin=$age*$age*.4,rough=(.8+$age*.25)*$folds)
+o2 = 1-power(.0025,d2*(2.7-$age*2.45)*(1-$age*$age*$age*$age)*$dense*0.1667)
+s2 = s1+t1*o2*power(.02,h1)
+t2 = t1*(1-o2)
+h2 = translate(h1+d2*(15-$age*7)*$shade*0.0556,$light_x*-.036,$light_y*-.036) | blur(.0025)
+d3 = @Slice(x=x,y=y,a0=a0,b0=b0,a1=a1,b1=b1,a2=a2,b2=b2,a3=a3,b3=b3,a4=a4,b4=b4,z=0.2628,t=$age,roll=$roll*($age*(1.6-$age*.6)),thin=$age*$age*.4,rough=(.8+$age*.25)*$folds)
+o3 = 1-power(.0025,d3*(2.7-$age*2.45)*(1-$age*$age*$age*$age)*$dense*0.1667)
+s3 = s2+t2*o3*power(.02,h2)
+t3 = t2*(1-o3)
+h3 = translate(h2+d3*(15-$age*7)*$shade*0.0556,$light_x*-.036,$light_y*-.036) | blur(.0025)
+d4 = @Slice(x=x,y=y,a0=a0,b0=b0,a1=a1,b1=b1,a2=a2,b2=b2,a3=a3,b3=b3,a4=a4,b4=b4,z=0.2150,t=$age,roll=$roll*($age*(1.6-$age*.6)),thin=$age*$age*.4,rough=(.8+$age*.25)*$folds)
+o4 = 1-power(.0025,d4*(2.7-$age*2.45)*(1-$age*$age*$age*$age)*$dense*0.1667)
+s4 = s3+t3*o4*power(.02,h3)
+t4 = t3*(1-o4)
+h4 = translate(h3+d4*(15-$age*7)*$shade*0.0556,$light_x*-.036,$light_y*-.036) | blur(.0025)
+d5 = @Slice(x=x,y=y,a0=a0,b0=b0,a1=a1,b1=b1,a2=a2,b2=b2,a3=a3,b3=b3,a4=a4,b4=b4,z=0.1672,t=$age,roll=$roll*($age*(1.6-$age*.6)),thin=$age*$age*.4,rough=(.8+$age*.25)*$folds)
+o5 = 1-power(.0025,d5*(2.7-$age*2.45)*(1-$age*$age*$age*$age)*$dense*0.1667)
+s5 = s4+t4*o5*power(.02,h4)
+t5 = t4*(1-o5)
+h5 = translate(h4+d5*(15-$age*7)*$shade*0.0556,$light_x*-.036,$light_y*-.036) | blur(.0025)
+d6 = @Slice(x=x,y=y,a0=a0,b0=b0,a1=a1,b1=b1,a2=a2,b2=b2,a3=a3,b3=b3,a4=a4,b4=b4,z=0.1194,t=$age,roll=$roll*($age*(1.6-$age*.6)),thin=$age*$age*.4,rough=(.8+$age*.25)*$folds)
+o6 = 1-power(.0025,d6*(2.7-$age*2.45)*(1-$age*$age*$age*$age)*$dense*0.1667)
+s6 = s5+t5*o6*power(.02,h5)
+t6 = t5*(1-o6)
+h6 = translate(h5+d6*(15-$age*7)*$shade*0.0556,$light_x*-.036,$light_y*-.036) | blur(.0025)
+d7 = @Slice(x=x,y=y,a0=a0,b0=b0,a1=a1,b1=b1,a2=a2,b2=b2,a3=a3,b3=b3,a4=a4,b4=b4,z=0.0717,t=$age,roll=$roll*($age*(1.6-$age*.6)),thin=$age*$age*.4,rough=(.8+$age*.25)*$folds)
+o7 = 1-power(.0025,d7*(2.7-$age*2.45)*(1-$age*$age*$age*$age)*$dense*0.1667)
+s7 = s6+t6*o7*power(.02,h6)
+t7 = t6*(1-o7)
+h7 = translate(h6+d7*(15-$age*7)*$shade*0.0556,$light_x*-.036,$light_y*-.036) | blur(.0025)
+d8 = @Slice(x=x,y=y,a0=a0,b0=b0,a1=a1,b1=b1,a2=a2,b2=b2,a3=a3,b3=b3,a4=a4,b4=b4,z=0.0239,t=$age,roll=$roll*($age*(1.6-$age*.6)),thin=$age*$age*.4,rough=(.8+$age*.25)*$folds)
+o8 = 1-power(.0025,d8*(2.7-$age*2.45)*(1-$age*$age*$age*$age)*$dense*0.1667)
+s8 = s7+t7*o8*power(.02,h7)
+t8 = t7*(1-o8)
+h8 = translate(h7+d8*(15-$age*7)*$shade*0.0556,$light_x*-.036,$light_y*-.036) | blur(.0025)
+d9 = @Slice(x=x,y=y,a0=a0,b0=b0,a1=a1,b1=b1,a2=a2,b2=b2,a3=a3,b3=b3,a4=a4,b4=b4,z=-0.0239,t=$age,roll=$roll*($age*(1.6-$age*.6)),thin=$age*$age*.4,rough=(.8+$age*.25)*$folds)
+o9 = 1-power(.0025,d9*(2.7-$age*2.45)*(1-$age*$age*$age*$age)*$dense*0.1667)
+s9 = s8+t8*o9*power(.02,h8)
+t9 = t8*(1-o9)
+h9 = translate(h8+d9*(15-$age*7)*$shade*0.0556,$light_x*-.036,$light_y*-.036) | blur(.0025)
+d10 = @Slice(x=x,y=y,a0=a0,b0=b0,a1=a1,b1=b1,a2=a2,b2=b2,a3=a3,b3=b3,a4=a4,b4=b4,z=-0.0717,t=$age,roll=$roll*($age*(1.6-$age*.6)),thin=$age*$age*.4,rough=(.8+$age*.25)*$folds)
+o10 = 1-power(.0025,d10*(2.7-$age*2.45)*(1-$age*$age*$age*$age)*$dense*0.1667)
+s10 = s9+t9*o10*power(.02,h9)
+t10 = t9*(1-o10)
+h10 = translate(h9+d10*(15-$age*7)*$shade*0.0556,$light_x*-.036,$light_y*-.036) | blur(.0025)
+d11 = @Slice(x=x,y=y,a0=a0,b0=b0,a1=a1,b1=b1,a2=a2,b2=b2,a3=a3,b3=b3,a4=a4,b4=b4,z=-0.1194,t=$age,roll=$roll*($age*(1.6-$age*.6)),thin=$age*$age*.4,rough=(.8+$age*.25)*$folds)
+o11 = 1-power(.0025,d11*(2.7-$age*2.45)*(1-$age*$age*$age*$age)*$dense*0.1667)
+s11 = s10+t10*o11*power(.02,h10)
+t11 = t10*(1-o11)
+h11 = translate(h10+d11*(15-$age*7)*$shade*0.0556,$light_x*-.036,$light_y*-.036) | blur(.0025)
+d12 = @Slice(x=x,y=y,a0=a0,b0=b0,a1=a1,b1=b1,a2=a2,b2=b2,a3=a3,b3=b3,a4=a4,b4=b4,z=-0.1672,t=$age,roll=$roll*($age*(1.6-$age*.6)),thin=$age*$age*.4,rough=(.8+$age*.25)*$folds)
+o12 = 1-power(.0025,d12*(2.7-$age*2.45)*(1-$age*$age*$age*$age)*$dense*0.1667)
+s12 = s11+t11*o12*power(.02,h11)
+t12 = t11*(1-o12)
+h12 = translate(h11+d12*(15-$age*7)*$shade*0.0556,$light_x*-.036,$light_y*-.036) | blur(.0025)
+d13 = @Slice(x=x,y=y,a0=a0,b0=b0,a1=a1,b1=b1,a2=a2,b2=b2,a3=a3,b3=b3,a4=a4,b4=b4,z=-0.2150,t=$age,roll=$roll*($age*(1.6-$age*.6)),thin=$age*$age*.4,rough=(.8+$age*.25)*$folds)
+o13 = 1-power(.0025,d13*(2.7-$age*2.45)*(1-$age*$age*$age*$age)*$dense*0.1667)
+s13 = s12+t12*o13*power(.02,h12)
+t13 = t12*(1-o13)
+h13 = translate(h12+d13*(15-$age*7)*$shade*0.0556,$light_x*-.036,$light_y*-.036) | blur(.0025)
+d14 = @Slice(x=x,y=y,a0=a0,b0=b0,a1=a1,b1=b1,a2=a2,b2=b2,a3=a3,b3=b3,a4=a4,b4=b4,z=-0.2628,t=$age,roll=$roll*($age*(1.6-$age*.6)),thin=$age*$age*.4,rough=(.8+$age*.25)*$folds)
+o14 = 1-power(.0025,d14*(2.7-$age*2.45)*(1-$age*$age*$age*$age)*$dense*0.1667)
+s14 = s13+t13*o14*power(.02,h13)
+t14 = t13*(1-o14)
+h14 = translate(h13+d14*(15-$age*7)*$shade*0.0556,$light_x*-.036,$light_y*-.036) | blur(.0025)
+d15 = @Slice(x=x,y=y,a0=a0,b0=b0,a1=a1,b1=b1,a2=a2,b2=b2,a3=a3,b3=b3,a4=a4,b4=b4,z=-0.3106,t=$age,roll=$roll*($age*(1.6-$age*.6)),thin=$age*$age*.4,rough=(.8+$age*.25)*$folds)
+o15 = 1-power(.0025,d15*(2.7-$age*2.45)*(1-$age*$age*$age*$age)*$dense*0.1667)
+s15 = s14+t14*o15*power(.02,h14)
+t15 = t14*(1-o15)
+h15 = translate(h14+d15*(15-$age*7)*$shade*0.0556,$light_x*-.036,$light_y*-.036) | blur(.0025)
+d16 = @Slice(x=x,y=y,a0=a0,b0=b0,a1=a1,b1=b1,a2=a2,b2=b2,a3=a3,b3=b3,a4=a4,b4=b4,z=-0.3583,t=$age,roll=$roll*($age*(1.6-$age*.6)),thin=$age*$age*.4,rough=(.8+$age*.25)*$folds)
+o16 = 1-power(.0025,d16*(2.7-$age*2.45)*(1-$age*$age*$age*$age)*$dense*0.1667)
+s16 = s15+t15*o16*power(.02,h15)
+t16 = t15*(1-o16)
+h16 = translate(h15+d16*(15-$age*7)*$shade*0.0556,$light_x*-.036,$light_y*-.036) | blur(.0025)
+d17 = @Slice(x=x,y=y,a0=a0,b0=b0,a1=a1,b1=b1,a2=a2,b2=b2,a3=a3,b3=b3,a4=a4,b4=b4,z=-0.4061,t=$age,roll=$roll*($age*(1.6-$age*.6)),thin=$age*$age*.4,rough=(.8+$age*.25)*$folds)
+o17 = 1-power(.0025,d17*(2.7-$age*2.45)*(1-$age*$age*$age*$age)*$dense*0.1667)
+s17 = s16+t16*o17*power(.02,h16)
+t17 = t16*(1-o17)
+cover = 1-t17
+tone = s17/max(cover,.0001)
+inside = (1-smoothstep(sqrt(x*x+y*y)/(.3+(1-(1-$age)*(1-$age)*(1-$age)*(1-$age))*.75+$age*.3),.44,.5))*(1-smoothstep(sqrt(x*x+y*y),.44,.494))
+out opacity = clamp(scale(cover,(.3+(1-(1-$age)*(1-$age)*(1-$age)*(1-$age))*.75+$age*.3),(.3+(1-(1-$age)*(1-$age)*(1-$age)*(1-$age))*.75+$age*.3))*inside,0,1)
+out base_color = blend(dark,light,power(clamp(scale(tone,(.3+(1-(1-$age)*(1-$age)*(1-$age)*(1-$age))*.75+$age*.3),(.3+(1-(1-$age)*(1-$age)*(1-$age)*(1-$age))*.75+$age*.3))*1.2,0,1),.9))
+

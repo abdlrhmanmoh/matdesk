@@ -253,6 +253,7 @@ static INDEX: LazyLock<Vec<Entry>> = LazyLock::new(|| {
                         Some(ParameterKind::Integer) => "integer",
                         Some(ParameterKind::Color) => "color",
                         Some(ParameterKind::Gray) => "gray",
+                        Some(ParameterKind::Text) => "text",
                         _ => "number",
                     },
                     range: p.range,
