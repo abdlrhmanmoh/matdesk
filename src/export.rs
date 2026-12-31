@@ -56,6 +56,20 @@ impl Depths {
     }
 }
 
+/// Bytes of a picture whose texels are worked out apart from each other. Those of texel
+/// `i` go where `at` is told to put them.
+fn painted(texels: usize, bytes: usize, at: impl Fn(usize, &mut [u8]) + Sync) -> Vec<u8> {
+    let mut out = vec![0; texels * bytes];
+    let done = crate::parallel::rows(&mut out, bytes, 1 << 16, |first, part| {
+        for (i, texel) in part.chunks_exact_mut(bytes).enumerate() {
+            at(first + i, texel);
+        }
+        Ok(())
+    });
+    done.expect("painting cannot fail");
+    out
+}
+
 /// Samples in 0..1 at a depth of 8 or 16 bits.
 fn encode(
     dimensions: [u32; 2],
@@ -81,9 +95,23 @@ fn byte(x: f32) -> u8 {
 fn gray(dimensions: [u32; 2], pixels: Pixels<f32>, depth: Depth) -> Image {
     encode(dimensions, 1, depth, pixels.iter().copied())
 }
-fn rgb(field: &RgbField, depth: Depth, curve: impl Fn(f32) -> f32) -> Image {
-    let samples = field.pixels().iter().flatten().map(|x| curve(*x));
-    encode(field.dimensions(), 3, depth, samples)
+fn rgb(field: &RgbField, depth: Depth, curve: impl Fn(f32) -> f32 + Sync) -> Image {
+    let pixels = field.pixels();
+    let format = Format::of(3, depth);
+    let wide = format.bits() == 16;
+    let bytes = painted(pixels.len(), if wide { 6 } else { 3 }, |i, out| {
+        let levels = pixels[i].map(|x| depth.level(curve(x)));
+        if wide {
+            out.copy_from_slice(levels.map(u16::to_be_bytes).as_flattened());
+        } else {
+            out.copy_from_slice(&levels.map(|v| v as u8));
+        }
+    });
+    Image {
+        dimensions: field.dimensions(),
+        format,
+        bytes,
+    }
 }
 fn signed(x: f32) -> f32 {
     0.5 + 0.5 * x
@@ -238,39 +266,32 @@ impl<'a> Material<'a> {
         self.lit(self.light)
     }
     fn lit(&self, light: Light) -> Image {
-        let normals = self.normal.pixels();
+        let (base, normals) = (self.base.pixels(), self.normal.pixels());
         let [w, h] = self.base.dimensions().map(|n| n as usize);
         Image {
             dimensions: self.base.dimensions(),
             format: Format::Rgb8,
-            bytes: self
-                .base
-                .pixels()
-                .iter()
-                .enumerate()
-                .flat_map(|(i, &c)| {
-                    let (n, roughness) = (normals[i], self.roughness[i]);
-                    let glass = self.transmission.map(|f| Glass {
-                        clear: f[i].clamp(0., 1.),
-                        ior: self.ior,
-                        behind: {
-                            // The board repeats with the tile.
-                            let at = [i % w, i / w];
-                            let shift = studio::bend(n, [0., 0., 1.], self.ior);
-                            let u = (at[0] as f32 + 0.5) / w as f32 + 0.2 * shift[0];
-                            let v = (at[1] as f32 + 0.5) / h as f32 - 0.2 * shift[1];
-                            light.backdrop([u, v], roughness.clamp(0., 1.))
-                        },
-                    });
-                    let lit =
-                        shade_glass(c, n, self.ao[i], roughness, self.metallic[i], glass, light);
-                    let glow = self.emissive.map_or([0.; 3], |f| f.pixels()[i]);
-                    let cover = self.opacity.map_or(1., |o| o[i].clamp(0., 1.));
-                    std::array::from_fn::<_, 3, _>(|j| {
-                        byte(linear_to_srgb(show(lit[j], glow[j], cover)))
-                    })
-                })
-                .collect(),
+            bytes: painted(w * h, 3, |i, out| {
+                let (c, n, roughness) = (base[i], normals[i], self.roughness[i]);
+                let glass = self.transmission.map(|f| Glass {
+                    clear: f[i].clamp(0., 1.),
+                    ior: self.ior,
+                    behind: {
+                        // The board repeats with the tile.
+                        let at = [i % w, i / w];
+                        let shift = studio::bend(n, [0., 0., 1.], self.ior);
+                        let u = (at[0] as f32 + 0.5) / w as f32 + 0.2 * shift[0];
+                        let v = (at[1] as f32 + 0.5) / h as f32 - 0.2 * shift[1];
+                        light.backdrop([u, v], roughness.clamp(0., 1.))
+                    },
+                });
+                let lit = shade_glass(c, n, self.ao[i], roughness, self.metallic[i], glass, light);
+                let glow = self.emissive.map_or([0.; 3], |f| f.pixels()[i]);
+                let cover = self.opacity.map_or(1., |o| o[i].clamp(0., 1.));
+                for (j, out) in out.iter_mut().enumerate() {
+                    *out = byte(linear_to_srgb(show(lit[j], glow[j], cover)));
+                }
+            }),
         }
     }
 }

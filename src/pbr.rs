@@ -60,12 +60,9 @@ impl Value {
             (!varied).then_some(first)
         }
         match self {
-            Self::Gray(f) => {
-                let value = same(f.pixels())?;
-                Some(format!("{} everywhere", (value * 1000.).round() / 1000.))
-            }
-            Self::Color(f) => same(f.pixels()).map(|_| "one color everywhere".into()),
-            Self::Normal(f) => same(f.pixels()).map(|_| "flat everywhere".into()),
+            Self::Gray(f) => blank(Kind::Gray, same(f.pixels())?),
+            Self::Color(f) => blank(Kind::Color, same(f.pixels())?[0]),
+            Self::Normal(f) => blank(Kind::Normal, same(f.pixels())?[0]),
             Self::Region(r) => (r.count() == 0).then(|| "no regions found".into()),
             Self::Layout(stamps) => stamps.is_empty().then(|| "no stamps left".into()),
             Self::Pile(p) => (p.count() == 0).then(|| "no pieces".into()),
@@ -114,6 +111,14 @@ impl Value {
         }
     }
 }
+/// How to call a map that has `value` at every texel.
+pub(crate) fn blank(kind: Kind, value: f32) -> Option<String> {
+    Some(match kind {
+        Kind::Gray => format!("{} everywhere", (value * 1000.).round() / 1000.),
+        Kind::Color => "one color everywhere".into(),
+        _ => "flat everywhere".into(),
+    })
+}
 pub(crate) fn decode_normal(rgb: [f32; 3]) -> [f32; 3] {
     normals::decode(rgb, false)
 }
@@ -140,6 +145,14 @@ impl RgbField {
             data: vec![value],
         })
     }
+    /// Finite values that a kernel has checked.
+    pub(crate) fn finished(dims: [u32; 2], data: Vec<[f32; 3]>) -> Self {
+        Self { dims, data }
+    }
+    /// Every texel, or one value for all of them.
+    pub(crate) fn stored(&self) -> &[[f32; 3]] {
+        &self.data
+    }
     pub fn dimensions(&self) -> [u32; 2] {
         self.dims
     }
@@ -160,9 +173,9 @@ impl RgbField {
             return Err(Error::NonFinite);
         }
         let axis = |uv: f64, n: u32| {
-            let p = uv.rem_euclid(1.0) * f64::from(n) - 0.5;
+            let p = crate::turn(uv) * f64::from(n) - 0.5;
             let i = p.floor() as i64;
-            let wrap = |k: i64| k.rem_euclid(i64::from(n)) as u32;
+            let wrap = |k: i64| crate::wrap(k, i64::from(n)) as u32;
             (wrap(i), wrap(i + 1), p - p.floor())
         };
         let [w, h] = self.dims;
@@ -246,15 +259,24 @@ impl RgbField {
         h: u32,
         at: impl Fn(usize) -> [f32; 3] + Sync,
     ) -> Result<Self, Error> {
+        Self::scan(w, h, || (), |(), i| at(i))
+    }
+    /// Like `parallel`, with a memory for what neighbors share.
+    pub(crate) fn scan<S>(
+        w: u32,
+        h: u32,
+        memory: impl Fn() -> S + Sync,
+        at: impl Fn(&mut S, usize) -> [f32; 3] + Sync,
+    ) -> Result<Self, Error> {
         let n = Self::texels(w, h)?;
         let finite = |p: &[f32; 3]| p.iter().all(|x| x.is_finite());
         Ok(Self {
             dims: [w, h],
-            data: crate::parallel::pixels(n, finite, at)?,
+            data: crate::parallel::pixels_with(n, finite, memory, at)?,
         })
     }
 }
-mod normals;
+pub(crate) mod normals;
 
 impl Node {
     pub(crate) fn kind(&self, k: impl Fn(&str) -> Kind) -> Result<Kind, Error> {
@@ -814,20 +836,6 @@ impl Node {
         };
         let field = match self {
             Self::Rgb(c) => RgbField::generate(w, h, |_| *c)?,
-            Self::GradientMap {
-                low: a,
-                high: b,
-                input: mask,
-            }
-            | Self::Blend { a, b, mask } => {
-                let a = run.color(a).unwrap().pixels();
-                let b = run.color(b).unwrap().pixels();
-                let m = run.get(mask).unwrap().pixels();
-                RgbField::pointwise(w, h, [a, b], [m], |[a, b], [m]| {
-                    let t = m.clamp(0., 1.) as f64;
-                    std::array::from_fn(|j| (a[j] as f64 * (1. - t) + b[j] as f64 * t) as f32)
-                })?
-            }
             Self::DirectionalBlur {
                 input,
                 radius,
@@ -845,45 +853,6 @@ impl Node {
                 let read = |u, v| picture.sample_with(u, v, self.filter());
                 let out = crate::drag::smear(picture.dims, read, None, &plan)?;
                 RgbField::generate(picture.dims[0], picture.dims[1], |i| out[i])?
-            }
-            Self::RgbChannels { red, green, blue } => {
-                let channels = [red, green, blue].map(|s| run.get(s).unwrap().pixels());
-                RgbField::pointwise(w, h, [], channels, |[], rgb| rgb)?
-            }
-            Self::NormalEncode { input, flip_y } => {
-                let a = run.normal(input).unwrap().pixels();
-                RgbField::pointwise(w, h, [a], [], |[a], []| normals::encode(a, *flip_y))?
-            }
-            Self::NormalDecode { input, flip_y } => {
-                let a = run.color(input).unwrap().pixels();
-                return Ok(Value::Normal(RgbField::pointwise(
-                    w,
-                    h,
-                    [a],
-                    [],
-                    |[a], []| normals::decode(a, *flip_y),
-                )?));
-            }
-            Self::NormalMix { a, b, mask } => {
-                let inputs = [a, b].map(|key| run.normal(key).unwrap().pixels());
-                let coverage = run.get(mask).unwrap().pixels();
-                return Ok(Value::Normal(RgbField::pointwise(
-                    w,
-                    h,
-                    inputs,
-                    [coverage],
-                    |[a, b], [m]| normals::mix(a, b, m),
-                )?));
-            }
-            Self::NormalCombine { base, detail } => {
-                let sources = [base, detail].map(|s| run.normal(s).unwrap().pixels());
-                return Ok(Value::Normal(RgbField::pointwise(
-                    w,
-                    h,
-                    sources,
-                    [],
-                    |[b, d], []| normals::combine(b, d),
-                )?));
             }
             Self::AspectNormal {
                 input,

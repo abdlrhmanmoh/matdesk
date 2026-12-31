@@ -204,7 +204,7 @@ fn extend<const N: usize>(
     } else {
         1
     };
-    let ring = |x: i64, n: usize| x.rem_euclid(n as i64) as usize;
+    let ring = |x: i64, n: usize| crate::wrap(x, n as i64) as usize;
 
     let steps: Vec<_> = (0..count)
         .map(|k| {

@@ -231,6 +231,15 @@ impl Field {
             data: vec![value],
         })
     }
+    /// Finite values that a kernel has checked.
+    pub(crate) fn finished(dims: [u32; 2], data: Vec<f32>) -> Self {
+        let dims = size(dims).expect("nonempty domain");
+        Self { dims, data }
+    }
+    /// Every texel, or one value for all of them.
+    pub(crate) fn stored(&self) -> &[f32] {
+        &self.data
+    }
     pub fn dimensions(&self) -> [u32; 2] {
         self.dims.map(NonZeroU32::get)
     }
@@ -336,8 +345,8 @@ pub(crate) fn nearest([w, h]: [u32; 2], u: f64, v: f64) -> Result<usize, Error> 
         return Err(Error::NonFinite);
     }
     let axis = |uv: f64, n: u32| {
-        let i = (uv.rem_euclid(1.0) * f64::from(n) + 1e-9).floor() as i64;
-        i.rem_euclid(i64::from(n)) as usize
+        let i = (crate::turn(uv) * f64::from(n) + 1e-9).floor() as i64;
+        crate::wrap(i, i64::from(n)) as usize
     };
     Ok(axis(v, h) * w as usize + axis(u, w))
 }
@@ -364,10 +373,10 @@ pub(crate) fn bicubic<const N: usize>(
         return Err(Error::NonFinite);
     }
     let axis = |uv: f64, n: u32| {
-        let p = uv.rem_euclid(1.0) * f64::from(n) - 0.5;
+        let p = crate::turn(uv) * f64::from(n) - 0.5;
         let (i, t) = (p.floor() as i64, p - p.floor());
         let index: [usize; 4] =
-            std::array::from_fn(|k| (i - 1 + k as i64).rem_euclid(i64::from(n)) as usize);
+            std::array::from_fn(|k| crate::wrap(i - 1 + k as i64, i64::from(n)) as usize);
         (index, catmull_rom(t))
     };
     let (xs, wx) = axis(u, w);

@@ -16,8 +16,8 @@ fn layer(seed: u64, [w, h]: [u32; 2], u: f64, v: f64) -> f64 {
     let (i, j) = (x.floor() as i64, y.floor() as i64);
     let (dx, dy) = (x - i as f64, y - j as f64);
     let dot = |a: i64, b: i64| {
-        let col = (i + a).rem_euclid(w as i64) as u64;
-        let row = (j + b).rem_euclid(h as i64) as u64;
+        let col = crate::wrap(i + a, w as i64) as u64;
+        let row = crate::wrap(j + b, h as i64) as u64;
         let [gx, gy] = DIRECTIONS[(random(seed, col << 32 | row) * 32.) as usize];
         gx * (dx - a as f64) + gy * (dy - b as f64)
     };
