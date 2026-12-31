@@ -72,7 +72,7 @@ pub use graph::{
     Run, Smear, StampBlend, StampFilter, StampOrder, StampTest, StampValue, UnaryOp,
 };
 pub use jpeg::decode_jpeg;
-pub use measure::Measure;
+pub use measure::{Measure, Repetition};
 pub use model::{
     Dressed, Laying, Mesh, Model, ModelAxes, ModelBend, ModelColor, ModelIds, ModelNumber,
     ModelRead, Set, Sets, Shot,
