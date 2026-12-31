@@ -1,0 +1,106 @@
+# A glowing circle of signs around a star, for spells, portals and markers on the ground. One sprite; sizes are shares of it.
+matdesk 1
+graph MagicCircle(
+  star: int 1..3 = 1 "1 an open star with eight long points, 2 two squares, 3 both, thinner",
+  signs: number 0..1 = 1 "Strength of the small signs in the outer band",
+  north: text = "نار" "Word at the top, in the built-in font",
+  east: text = "هواء" "Word on the right",
+  south: text = "ماء" "Word at the bottom",
+  west: text = "تراب" "Word on the left",
+  words: number 0..1 = 1 "Strength of the four words, 0 for empty seals",
+  turn: number -360..360 = 0 "Turns the marks and signs of the outer band, in degrees",
+  heart_turn: number -360..360 = 0 "Turns the flower in the middle, in degrees",
+  glow: number 0..2 = 1 "Strength of the halo, 0 for clean lines",
+  energy: number 0..1 = .6 "Uneven light along the lines and wisps that leave the rim",
+  sparks: number 0..1 = .5 "Loose points of light",
+  seed: int 0..100000 = 4 "Drift of the energy and place of the sparks",
+  core: color = srgb(255,244,214) "Heart of the lines",
+  flame: color = srgb(255,150,36) "Light close to the lines",
+  ember: color = srgb(214,44,14) "Light far from the lines"
+)
+local Ring(size=.8, line=.003)
+out ring = shape(disc,$size)-shape(disc,$size-2*$line)
+end
+
+# --- Rings: diameter, and the share that is cut out -----------------------
+rim = @Ring(size=0.848,line=0.0064)
+rim_in = @Ring(size=0.82,line=0.0023)
+band_in = @Ring(size=0.69,line=0.0026)
+heart_a = @Ring(size=0.384,line=0.0038)
+heart_b = @Ring(size=0.366,line=0.0018)
+heart_c = @Ring(size=0.206,line=0.0023)
+pupil = @Ring(size=0.066,line=0.0033)
+rings = max(rim,rim_in,band_in,heart_a,heart_b,heart_c,pupil)
+
+# --- Scale marks ----------------------------------------------------------
+bar = shape(square,1,width=.09,height=.9)
+thick = shape(square,1,width=.2,height=.9)
+marks = splatter(ring_layout(1,144,.012,inner=.402,outer=.402,start=$turn),0,bar,bar,resample=area,blend=max)
+major = splatter(ring_layout(1,24,.022,inner=.397,outer=.397,start=$turn+7.5),0,thick,thick,resample=area,blend=max)
+
+# --- Signs in the band ----------------------------------------------------
+g0 = svg("<svg viewBox='0 0 10 10'><path d='M2 7A3.4 3.4 0 1 1 8 7M5 4.4V8.6' fill='none' stroke='white' stroke-width='1.15' stroke-linecap='square'/></svg>",.86)
+g1 = svg("<svg viewBox='0 0 10 10'><path d='M2 2.4H8M2 5H5.6M2 7.6H8V5' fill='none' stroke='white' stroke-width='1.15' stroke-linecap='square'/></svg>",.86)
+g2 = svg("<svg viewBox='0 0 10 10'><path d='M7.6 2A4 4 0 1 0 7.6 8M5.6 5H8.4' fill='none' stroke='white' stroke-width='1.15' stroke-linecap='square'/></svg>",.86)
+g3 = svg("<svg viewBox='0 0 10 10'><path d='M2 2V6A3 3 0 0 0 8 6V2M5 1.6V4.4' fill='none' stroke='white' stroke-width='1.15' stroke-linecap='square'/></svg>",.86)
+g4 = svg("<svg viewBox='0 0 10 10'><path d='M5 1.4A1.7 1.7 0 1 1 4.9 1.4M5 4.8V8.6M2.2 8.6H7.8' fill='none' stroke='white' stroke-width='1.15' stroke-linecap='square'/></svg>",.86)
+g5 = svg("<svg viewBox='0 0 10 10'><path d='M2 8V4A2 2 0 0 1 6 4V6A1.6 1.6 0 0 0 8.6 6' fill='none' stroke='white' stroke-width='1.15' stroke-linecap='square'/></svg>",.86)
+g6 = svg("<svg viewBox='0 0 10 10'><path d='M2 3.2A3.2 3.2 0 0 0 8 3.2M2 8.2A3.2 3.2 0 0 1 8 8.2' fill='none' stroke='white' stroke-width='1.15' stroke-linecap='square'/></svg>",.86)
+g7 = svg("<svg viewBox='0 0 10 10'><path d='M3 1.6V8.4H8M6 1.6V5.2H8.6' fill='none' stroke='white' stroke-width='1.15' stroke-linecap='square'/></svg>",.86)
+signs = ring_layout(1,56,.030,inner=.366,outer=.366,start=$turn) | stamp_keep(1-seal_cut-stud_near,.5,inside) | stamp_pick(order,count=8)
+runes = splatter(signs,0,g0,g0,g1,g1,g2,g2,g3,g3,g4,g4,g5,g5,g6,g6,g7,g7,resample=area,blend=max)
+
+# --- Star, and the heart --------------------------------------------------
+star_1 = svg("<svg viewBox='0 0 1000 1000'><g fill='none' stroke='white' stroke-linejoin='miter' stroke-miterlimit='8'><path d='M500.0 168.0 L734.76 734.76 L168.0 500.0 L734.76 265.24 L500.0 832.0 L265.24 265.24 L832.0 500.0 L265.24 734.76Z' stroke-width='4.5'/><path d='M500.0 200.0 L712.13 712.13 L200.0 500.0 L712.13 287.87 L500.0 800.0 L287.87 287.87 L800.0 500.0 L287.87 712.13Z' stroke-width='1.6'/></g></svg>",1)
+star_2 = svg("<svg viewBox='0 0 1000 1000'><g fill='none' stroke='white' stroke-linejoin='miter' stroke-miterlimit='8'><path d='M500.0 168.0 L832.0 500.0 L500.0 832.0 L168.0 500.0Z M734.76 265.24 L734.76 734.76 L265.24 734.76 L265.24 265.24Z' stroke-width='4.5'/><path d='M500.0 194.0 L806.0 500.0 L500.0 806.0 L194.0 500.0Z M716.37 283.63 L716.37 716.37 L283.63 716.37 L283.63 283.63Z' stroke-width='1.6'/></g></svg>",1)
+star_3 = svg("<svg viewBox='0 0 1000 1000'><g fill='none' stroke='white' stroke-linejoin='miter' stroke-miterlimit='8'><path d='M500.0 168.0 L734.76 734.76 L168.0 500.0 L734.76 265.24 L500.0 832.0 L265.24 265.24 L832.0 500.0 L265.24 734.76Z' stroke-width='4.5'/><path d='M500.0 168.0 L832.0 500.0 L500.0 832.0 L168.0 500.0Z M734.76 265.24 L734.76 734.76 L265.24 734.76 L265.24 265.24Z' stroke-width='1.8'/></g></svg>",1)
+star_all = blend(blend(star_1,star_2,smoothstep($star,1.5,1.5)),star_3,smoothstep($star,2.5,2.5))
+star = star_all*(1-shape(disc,.384))
+heart = svg("<svg viewBox='0 0 1000 1000'><g fill='none' stroke='white' stroke-linejoin='miter' stroke-miterlimit='8'><path d='M500.0 395.0Q476.06 360.54 500.0 322.0Q523.94 360.54 500.0 395.0Z M540.18 402.99Q531.25 361.99 568.12 335.55Q575.49 380.32 540.18 402.99Z M574.25 425.75Q581.69 384.46 625.87 374.13Q615.54 418.31 574.25 425.75Z M597.01 459.82Q619.68 424.51 664.45 431.88Q638.01 468.75 597.01 459.82Z M605.0 500.0Q639.46 476.06 678.0 500.0Q639.46 523.94 605.0 500.0Z M597.01 540.18Q638.01 531.25 664.45 568.12Q619.68 575.49 597.01 540.18Z M574.25 574.25Q615.54 581.69 625.87 625.87Q581.69 615.54 574.25 574.25Z M540.18 597.01Q575.49 619.68 568.12 664.45Q531.25 638.01 540.18 597.01Z M500.0 605.0Q523.94 639.46 500.0 678.0Q476.06 639.46 500.0 605.0Z M459.82 597.01Q468.75 638.01 431.88 664.45Q424.51 619.68 459.82 597.01Z M425.75 574.25Q418.31 615.54 374.13 625.87Q384.46 581.69 425.75 574.25Z M402.99 540.18Q380.32 575.49 335.55 568.12Q361.99 531.25 402.99 540.18Z M395.0 500.0Q360.54 523.94 322.0 500.0Q360.54 476.06 395.0 500.0Z M402.99 459.82Q361.99 468.75 335.55 431.88Q380.32 424.51 402.99 459.82Z M425.75 425.75Q384.46 418.31 374.13 374.13Q418.31 384.46 425.75 425.75Z M459.82 402.99Q424.51 380.32 431.88 335.55Q468.75 361.99 459.82 402.99Z' stroke-width='2.2'/><path d='M521.85 390.15Q516.51 370.04 529.26 352.88Q534.48 373.62 521.85 390.15Z M562.22 406.88Q564.98 386.25 583.34 375.28Q580.22 396.43 562.22 406.88Z M593.12 437.78Q603.57 419.78 624.72 416.66Q613.75 435.02 593.12 437.78Z M609.85 478.15Q626.38 465.52 647.12 470.74Q629.96 483.49 609.85 478.15Z M609.85 521.85Q629.96 516.51 647.12 529.26Q626.38 534.48 609.85 521.85Z M593.12 562.22Q613.75 564.98 624.72 583.34Q603.57 580.22 593.12 562.22Z M562.22 593.12Q580.22 603.57 583.34 624.72Q564.98 613.75 562.22 593.12Z M521.85 609.85Q534.48 626.38 529.26 647.12Q516.51 629.96 521.85 609.85Z M478.15 609.85Q483.49 629.96 470.74 647.12Q465.52 626.38 478.15 609.85Z M437.78 593.12Q435.02 613.75 416.66 624.72Q419.78 603.57 437.78 593.12Z M406.88 562.22Q396.43 580.22 375.28 583.34Q386.25 564.98 406.88 562.22Z M390.15 521.85Q373.62 534.48 352.88 529.26Q370.04 516.51 390.15 521.85Z M390.15 478.15Q370.04 483.49 352.88 470.74Q373.62 465.52 390.15 478.15Z M406.88 437.78Q386.25 435.02 375.28 416.66Q396.43 419.78 406.88 437.78Z M437.78 406.88Q419.78 396.43 416.66 375.28Q435.02 386.25 437.78 406.88Z M478.15 390.15Q465.52 373.62 470.74 352.88Q483.49 370.04 478.15 390.15Z' stroke-width='1.4'/><path d='M500.0 402.0 L549.0 584.87 L415.13 451.0 L598.0 500.0 L415.13 549.0 L549.0 415.13 L500.0 598.0 L451.0 415.13 L584.87 549.0 L402.0 500.0 L584.87 451.0 L451.0 584.87Z' stroke-width='1.8'/></g></svg>",1,degrees=$heart_turn)
+seed_dot = shape(disc,.026)
+
+# --- Four seals over the band, four studs between them --------------------
+seal_cut = max(shape(disc,.124,x=.5,y=.155),shape(disc,.124,x=.845,y=.5),shape(disc,.124,x=.5,y=.845),shape(disc,.124,x=.155,y=.5))
+seal_ring = ring_layout(1,4,.118,inner=.345,outer=.345)
+hoop = max(shape(disc,.96,hollow=.935),shape(disc,.82,hollow=.965))
+seals = splatter(seal_ring,0,hoop,hoop,resample=area,blend=max)
+words = $words*max(text($north,.030,x=.5,y=.155,width=.078),text($east,.030,x=.845,y=.5,width=.078),text($south,.030,x=.5,y=.845,width=.078),text($west,.030,x=.155,y=.5,width=.078))
+studs_at = ring_layout(1,4,.050,inner=.332,outer=.332,start=45)
+stud = max(shape(disc,.94,hollow=.86),shape(disc,.36))
+studs = splatter(studs_at,0,stud,stud,resample=area,blend=max)
+stud_near = splatter(ring_layout(1,4,.058,inner=.332,outer=.332,start=45),0,shape(disc,1),shape(disc,1),resample=area,blend=max)
+stud_cut = splatter(studs_at,0,shape(disc,.98),shape(disc,.98),resample=area,blend=max)
+
+under = max(rings,marks,major,runes*$signs,star)*(1-max(seal_cut,stud_cut))
+out lines = max(under,heart,seed_dot,seals,words,studs)
+
+# --- Light ----------------------------------------------------------------
+drift = fractal($seed+20,5,octaves=5) | auto_levels()
+power_map = 1-$energy*.55*(1-smoothstep(drift,.2,.75))
+lit = lines*power_map
+near = blur(lit,.0035)
+mid = blur(lit,.013)
+far = blur(lit,.042)
+r = sqrt((u()-.5)*(u()-.5)+(v()-.5)*(v()-.5))
+# Wisps: noise drawn out along the radius and laid around the rim
+strands = polar(fractal($seed+3,60,2,octaves=5,roughness=.5,style=ridged) | auto_levels())
+wisps = strands*strands*smoothstep(r,.395,.424)*(1-smoothstep(r,.424,.485))*smoothstep(drift,.3,.8)*$energy
+dust_at = scatter_layout($seed+8,220,.003,.012,360,density=(1-smoothstep(r,.40,.47))*smoothstep(r,.2,.34))
+dust = splatter(dust_at,0,shape(disc,1,bell),shape(disc,1),blend=add,vary=.8)*$sparks
+
+hot = lit*.95
+warm = near*.75*$glow+mid*.55*$glow+wisps*.55+dust*1.2
+cool = far*.62*$glow+mid*.35*$glow+wisps*.25
+# Nothing may reach the border of the sprite
+fade = (1-smoothstep(r,.44,.498))
+red = (hot*channel(core,red)+warm*channel(flame,red)+cool*channel(ember,red))*fade
+green = (hot*channel(core,green)+warm*channel(flame,green)+cool*channel(ember,green))*fade
+blue = (hot*channel(core,blue)+warm*channel(flame,blue)+cool*channel(ember,blue))*fade
+
+# Cut out for ordinary blending: the strongest channel is the opacity, as bright as on screen
+most = clamp(max(red,green,blue),0,1)
+# Nothing is there where it is dark, but a soft edge still mixes with that color
+out base_color = blend(ember,rgb_channels(clamp(red/max(most,.0001),0,1),clamp(green/max(most,.0001),0,1),clamp(blue/max(most,.0001),0,1)),smoothstep(most,0,.001))
+out opacity = power(most,.4545)
+# The light alone on black, for additive blending
+out emissive = rgb_channels(clamp(red,0,1),clamp(green,0,1),clamp(blue,0,1))

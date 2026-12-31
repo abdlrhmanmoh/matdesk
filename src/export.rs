@@ -6,7 +6,9 @@ use crate::{Light, pbr::shade_glass, studio, studio::Glass};
 use std::collections::BTreeMap;
 
 mod layout;
+mod sprite;
 pub use layout::{File, Layout, Pack, Request, Target};
+pub use sprite::{Ground, Sprite};
 
 /// Maps a graph may add to the six in [`MAPS`] by declaring an `out` of that name.
 pub const OPTIONAL_MAPS: [&str; 4] = ["opacity", "emissive", "subsurface", "transmission"];

@@ -458,7 +458,11 @@ impl Server {
         match session.steps(CHECK_SIZE, CHECK_SIZE) {
             Ok(mut steps) => {
                 let missing = missing(&steps);
-                if !missing.is_empty() && missing != MAPS.join(", ") {
+                if session.is_sprite() {
+                    answer += &format!(
+                        "A sprite: base_color cut out by opacity. As a material it still misses {missing}\n"
+                    );
+                } else if !missing.is_empty() && missing != MAPS.join(", ") {
                     answer += &format!("Still missing for a material: {missing}\n");
                 }
                 let all = steps.steps.len();
@@ -513,7 +517,7 @@ impl Server {
             return Ok(self.folder.read(path)?.into());
         }
         let mut session = match self.folder.file(path) {
-            Err(_) if MATERIALS.iter().any(|(m, _)| *m == library(path)) => {
+            Err(_) if ready().any(|(m, _)| *m == library(path)) => {
                 let mut session = self.kept.session();
                 kept::show_ready(&mut session, library(path), &args.set()?)?;
                 session
@@ -521,7 +525,11 @@ impl Server {
             _ => self.load(path, &args.set()?)?,
         };
         let shaped = session.model().is_some();
-        let view = view.unwrap_or(if shaped { "model" } else { "quad" });
+        let view = view.unwrap_or(match (shaped, session.is_sprite()) {
+            (true, _) => "model",
+            (false, true) => "sprite",
+            (false, false) => "quad",
+        });
         if shaped && !matches!(view, "model" | "flat" | "steps") {
             return Err(format!(
                 "view={view} shows a tile, and these maps fit a model. Use view=model, flat, steps or a step"
@@ -534,8 +542,8 @@ impl Server {
             );
         }
         let zoom = args.zoom()?;
-        if zoom > 1. && step.is_none() && !matches!(view, "flat" | "model") {
-            return Err("zoom works with step or with view=flat and view=model".into());
+        if zoom > 1. && step.is_none() && !matches!(view, "flat" | "sprite" | "model") {
+            return Err("zoom works with step or with view=flat, sprite and model".into());
         }
         let round = step.is_none() && matches!(view, "quad" | "sphere" | "cube" | "tiled");
         let relief = |name: &str, range: NumberRange| -> Result<Option<f64>> {
@@ -549,7 +557,7 @@ impl Server {
         };
         let light = match args.text("light")? {
             None => None,
-            Some(name) if step.is_none() && view != "steps" => {
+            Some(name) if step.is_none() && !matches!(view, "steps" | "sprite") => {
                 Some(Light::parse(name).ok_or("light is front or behind")?)
             }
             Some(_) => return Err("light works with a view of the material".into()),
@@ -714,15 +722,25 @@ impl Server {
 
     fn export_maps(&self, args: &Arguments) -> Result<Answer> {
         let path = args.required("path")?;
-        let width = args.size("size", 16, 8192)?.unwrap_or(2048);
-        let height = args.size("height", 16, 8192)?.unwrap_or(width);
         let source = self.folder.read(path)?;
         let (mut session, sources) = self.load_files(path, &args.set()?)?;
         let steps = session.steps(CHECK_SIZE, CHECK_SIZE)?;
         let extra = args.steps(&steps)?;
         let missing = missing(&steps);
+        let sprite = args.sprite(session.is_sprite() && extra.is_empty())?;
+        let usual = if sprite.is_some() { 1024 } else { 2048 };
+        let width = args.size("size", 16, 8192)?.unwrap_or(usual);
+        // A picture keeps its proportions, a tile is square unless somebody says otherwise.
+        let aspect = session.surface().filter(|_| sprite.is_some());
+        let aspect = aspect.map_or(1., |surface| surface.aspect());
+        let height = (f64::from(width) / aspect).round().clamp(16., 8192.) as u32;
+        let height = args.size("height", 16, 8192)?.unwrap_or(height);
+        if sprite.is_some() && session.model().is_some() {
+            return Err("a graph made for a model has no sprite".into());
+        }
         // Without the maps of a material, chosen steps are saved alone.
         let maps = match missing.is_empty() {
+            _ if sprite.is_some() => vec![],
             true => session.maps(),
             false if !extra.is_empty() || args.get("pack").is_some() => vec![],
             false => {
@@ -745,7 +763,10 @@ impl Server {
             )
             .into());
         }
-        let request = args.request()?;
+        let request = match sprite {
+            Some(_) => Request::default(),
+            None => args.request()?,
+        };
         if maps.is_empty() && request.target != Target::Maps {
             return Err(
                 format!("a target needs a complete material; this one misses {missing}").into(),
@@ -753,7 +774,10 @@ impl Server {
         }
         let stem = Path::new(path).file_stem().and_then(|s| s.to_str());
         let name = session.name().or(stem).unwrap_or("material");
-        let layout = Layout::new(&request, name, &maps)?;
+        let layout = match sprite {
+            Some(premultiplied) => Layout::sprite(name, premultiplied),
+            None => Layout::new(&request, name, &maps)?,
+        };
         let taken = |step: &&&str| layout.files.iter().any(|f| f.stem == ***step);
         if let Some(step) = extra.iter().find(taken) {
             return Err(format!("pack {step}: a step of that name is saved too").into());
@@ -761,6 +785,14 @@ impl Server {
         let depths = args
             .depths(|name| extra.contains(&name) || layout.files.iter().any(|f| f.role == name))?;
         let mut targets: Vec<_> = maps.iter().chain(&extra).copied().collect();
+        if sprite.is_some() {
+            let has = |name: &&str| session.graph().contains(name) && !targets.contains(name);
+            let own: Vec<_> = ["base_color", "opacity"].into_iter().filter(has).collect();
+            targets.extend(own);
+            if !targets.contains(&"base_color") {
+                return Err("a sprite needs out base_color, and out opacity to cut it out".into());
+            }
+        }
         for source in request.packs.iter().flat_map(|p| p.sources()) {
             if session.graph().contains(source) && !targets.contains(&source) {
                 targets.push(source);
@@ -939,7 +971,10 @@ impl Server {
         }
         text += &notes;
         for warning in &steps.warnings {
-            text += &format!("warning: {warning}\n");
+            // One picture does not repeat.
+            if sprite.is_none() || !matches!(warning.kind, "seam" | "sparse" | "weak") {
+                text += &format!("warning: {warning}\n");
+            }
         }
         self.kept.exported.replace(Some(text.clone()));
         Ok(text.into())
@@ -1112,11 +1147,27 @@ impl<'a> Arguments<'a> {
         }
         Ok(names)
     }
+    /// Whether to save one picture with alpha, `usual` when no target is named, and then
+    /// whether its color is premultiplied.
+    fn sprite(&self, usual: bool) -> Result<Option<bool>> {
+        let premultiplied = self.flag("premultiplied")?;
+        let sprite = match self.text("target")? {
+            Some(target) => target == "sprite",
+            None => usual && self.get("pack").is_none(),
+        };
+        let other = ["normals", "glossiness", "pack"];
+        match other.into_iter().find(|key| self.get(key).is_some()) {
+            Some(key) if sprite => Err(format!("{key} works with the maps of a material").into()),
+            _ if premultiplied && !sprite => Err("premultiplied works with target=sprite".into()),
+            _ => Ok(sprite.then_some(premultiplied)),
+        }
+    }
     fn request(&self) -> Result<Request> {
         let target = match self.text("target")? {
             None => Target::Maps,
-            Some(name) => Target::parse(name)
-                .ok_or_else(|| format!("target is one of {}", Target::NAMES.join(", ")))?,
+            Some(name) => Target::parse(name).ok_or_else(|| {
+                format!("target is sprite or one of {}", Target::NAMES.join(", "))
+            })?,
         };
         let normals_down = match self.text("normals")? {
             None => None,
@@ -1534,6 +1585,24 @@ const ABOUT: [(&str, &str); 6] = [
     ),
 ];
 
+/// Finished sprites, for effects and interfaces. They are few and stay apart from the
+/// materials.
+const SPRITES: &[(&str, &str)] = &[
+    (
+        "spell_circle",
+        include_str!("../examples/spell_circle.matdesk"),
+    ),
+    (
+        "smoke_burst",
+        include_str!("../examples/smoke_burst.matdesk"),
+    ),
+    ("game_panel", include_str!("../examples/game_panel.matdesk")),
+];
+/// Everything that is ready, as name and text.
+fn ready() -> impl Iterator<Item = &'static (&'static str, &'static str)> {
+    MATERIALS.iter().chain(SPRITES)
+}
+
 /// The comment that opens every one of them.
 fn about(name: &str, source: &'static str) -> &'static str {
     if let Some((_, about)) = ABOUT.iter().find(|(n, _)| *n == name) {
@@ -1554,11 +1623,13 @@ fn find(query: &str) -> String {
     if query.is_empty() {
         let mut entries: Vec<_> = discovery::nodes("").collect();
         entries.sort_by_key(|e| e.category);
-        let materials: Vec<_> = MATERIALS
-            .iter()
-            .map(|(name, source)| format!("- {name}: {}", about(name, source)))
-            .collect();
-        let guide = GUIDE.replace("{MATERIALS}", &materials.join("\n"));
+        let list = |ready: &[(&str, &'static str)]| {
+            let lines = ready.iter();
+            let lines = lines.map(|(name, source)| format!("- {name}: {}", about(name, source)));
+            lines.collect::<Vec<_>>().join("\n")
+        };
+        let guide = GUIDE.replace("{MATERIALS}", &list(MATERIALS));
+        let guide = guide.replace("{SPRITES}", &list(SPRITES));
         let mut out = format!("{guide}\n# Everything there is, by category\n");
         let mut category = "";
         for e in entries {
@@ -1574,9 +1645,15 @@ fn find(query: &str) -> String {
     let mut out = String::new();
     // Several exact names at once save the agent a round trip each.
     let exact = |name: &str| {
-        let material = MATERIALS.iter().find(|(m, _)| plain(m) == plain(name));
-        match material {
-            Some((name, source)) => Some(format!("{name}.matdesk, a complete material:\n{source}")),
+        let found = ready().find(|(m, _)| plain(m) == plain(name));
+        match found {
+            Some((name, source)) => {
+                let kind = match SPRITES.iter().any(|(m, _)| m == name) {
+                    true => "sprite",
+                    false => "material",
+                };
+                Some(format!("{name}.matdesk, a complete {kind}:\n{source}"))
+            }
             None => discovery::inspect(name).map(|e| e.documentation()),
         }
     };
@@ -1600,8 +1677,7 @@ fn find(query: &str) -> String {
         })
         .collect();
     hits.sort_by_key(|(score, _)| std::cmp::Reverse(*score));
-    let mut whole: Vec<_> = MATERIALS
-        .iter()
+    let mut whole: Vec<_> = ready()
         .filter_map(|(name, source)| {
             let text = format!("{name} {}", source.to_lowercase());
             let score = words.iter().filter(|w| text.contains(*w)).count();
@@ -1625,9 +1701,7 @@ fn find(query: &str) -> String {
             out += "\n";
         }
         // One plain word such as rust may mean more than the node of that name.
-        let material = MATERIALS
-            .iter()
-            .any(|(m, _)| plain(m) == plain(query.trim()));
+        let material = ready().any(|(m, _)| plain(m) == plain(query.trim()));
         if found.len() == 1 && !words.is_empty() && !material {
             for (_, e) in (hits.iter())
                 .filter(|(_, e)| e.name.to_lowercase().contains(&words[0]))
@@ -1698,6 +1772,33 @@ fn crop(image: Image, size: [u32; 2], center: [f64; 2]) -> Image {
         dimensions: cut.map(|n| n as u32),
         format: Format::Rgb8,
         bytes,
+    }
+}
+
+/// A sprite on a checkerboard, and at half the size on black and on white. `part` cuts out
+/// what is shown.
+pub(crate) fn on_grounds(sprite: &export::Sprite, part: impl Fn(Image) -> Image) -> Image {
+    use export::Ground::{Black, Board, White};
+    const GAP: usize = 6;
+    let large = part(sprite.over(Board));
+    let [w, h] = large.dimensions.map(|n| n as usize);
+    let small = [w.div_ceil(2), h.div_ceil(2)];
+    let size = [w + GAP + small[0], h.max(2 * small[1] + GAP)];
+    let mut rgb = [28, 28, 30].repeat(size[0] * size[1]);
+    let mut put = |[x, y]: [usize; 2], [w, h]: [usize; 2], from: &[u8]| {
+        for (row, line) in from.chunks_exact(3 * w).take(h).enumerate() {
+            rgb[3 * ((y + row) * size[0] + x)..][..3 * w].copy_from_slice(line);
+        }
+    };
+    put([0, 0], [w, h], &large.bytes);
+    for (i, ground) in [Black, White].into_iter().enumerate() {
+        let shown = resize([w, h], &part(sprite.over(ground)).bytes, small);
+        put([w + GAP, i * (small[1] + GAP)], small, &shown);
+    }
+    Image {
+        dimensions: size.map(|n| n as u32),
+        format: Format::Rgb8,
+        bytes: rgb,
     }
 }
 

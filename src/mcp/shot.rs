@@ -1,5 +1,5 @@
 //! One picture of a material or of one of its steps.
-use super::{color, crop, figures, missing, model};
+use super::{color, crop, figures, missing, model, on_grounds};
 use crate::Result;
 use matdesk::{
     Light, Session, Steps,
@@ -84,6 +84,9 @@ impl Shot<'_> {
         size: u32,
         fine: u32,
     ) -> Result<Taken> {
+        if self.view == "sprite" {
+            return self.as_sprite(session, fine);
+        }
         let missing = missing(steps);
         if !missing.is_empty() {
             return Err(format!(
@@ -102,7 +105,8 @@ impl Shot<'_> {
             "flat" => None,
             _ => {
                 return Err(
-                    "view is quad, sphere, cube, flat, tiled, model, steps or source".into(),
+                    "view is quad, sphere, cube, flat, sprite, tiled, model, steps or source"
+                        .into(),
                 );
             }
         };
@@ -157,6 +161,28 @@ impl Shot<'_> {
             text,
             figures: figures::of_material(&run, true)?,
             subject,
+        })
+    }
+
+    fn as_sprite(&self, session: &mut Session, fine: u32) -> Result<Taken> {
+        let wanted = session.surface().map_or([fine; 2], |s| s.picture(fine));
+        let has = |name: &&str| session.graph().contains(name);
+        let targets: Vec<_> = ["base_color", "opacity"].into_iter().filter(has).collect();
+        if !targets.contains(&"base_color") {
+            return Err("a sprite needs out base_color, and out opacity to cut it out".into());
+        }
+        let run = session.evaluate_outputs(&targets, wanted[0], wanted[1])?;
+        let sprite = export::Sprite::new(&run)?;
+        let part = wanted.map(|n| (f64::from(n) / self.zoom).round() as u32);
+        // One picture ends at its border.
+        let half = 0.5 / self.zoom;
+        let center = self.center.map(|c| c.clamp(half, 1. - half));
+        Ok(Taken {
+            image: on_grounds(&sprite, |image| crop(image, part, center)),
+            text: "The sprite on a checkerboard, and at half the size on black and on white."
+                .into(),
+            figures: figures::of_sprite(&sprite),
+            subject: Some(color(export::display(&run, "base_color")?)),
         })
     }
 

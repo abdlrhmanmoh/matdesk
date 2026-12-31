@@ -335,6 +335,18 @@ pub(crate) static GENERATORS: LazyLock<Vec<Generator>> = LazyLock::new(|| {
             "generator/placement",
             include_str!("../library/pattern_grid.matdesk"),
         ),
+        (
+            "generator/sprite",
+            include_str!("../library/magic_circle.matdesk"),
+        ),
+        (
+            "generator/sprite",
+            include_str!("../library/smoke_puff.matdesk"),
+        ),
+        (
+            "generator/sprite",
+            include_str!("../library/ui_frame.matdesk"),
+        ),
     ]
     .into_iter()
     .map(|(category, source)| Generator {
