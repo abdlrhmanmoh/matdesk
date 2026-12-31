@@ -367,7 +367,6 @@ On one computer, the same file, size and version give the same maps, however man
 | Set the real size, cut out shapes, glow | [Real-world size and extra maps](docs/pbr.md#real-world-size) | [Leaf card](examples/leaf_card.matdesk) |
 | Texture a model with UVs | [Models](docs/models.md) | [Crate](examples/models/crate.matdesk) · [Drum](examples/models/drum.matdesk) |
 | Bring words, logos and pictures | [Words, SVG files and pictures](docs/drawing.md) | [Marked crate](examples/marked_crate.matdesk) |
-| Texture a model with UVs | [Models](docs/models.md) | [Oil drum](examples/models/drum.matdesk) |
 | Read PNGs and pack data channels | [Raster inputs and outputs](docs/raster.md) | [Bitmap inputs](examples/bitmap.matdesk) |
 | Program pixel values and stamp sizes | [Scalar processors](docs/processors.md) | [Embossed dots](examples/processors.matdesk) |
 
@@ -377,7 +376,7 @@ To use Matdesk from Rust, start with [`Graph`](examples/preview.rs) for one rend
 
 ## Contributing
 
-Read the [contributor guide](AGENTS.md), [current capabilities](docs/roadmap.md) and [design decisions](docs/decisions.md). New versions go out as described in [releasing](docs/releasing.md). Before submitting changes, run:
+Read the [contributor guide](AGENTS.md), [what works now and what may come next](docs/roadmap.md) and [design decisions](docs/decisions.md). New versions go out as described in [releasing](docs/releasing.md). Before submitting changes, run:
 
 ```sh
 cargo fmt --check

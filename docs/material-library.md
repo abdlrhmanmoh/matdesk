@@ -1,26 +1,14 @@
-# Phase 2 material library
+# Material library
 
-The first three recipes are released. Candidates further down remain proposals, not shipped assets. Keep finished materials under `examples/` and reusable generators in the [editable library](../library/README.md).
+The first three recipes and the checklist that came with them. The full list of materials is what `find_nodes` of the [agent server](mcp.md) returns. Keep finished materials under `examples/` and reusable generators in the [editable library](../library/README.md).
 
-## Released materials
+## First recipes
 
 | Material | Expose | Acceptance evidence |
 |---|---|---|
 | [Oak planks](../examples/oak/README.md) | Board layout, grain spacing, knots, stain | Fibers follow the board direction. Adjacent planks vary. Stain edits leave height and normals untouched. [Recipe tests](../tests/recipes.rs) and [grain tests](../tests/grain.rs). |
 | [White marble](../examples/marble/README.md) | Vein width, bend, branch density, pigment | Veins cross repeat boundaries without breaks. Pigment and relief strength are independent. [Recipe tests](../tests/recipes.rs) and [vein tests](../tests/veins.rs). |
 | [Cracked concrete](../examples/concrete/README.md) | Crack width, depth, chips, aggregate, dust | Fine branches connect to larger fractures. Depth edits preserve the crack mask, and dust is color only. [Recipe tests](../tests/recipes.rs) and [fracture tests](../tests/fractures.rs). |
-
-## Later candidates (proposed)
-
-| Material | Workflow to validate |
-|---|---|
-| Terrazzo | Weighted chip variants, stable IDs and palette changes |
-| Gravel | Density, seam-aware separation and independent stone variation |
-| Brushed steel | Directional scratches and controlled roughness |
-| Weathered limestone | Pitting, erosion and recessed deposits |
-| Rusted metal | Layered oxidation, exposed metal and roughness transitions |
-| Leather | Cellular grain and fine surface relief |
-| Painted timber | Wood reuse, chipped paint and exposed substrate |
 
 ## Acceptance checklist for each recipe
 
