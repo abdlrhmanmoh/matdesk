@@ -1,0 +1,79 @@
+# Stylized castle wall, painted: large and small dressed stones fitted into each other, cool grey with lilac shadows, moss creeping up from the joints.
+matdesk 1
+graph StylizedStoneBlocks(
+  seed: int = 8 "Which stones",
+  columns: int 1..16 = 3 "Groups of three stones across",
+  rows: int 2..32 = 4 "Groups of three stones down, even",
+  joint: number .02...4 = .055 "Joint width, in heights of a group",
+  loose: number 0..1 = .4 "Slanted sides",
+  bevel: number .02..1 = .1 "Width of the cut sides",
+  uneven: number 0..1 = 1 "0 cuts all sides alike, 1 gives each its own slope",
+  chips: number 0..1 = .4 "Corners knocked off and splits",
+  moss: number 0..1 = .4 "Moss from the joints",
+  light: number 0..1 = .65 "Painted light and shadow",
+  edge: number 0..1 = .7 "Painted highlight on the edges",
+  patches: number 0..1 = .5 "Patches of other tones in each stone",
+  variation: number 0..1 = .5 "Difference between stones",
+  roughness: number 0..1 = .72 "Overall roughness",
+  stone_dark: color = srgb(98,98,124) "Stone, dark",
+  stone_mid: color = srgb(142,144,158) "Stone",
+  stone_light: color = srgb(188,186,184) "Stone, light",
+  sandy_color: color = srgb(176,156,142) "The odd warm stone",
+  joint_color: color = srgb(84,78,98) "Joints",
+  moss_dark: color = srgb(62,100,70) "Moss, in the shade",
+  moss_light: color = srgb(118,152,82) "Moss, in the light",
+  warm: color = srgb(255,222,160) "Hue of the painted light",
+  cool: color = srgb(92,70,126) "Hue of the painted shadow"
+)
+surface(width=3,height=3,depth=.06)
+# Every group is cut once across or down, and its larger part once more the other way.
+gy = v()*$rows
+gr = floor(gy)
+gx = u()*$columns+modulo(gr,2)*.5+random(gr,2,$seed)*.3
+gc = modulo(floor(gx),$columns)
+n = gr*$columns+gc
+wide = $rows/$columns
+x = fract(gx)*wide
+y = fract(gy)
+lying = smoothstep(random(n,1,$seed),.42,.42)
+cut = .36+random(n,2,$seed)*.12
+flip = smoothstep(random(n,3,$seed),.5,.5)
+# along runs over the first cut, side beside it.
+along = blend(x/wide,y,lying)
+side = blend(y,x/wide,lying)
+turned = blend(along,1-along,flip)
+small = 1-smoothstep(turned-cut,0,0)
+second = .4+random(n,4,$seed)*.2
+upper = smoothstep(side-second,0,0)*(1-small)
+a0 = blend(cut,0,small)
+a1 = blend(1,cut,small)
+s0 = upper*second
+s1 = blend(blend(second,1,upper),1,small)
+am = blend((a0+a1)*.5,1-(a0+a1)*.5,flip)
+sm = (s0+s1)*.5
+ah = (a1-a0)*.5
+sh = (s1-s0)*.5
+id = n*3+upper+small*2
+px = blend((along-am)*wide,(side-sm)*wide,lying)
+py = blend(side-sm,along-am,lying)
+hx = blend(ah,sh,lying)*wide-$joint*.5
+hy = blend(sh,ah,lying)-$joint*.5
+# CutPieces counts in heights of a stone, about half a group.
+c = @CutPieces(id=id,px=px*2,py=py*2,hx=hx*2,hy=hy*2,seed=$seed,loose=$loose,bevel=$bevel,uneven=$uneven,chips=$chips)
+own = @BrushStrokes(id=id,seed=$seed,count=900,size=.13,thin=.45,spread=80,dry=.3)
+low = fractal(18,6,octaves=5,roughness=.45)-.5
+# Moss sits on the lower joints and the ledges, and creeps over some borders.
+lumps = clamp(1-voronoi(29,46,jitter=.9)*1.25,0,1)
+green = smoothstep(low*1.35+(lumps-.5)*.16-clamp(c.rim*1.6,0,1)*.75,.42-$moss*.7,.45-$moss*.7)
+out height = blend(blend(.14,.28+clamp(c.face,0,1.2)*.5+(blur(own.tone,.002)-.5)*.03,c.mask),.3+lumps*.2+clamp(c.face,0,1)*c.mask*.4,green*.8) | clamp(0,1)
+out normal = normal(height,$surface.scale,filter=sobel)
+out ao = occlusion(height,.02,$surface.scale)
+paint = @PaintedLight(height=height,seed=$seed,depth=$surface.scale,reach=.003,rim_width=.004,breaks=9,shade_width=.025)
+shade = .5+(random(id,5,$seed)-.5)*1.1*$variation+(own.tone-.5)*.9*$patches-py*.9*$light
+rock = blend(gradient_stops(clamp(shade,0,1),.05,stone_dark,.5,stone_mid,.95,stone_light),sandy_color,smoothstep(random(id,6,$seed),.8,.81)*$variation)
+wall = blend(joint_color,blend(rock,stone_dark,c.crack*.8),c.mask)
+leaf = blend(moss_dark,moss_light,clamp(.1+lumps*.75+(paint.light-.5)*1.2,0,1))
+painted = @PaintedColor(color=blend(wall,leaf,green),light=paint.light,rim=paint.rim*c.mask*(1-green),shade=paint.shade,strength=$light,edge=$edge,hollow=.5,warm=warm,cool=cool)
+out base_color = painted
+out roughness = blend(blend(.88,$roughness+(own.tone-.5)*.16-paint.rim*.1,c.mask),.9,green) | clamp(0,1)
+out metallic = 0

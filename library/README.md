@@ -103,6 +103,17 @@ Single-output instances work like ordinary fields. To use an edited copy immedia
 | [Perforated](perforated.matdesk), [WireMesh](wire_mesh.matdesk) | `hole` or `gap`, `height` | Punched sheet with round holes or slots, and woven wire. The masks also serve as opacity. |
 | [TreadPlate](tread_plate.matdesk), [Corrugated](corrugated.matdesk) | `mask` or `lap` and `dent`, `height` | Raised lozenges, and wavy or folded (`square=1`) sheet. |
 
+Stylized, for materials that look painted. Made for the [stylized planks](../examples/stylized_planks.matdesk), [bricks](../examples/stylized_bricks.matdesk), [grass](../examples/stylized_grass.matdesk), [stone blocks](../examples/stylized_stone_blocks.matdesk), [roof tiles](../examples/stylized_roof_tiles.matdesk), [cobbles](../examples/stylized_cobbles.matdesk), [plaster](../examples/stylized_plaster.matdesk), [cliff](../examples/stylized_cliff.matdesk) and [dirt path](../examples/stylized_dirt_path.matdesk). They share a range of colors and the side the light comes from.
+
+| Graph | Output | Artist controls |
+|---|---|---|
+| [PaintedLight](painted_light.matdesk) | `light`, `rim`, `shade` | Light of one lamp read from a `height`: slopes, a highlight along the crests that breaks off (`broken`), and shade out of the hollows. Pass `depth=$surface.scale`. |
+| [PaintedColor](painted_color.matdesk) | `result` | Lays the three over a `color`, with a `warm` hue for light and a `cool` one for shadow. |
+| [BrushStrokes](brush_strokes.matdesk) | `tone` | Overlapping flat strokes, hard on one side and running out on the other. With `id` every piece gets its own. |
+| [CutPieces](cut_pieces.matdesk) | `rim`, `mask`, `crack`, `face` | Chiselled relief for any layout that knows the half sizes `hx` and `hy` of its pieces. `uneven=0` cuts all sides alike, which looks like a filter. |
+| [CutBlocks](cut_blocks.matdesk) | the same and `id`, `px`, `py`, `hx`, `hy` | Courses of such blocks. |
+| [GrassTufts](grass_tufts.matdesk) | `mask`, `along`, `tone`, `own` | A layer of tufts, tips up. `where` says where they grow; lay two layers in different greens. |
+
 Sprites, for effects and interfaces. They do not repeat; each has `base_color` and `opacity`, see [sprites](../docs/sprites.md).
 
 | Graph | Output | Artist controls |

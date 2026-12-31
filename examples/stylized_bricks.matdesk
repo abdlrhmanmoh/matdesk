@@ -1,0 +1,46 @@
+# Stylized brick wall, painted: big uneven blocks with chiselled faces, flat patches of color and a broken highlight.
+matdesk 1
+graph StylizedBricks(
+  seed: int = 4 "Which bricks",
+  rows: int 2..32 = 10 "Courses per tile, even",
+  columns: int 1..32 = 5 "Bricks per course",
+  joint: number .02...5 = .1 "Joint width in course heights",
+  loose: number 0..1 = .55 "Slanted sides and uneven sizes",
+  bevel: number .02..1 = .13 "Width of the cut sides in course heights",
+  uneven: number 0..1 = 1 "0 cuts all sides alike, 1 gives each its own slope",
+  chips: number 0..1 = .35 "Corners knocked off",
+  smear: number 0..1 = 0 "Mortar left over the borders; it shows when the tile repeats",
+  light: number 0..1 = .6 "Painted light and shadow",
+  edge: number 0..1 = .7 "Painted highlight on the edges",
+  patches: number 0..1 = .5 "Patches of other tones in each brick",
+  variation: number 0..1 = .5 "Difference between bricks",
+  roughness: number 0..1 = .68 "Overall roughness",
+  brick_dark: color = srgb(128,58,56) "Brick, dark",
+  brick_mid: color = srgb(168,80,64) "Brick",
+  brick_light: color = srgb(198,108,78) "Brick, light",
+  odd_color: color = srgb(140,78,92) "The odd brick",
+  mortar_color: color = srgb(206,170,132) "Mortar",
+  warm: color = srgb(255,214,160) "Hue of the painted light",
+  cool: color = srgb(92,66,112) "Hue of the painted shadow"
+)
+surface(width=2,height=2,depth=.032)
+b = @CutBlocks(seed=$seed,rows=$rows,columns=$columns,joint=$joint,loose=$loose,bevel=$bevel,uneven=$uneven,chips=$chips)
+# Mortar smeared over a border of a few bricks, in flat strokes.
+wipe = @BrushStrokes(id=b.id,seed=77,count=900,size=.12,thin=.4,spread=40,fade=0,dry=.1)
+over = clamp((random(b.id,51,$seed)-1+$smear*.7)*50,0,1)
+place = (random(b.id,52,$seed)-.5)*b.px*.5+(random(b.id,53,$seed)-.5)*b.py*1.4
+smear = smoothstep(place+(wipe.tone-.5)*.35-b.rim*.16,.12,.145)*over
+own = @BrushStrokes(id=b.id,seed=$seed,count=1100,size=.11,thin=.5,spread=70,dry=.25)
+ground = @BrushStrokes(seed=8,count=260,size=.24,thin=.4,spread=120)
+out height = blend(.16+ground.tone*.05,.32+clamp(b.face,0,1.2)*.4+(blur(own.tone,.002)-.5)*.04,b.mask) | clamp(0,1)
+out normal = normal(height,$surface.scale,filter=sobel)
+out ao = occlusion(height,.02,$surface.scale)
+paint = @PaintedLight(height=height,seed=$seed,depth=$surface.scale,reach=.003,rim_width=.003,breaks=12,shade_width=.025)
+shade = .5+(random(b.id,5,$seed)-.5)*1.4*$variation+(own.tone-.5)*1.1*$patches-b.py*.28*$light
+odd = smoothstep(random(b.id,6,$seed),.86,.87)*.7*$variation
+clay = blend(gradient_stops(clamp(shade,0,1),.05,brick_dark,.5,brick_mid,.95,brick_light),odd_color,odd)
+bed = color_adjust(mortar_color,lightness=(ground.tone-.5)*.06)
+painted = @PaintedColor(color=blend(blend(bed,clay,b.mask*(1-smear)),brick_dark,b.crack*b.mask*.8),light=paint.light,rim=paint.rim*b.mask*(1-smear),shade=paint.shade,strength=$light,edge=$edge,hollow=.55,warm=warm,cool=cool)
+out base_color = painted
+out roughness = blend(.85,$roughness+(own.tone-.5)*.16-paint.rim*.1,b.mask) | clamp(0,1)
+out metallic = 0

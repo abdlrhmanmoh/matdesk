@@ -1,0 +1,82 @@
+# Stylized wooden planks, painted: broad boards with a few drawn grain lines that flow around knots, soft shading from board to board and light along the upper edges.
+matdesk 1
+graph StylizedPlanks(
+  seed: int = 6 "Which boards",
+  rows: int 1..32 = 8 "Board rows per tile",
+  pieces: int 1..16 = 2 "Boards along each row",
+  lines: number 1..30 = 6 "Grain lines per board",
+  knots: number 0..1 = .45 "Share of boards with knots",
+  bevel: number .01...4 = .09 "Rounded border in board widths",
+  chips: number 0..1 = .5 "Notches and splits at the borders",
+  light: number 0..1 = .6 "Painted light and shadow",
+  edge: number 0..1 = .7 "Painted highlight on the edges",
+  strokes: number 0..1 = .4 "Brush strokes along the grain",
+  variation: number 0..1 = .5 "Difference between boards",
+  roughness: number 0..1 = .62 "Overall roughness",
+  wood_dark: color = srgb(132,76,58) "Wood, dark",
+  wood_mid: color = srgb(196,128,78) "Wood",
+  wood_light: color = srgb(236,180,108) "Wood, light",
+  line_color: color = srgb(112,58,56) "Grain lines",
+  gap_color: color = srgb(58,36,50) "Gaps",
+  warm: color = srgb(255,222,150) "Hue of the painted light",
+  cool: color = srgb(104,70,112) "Hue of the painted shadow"
+)
+surface(width=2.4,height=2.4,depth=.018)
+p = @Planks(seed=$seed,rows=$rows,pieces=$pieces,joint=.05,uneven=.8)
+a = random(p.id,1,$seed)-.5
+b = random(p.id,2,$seed)-.5
+# Two places per board where a knot can sit.
+has1 = smoothstep($knots-random(p.id,3,$seed),0,.0001)
+has2 = smoothstep($knots*.6-random(p.id,4,$seed),0,.0001)
+x1 = p.px-(random(p.id,5,$seed)-.75)*$rows/$pieces*.7
+y1 = p.py-(random(p.id,6,$seed)-.5)*.5
+x2 = p.px-(random(p.id,7,$seed)*.5+.1)*$rows/$pieces*.8
+y2 = p.py-(random(p.id,8,$seed)-.5)*.6
+size1 = (.11+random(p.id,9,$seed)*.07)*has1
+size2 = (.07+random(p.id,10,$seed)*.05)*has2
+dent = sample(fractal(25,7,octaves=2,roughness=.3),p.px*.16+random(p.id,22,$seed),p.py*.16+random(p.id,23,$seed))-.5
+d1 = max(x1*x1*(.2+random(p.id,24,$seed)*.25)+y1*y1,.0001)*(1+dent*1.6)
+d2 = max(x2*x2*(.2+random(p.id,25,$seed)*.25)+y2*y2,.0001)*(1+dent*1.6)
+in1 = size1*size1/d1
+in2 = size2*size2/d2
+# Water that streams around a pole: the lines part before a knot and close behind it.
+stream = p.py-y1*min(in1,1)-y2*min(in2,1)
+sway = sample(fractal(21,2,2,octaves=2,roughness=.3),p.px*.09+random(p.id,11,$seed),p.py*.1+random(p.id,12,$seed))-.5
+flow = (stream+sway*.9)*$lines+random(p.id,13,$seed)*7
+which = floor(flow)
+near = 1-abs(fract(flow)-.5)*2
+# Every line swells and runs out along its way.
+press = sample(fractal(23,5,64,octaves=2,roughness=.3),p.px*.16+random(which,p.id,31),random(which,p.id,32))
+wide = clamp((press-.4)*2.6,0,1)*(.16+random(which,p.id,33)*.3)
+line = clamp((near-1+wide)/max(wide,.0001),0,1)*smoothstep(wide,.02,.09)
+# Rings inside a knot sit off its middle and are pressed unevenly, never a target.
+ring1 = 1-abs(fract(sqrt(max(d1+x1*size1*.35,0))/max(size1,.001)*(1.5+random(p.id,26,$seed))+.25)-.5)*2
+ring2 = 1-abs(fract(sqrt(max(d2-x2*size2*.35,0))/max(size2,.001)*(1.2+random(p.id,27,$seed))+.25)-.5)*2
+inside = max(smoothstep(in1,.95,1.05),smoothstep(in2,.95,1.05))
+rings = blend(ring2,ring1,smoothstep(in1,.95,1.05))
+outline = max(1-smoothstep(abs(in1-1),.05,.22),1-smoothstep(abs(in2-1),.05,.22))*max(has1,has2)
+drawn = blend(line,smoothstep(rings-(sample(fractal(26,9,octaves=2),p.px*.2+random(p.id,28,$seed),p.py*.2)-.5)*1.4,.5,1),inside) | max(outline*.8)
+# Borders cut by hand, with notches where a grain line runs out at the end of a board.
+hand = sample(fractal(9,14,octaves=2,roughness=.35),u()+random(p.id,14,$seed),v()+random(p.id,15,$seed))-.5
+nick = smoothstep(sample(fractal(10,13,11,octaves=1),u()+random(p.id,16,$seed),v()+random(p.id,17,$seed)),.66,1)
+at_end = smoothstep(.5-abs(p.py)-p.edge,.04,.16)
+border = p.edge+hand*.08-nick*.3*$chips-line*.3*$chips*at_end*(1-smoothstep(p.edge,.02,.4))
+mask = smoothstep(border,-.01,.012)
+round = border/($bevel*(.6+random(p.id,18,$seed))) | clamp(0,1)
+shoulder = sqrt(round*(2-round))
+board = .74+a*.12+b*p.py*.22-p.py*p.py*.12+sway*.12
+out height = blend(.08,board*(.62+shoulder*.38)-drawn*.12+inside*.03,mask) | clamp(0,1)
+out normal = normal(height,$surface.scale,filter=sobel)
+out ao = occlusion(height,.013,$surface.scale)
+paint = @PaintedLight(height=height,seed=$seed,depth=$surface.scale,reach=.0025,rim_width=.004,breaks=11,shade_width=.02,broken=.5)
+brush = @BrushStrokes(id=p.id,seed=$seed,count=1100,size=.24,thin=.13,spread=5,dry=1)
+along = sample(fractal(24,2,2,octaves=1),p.px*.12+random(p.id,19,$seed),random(p.id,20,$seed))-.5
+tone = .55+(random(p.id,21,$seed)-.5)*.9*$variation+along*.5-p.py*.3*$light+(brush.tone-.5)*.6*$strokes-inside*.25
+wood = gradient_stops(clamp(tone,0,1),.05,wood_dark,.5,wood_mid,.95,wood_light)
+# A board now and then leans to red or to grey.
+own = color_adjust(wood,hue=(random(p.id,29,$seed)-.5)*16*$variation,saturation=1-random(p.id,30,$seed)*.35*$variation)
+grain = blend(own,line_color,drawn*.75)
+painted = @PaintedColor(color=blend(gap_color,grain,mask),light=paint.light,rim=paint.rim*mask,shade=paint.shade*mask,strength=$light,edge=$edge,hollow=.45,warm=warm,cool=cool)
+out base_color = painted
+out roughness = blend(.9,$roughness+drawn*.12+(brush.tone-.5)*.08-paint.rim*.08,mask) | clamp(0,1)
+out metallic = 0

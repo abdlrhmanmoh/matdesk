@@ -1,0 +1,25 @@
+# Light as a painter puts it into the color: which side of the relief faces a lamp, a broken highlight along the crests and a soft shade in the hollows. Feed any height; PaintedColor lays the three over a color.
+matdesk 1
+graph PaintedLight(
+  height:gray,
+  seed: int = 5 "Where the highlight breaks off",
+  from_x: number -1..1 = -.45 "Where the light comes from, -1 is left",
+  from_y: number -1..1 = -.9 "Where the light comes from, -1 is above",
+  depth: number 0..1 = .03 "Relief in tile heights; pass $surface.scale",
+  reach: number .0005...05 = .003 "How wide the light reads the relief, in tile heights",
+  rim_width: number .0005...05 = .004 "Width of the highlight on the crests, in tile heights",
+  broken: number 0..1 = .6 "How much of the highlight breaks off",
+  breaks: int 1..128 = 14 "Breaks per tile",
+  shade_width: number .002...2 = .03 "How far the shade reaches out of the hollows, in tile heights"
+)
+soft = blur(height,$reach)
+gx = (sample(soft,u()+$reach,v())-sample(soft,u()-$reach,v()))*$depth/(2*$reach)
+gy = (sample(soft,u(),v()+$reach)-sample(soft,u(),v()-$reach))*$depth/(2*$reach)
+facing = (-gx*$from_x-gy*$from_y)/sqrt(1+gx*gx+gy*gy)
+# .5 on level ground, 1 on what looks at the lamp, 0 on what turns away.
+out light = .5+facing*.5 | clamp(0,1)
+crest = (convexity(height,$rim_width,$depth)-.5)*2 | clamp(0,1)
+hand = fractal($seed,$breaks,octaves=2,roughness=.4)
+press = smoothstep(hand,.36,.62)
+out rim = smoothstep(crest*(.55+facing*1.3)-(1-press)*$broken*.6,.12,.34)
+out shade = 1-occlusion(height,$shade_width,$depth) | clamp(0,1)

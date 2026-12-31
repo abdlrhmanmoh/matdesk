@@ -1,0 +1,41 @@
+# Stylized cliff, painted: big faces that break along sharp edges and step in ledges, lilac grey in the shade and warm sand in the light.
+matdesk 1
+graph StylizedCliff(
+  seed: int = 5 "Which rock",
+  across: int 1..16 = 6 "Large faces across",
+  down: int 1..16 = 3 "Large faces down",
+  ledges: number 0..1 = .5 "Small steps in the large faces",
+  cracks: number 0..1 = .5 "Deep splits between the faces",
+  light: number 0..1 = .75 "Painted light and shadow",
+  edge: number 0..1 = .7 "Painted highlight on the edges",
+  patches: number 0..1 = .7 "Brush strokes",
+  roughness: number 0..1 = .78 "Overall roughness",
+  rock_dark: color = srgb(94,82,116) "Rock, in the shade",
+  rock_mid: color = srgb(150,132,140) "Rock",
+  rock_light: color = srgb(212,186,160) "Rock, in the light",
+  warm: color = srgb(255,222,160) "Hue of the painted light",
+  cool: color = srgb(92,70,126) "Hue of the painted shadow"
+)
+surface(width=4,height=4,depth=.4)
+bx = fractal(31,7,octaves=2,roughness=.35)-.5
+by = fractal(32,7,octaves=2,roughness=.35)-.5
+# The distance to the border of a cell is a roof of flat faces. Cut off by a leaning top it is a chiselled block, and blocks meet in valleys without a step.
+b1 = warp(voronoi($seed,$across,$down,output=border),bx,by,.028)
+t1 = warp(voronoi($seed,$across,$down,output=facet),bx,by,.028)
+b2 = warp(voronoi(12,11,8,output=border),by,bx,.018)
+t2 = warp(voronoi(12,11,8,output=facet),by,bx,.018)
+one = smooth_min(b1*2.1,.42+t1*.5,.03)
+two = smooth_min(b2*2.4,.3+t2*.6,.03)
+open = smoothstep(fractal(33,7,octaves=2),.42,.66)
+split = clamp(1-b1/max(.07*open,.0001),0,1)*smoothstep(open,.02,.2)*$cracks
+out height = .06+one*.62+two*.3*$ledges*(.35+one*.65)-split*.06 | clamp(0,1)
+out normal = normal(height,$surface.scale,filter=sobel)
+out ao = occlusion(height,.05,$surface.scale)
+paint = @PaintedLight(height=height,seed=$seed,depth=$surface.scale,reach=.002,rim_width=.004,breaks=9,shade_width=.06)
+strokes = @BrushStrokes(seed=$seed,count=1400,size=.12,thin=.4,degrees=70,spread=60,dry=.5)
+shade = .5+(paint.light-.5)*1.3*$light+(strokes.tone-.5)*.6*$patches
+rock = gradient_stops(clamp(shade,0,1),.05,rock_dark,.5,rock_mid,.95,rock_light)
+painted = @PaintedColor(color=blend(rock,rock_dark,split*.7),light=paint.light,rim=paint.rim,shade=paint.shade,strength=$light*.6,edge=$edge,hollow=.6,warm=warm,cool=cool)
+out base_color = painted
+out roughness = $roughness+(strokes.tone-.5)*.14-paint.rim*.08 | clamp(0,1)
+out metallic = 0

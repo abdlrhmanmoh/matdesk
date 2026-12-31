@@ -1,0 +1,21 @@
+# Lays painted light over a color: a light and a shadow hue instead of white and black, so that shadows turn cool and lights turn warm.
+matdesk 1
+graph PaintedColor(
+  color:color,
+  light: gray = .5 "Light on the slopes, .5 is level ground",
+  rim: gray = 0 "Highlight on the crests",
+  shade: gray = 0 "Shade in the hollows",
+  strength: number 0..1 = .6 "Painted light and shadow on the slopes",
+  edge: number 0..1 = .7 "Highlight on the crests",
+  hollow: number 0..1 = .6 "Shade in the hollows",
+  warm: color = srgb(255,226,170) "Hue of the light",
+  cool: color = srgb(70,58,110) "Hue of the shadow"
+)
+up = clamp((light-.5)*2,0,1)
+down = clamp((.5-light)*2,0,1)
+lit = blend(color,blend_mode(color,warm,1,screen),clamp(up*1.5,0,1)*$strength*.3)
+low = blend_mode(lit,cool,1,multiply)
+turned = blend(lit,low,clamp(down*1.5,0,1)*$strength)
+closed = blend(turned,blend_mode(turned,cool,1,multiply),clamp(shade*1.4,0,1)*$hollow)
+# The highlight is the color itself, lifted and warmed, so that it reads as paint and not as gloss.
+out result = blend(closed,color_adjust(color,lightness=.16,temperature=.12),rim*$edge)
