@@ -1,0 +1,14 @@
+[
+  { "file": "zellige", "name": "Zellige", "from": "web/materials/zellige.matdesk" },
+  { "file": "brick_wall", "name": "Brick wall", "from": "examples/brick_wall/wall.matdesk",
+    "limits": { "joint": { "min": 0.08, "max": 0.35, "about": "Width of the joints" }, "wear": { "min": 0, "max": 1, "about": "Worn and broken edges" }, "dirt": { "min": 0, "max": 1, "about": "Dirt on the bricks" } } },
+  { "file": "terracotta", "name": "Terracotta", "from": "examples/terracotta/floor.matdesk",
+    "limits": { "joint": { "min": 0.01, "max": 0.05, "about": "Width of the joints" }, "cut": { "min": 0.1, "max": 0.24, "about": "Size of the small squares" }, "firing": { "min": 1, "max": 400, "step": 1, "about": "Another batch from the kiln" }, "porosity": { "min": 0, "max": 1, "about": "Small holes in the clay" } } },
+  { "file": "painted_steel", "name": "Painted steel", "from": "examples/painted_steel.matdesk" },
+  { "file": "oak_floor", "name": "Oak floor", "from": "examples/oak_floor.matdesk" },
+  { "file": "cooling_lava", "name": "Cooling lava", "from": "examples/cooling_lava.matdesk" },
+  { "file": "snake_skin", "name": "Snake skin", "from": "examples/snake_skin.matdesk",
+    "limits": { "rows": { "step": 2 } } },
+  { "file": "stylized_bricks", "name": "Stylized bricks", "from": "examples/stylized_bricks.matdesk",
+    "limits": { "rows": { "step": 2 } } }
+]

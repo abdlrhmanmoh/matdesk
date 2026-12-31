@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Zellige, a live material</title>
+<meta name="claude:search" content="A live material page: a zellige tile texture on a ball that anyone can change with sliders for wear, dust and cracks, four color pickers and a new seed. The texture is made again in the browser each time. Dark grey page with one large picture and its controls.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Zellige tiles you can change: colors, wear, dust and cracks, made again in your browser.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+<header>
+<h1 id="name">Zellige</h1>
+<p>Change the colors, the wear or the seed, and your browser makes the material again. Drag the ball to turn it.</p>
+</header>
+<section class="look" aria-label="Picture">
+<div id="stage"><img id="poster" src="posters/zellige.jpg" alt="Zellige on a ball"><canvas id="picture" width="512" height="512" tabindex="0" role="img" aria-label="The material. Drag or use the arrow keys to turn it."></canvas></div>
+<div class="bar"><span id="note" role="status">Getting ready…</span>
+<div class="views"><button type="button" data-view="ball" aria-pressed="true">Ball</button><button type="button" data-view="cube" aria-pressed="false">Cube</button><button type="button" data-view="flat" aria-pressed="false">Flat</button></div></div>
+</section>
+<section id="controls" aria-label="Settings"></section>
+<footer>
+<p>Nothing here is a photo. The whole material is a text file of 4 KB, and your own device makes the picture from it.</p>
+<p>Made with <a href="https://github.com/abdlrhmanmoh/matdesk">matdesk</a>.</p>
+</footer>
+</main>
+<script src="app.js"></script>
+</body>
+</html>

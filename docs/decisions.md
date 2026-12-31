@@ -5,6 +5,7 @@ This file records decisions that are not already fixed by the research snapshots
 ## Purpose
 
 - Matdesk is a tool for agents, driven by text files, the command line and MCP. It gets no graphical interface, node editor or viewer. Pictures are files that it writes.
+- The [web pages](../web/README.md) are the one exception: viewers for people who meet a finished material, with controls only for the parameters that its graph declares. They use the same engine and stay outside the program.
 
 ## Research snapshots and MCP
 
