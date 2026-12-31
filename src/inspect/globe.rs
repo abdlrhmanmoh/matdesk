@@ -1,6 +1,7 @@
 //! The sphere, displaced by the height map. Each pixel follows its own ray through the
 //! layer between the lowest and the highest point, so there is no mesh to see.
 use super::{Camera, Material, Taps, V, Vertex, add, mul, unit};
+use crate::mathlib::Math as _;
 use std::f32::consts::{PI, TAU};
 
 /// Tiles around the equator. One tile spans from pole to pole.
@@ -8,16 +9,16 @@ const AROUND: f32 = 2.;
 
 /// Tile coordinates of a direction from the center.
 fn place([x, y, z]: V) -> [f32; 2] {
-    let u = x.atan2(z) / TAU + 0.5;
-    let v = 0.5 - y.clamp(-1., 1.).asin() / PI;
+    let u = x.m_atan2(z) / TAU + 0.5;
+    let v = 0.5 - y.clamp(-1., 1.).m_asin() / PI;
     [AROUND * u, v]
 }
 
 impl Material<'_> {
     pub(super) fn globe(&self, [w, h]: [u32; 2], camera: Camera, top: usize, rgb: &mut [u8]) {
         let Camera { yaw, pitch, zoom } = camera;
-        let (sy, cy) = yaw.to_radians().sin_cos();
-        let (sx, cx) = pitch.to_radians().sin_cos();
+        let (sy, cy) = yaw.to_radians().m_sin_cos();
+        let (sx, cx) = pitch.to_radians().m_sin_cos();
         // From the camera to the sphere: the reverse of the turn that meshes take.
         let turn = |[x, y, z]: V| {
             let d = cx * z - sx * y;
@@ -33,7 +34,7 @@ impl Material<'_> {
             let length = super::dot(p, p).sqrt();
             let p = mul(p, 1. / length);
             let [u, v] = place(p);
-            let calm = (p[0].hypot(p[2]) / 0.2).min(1.);
+            let calm = (p[0].m_hypot(p[2]) / 0.2).min(1.);
             let height = Taps::new(self.dims, u, v).scalar(self.height);
             // Positive outside the surface.
             length - (inner + depth * (0.5 + (height - 0.5) * calm))
@@ -91,7 +92,7 @@ impl Material<'_> {
             let n = unit([x, y, z]);
             let p = turn(n);
             let [u, v] = place(p);
-            let around = p[0].hypot(p[2]).max(1e-4);
+            let around = p[0].m_hypot(p[2]).max(1e-4);
             // East, turned back towards the camera.
             let [ex, ez] = [p[2] / around, -p[0] / around];
             let d = cy * ez - sy * ex;
@@ -112,7 +113,7 @@ impl Material<'_> {
             let x = ((i % width) as f32 + 0.5 - w as f32 * 0.5) / scale;
             let y = (h as f32 * 0.5 - (top + i / width) as f32 - 0.5) / scale;
             // Where the outline can run, four rays share a pixel.
-            let rim = x.hypot(y) - inner + 2. / scale;
+            let rim = x.m_hypot(y) - inner + 2. / scale;
             if rim < 0. {
                 *texel = color(x, y).unwrap_or(*texel);
             } else if rim < depth + 4. / scale {

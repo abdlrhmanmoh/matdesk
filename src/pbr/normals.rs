@@ -1,3 +1,4 @@
+use crate::mathlib::Math as _;
 use crate::{Error, Field, RgbField, stone::neighbors};
 
 fn unit(v: [f64; 3]) -> [f32; 3] {
@@ -37,7 +38,7 @@ pub(crate) fn decode(rgb: [f32; 3], flip: bool) -> [f32; 3] {
 pub(crate) fn combine(base: [f32; 3], detail: [f32; 3]) -> [f32; 3] {
     let [x, y, z] = base.map(f64::from);
     let [a, b, c] = detail.map(f64::from);
-    let radius = x.hypot(y);
+    let radius = x.m_hypot(y);
     if radius == 0. {
         // At -Z choose the half-turn about +X.
         return if z < 0. {

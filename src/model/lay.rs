@@ -6,6 +6,7 @@ use super::{
     unwrap::NONE,
     vector::{V, add, cross, dot, flat, length, mul, sub, unit},
 };
+use crate::mathlib::Math as _;
 use crate::{
     Error, Field, RgbField,
     field::random,
@@ -83,7 +84,7 @@ impl<'a> Layer<'a> {
                 [random(plan.seed, 2 * id), random(plan.seed, 2 * id + 1)]
             }
         };
-        let (sin, cos) = plan.degrees.to_radians().sin_cos();
+        let (sin, cos) = plan.degrees.to_radians().m_sin_cos();
         let touch = |weight: f32, side: [f32; 2], right: V, top: V, own: [f32; 2]| {
             let [a, b] = [0, 1].map(|k| side[k] + own[k] * plan.size[k]);
             let (x, y) = (a * cos - b * sin, a * sin + b * cos);
@@ -394,10 +395,10 @@ mod tests {
             for y in 0..2 {
                 text += &format!(
                     "v {} {y} {}\nvn {} 0 {}\n",
-                    a.sin(),
-                    a.cos(),
-                    a.sin(),
-                    a.cos()
+                    a.m_sin(),
+                    a.m_cos(),
+                    a.m_sin(),
+                    a.m_cos()
                 );
                 let t = i as f32 / n as f32;
                 let y = y as f32;
@@ -426,7 +427,7 @@ mod tests {
     fn relief_goes_on_over_a_seam() {
         let atlas = tube();
         // Climbs evenly along the tube's bend.
-        let bend = |p: V| p[0].atan2(p[2]);
+        let bend = |p: V| p[0].m_atan2(p[2]);
         let height = Field::parallel(256, 256, |i| bend(atlas.place(i).point)).unwrap();
         let normal = atlas.relief(&height, 0.5).unwrap();
         let mut seen = 0;
@@ -441,8 +442,8 @@ mod tests {
             let [x, y, z] = normal.pixels()[i];
             let n = unit(add(add(mul(at.tangent, x), mul(b, y)), mul(at.mixed, z)));
             // Half a meter per radian on a radius of one: leans back by atan(.5).
-            let around = [a.cos(), 0., -a.sin()];
-            let expected = unit(sub([a.sin(), 0., a.cos()], mul(around, 0.5)));
+            let around = [a.m_cos(), 0., -a.m_sin()];
+            let expected = unit(sub([a.m_sin(), 0., a.m_cos()], mul(around, 0.5)));
             assert!(dot(n, expected) > 0.998, "{n:?} {expected:?} at {a}");
             seen += 1;
         }
@@ -466,7 +467,7 @@ mod tests {
             .filter(|i| atlas.spots[*i].covered())
             .find(|i| {
                 let p = atlas.place(*i).point;
-                let a = p[0].atan2(p[2]);
+                let a = p[0].m_atan2(p[2]);
                 (0.775..0.785).contains(&a) && (0.4..0.6).contains(&p[1])
             })
             .unwrap();
@@ -475,7 +476,7 @@ mod tests {
         let [u, v] = model.beyond(spot, [0.02, 0.]).unwrap();
         let i = (v * 256.) as usize * 256 + (u * 256.) as usize;
         let (p, q) = (atlas.place(from).point, atlas.place(i).point);
-        let turned = q[0].atan2(q[2]) - p[0].atan2(p[2]);
+        let turned = q[0].m_atan2(q[2]) - p[0].m_atan2(p[2]);
         // The layout gives .8 to a quarter turn.
         let expected = 0.02 / 0.8 * std::f32::consts::FRAC_PI_2;
         assert!((turned - expected).abs() < 0.012, "{turned} {expected}");

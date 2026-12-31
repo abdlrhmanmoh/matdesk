@@ -43,7 +43,7 @@ install -m755 "${CARGO_TARGET_DIR:-target}/$target/release/matdesk" "$dir/matdes
 cp LICENSE THIRD_PARTY.md "$dir/"
 sed "s/^This is one program/Matdesk $version, commit $(git rev-parse --short HEAD). &/" docs/connect.md > "$dir/CONNECT.md"
 # Licenses of everything that is compiled in.
-cp docs/png-notices.md "$dir/docs/"
+cp docs/png-notices.md docs/libm-notices.md "$dir/docs/"
 cp docs/research/MaterialMaker-MIT.md "$dir/docs/research/"
 cp fonts/README.md fonts/*OFL.txt "$dir/fonts/"
 cp "$(rustc --print sysroot)/share/doc/rust/COPYRIGHT-library.html" "$dir/docs/rust-library-notices.html"

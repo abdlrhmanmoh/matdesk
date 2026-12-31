@@ -1,3 +1,4 @@
+use crate::mathlib::Math as _;
 use crate::{
     Error, Field, Node, Regions, Run,
     field::{Filter, Pixels, bicubic, nearest, pointwise},
@@ -946,8 +947,8 @@ pub(crate) fn relief(f: &Field, scale: f32, aspect: f32, ao: bool) -> Result<Fie
         if !ao {
             let [l, r, u, d] = neighbors(p, [w, h], i, 1, 1);
             return (0.5
-                + s * ((2. * c - l - r) * density_x.powi(2)
-                    + (2. * c - u - d) * (h as f64).powi(2)))
+                + s * ((2. * c - l - r) * density_x.m_powi(2)
+                    + (2. * c - u - d) * (h as f64).m_powi(2)))
             .clamp(0., 1.) as f32;
         }
         let mut slopes = [0_f64; 4];
@@ -972,7 +973,7 @@ pub fn linear_to_srgb(x: f32) -> f32 {
     if x <= 0.0031308 {
         12.92 * x
     } else {
-        1.055 * x.powf(1. / 2.4) - 0.055
+        1.055 * x.m_powf(1. / 2.4) - 0.055
     }
 }
 pub(crate) fn srgb_byte(x: u8) -> f32 {
@@ -982,7 +983,7 @@ pub fn srgb_to_linear(x: f32) -> f32 {
     if x <= 0.04045 {
         x / 12.92
     } else {
-        ((x + 0.055) / 1.055).powf(2.4)
+        ((x + 0.055) / 1.055).m_powf(2.4)
     }
 }
 /// Linear preview of a plane, lit from the upper left. Reflections are those of a floor seen

@@ -1,4 +1,5 @@
 //! Phase 1J: periodic 2D coordinate transformations for gray and color fields.
+use crate::mathlib::Math as _;
 use crate::{
     Error, Field, Node, Run,
     field::Filter,
@@ -50,7 +51,7 @@ impl Map {
                 sx,
                 sy,
             } => {
-                let (sin, cos) = degrees.to_radians().sin_cos();
+                let (sin, cos) = degrees.to_radians().m_sin_cos();
                 let (dx, dy) = (u - 0.5 - tx, v - 0.5 - ty);
                 (
                     0.5 + (cos * dx + sin * dy) / sx,
@@ -59,7 +60,7 @@ impl Map {
             }
             Self::Translate(x, y) => (u - x, v - y),
             Self::Rotate { degrees, center } => {
-                let (sin, cos) = degrees.to_radians().sin_cos();
+                let (sin, cos) = degrees.to_radians().m_sin_cos();
                 let (dx, dy) = (u - center[0], v - center[1]);
                 (
                     center[0] + cos * dx + sin * dy,
@@ -84,14 +85,14 @@ impl Map {
             }
             Self::Polar(center) => {
                 let (dx, dy) = (u - center[0], v - center[1]);
-                (dy.atan2(dx) / std::f64::consts::TAU, 2. * dx.hypot(dy))
+                (dy.m_atan2(dx) / std::f64::consts::TAU, 2. * dx.m_hypot(dy))
             }
             Self::Cartesian(center) => {
                 let angle = u * std::f64::consts::TAU;
                 let radius = v * 0.5;
                 (
-                    center[0] + radius * angle.cos(),
-                    center[1] + radius * angle.sin(),
+                    center[0] + radius * angle.m_cos(),
+                    center[1] + radius * angle.m_sin(),
                 )
             }
             Self::Tile { repeats, offset } => {

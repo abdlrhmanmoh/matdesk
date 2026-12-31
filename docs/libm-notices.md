@@ -1,6 +1,4 @@
-# Notices for the math in the Windows program
-
-The Linux program does not contain this code. Its own C library, musl, comes with Rust.
+# Notices for the math in the program
 
 ## [libm 0.2.16](https://crates.io/crates/libm/0.2.16)
 

@@ -1,6 +1,7 @@
 //! The shapes of single pieces, as sheets of points in a box around the origin. x and y
 //! run from -0.5 to 0.5 like the tile, z is up.
 use super::{SolidShape, Turn, V3, apply, around, dot};
+use crate::mathlib::Math as _;
 use crate::{Error, Field, field::random};
 use std::{
     f64::consts::{PI, TAU},
@@ -309,8 +310,8 @@ fn stone(shape: SolidShape, draw: Draw, step: f64, out: &mut Vec<Mesh>) {
             let angle = golden * k as f64 + spin;
             let ring = (1. - z * z).sqrt();
             let n = [
-                ring * angle.cos() + draw.either(10 + k * 4) * 0.55,
-                ring * angle.sin() + draw.either(11 + k * 4) * 0.55,
+                ring * angle.m_cos() + draw.either(10 + k * 4) * 0.55,
+                ring * angle.m_sin() + draw.either(11 + k * 4) * 0.55,
                 z + draw.either(12 + k * 4) * 0.55,
             ];
             let length = dot(n, n).sqrt().max(1e-6);
@@ -318,7 +319,7 @@ fn stone(shape: SolidShape, draw: Draw, step: f64, out: &mut Vec<Mesh>) {
         })
         .collect();
     // Where planes meet, a small number rounds the edge.
-    let sharp = 4. + 90. * (1. - soft).powi(3);
+    let sharp = 4. + 90. * (1. - soft).m_powi(3);
     let sides = [
         1.,
         1. - long * (0.25 + 0.4 * draw.at(2)),
@@ -332,7 +333,7 @@ fn stone(shape: SolidShape, draw: Draw, step: f64, out: &mut Vec<Mesh>) {
     for face in 0..6 {
         out.push(grid([n, n], Clip::All, |s, t| {
             // Even angles keep the points of a cube face evenly apart on the ball.
-            let [a, b] = [s, t].map(|x| ((x - 0.5) * PI / 2.).tan());
+            let [a, b] = [s, t].map(|x| ((x - 0.5) * PI / 2.).m_tan());
             let axis = face / 2;
             let mut d = [0.; 3];
             d[axis] = if face % 2 == 0 { 1. } else { -1. };
@@ -340,14 +341,14 @@ fn stone(shape: SolidShape, draw: Draw, step: f64, out: &mut Vec<Mesh>) {
             d[(axis + 2) % 3] = b;
             let length = dot(d, d).sqrt();
             let d = d.map(|c| c / length);
-            let mut sum = (-sharp).exp();
+            let mut sum = (-sharp).m_exp();
             for (n, h) in &planes {
                 let c = dot(*n, d);
                 if c > 0.05 {
-                    sum += (-sharp * h / c).exp();
+                    sum += (-sharp * h / c).m_exp();
                 }
             }
-            let mut r = (-sum.ln() / sharp).min(1.);
+            let mut r = (-sum.m_ln() / sharp).min(1.);
             let q: V3 = std::array::from_fn(|c| d[c] * r + offset[c]);
             r += lumps * 0.3 * layered(seed, q.map(|x| x * 1.6), 2, 0.4, 1e9);
             if rough > 0. {
@@ -397,7 +398,7 @@ fn sheet<'a>(
             return (s, 0., 0.);
         }
         let angle = bend * s;
-        (angle.sin() / bend, (1. - angle.cos()) / bend, angle)
+        (angle.m_sin() / bend, (1. - angle.m_cos()) / bend, angle)
     };
     let offset = [30, 31].map(|lane| draw.at(lane) * 64.);
     let n = steps(1.1, step, 6);
@@ -415,9 +416,9 @@ fn sheet<'a>(
         if let Some(relief) = relief {
             up += thick * f64::from(clamped(relief, place));
         }
-        let (sin, cos) = (twist * y).sin_cos();
+        let (sin, cos) = (twist * y).m_sin_cos();
         let (across, up) = (across * cos - up * sin, across * sin + up * cos);
-        let (sin, cos) = angle.sin_cos();
+        let (sin, cos) = angle.m_sin_cos();
         Point {
             at: [across, along - up * sin, lift + up * cos],
             place,
@@ -454,7 +455,7 @@ impl Tube {
     }
     fn thickness(&self, s: f64) -> f64 {
         let plain = self.radius[0] + (self.radius[1] - self.radius[0]) * s;
-        let knot = noise(self.seed ^ 77, [s * 9., 0.4, 0.6]).max(0.).powi(2) * 3.;
+        let knot = noise(self.seed ^ 77, [s * 9., 0.4, 0.6]).max(0.).m_powi(2) * 3.;
         plain * (1. + self.knots * knot)
     }
     fn mesh<'a>(&self, step: f64) -> Mesh<'a> {
@@ -471,7 +472,7 @@ impl Tube {
             } else {
                 1.
             };
-            let (sin, cos) = (t * TAU).sin_cos();
+            let (sin, cos) = (t * TAU).m_sin_cos();
             let mut r = self.thickness(s);
             if self.rough > 0. {
                 let bark = [cos * 2.2, sin * 2.2, s * self.length / wide * 0.35];
@@ -525,15 +526,15 @@ fn rod(shape: SolidShape, draw: Draw, step: f64, out: &mut Vec<Mesh>) {
         let angle = side * (0.5 + 0.5 * own(1));
         let lift = (own(2) - 0.5) * 0.7;
         let along = [
-            angle.cos() * lift.cos(),
-            angle.sin() * lift.cos(),
-            lift.sin(),
+            angle.m_cos() * lift.m_cos(),
+            angle.m_sin() * lift.m_cos(),
+            lift.m_sin(),
         ];
-        let a = [-angle.sin(), angle.cos(), 0.];
+        let a = [-angle.m_sin(), angle.m_cos(), 0.];
         let b = [
-            -angle.cos() * lift.sin(),
-            -angle.sin() * lift.sin(),
-            lift.cos(),
+            -angle.m_cos() * lift.m_sin(),
+            -angle.m_sin() * lift.m_sin(),
+            lift.m_cos(),
         ];
         let thick = stem.thickness(s) * (0.45 + 0.25 * own(3));
         let tube = Tube {
@@ -552,7 +553,7 @@ fn rod(shape: SolidShape, draw: Draw, step: f64, out: &mut Vec<Mesh>) {
 
 /// Points along a line, at most `step` apart and at every corner, with their share of it.
 fn along(points: &[[f64; 2]], step: f64) -> Vec<([f64; 2], f64)> {
-    let far = |a: [f64; 2], b: [f64; 2]| (b[0] - a[0]).hypot(b[1] - a[1]);
+    let far = |a: [f64; 2], b: [f64; 2]| (b[0] - a[0]).m_hypot(b[1] - a[1]);
     let total: f64 = points.windows(2).map(|p| far(p[0], p[1])).sum();
     let mut out = vec![(points[0], 0.)];
     let mut done = 0.;
@@ -577,7 +578,7 @@ fn turned(points: &[[f64; 2]], step: f64, out: &mut Vec<Mesh>) {
         Clip::All,
         |t, row| {
             let ([x, y], share) = line[(row * rows as f64).round() as usize];
-            let (sin, cos) = (t * TAU).sin_cos();
+            let (sin, cos) = (t * TAU).m_sin_cos();
             let r = (x - 0.5).abs();
             Point {
                 at: [r * cos, r * sin, 0.5 - y],
@@ -614,7 +615,7 @@ fn cut<'a>(
     if hole > 0. {
         let size = [steps(PI * hole, step, 12), steps(tall * 2., step, 1)];
         out.push(grid(size, Clip::All, |s, t| {
-            let (sin, cos) = (s * TAU).sin_cos();
+            let (sin, cos) = (s * TAU).m_sin_cos();
             let at = [cos * hole * 0.5, sin * hole * 0.5, tall * (1. - 2. * t)];
             Point {
                 at,
@@ -658,14 +659,14 @@ fn distance(points: &[[f64; 2]], hole: f32) -> Vec<f32> {
             } else {
                 0.
             };
-            near = near.min((x - ax - dx * t).hypot(y - ay - dy * t));
+            near = near.min((x - ax - dx * t).m_hypot(y - ay - dy * t));
             if (ay > y) != (by > y) && x < ax + (y - ay) / dy * dx {
                 odd = !odd;
             }
         }
         let mut inside = if odd { near } else { -near };
         if hole > 0. {
-            inside = inside.min((x - 0.5).hypot(y - 0.5) - f64::from(hole) * 0.5);
+            inside = inside.min((x - 0.5).m_hypot(y - 0.5) - f64::from(hole) * 0.5);
         }
         map.push(inside as f32);
     }

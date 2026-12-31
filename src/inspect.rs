@@ -1,4 +1,5 @@
 //! Orthographic CPU inspection of an evaluated PBR run.
+use crate::mathlib::Math as _;
 use crate::{Error, Light, Pixels, Run, linear_to_srgb, studio};
 
 pub const MAPS: [&str; 6] = [
@@ -220,8 +221,8 @@ impl<'a> Material<'a> {
         if !yaw.is_finite() || !pitch.is_finite() || !(0.01..=20.).contains(&zoom) {
             return Err(Error::InvalidParameter("camera"));
         }
-        let (sy, cy) = yaw.to_radians().sin_cos();
-        let (sx, cx) = pitch.to_radians().sin_cos();
+        let (sy, cy) = yaw.to_radians().m_sin_cos();
+        let (sx, cx) = pitch.to_radians().m_sin_cos();
         let rotate = |[x, y, z]: V| {
             let d = cy * z - sy * x;
             [cy * x + sy * z, cx * y - sx * d, sx * y + cx * d]
@@ -365,7 +366,7 @@ impl<'a> Material<'a> {
         let mut hidden = 0_f32;
         for i in 1..=steps {
             // Closer together near the spot, where the shadow is sharp.
-            let way = (i as f32 / steps as f32).powi(2) * far;
+            let way = (i as f32 / steps as f32).m_powi(2) * far;
             let taps = Taps::new(self.dims, v.u + along[0] * way, v.v + along[1] * way);
             let above = (taps.scalar(self.height) - height) * depth - climb * way;
             // The window is wide, so its edge blurs with distance.

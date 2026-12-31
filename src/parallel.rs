@@ -144,10 +144,12 @@ fn team(workers: usize, work: impl Fn() -> Result<(), Error> + Sync) -> Result<(
     })
 }
 
-/// Whether the processor has the instructions that the wide copies of kernels use.
+/// Whether the processor has the instructions that the wide copies of kernels use. With
+/// `MATDESK_PLAIN` in the environment they stay unused, to check that nothing changes.
 #[cfg(target_arch = "x86_64")]
 pub(crate) fn wide() -> bool {
-    std::arch::is_x86_feature_detected!("avx2")
+    static PLAIN: LazyLock<bool> = LazyLock::new(|| std::env::var_os("MATDESK_PLAIN").is_some());
+    !*PLAIN && std::arch::is_x86_feature_detected!("avx2")
 }
 
 /// Zeros straight from the system: the workers that fill them also touch them first.

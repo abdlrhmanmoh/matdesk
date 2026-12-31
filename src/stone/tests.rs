@@ -24,7 +24,8 @@ fn periodic_edt_matches_all_seed_pairs() {
                         let dx = (i % w).abs_diff(j % w);
                         let dy = (i / w).abs_diff(j / w);
                         expected = expected.min(
-                            (dx.min(w - dx) as f64).hypot(dy.min(h - dy) as f64) / w.min(h) as f64,
+                            (dx.min(w - dx) as f64).m_hypot(dy.min(h - dy) as f64)
+                                / w.min(h) as f64,
                         );
                     }
                     if inside {
@@ -163,7 +164,7 @@ fn jittered_grid_matches_exhaustive_bisectors() {
     for (i, &v) in grid.pixels().iter().enumerate() {
         let x = ((i % 17) as f64 + 0.5) * 2. / 17.;
         let y = ((i / 17) as f64 + 0.5) * 3. / 13.;
-        let d = |&(u, w): &(f64, f64)| (u - x).hypot(w - y);
+        let d = |&(u, w): &(f64, f64)| (u - x).m_hypot(w - y);
         let &(ax, ay) = sites.iter().min_by(|a, b| d(a).total_cmp(&d(b))).unwrap();
         let mut edge = f64::INFINITY;
         for &(bx, by) in &sites {
@@ -172,7 +173,7 @@ fn jittered_grid_matches_exhaustive_bisectors() {
                 continue;
             }
             let projection =
-                (((ax + bx) * 0.5 - x) * dx + ((ay + by) * 0.5 - y) * dy) / dx.hypot(dy);
+                (((ax + bx) * 0.5 - x) * dx + ((ay + by) * 0.5 - y) * dy) / dx.m_hypot(dy);
             edge = edge.min(projection);
         }
         assert!((edge - v as f64).abs() < 1e-6);

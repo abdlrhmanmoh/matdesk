@@ -1,4 +1,5 @@
 //! Straight-line scalar programs shared by the texel and stamp domains.
+use crate::mathlib::Math as _;
 use crate::{
     Error, Field,
     catalog::{Args, Parsed},
@@ -44,7 +45,7 @@ pub(crate) fn execute(
             Mul => a * k,
             U => a + k * u as f32,
             V => a + k * v as f32,
-            Wave => 0.5 - 0.5 * (std::f32::consts::TAU * k * a).cos(),
+            Wave => 0.5 - 0.5 * (std::f32::consts::TAU * k * a).m_cos(),
             Random => a + k * random(seed, index * 64 + slot as u64),
             TapX => a + input.sample_with(u + f64::from(k).fract(), v, filter)?,
             TapY => a + input.sample_with(u, v + f64::from(k).fract(), filter)?,

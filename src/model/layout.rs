@@ -5,6 +5,7 @@ use super::{
     unwrap::Unwrap,
     vector::{V, mix, unit},
 };
+use crate::mathlib::Math as _;
 use crate::{Error, parallel};
 use std::sync::Arc;
 
@@ -420,7 +421,7 @@ impl Atlas {
                     continue;
                 }
                 let rows = &rows[y * w..][..w];
-                let high = |x: usize| (rows[x] as f64 - y as f64).powi(2) + (x * x) as f64;
+                let high = |x: usize| (rows[x] as f64 - y as f64).m_powi(2) + (x * x) as f64;
                 hills.clear();
                 for x in (0..w).filter(|x| rows[*x] != FAR) {
                     let mut from = f64::MIN;
@@ -471,7 +472,7 @@ fn reach(model: &Model, from: Spot, step: [f64; 2], dims: [u32; 2]) -> Spot {
         let long = side[0] * side[0] + side[1] * side[1];
         let t = ((p[0] - a[0]) * side[0] + (p[1] - a[1]) * side[1]) / long.max(1e-300);
         let t = t.clamp(0., 1.);
-        let gap = (a[0] + t * side[0] - p[0]).powi(2) + (a[1] + t * side[1] - p[1]).powi(2);
+        let gap = (a[0] + t * side[0] - p[0]).m_powi(2) + (a[1] + t * side[1] - p[1]).m_powi(2);
         if gap < best.0 {
             let mut at = [0.; 3];
             at[k] = 1. - t as f32;

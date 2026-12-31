@@ -1,10 +1,11 @@
 //! Tileable gradient noise. Integer UV combinations preserve both tile periods.
+use crate::mathlib::Math as _;
 use crate::{Error, Field, field::random};
 use std::sync::LazyLock;
 
 static DIRECTIONS: LazyLock<[[f64; 2]; 32]> = LazyLock::new(|| {
     std::array::from_fn(|i| {
-        let (s, c) = (std::f64::consts::TAU * i as f64 / 32.).sin_cos();
+        let (s, c) = (std::f64::consts::TAU * i as f64 / 32.).m_sin_cos();
         [c, s]
     })
 });

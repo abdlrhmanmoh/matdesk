@@ -1,4 +1,5 @@
 //! Ordered UV stamps. Only destination addresses wrap; each source is a finite patch.
+use crate::mathlib::Math as _;
 use crate::{
     Error, Field, Node, Regions, Run, StampBlend, StampFilter, StampValue,
     field::{Filter, Pixels, catmull_rom, random},
@@ -44,7 +45,7 @@ pub(crate) fn turn(degrees: f64) -> (f64, f64) {
         90. => (1., 0.),
         180. => (0., -1.),
         270. => (-1., 0.),
-        angle => angle.to_radians().sin_cos(),
+        angle => angle.to_radians().m_sin_cos(),
     }
 }
 
@@ -82,7 +83,7 @@ impl Stamp {
     }
     /// Radians clockwise.
     pub(crate) fn angle(&self) -> f64 {
-        self.sin.atan2(self.cos)
+        self.sin.m_atan2(self.cos)
     }
     /// Middle and sides in tiles.
     pub(crate) fn footprint(&self) -> ([f64; 2], [f64; 2]) {
@@ -228,7 +229,7 @@ impl Node {
                         continue;
                     }
                     let side = between(*min, *max, draw(3));
-                    let (sin, cos) = (*degrees as f64 * draw(4)).to_radians().sin_cos();
+                    let (sin, cos) = (*degrees as f64 * draw(4)).to_radians().m_sin_cos();
                     stamps.push(Stamp {
                         sin,
                         cos,
@@ -591,7 +592,7 @@ fn raster<T: Copy + Send + Sync, O: Send, const N: usize>(
         // Pattern UV passed per output texel, along x and along y.
         let along_x = [stamp.cos, stamp.sin].map(|k| k * nx / f64::from(w) / stamp.side);
         let along_y = [stamp.sin, stamp.cos].map(|k| k * ny / f64::from(h) / stamp.side);
-        let step = [0, 1].map(|a: usize| along_x[a].hypot(along_y[a]) / stamp.stretch[a]);
+        let step = [0, 1].map(|a: usize| along_x[a].m_hypot(along_y[a]) / stamp.stretch[a]);
         let spread = [step[0] * f64::from(w), step[1] * f64::from(h)];
         let (key, rest) = patches[variant(stamp)].prepare(spread)?;
         readings.push(Some((key, taps(rest, step))));

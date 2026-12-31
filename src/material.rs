@@ -1,3 +1,4 @@
+use crate::mathlib::Math as _;
 use crate::{Error, Field, Node};
 
 impl Node {
@@ -426,7 +427,7 @@ impl Node {
                 || !POSITIVE.contains(min as f64)
                 || !POSITIVE.contains(max as f64)
                 || !AT_MOST_ONE.contains(max as f64)
-                || count as f64 * (max as f64).powi(2) > LAYOUT_BUDGET =>
+                || count as f64 * (max as f64).m_powi(2) > LAYOUT_BUDGET =>
             {
                 "curve_layout: count 1..=65536, 0 < min and max <= 1, and count * max² <= 256: fewer or smaller stamps"
             }
@@ -458,7 +459,7 @@ impl Node {
                 || !POSITIVE.contains(max as f64)
                 || !AT_MOST_ONE.contains(max as f64)
                 || !DEGREES.contains(degrees as f64)
-                || count as f64 * (max as f64).powi(2) > LAYOUT_BUDGET =>
+                || count as f64 * (max as f64).m_powi(2) > LAYOUT_BUDGET =>
             {
                 "scatter_layout: count <= 65536, 0 < min and max <= 1, degrees 0..360, and count * max² <= 256: fewer or smaller stamps"
             }
@@ -565,7 +566,7 @@ impl Node {
                 || !SIGNED_DEGREES.contains(start as f64)
                 || !TWIST.contains(twist as f64)
                 || !DEGREES.contains(arc as f64)
-                || f64::from(rings * count) * (size as f64).powi(2) > LAYOUT_BUDGET =>
+                || f64::from(rings * count) * (size as f64).m_powi(2) > LAYOUT_BUDGET =>
             {
                 "ring_layout: rings 1..=64, count 1..=1024, size and radii up to 1, rings * count * size² <= 256"
             }
@@ -810,7 +811,7 @@ impl Node {
             Wave { cycles, phase } => {
                 assert_eq!(*cycles, [0, 0], "waves are computed in blocks");
                 let turns = f64::from(*phase).rem_euclid(1.);
-                let value = 0.5 - 0.5 * (std::f64::consts::TAU * turns).cos();
+                let value = 0.5 - 0.5 * (std::f64::consts::TAU * turns).m_cos();
                 Field::constant(w, h, value as f32)
             }
             Fbm {
@@ -823,7 +824,7 @@ impl Node {
                         crate::Noise::new(seed.wrapping_add(j.into()), periods.map(|p| p << j))
                     })
                     .collect::<Result<Vec<_>, _>>()?;
-                let norm = 2. - 2f32.powi(1 - i32::from(*octaves));
+                let norm = 2. - 2f32.m_powi(1 - i32::from(*octaves));
                 Field::parallel(w, h, |i| {
                     let (u, v) = center_uv(i);
                     layers
@@ -862,7 +863,7 @@ impl Node {
             Warp { input, amount, .. } | DirectionalWarp { input, amount, .. } => {
                 let src = get(input);
                 let (x, y, sx, sy) = if let DirectionalWarp { map, degrees, .. } = self {
-                    let (sin, cos) = (*degrees as f64).to_radians().sin_cos();
+                    let (sin, cos) = (*degrees as f64).to_radians().m_sin_cos();
                     (map, map, cos, sin)
                 } else if let Warp { x, y, .. } = self {
                     (x, y, 1., 1.)
@@ -896,7 +897,7 @@ pub(crate) fn pass(src: &Field, sigma: f32, horizontal: bool) -> Result<Field, E
     let pixels = &src.pixels().to_slice();
     let radius = (3. * s).ceil() as i64;
     let weights: Vec<_> = (-radius..=radius)
-        .map(|j| (-0.5 * (j as f64 / s).powi(2)).exp())
+        .map(|j| (-0.5 * (j as f64 / s).m_powi(2)).m_exp())
         .collect();
     let sum: f64 = weights.iter().sum();
     if radius > 64 {

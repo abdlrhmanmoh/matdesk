@@ -26,7 +26,6 @@ mod json;
 mod label;
 mod lang;
 mod material;
-#[cfg(all(windows, target_env = "gnu"))]
 mod mathlib;
 mod measure;
 mod minify;

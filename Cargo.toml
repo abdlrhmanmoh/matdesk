@@ -7,7 +7,5 @@ publish = false
 
 [dependencies]
 png = "0.18"
-
-# Windows brings its own sine and friends, which would change materials. See src/mathlib.rs.
-[target.'cfg(all(windows, target_env = "gnu"))'.dependencies]
+# The same sine on every system. See src/mathlib.rs.
 libm = "0.2"

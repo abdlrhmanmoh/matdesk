@@ -1,4 +1,5 @@
 //! Unwrapped UV paths, flattened once; only rasterization makes them periodic.
+use crate::mathlib::Math as _;
 use crate::{Error, Field, Node, Run, pbr::Value};
 
 /// Chords per spline span. Straight spans stay a single segment.
@@ -81,7 +82,7 @@ impl PathData {
     fn push(&mut self, p: Point) {
         let last = self.vertices.len() - 1;
         let [x, y] = sub(p, self.vertices[last]);
-        let length = x.hypot(y);
+        let length = x.m_hypot(y);
         if length > 0. {
             self.vertices.push(p);
             self.lengths.push(self.lengths[last] + length);
@@ -114,7 +115,7 @@ impl PathData {
         let (from, to) = (self.lengths[end - 1], self.lengths[end]);
         let t = ((s - from) / (to - from)).clamp(0., 1.);
         let d = sub(b, a);
-        let length = d[0].hypot(d[1]);
+        let length = d[0].m_hypot(d[1]);
         (mix(a, b, t), d.map(|x| x / length))
     }
     /// Every periodic copy that can be nearest to some point of the unit tile.
@@ -224,7 +225,7 @@ impl PathData {
         let segments = self.periodic_segments();
         // Distance is 1-Lipschitz: a segment nearest to any texel in a block is at most
         // two block radii farther from the block center than the center's own nearest.
-        let radius = (BLOCK as f64 * 0.5 / fw).hypot(BLOCK as f64 * 0.5 / fh);
+        let radius = (BLOCK as f64 * 0.5 / fw).m_hypot(BLOCK as f64 * 0.5 / fh);
         let columns = (w as usize).div_ceil(BLOCK);
         move |near: &mut Near, i: usize| {
             let (x, y) = (i % w as usize, i / w as usize);
@@ -293,7 +294,7 @@ fn nearest(segments: &[Segment], p: Point) -> f64 {
 fn centripetal([a, b, c, d]: [Point; 4], t: f64) -> Point {
     let knot = |p: Point, q: Point| {
         let [x, y] = sub(q, p);
-        x.hypot(y).sqrt()
+        x.m_hypot(y).sqrt()
     };
     let (before, span, after) = (knot(a, b), knot(b, c), knot(c, d));
     let (t2, t3) = (t * t, t * t * t);
@@ -357,7 +358,7 @@ mod tests {
 
     fn close(a: Point, b: Point, tolerance: f64) -> bool {
         let [x, y] = sub(a, b);
-        x.hypot(y) <= tolerance
+        x.m_hypot(y) <= tolerance
     }
 
     #[test]

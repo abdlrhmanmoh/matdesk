@@ -1,5 +1,6 @@
 //! A pen that flattens curves as it goes, and the path data of SVG.
 use super::Point;
+use crate::mathlib::Math as _;
 use std::f64::consts::PI;
 
 /// Chords of one curve at most.
@@ -52,7 +53,7 @@ impl Trace {
     pub fn quad_to(&mut self, c: Point, p: Point) {
         let a = self.at;
         // The curve leaves its chord by at most a quarter of this.
-        let bend = f64::hypot(a[0] - 2. * c[0] + p[0], a[1] - 2. * c[1] + p[1]);
+        let bend = f64::m_hypot(a[0] - 2. * c[0] + p[0], a[1] - 2. * c[1] + p[1]);
         let n = (bend / 4. / self.flat).sqrt().ceil().clamp(1., FINEST) as u32;
         for i in 1..n {
             let t = f64::from(i) / f64::from(n);
@@ -64,7 +65,7 @@ impl Trace {
     pub fn cubic_to(&mut self, c: Point, d: Point, p: Point) {
         let a = self.at;
         let bend = |a: Point, b: Point, c: Point| {
-            f64::hypot(a[0] - 2. * b[0] + c[0], a[1] - 2. * b[1] + c[1])
+            f64::m_hypot(a[0] - 2. * b[0] + c[0], a[1] - 2. * b[1] + c[1])
         };
         let bend = bend(a, c, d).max(bend(c, d, p));
         let n = (0.75 * bend / self.flat).sqrt().ceil().clamp(1., FINEST) as u32;
@@ -91,7 +92,7 @@ impl Trace {
         let (sin, cos) = crate::scatter::turn(degrees);
         let half = [(a[0] - p[0]) / 2., (a[1] - p[1]) / 2.];
         let q = [cos * half[0] + sin * half[1], cos * half[1] - sin * half[0]];
-        let reach = f64::hypot(q[0] / rx, q[1] / ry);
+        let reach = f64::m_hypot(q[0] / rx, q[1] / ry);
         if reach > 1. {
             // Too small to span the chord: grow until it just does.
             rx *= reach;
@@ -101,8 +102,8 @@ impl Trace {
         let square = unit[0] * unit[0] + unit[1] * unit[1];
         let side = (1. / square - 1.).max(0.).sqrt() * if large == sweep { -1. } else { 1. };
         let center = [side * unit[1], -side * unit[0]];
-        let from = f64::atan2(unit[1] - center[1], unit[0] - center[0]);
-        let to = f64::atan2(-unit[1] - center[1], -unit[0] - center[0]);
+        let from = f64::m_atan2(unit[1] - center[1], unit[0] - center[0]);
+        let to = f64::m_atan2(-unit[1] - center[1], -unit[0] - center[0]);
         let mut turn = to - from;
         if sweep && turn <= 0. {
             turn += 2. * PI;
@@ -110,11 +111,11 @@ impl Trace {
             turn -= 2. * PI;
         }
         // A chord over the angle t is off by r (1 - cos(t / 2)).
-        let step = 2. * (1. - (self.flat / rx.max(ry)).min(1.)).acos();
+        let step = 2. * (1. - (self.flat / rx.max(ry)).min(1.)).m_acos();
         let n = (turn.abs() / step).ceil().clamp(1., 4. * FINEST) as u32;
         let middle = [(a[0] + p[0]) / 2., (a[1] + p[1]) / 2.];
         for i in 1..n {
-            let (s, c) = (from + turn * f64::from(i) / f64::from(n)).sin_cos();
+            let (s, c) = (from + turn * f64::from(i) / f64::from(n)).m_sin_cos();
             let [x, y] = [rx * (c + center[0]), ry * (s + center[1])];
             self.line_to([middle[0] + cos * x - sin * y, middle[1] + sin * x + cos * y]);
         }
@@ -328,7 +329,7 @@ mod tests {
         ] {
             let circle = trace(data);
             for p in &circle.contours[0].points {
-                assert!((p[0].hypot(p[1]) - 1.).abs() < 1e-9, "{data} {p:?}");
+                assert!((p[0].m_hypot(p[1]) - 1.).abs() < 1e-9, "{data} {p:?}");
             }
             assert!(circle.contours[0].points.len() > 100);
         }

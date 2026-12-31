@@ -4,6 +4,7 @@ use super::{
     unwrap::NONE,
     vector::{V, add, beside, cross, dot, mul, sub, unit},
 };
+use crate::mathlib::Math as _;
 use crate::{
     Error, Light, Node, Run, Session,
     field::random,
@@ -241,8 +242,8 @@ fn draw<'a>(
     if !sound.iter().all(|x| x.is_finite()) || !(0.1..=64.).contains(&shot.zoom) {
         return Err(Error::InvalidParameter("camera"));
     }
-    let (sy, cy) = shot.yaw.to_radians().sin_cos();
-    let (sx, cx) = shot.pitch.to_radians().sin_cos();
+    let (sy, cy) = shot.yaw.to_radians().m_sin_cos();
+    let (sx, cx) = shot.pitch.to_radians().m_sin_cos();
     // Rows are right, up and towards the eye, in the axes of the scene.
     let eye = [sy * cx, sx, cy * cx];
     let right = [cy, 0., -sy];
@@ -439,7 +440,7 @@ pub(crate) fn seams(model: &Model, run: &Run, maps: &[&str]) -> Vec<Warning> {
                 let size = dims.map(|n| n as f32);
                 let edge = [0, 1].map(|a| 0.5 * (uv[e][a] + uv[(e + 1) % 3][a]));
                 let way = [0, 1].map(|a| (uv[(e + 2) % 3][a] - edge[a]) * size[a]);
-                let long = way[0].hypot(way[1]);
+                let long = way[0].m_hypot(way[1]);
                 (long > 3. * NEAR).then(|| {
                     [NEAR, 3. * NEAR]
                         .map(|d| [0, 1].map(|a| f64::from(edge[a] + way[a] / long * d / size[a])))

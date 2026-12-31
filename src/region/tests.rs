@@ -1,4 +1,5 @@
 use super::*;
+use crate::mathlib::Math as _;
 
 fn mask(w: u32, h: u32, at: impl Fn(usize, usize) -> bool) -> Regions {
     let mask = Field::generate(w, h, |i| f32::from(at(i % w as usize, i / w as usize))).unwrap();
@@ -10,7 +11,7 @@ fn near(i: usize, n: u32, center: f64) -> f64 {
     d.min(1. - d)
 }
 fn disc(w: u32, h: u32, u: f64, v: f64, r: f64) -> Regions {
-    mask(w, h, |x, y| near(x, w, u).hypot(near(y, h, v)) < r)
+    mask(w, h, |x, y| near(x, w, u).m_hypot(near(y, h, v)) < r)
 }
 
 #[test]
@@ -89,7 +90,7 @@ fn regions_around_the_tile_have_no_center_on_that_axis() {
     let cells = |r: &Regions| (r.keys[0] & 0xffff, r.keys[0] >> 16);
     for (w, h) in [(16, 12), (120, 200), (257, 64)] {
         // A wavy horizontal band crossing the top seam, a full tile, and a diagonal.
-        let wave = |x| 0.05 * (std::f64::consts::TAU * x as f64 / f64::from(w)).sin();
+        let wave = |x| 0.05 * (std::f64::consts::TAU * x as f64 / f64::from(w)).m_sin();
         let band = mask(w, h, |x, y| near(y, h, wave(x)) < 0.2);
         assert_eq!((band.count(), cells(&band)), (1, (GRID, 0)));
         let full = mask(w, h, |_, _| true);
@@ -106,7 +107,7 @@ fn regions_around_the_tile_have_no_center_on_that_axis() {
 
 #[test]
 fn a_speck_does_not_disturb_its_larger_neighbor() {
-    let ring = |x: usize, y: usize| near(x, 256, 0.5).hypot(near(y, 256, 0.5));
+    let ring = |x: usize, y: usize| near(x, 256, 0.5).m_hypot(near(y, 256, 0.5));
     let alone = mask(256, 256, |x, y| (0.1..0.2).contains(&ring(x, y)));
     let both = mask(256, 256, |x, y| {
         (0.1..0.2).contains(&ring(x, y)) || ring(x, y) < 0.01

@@ -4,6 +4,7 @@ use super::{
     form::{Clip, Mesh},
     parallel, then,
 };
+use crate::mathlib::Math as _;
 use crate::{Error, Field, field::random, scatter::Stamp};
 use std::f64::consts::TAU;
 
@@ -284,7 +285,7 @@ impl Pile {
             // About six points per texel that a piece covers.
             let (mut points, mut end) = (0., done);
             while end < poses.len() && (end == done || points < BATCH) {
-                points += 6. / step(&poses[end]).powi(2);
+                points += 6. / step(&poses[end]).m_powi(2);
                 end += 1;
             }
             let mut meshes: Vec<Vec<Mesh>> = Vec::new();
@@ -400,7 +401,7 @@ fn rest(
     let under = |center: [f64; 2]| {
         (0..25).map(move |k| {
             let r = 0.42 * (f64::from(k) / 24.).sqrt();
-            let (sin, cos) = (f64::from(k) * 2.4).sin_cos();
+            let (sin, cos) = (f64::from(k) * 2.4).m_sin_cos();
             let (x, y) = (r * cos * size[0], r * sin * size[1]);
             (x, y, center[0] + x, center[1] + y)
         })
@@ -416,7 +417,7 @@ fn rest(
             for k in 0..12 {
                 let r = stride * (f64::from(k % 3) + 1.) / 3.;
                 let turn = f64::from(k) / 12. + draw(5) + f64::from(round) * 0.38;
-                let (sin, cos) = (TAU * turn).sin_cos();
+                let (sin, cos) = (TAU * turn).m_sin_cos();
                 let there = [start[0] + r * cos * size[0], start[1] + r * sin * size[1]];
                 let value = level(there);
                 if value < best {
@@ -460,8 +461,8 @@ fn rest(
         let way = lane(0) * TAU;
         // Every side is as likely as any other when all are allowed.
         let most = f64::from(plan.tilt).to_radians();
-        let tilt = (1. - lane(1) * (1. - most.cos())).acos();
-        let next = then(&turn, &around([way.cos(), way.sin(), 0.], tilt));
+        let tilt = (1. - lane(1) * (1. - most.m_cos())).m_acos();
+        let next = then(&turn, &around([way.m_cos(), way.m_sin(), 0.], tilt));
         if tries == 1 {
             best.1 = next;
             break;
@@ -479,9 +480,12 @@ fn rest(
         }
     }
     turn = best.1;
-    let steep = gx.hypot(gy);
+    let steep = gx.m_hypot(gy);
     if steep > 1e-6 {
-        turn = then(&turn, &around([gy / steep, -gx / steep, 0.], -steep.atan()));
+        turn = then(
+            &turn,
+            &around([gy / steep, -gx / steep, 0.], -steep.m_atan()),
+        );
     }
     let mut pose = Pose {
         center,
