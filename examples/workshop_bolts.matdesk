@@ -1,0 +1,29 @@
+# Loose bolts: hexagon bolts, nuts and washers that lie on each other as they fell, zinc plated, some darker, with dirt low down.
+matdesk 1
+graph WorkshopBolts(
+  seed: int = 3 "Placement",
+  count: int 1..4096 = 600 "Pieces at most in each of the two layers",
+  size: number .01...3 = .04 "Width of a washer, as a share of the tile",
+  long: number .5..2.5 = 1.5 "Length of the bolts in washers",
+  spread: number 0..1 = .1 "Room between the pieces",
+  dark: number 0..1 = .25 "Share of dark, oiled pieces",
+  rust: number 0..1 = .2 "Rust in spots",
+  roughness: number 0..1 = .34 "Overall roughness",
+  metal_color: color = srgb(196,194,188) "Zinc",
+  dark_color: color = srgb(92,90,88) "Dark steel",
+  rust_color: color = srgb(118,66,36) "Rust",
+  ground_color: color = srgb(52,49,46) "Tray below"
+)
+surface(width=.4,height=.4,depth=.038)
+p = @LooseBolts(seed=$seed,count=$count,size=$size,long=$long,spread=$spread,tall=.095)
+cloud = fractal(3,9,octaves=7,roughness=.6)-.5
+fine = fractal(6,130,octaves=4,roughness=.7)-.5
+out height = p.height
+out normal = normal(height,$surface.scale,filter=sobel)
+out ao = occlusion(height,.05,$surface.scale)
+old = smoothstep(cloud+p.kind*.35+fine*.25,.42-$rust*.42,.5-$rust*.42)*p.mask*smoothstep($rust,0,.05)
+steel = blend(metal_color,dark_color,smoothstep(p.tone-(1-$dark),-.005,.005))
+piece = blend(blend(steel,dark_color,clamp(.22+cloud*.9+fine*.4,0,1)*.4),rust_color,old*.85)
+out base_color = blend(ground_color,piece,p.mask)
+out roughness = blend(.7+fine*.2,$roughness+cloud*.3+fine*.12+old*.45,p.mask) | clamp(.05,1)
+out metallic = p.mask*(1-old*.85)

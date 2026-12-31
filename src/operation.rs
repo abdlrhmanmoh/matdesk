@@ -13,6 +13,8 @@ pub(crate) enum Family {
     Tint,
     /// Water over a height field.
     Flow,
+    /// Pieces with a shape in space.
+    Solid,
     Material,
     Stone,
     Organic,
@@ -127,6 +129,10 @@ impl Node {
 
             // Blurs of a flat plane round differently at each texel.
             Self::Convexity { .. } => (Relief, Never, 32),
+            Self::Solid { .. } | Self::SolidJoin { .. } => (Solid, Never, 8),
+            Self::Pile { .. } => (Solid, Never, KEEP),
+            Self::PileMap { .. } | Self::PilePieces(_) => (Solid, Never, 1),
+            Self::PilePaint { .. } => (Solid, Never, 4),
             Self::Runoff { .. } => (Flow, Never, KEEP),
             Self::Occlusion { .. } => (Relief, Never, KEEP),
             Self::Streak { .. } => (Relief, Inputs, 32),

@@ -112,6 +112,8 @@ height = splatter(bricks,0,brick.height,brick.mask,resample=area)
 
 ## Layouts along a curve
 
+For pieces that are turned in space and rest on each other, see [solids](solids.md).
+
 `packed_layout(seed,count,min,max[,degrees,gap,density,size_map,small,tight])` places random stamps that keep their distance, for stones, leaves, rivets or anything that lies side by side. Each stamp counts as a disc as wide as its side. The large ones are placed first and the small ones go where room is left, also across the border of the tile. A stamp that finds no room after 48 tries is left out, so a larger `count` fills more gaps. `gap` is the free space as a share of the size; below 0 the stamps overlap by that much, down to -0.75. `small=0` spreads the sizes evenly and `small=1` makes most of them small. `tight` compares up to 16 free places and takes the closest fit. `density` is the chance of a stamp at a place and `size_map` a factor on its size.
 
 `curve_layout(path,seed,count,min,max,align=1)` produces the same kind of layout from a [path](path.md), evenly spaced by arc length instead of random. Everything above about `splatter` (backgrounds, masks, 2–16 variants, ordering, wrapping, aliasing) applies unchanged. It has no density of its own (add [steps](#change-a-layout) for that), and [settings](path.md#spacing-size-and-spread-along-a-path) for distance, size, offset and random turns; size and variant use the same random lanes as `scatter_layout`, and the same `count * max² <= 256` budget applies.

@@ -1,0 +1,43 @@
+# Real stones that fell on a pile: every one has a shape of its own, is turned in space and rests on the ones below. tone and kind are random values per stone, grain and layers run through each stone and turn with it, deep is 1 far below the top.
+matdesk 1
+graph StonePile(
+  seed: int = 4 "Placement and shapes",
+  count: int 16..4096 = 520 "Large stones at most; those that find no room are left out",
+  size: number .03...4 = .13 "Largest stone, as a share of the tile",
+  small: int 1..12000 = 800 "Middle and small stones that fall into the gaps, at most",
+  chips: int 1..24000 = 1800 "Fine chips between them, at most",
+  faces: int 0..40 = 11 "Broken faces of a stone, 0 for pebbles",
+  soft: number 0..1 = .35 "0 for sharp edges, 1 for worn ones",
+  rough: number 0..1 = .4 "Grain of the surface",
+  flat: number 0..1 = .35 "1 for slabs",
+  long: number 0..1 = .5 "1 for splinters",
+  spread: number 0..1 = 0 "Room between the stones, with bare ground in it",
+  sunk: number 0...6 = .1 "How far the stones sink into the ground and each other",
+  fill: number 0...3 = .06 "How far fine material fills the pile, as a share of the tile",
+  tall: number .02..1 = .08 "Height above it that comes out as 1, as a share of the tile"
+)
+ground = fractal($seed+9,14,octaves=7,roughness=.6)
+big = packed_layout($seed,$count,$size*.4,$size,360,-.36+$spread*1.3,small=.4,tight=.5)
+mid = packed_layout($seed+1,$small,$size*.16,$size*.62,360,-.1+$spread*1.5,small=.6,tight=.6)
+fine = packed_layout($seed+2,$chips,$size*.07,$size*.22,360,.15+$spread*1.6,small=.6,tight=.4)
+stone = solid_stone($seed,faces=$faces,soft=$soft,rough=$rough,lumps=.4,long=$long,flat=$flat)
+first = pile(big,ground,stone,seed=$seed,scale=.014,tilt=30,sink=$sunk,lean=.6,settle=.3)
+second = pile(mid,first,stone,seed=$seed+1,tilt=35,sink=$sunk*.8,lean=.7,settle=1.5)
+all = pile(fine,second,stone,seed=$seed+2,tilt=60,sink=$sunk*1.6,lean=.7,settle=6)
+id = pile_pieces(all)
+x = pile_map(all,x)-.5
+y = pile_map(all,y)-.5
+z = pile_map(all,z)-.5
+one = region_random(id,11)
+noise = fractal($seed+5,6,octaves=7,roughness=.58)
+streaks = fractal($seed+6,1,22,octaves=5,roughness=.5)
+raw = pile_map(all,height,full=1)
+floor = $fill+(ground-.5)*$fill*.16
+out height = (max(raw,floor)-$fill*.92)/$tall | clamp(0,1)
+out mask = pile_map(all,mask)*smoothstep(raw-floor,-.0003,.0006)
+out tone = region_random(id,5)
+out kind = region_random(id,8)
+# Pictures are read at the place on the stone, so they go through it and turn with it.
+out grain = sample(noise,x+z*.62+one,y-z*.48+fract(one*7))
+out layers = sample(streaks,x*.8+y*.2+one,z*1.1+y*.55+fract(one*13))
+out deep = 1-smoothstep(height,.1,.6)
