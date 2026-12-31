@@ -25,10 +25,12 @@ const HELP: &str = "Usage: matdesk [OPTIONS] COMMAND
   FILE --interface [--json]        Show graph inputs, parameters and outputs
   FILE [--data] NODE WIDTH HEIGHT OUTPUT.png
   FILE --pbr WIDTH HEIGHT DIR
+  FILE --sprite WIDTH HEIGHT OUTPUT.png  base_color with opacity as alpha, one picture
   PHOTO --palette [COUNT]          Main colors of a PNG or JPEG with their shares
   FILE --steps SIZE [OUTPUT.png] [--json]  Show and check every step
   FILE --view VIEW WIDTH [HEIGHT] OUTPUT.png [YAW PITCH ZOOM]
     VIEW: sphere, cube, plane, tiled or quad; omit camera for quad.
+    sprite is that picture on a checkerboard, on black and on white
     flat is the lit tile straight on, without camera; from WIDTH alone it keeps the
     proportions of surface(width=,height=)
     model shows a graph made for a model on it, from four sides or from one camera
@@ -49,6 +51,7 @@ Options:
   --gloss                          Glossiness in place of roughness
   --pack orm                       Also save ao, roughness and metallic as red, green and
                                    blue of one file; NAME=A,B,C[,D] for others
+  --premultiplied                  With --sprite: color already multiplied by alpha
   --displace N                     Relief in 3D views: 1 is the real depth, 0 none, up to 20
   --detail N                       Precision of that relief: 1 is quick, up to 4
   --light front|behind             Behind shows glass against a bright sky, as in a window
@@ -80,6 +83,7 @@ struct Options {
     normal16: bool,
     depths: Depths,
     request: export::Request,
+    premultiplied: bool,
     /// Displacement and detail of 3D views.
     displace: Option<f64>,
     detail: Option<f64>,
@@ -119,6 +123,7 @@ fn parse_options(raw: Vec<String>) -> (Options, Vec<String>, Option<String>) {
         normal16: false,
         depths: Depths::default(),
         request: export::Request::default(),
+        premultiplied: false,
         displace: None,
         detail: None,
         light: Light::Front,
@@ -148,6 +153,8 @@ fn parse_options(raw: Vec<String>) -> (Options, Vec<String>, Option<String>) {
                 _ => set_error(&mut error, "invalid crop".into()),
             }
             i += 4;
+        } else if arg == "--premultiplied" {
+            options.premultiplied = true
         } else if arg == "--gloss" {
             options.request.glossiness = true
         } else if ["--pack", "--target", "--normals"].contains(&arg) {
@@ -367,9 +374,14 @@ fn inspect(file: &str, args: &[String], opts: &Options, workspace: &mut Workspac
         [path, tail @ ..] => (None, path, tail),
         _ => return Err("expected output path".into()),
     };
-    if name == "flat" {
+    if name == "flat" || name == "sprite" {
         if !options.is_empty() {
-            return Err("flat looks straight at the tile and takes no YAW PITCH ZOOM".into());
+            return Err(
+                format!("{name} looks straight at the tile and takes no YAW PITCH ZOOM").into(),
+            );
+        }
+        if name == "sprite" {
+            return sprite_on_grounds(file, [Some(width), height], path, opts, workspace);
         }
         return flat(file, [Some(width), height], path, opts, workspace);
     }
@@ -384,7 +396,7 @@ fn inspect(file: &str, args: &[String], opts: &Options, workspace: &mut Workspac
         "plane" => View::Plane,
         "tiled" => View::Tiled,
         "quad" => View::Quad,
-        _ => return Err("expected flat|sphere|cube|plane|tiled|quad|model".into()),
+        _ => return Err("expected flat|sprite|sphere|cube|plane|tiled|quad|model".into()),
     };
     let camera = match options {
         [] => view.camera(),
@@ -494,6 +506,51 @@ fn legend(model: &Model) -> String {
         .collect();
     pairs.join(", ")
 }
+/// Pixels of a picture seen straight on. Without a height it keeps the proportions of the
+/// surface.
+fn straight(session: &Session, size: [Option<&String>; 2]) -> Result<[u32; 2]> {
+    let number = |side: Option<&String>| side.map(|n| n.parse::<u32>()).transpose();
+    let width = number(size[0])?.unwrap_or(0);
+    let aspect = session.surface().map_or(1., |surface| surface.aspect());
+    let height = number(size[1])?.unwrap_or(((f64::from(width) / aspect).round() as u32).max(1));
+    if ![width, height].iter().all(|n| (1..=8192).contains(n)) {
+        return Err(format!("1..=8192 pixels per side, not {width}x{height}").into());
+    }
+    Ok([width, height])
+}
+/// Color and opacity of a graph, and nothing else that it may have.
+fn sprite_run<'a>(session: &'a mut Session, [w, h]: [u32; 2], opts: &Options) -> Result<Run<'a>> {
+    if session.model().is_some() {
+        return Err("a graph made for a model has no sprite; use --pbr".into());
+    }
+    let has = |name: &&str| session.graph().contains(name);
+    let targets: Vec<_> = ["base_color", "opacity"].into_iter().filter(has).collect();
+    if !targets.contains(&"base_color") {
+        return Err("a sprite needs out base_color, and out opacity to cut it out".into());
+    }
+    let run = session.evaluate_outputs(&targets, w, h)?;
+    warn(&run, &[], opts);
+    Ok(run)
+}
+fn sprite_on_grounds(
+    file: &str,
+    size: [Option<&String>; 2],
+    path: &str,
+    opts: &Options,
+    workspace: &mut Workspace,
+) -> Result<()> {
+    if opts.displace.is_some() || opts.detail.is_some() {
+        return Err("--displace and --detail change 3D views, not sprite".into());
+    }
+    let session = load(file, opts, workspace, Some(path))?;
+    let size = straight(session, size)?;
+    let run = sprite_run(session, size, opts)?;
+    let image = mcp::on_grounds(&usage(export::Sprite::new(&run))?, |image| image);
+    let [w, h] = image.dimensions;
+    iteration::publish(path, opts, |p| write(p, image))?;
+    println!("sprite {w}x{h} -> {path}");
+    Ok(())
+}
 /// The lit tile seen straight on, as large as asked and in its real proportions.
 fn flat(
     file: &str,
@@ -505,15 +562,8 @@ fn flat(
     if opts.displace.is_some() || opts.detail.is_some() {
         return Err("--displace and --detail change 3D views, not flat".into());
     }
-    let number = |side: Option<&String>| side.map(|n| n.parse::<u32>()).transpose();
-    let width = number(size[0])?.unwrap_or(0);
-    let height = number(size[1])?;
     let session = load(file, opts, workspace, Some(path))?;
-    let aspect = session.surface().map_or(1., |surface| surface.aspect());
-    let height = height.unwrap_or(((f64::from(width) / aspect).round() as u32).max(1));
-    if ![width, height].iter().all(|n| (1..=8192).contains(n)) {
-        return Err(format!("flat is 1..=8192 pixels per side, not {width}x{height}").into());
-    }
+    let [width, height] = straight(session, size)?;
     let maps = session.maps();
     let seams = session.seams(&maps);
     let ior = session.volume().ior;
@@ -802,6 +852,12 @@ fn render(args: &[String], opts: &Options, workspace: &mut Workspace) -> Result<
     if target != "--pbr" && opts.request != export::Request::default() {
         return Err("--target, --normals, --gloss and --pack belong to --pbr".into());
     }
+    if opts.premultiplied && target != "--sprite" {
+        return Err("--premultiplied belongs to --sprite".into());
+    }
+    if target == "--sprite" && opts.compare.is_some() {
+        return Err("--compare expects a picture without alpha; try --view sprite".into());
+    }
     if target == "--pbr" && (opts.watch || opts.compare.is_some()) {
         return Err("--pbr requires a one-shot export".into());
     }
@@ -818,7 +874,12 @@ fn render(args: &[String], opts: &Options, workspace: &mut Workspace) -> Result<
         return Err("--compare expects display output".into());
     }
     let session = load(file, opts, workspace, Some(path))?;
-    if target == "--pbr" {
+    if target == "--sprite" {
+        let run = sprite_run(session, [w, h], opts)?;
+        let layout = export::Layout::sprite("sprite", opts.premultiplied);
+        let (image, _) = layout.files[0].image(&run, None, [w, h], &opts.depths)?;
+        iteration::publish(path, opts, |p| write(p, image))?;
+    } else if target == "--pbr" {
         let maps = session.maps();
         let stem = Path::new(file).file_stem().and_then(|s| s.to_str());
         let name = session.name().or(stem.filter(|s| *s != "-"));

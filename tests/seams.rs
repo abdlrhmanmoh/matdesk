@@ -197,6 +197,8 @@ fn broken(entry: &Entry, call: &str) -> Vec<String> {
 fn ready_graphs_repeat_with_every_setting() {
     let work: Vec<_> = nodes("")
         .filter(|e| e.origin == Origin::Graph)
+        // One picture, not a tile.
+        .filter(|e| e.category != "generator/sprite")
         .flat_map(|e| calls(e).into_iter().map(move |call| (e, call)))
         .collect();
     assert!(work.len() > 200);

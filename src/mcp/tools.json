@@ -48,11 +48,11 @@
         "path": { "type": "string", "description": "Graph file inside the folder, or the name of a ready material such as stained_glass. A PNG or JPEG there is shown too, with its main colors and their shares as srgb() text; it takes zoom, center, size and colors. A model file takes parts, size, yaw, pitch, zoom and center." },
         "view": {
           "type": "string",
-          "enum": ["quad", "sphere", "cube", "flat", "tiled", "model", "steps", "source"],
-          "description": "quad shows sphere, cube, a tilted plane and the tile repeated, and is the default. flat shows the lit tile straight on, in its real proportions. model shows a graph made for a model on it, from four sides or from yaw and pitch, and is the default there. steps shows every step on one sheet. source returns the text of the graph."
+          "enum": ["quad", "sphere", "cube", "flat", "sprite", "tiled", "model", "steps", "source"],
+          "description": "quad shows sphere, cube, a tilted plane and the tile repeated, and is the default. flat shows the lit tile straight on, in its real proportions. sprite shows base_color cut out by opacity on a checkerboard, on black and on white, and is the default when a graph has only those. model shows a graph made for a model on it, from four sides or from yaw and pitch, and is the default there. steps shows every step on one sheet. source returns the text of the graph."
         },
         "step": { "type": "string", "description": "Name of one step to show instead of a view, such as height, base_color or a mask" },
-        "zoom": { "type": "number", "minimum": 1, "maximum": 16, "description": "Show a smaller part of a step, of view=flat or of a model at real detail. 4 shows a quarter of the width." },
+        "zoom": { "type": "number", "minimum": 1, "maximum": 16, "description": "Show a smaller part of a step, of view=flat, sprite or of a model at real detail. 4 shows a quarter of the width." },
         "yaw": { "type": "number", "minimum": -360, "maximum": 360, "description": "Where a model is seen from, for one large picture in place of four: 0 the front, 90 its right side, 180 the back" },
         "pitch": { "type": "number", "minimum": -90, "maximum": 90, "description": "Height of the eye for yaw: 0 level, 90 from straight above, -90 from below" },
         "parts": { "type": "string", "description": "Objects or material slots of a model file to show without the rest, separated by commas" },
@@ -74,17 +74,18 @@
   {
     "name": "export_maps",
     "title": "Export the maps",
-    "description": "Write the finished PBR maps as PNG files into a new numbered directory under exports. An earlier export is never changed. Also writes material.json, which describes the maps, and a copy of the graph with every file it needs. For a graph made for a model the maps fit its UV layout; when its slots have layouts of their own, each gets a directory of maps with its name.",
+    "description": "Write the finished PBR maps as PNG files into a new numbered directory under exports. An earlier export is never changed. A graph with only base_color and opacity gives one PNG with alpha instead, for effects, icons and interfaces. Also writes material.json, which describes the maps, and a copy of the graph with every file it needs. For a graph made for a model the maps fit its UV layout; when its slots have layouts of their own, each gets a directory of maps with its name.",
     "inputSchema": {
       "type": "object",
       "properties": {
         "path": { "type": "string", "description": "Graph file inside the folder" },
-        "size": { "type": "integer", "minimum": 16, "maximum": 8192, "description": "Width of the maps in pixels, 2048 by default" },
-        "height": { "type": "integer", "minimum": 16, "maximum": 8192, "description": "Height in pixels, the same as size by default" },
+        "size": { "type": "integer", "minimum": 16, "maximum": 8192, "description": "Width of the maps in pixels, 2048 by default, 1024 for a sprite" },
+        "height": { "type": "integer", "minimum": 16, "maximum": 8192, "description": "Height in pixels, the same as size by default; a sprite keeps the proportions of its surface" },
         "bits": { "type": "integer", "enum": [8, 16], "description": "Bit depth of all files. Leave out for the usual: what the graph sets with bits=, else 16 for height and normal and 8 for the rest. 16 suits glossy surfaces and maps that will be graded or baked again; files grow several times." },
         "map_bits": { "type": "object", "additionalProperties": { "type": "integer", "enum": [8, 16] }, "description": "Bit depth of single files by name, such as {\"roughness\": 16}. Goes before bits." },
         "steps": { "type": "array", "items": { "type": "string" }, "description": "Also save these steps, such as a mask. A graph that is not a complete material saves only them." },
-        "target": { "type": "string", "enum": ["blender", "gltf", "godot", "unreal", "unity", "specgloss"], "description": "Program that will read the maps. Sets file names, packed channels and the direction of the normal map: blender (default, one file per map, for Blender and most renderers), gltf, godot, unreal, unity (HDRP, URP and built-in) or specgloss (diffuse, specular, glossiness)." },
+        "target": { "type": "string", "enum": ["blender", "gltf", "godot", "unreal", "unity", "specgloss", "sprite"], "description": "sprite saves one PNG, base_color with opacity as alpha, also from a complete material. The others name the program that will read the maps. Sets file names, packed channels and the direction of the normal map: blender (default, one file per map, for Blender and most renderers), gltf, godot, unreal, unity (HDRP, URP and built-in) or specgloss (diffuse, specular, glossiness)." },
+        "premultiplied": { "type": "boolean", "description": "For a sprite: save the color already multiplied by alpha, for engines and blend modes that ask for it. Usual is straight alpha." },
         "normals": { "type": "string", "enum": ["opengl", "directx"], "description": "Green of the normal map up or down. Leave out for what the target reads." },
         "glossiness": { "type": "boolean", "description": "Save glossiness in place of roughness, for a program that is not a target" },
         "pack": { "description": "Also save three or four gray maps as the channels of one linear picture. \"orm\" gives ao, roughness, metallic. For another order give names and maps, steps, 1-step or numbers: {\"mask\": [\"metallic\", \"ao\", 0, \"1-roughness\"]}.", "anyOf": [{ "type": "string", "enum": ["orm"] }, { "type": "object", "additionalProperties": { "type": "array", "items": { "type": ["string", "number"] }, "minItems": 3, "maxItems": 4 } }] },

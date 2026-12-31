@@ -1,0 +1,89 @@
+# A panel or button frame with metal edges, drawn on the pixel grid. w and h are the pixels it is saved at; the other sizes are pixels too.
+matdesk 1
+graph UiFrame(
+  w: number 16..8192 = 160 "Width in pixels, the same as the saved file",
+  h: number 16..8192 = 160 "Height in pixels, the same as the saved file",
+  zoom: number .5..8 = 1 "2 draws the same frame for a screen of double density",
+  ornament: number 0..1 = 1 "Stars and tapered strokes in the corners; they need corners of 64 pixels. 0 for buttons",
+  margin: number 0..64 = 14 "Room around the panel for its shadow and the stars",
+  notch: number 1..40 = 18 "Radius of the round cut in the corners",
+  line: number 1..12 = 4 "Width of the metal border",
+  gap: number 0..20 = 4 "Between the border and the hairline",
+  hair: number 0..4 = 1 "Width of the hairline",
+  shadow: number 0..1 = .55 "Drop shadow",
+  fill_alpha: number 0..1 = .9 "How solid the panel is, 0 for a frame alone",
+  glow: number 0..1 = .5 "Light along the inside of the border",
+  glow_width: number 1..400 = 40 "How far that light reaches",
+  metal: color = srgb(222,172,92) "Border and stars",
+  panel: color = srgb(18,26,40) "Panel",
+  lit: color = srgb(46,82,110) "Light inside the border"
+)
+# How much of a pixel an edge covers, for a distance in pixels
+local Cover(d: gray, z=1)
+out c = clamp(d*$z+.5,0,1)
+end
+
+# --- Every corner is the same corner: x and y in pixels from the nearest one
+left = 1-smoothstep(u(),.5,.5)
+top = 1-smoothstep(v(),.5,.5)
+x = min(u(),1-u())*$w/$zoom-$margin
+y = min(v(),1-v())*$h/$zoom-$margin
+r = sqrt(x*x+y*y)
+straight = min(x,y)
+arc = r-$notch
+# Distance into the panel, in pixels
+d = min(straight,arc)
+
+# --- Light from the upper left on a two-sided bevel
+on_arc = smoothstep(straight-arc,0,0)
+on_side = 1-smoothstep(x-y,0,0)
+ox = blend(on_side*(-1),x/max(r,.001)*(-1),on_arc)
+oy = blend((1-on_side)*(-1),y/max(r,.001)*(-1),on_arc)
+facing = .5-.5*(ox*(left*2-1)*.45+oy*(top*2-1)*.89)
+
+metal_mask = @Cover(z=$zoom,d=d)*(1-@Cover(z=$zoom,d=d-$line))
+outer_half = 1-@Cover(z=$zoom,d=d-$line*.5)
+bevel = blend(1-facing,facing,outer_half)
+hair_mask = @Cover(z=$zoom,d=d-$line-$gap)*(1-@Cover(z=$zoom,d=d-$line-$gap-$hair))
+
+# --- Eight-pointed star in the notch, two strokes that run out along the sides
+star_d = min(max(abs(x),abs(y)),(abs(x)+abs(y))*.70711)
+star_r = $notch*.5
+star = @Cover(z=$zoom,d=star_r-star_d)*$ornament
+# Two facets on every point, lit like the border
+star_side = .5+.5*(x*(left*2-1)*.45+y*(top*2-1)*.89)/max(r,.001)*(-1)
+star_ridge = 1-smoothstep(star_d,$notch*.5-1.6,$notch*.5-1.5)
+star_hole = @Cover(z=$zoom,d=star_r*.46-r)
+star_mask = star*(1-star_hole)
+far = max(x,y)
+near = min(x,y)
+run = far-$notch-4
+inset = $line+$gap+$hair+4
+taper = 1.6*(1-run/26)
+stroke_d = min(taper-abs(near-inset),run)
+strokes = @Cover(z=$zoom,d=stroke_d)*(1-smoothstep(run,26,26))*$ornament
+gem = @Cover(z=$zoom,d=3.2-(abs(near-inset)+abs(far-$notch-4)))*$ornament
+
+gold_level = blend(blend(bevel,.72,max(hair_mask,strokes,gem)),blend(star_side,.45+star_side*.3,star_ridge),star_mask)
+deep = blend(metal,rgb(0,0,0),.88)
+mid = blend(metal,rgb(0,0,0),.58)
+shine = blend(metal,rgb(1,.93,.72),.72)
+gold = gradient_stops(gold_level,0,deep,.3,mid,.62,metal,1,shine)
+gold_mask = max(metal_mask,hair_mask*.75,star_mask,strokes,gem)
+
+# --- Panel
+glow_mask = power(max(1-(d-$line)/$glow_width,0),6)*$glow
+body = blend(panel,lit,glow_mask)
+paint = blend(body,gold,gold_mask)
+
+solid = max(@Cover(z=$zoom,d=d)*$fill_alpha,gold_mask,star*$fill_alpha)
+# The shadow falls two pixels lower
+sy = min(v(),1-v())*$h/$zoom-$margin-2*(top*2-1)
+sd = min(min(x,sy),sqrt(x*x+sy*sy)-$notch)
+shade = smoothstep(sd,0-$margin*.8,$margin*.5)*$shadow
+all = solid+shade*(1-solid)
+out base_color = blend(rgb(0,0,0),paint,solid/max(all,.0001))
+out opacity = all
+# White on the metal, and inside the panel for a picture or a pattern of your own
+out border = gold_mask
+out inside = @Cover(z=$zoom,d=d-$line)*(1-gold_mask)

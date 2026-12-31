@@ -1,0 +1,20 @@
+# Glowing circle of signs around a star, with four words of your own. A sprite; its emissive is the light alone on black, for additive blending.
+matdesk 1
+graph SpellCircle(
+  star: int 1..3 = 1 "1 eight long points, 2 two squares, 3 both",
+  north: text = "نار" "Word at the top",
+  east: text = "هواء" "Word on the right",
+  south: text = "ماء" "Word at the bottom",
+  west: text = "تراب" "Word on the left",
+  turn: number -360..360 = 0 "Turns the outer band, in degrees; change it from frame to frame",
+  heart_turn: number -360..360 = 0 "Turns the flower in the middle",
+  glow: number 0..2 = 1 "Strength of the halo",
+  energy: number 0..1 = .6 "Uneven light and wisps",
+  core: color = srgb(255,244,214) "Heart of the lines",
+  flame: color = srgb(255,150,36) "Light close to the lines",
+  ember: color = srgb(214,44,14) "Light far from the lines"
+)
+circle = @MagicCircle(star=$star,north=$north,east=$east,south=$south,west=$west,turn=$turn,heart_turn=$heart_turn,glow=$glow,energy=$energy,core=core,flame=flame,ember=ember)
+out base_color = circle.base_color
+out opacity = circle.opacity
+out emissive = circle.emissive
