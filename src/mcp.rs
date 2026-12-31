@@ -429,6 +429,12 @@ impl Server {
             _ => return Err("give either source or edits".into()),
         };
         self.folder.prepare(path)?;
+        let mut added = vec![];
+        for (name, bytes) in PARTS {
+            if text.contains(&format!("\"{name}\"")) && self.folder.supply(path, name, bytes)? {
+                added.push(name);
+            }
+        }
         // Ranges before the change, when the old graph rendered.
         let before = match exists {
             true => self
@@ -443,6 +449,9 @@ impl Server {
             .map_err(|e| format!("Not saved. {}", self.explain(e.into(), Some(&text))))?;
         self.folder.write(path, &text)?;
         let mut answer = format!("Saved {path}.\n{}\n", session.interface());
+        if !added.is_empty() {
+            answer += &format!("Added {}, which it reads.\n", added.join(", "));
+        }
         if let Some(model) = session.model() {
             answer += &model.brief();
         }
@@ -506,7 +515,7 @@ impl Server {
         let mut session = match self.folder.file(path) {
             Err(_) if MATERIALS.iter().any(|(m, _)| *m == library(path)) => {
                 let mut session = self.kept.session();
-                kept::show_ready(&mut session, &MATERIALS, library(path), &args.set()?)?;
+                kept::show_ready(&mut session, library(path), &args.set()?)?;
                 session
             }
             _ => self.load(path, &args.set()?)?,
@@ -1223,171 +1232,304 @@ fn edit(mut text: String, edits: &Value) -> Result<String> {
     Ok(text)
 }
 
-/// Complete materials an agent can start from, as name and text.
-const MATERIALS: [(&str, &str); 51] = [
+/// Complete materials an agent can start from, as name and text: by subject, and in each
+/// the best first.
+const MATERIALS: [(&str, &str); 75] = [
     (
         "brick_wall",
         include_str!("../examples/brick_wall/wall.matdesk"),
     ),
-    (
-        "terracotta_floor",
-        include_str!("../examples/terracotta/floor.matdesk"),
-    ),
-    (
-        "asphalt_road",
-        include_str!("../examples/asphalt_road.matdesk"),
-    ),
-    ("barn_wood", include_str!("../examples/barn_wood.matdesk")),
-    ("blue_denim", include_str!("../examples/blue_denim.matdesk")),
-    (
-        "chipped_tiles",
-        include_str!("../examples/chipped_tiles.matdesk"),
-    ),
-    ("star_glass", include_str!("../examples/star_glass.matdesk")),
-    (
-        "cable_sweater",
-        include_str!("../examples/cable_sweater.matdesk"),
-    ),
-    (
-        "cobbled_street",
-        include_str!("../examples/cobbled_street.matdesk"),
-    ),
-    (
-        "cracked_mud",
-        include_str!("../examples/cracked_mud.matdesk"),
-    ),
-    (
-        "crazy_paving",
-        include_str!("../examples/crazy_paving.matdesk"),
-    ),
-    (
-        "desert_sand",
-        include_str!("../examples/desert_sand.matdesk"),
-    ),
-    (
-        "dirty_glass",
-        include_str!("../examples/dirty_glass.matdesk"),
-    ),
-    (
-        "dusty_tiles",
-        include_str!("../examples/dusty_tiles.matdesk"),
-    ),
-    (
-        "forest_moss",
-        include_str!("../examples/forest_moss.matdesk"),
-    ),
-    ("fresh_snow", include_str!("../examples/fresh_snow.matdesk")),
-    (
-        "frosted_glass",
-        include_str!("../examples/frosted_glass.matdesk"),
-    ),
-    (
-        "limestone_paving",
-        include_str!("../examples/limestone_paving.matdesk"),
-    ),
+    ("old_brick", include_str!("../examples/old_brick.matdesk")),
+    ("mossy_wall", include_str!("../examples/mossy_wall.matdesk")),
     (
         "mossy_brick",
         include_str!("../examples/mossy_brick.matdesk"),
     ),
-    ("oak_floor", include_str!("../examples/oak_floor.matdesk")),
-    ("old_brick", include_str!("../examples/old_brick.matdesk")),
     (
-        "painted_steel",
-        include_str!("../examples/painted_steel.matdesk"),
+        "broken_plaster",
+        include_str!("../examples/broken_plaster.matdesk"),
     ),
     (
-        "quarry_tiles",
-        include_str!("../examples/quarry_tiles.matdesk"),
-    ),
-    (
-        "reeded_glass",
-        include_str!("../examples/reeded_glass.matdesk"),
-    ),
-    ("rock_cliff", include_str!("../examples/rock_cliff.matdesk")),
-    (
-        "rusting_paint",
-        include_str!("../examples/rusting_paint.matdesk"),
-    ),
-    (
-        "saddle_leather",
-        include_str!("../examples/saddle_leather.matdesk"),
-    ),
-    (
-        "snowy_cobbles",
-        include_str!("../examples/snowy_cobbles.matdesk"),
-    ),
-    (
-        "stained_glass",
-        include_str!("../examples/stained_glass.matdesk"),
-    ),
-    (
-        "crushed_stone",
-        include_str!("../examples/crushed_stone.matdesk"),
-    ),
-    (
-        "woodland_floor",
-        include_str!("../examples/woodland_floor.matdesk"),
-    ),
-    ("bark_mulch", include_str!("../examples/bark_mulch.matdesk")),
-    (
-        "workshop_bolts",
-        include_str!("../examples/workshop_bolts.matdesk"),
-    ),
-    ("short_fur", include_str!("../examples/short_fur.matdesk")),
-    ("cut_carpet", include_str!("../examples/cut_carpet.matdesk")),
-    ("wool_felt", include_str!("../examples/wool_felt.matdesk")),
-    ("straw_bed", include_str!("../examples/straw_bed.matdesk")),
-    ("mown_lawn", include_str!("../examples/mown_lawn.matdesk")),
-    (
-        "woolly_sweater",
-        include_str!("../examples/woolly_sweater.matdesk"),
-    ),
-    (
-        "river_stones",
-        include_str!("../examples/river_stones.matdesk"),
-    ),
-    (
-        "autumn_leaves",
-        include_str!("../examples/autumn_leaves.matdesk"),
-    ),
-    (
-        "settled_snow",
-        include_str!("../examples/settled_snow.matdesk"),
+        "sandstone_wall",
+        include_str!("../examples/agent/sandstone_wall.matdesk"),
     ),
     (
         "weathered_concrete",
         include_str!("../examples/weathered_concrete.matdesk"),
     ),
     (
-        "stone_chippings",
-        include_str!("../examples/stone_chippings.matdesk"),
+        "washed_concrete",
+        include_str!("../examples/washed_concrete.matdesk"),
+    ),
+    (
+        "terracotta_floor",
+        include_str!("../examples/terracotta/floor.matdesk"),
+    ),
+    (
+        "quarry_tiles",
+        include_str!("../examples/quarry_tiles.matdesk"),
+    ),
+    (
+        "dusty_floor",
+        include_str!("../examples/dusty_floor.matdesk"),
+    ),
+    (
+        "dusty_tiles",
+        include_str!("../examples/dusty_tiles.matdesk"),
+    ),
+    (
+        "marble_floor",
+        include_str!("../examples/marble_floor.matdesk"),
+    ),
+    (
+        "glazed_tiles",
+        include_str!("../examples/glazed_tiles.matdesk"),
+    ),
+    (
+        "broken_tiles",
+        include_str!("../examples/agent/broken_tiles.matdesk"),
+    ),
+    (
+        "chipped_tiles",
+        include_str!("../examples/chipped_tiles.matdesk"),
     ),
     (
         "terrazzo_tiles",
         include_str!("../examples/terrazzo_tiles.matdesk"),
     ),
-    ("tin_roof", include_str!("../examples/tin_roof.matdesk")),
     (
-        "washed_concrete",
-        include_str!("../examples/washed_concrete.matdesk"),
+        "limestone_paving",
+        include_str!("../examples/limestone_paving.matdesk"),
+    ),
+    ("oak_floor", include_str!("../examples/oak_floor.matdesk")),
+    ("oak_boards", include_str!("../examples/oak_boards.matdesk")),
+    (
+        "painted_parquet",
+        include_str!("../examples/painted_parquet.matdesk"),
     ),
     (
-        "water_surface",
-        include_str!("../examples/water_surface.matdesk"),
+        "walnut_parquet",
+        include_str!("../examples/agent/walnut_parquet.matdesk"),
+    ),
+    ("barn_wood", include_str!("../examples/barn_wood.matdesk")),
+    (
+        "cobbled_street",
+        include_str!("../examples/cobbled_street.matdesk"),
     ),
     (
-        "wet_asphalt",
-        include_str!("../examples/wet_asphalt.matdesk"),
+        "rainy_street",
+        include_str!("../examples/rainy_street.matdesk"),
     ),
     (
         "wet_cobbles",
         include_str!("../examples/wet_cobbles.matdesk"),
     ),
+    (
+        "snowy_street",
+        include_str!("../examples/snowy_street.matdesk"),
+    ),
+    (
+        "snowy_cobbles",
+        include_str!("../examples/snowy_cobbles.matdesk"),
+    ),
+    (
+        "crazy_paving",
+        include_str!("../examples/crazy_paving.matdesk"),
+    ),
+    (
+        "asphalt_road",
+        include_str!("../examples/asphalt_road.matdesk"),
+    ),
+    ("rainy_road", include_str!("../examples/rainy_road.matdesk")),
+    (
+        "wet_asphalt",
+        include_str!("../examples/wet_asphalt.matdesk"),
+    ),
+    (
+        "weathered_steel",
+        include_str!("../examples/weathered_steel.matdesk"),
+    ),
+    (
+        "steel_plate",
+        include_str!("../examples/steel_plate.matdesk"),
+    ),
+    (
+        "rusting_paint",
+        include_str!("../examples/rusting_paint.matdesk"),
+    ),
+    ("rusty_roof", include_str!("../examples/rusty_roof.matdesk")),
+    ("tin_roof", include_str!("../examples/tin_roof.matdesk")),
+    (
+        "brass_hatch",
+        include_str!("../examples/agent/brass_hatch.matdesk"),
+    ),
+    (
+        "marked_crate",
+        include_str!("../examples/marked_crate.matdesk"),
+    ),
+    (
+        "arabic_sign",
+        include_str!("../examples/agent/arabic_sign.matdesk"),
+    ),
+    (
+        "workshop_bolts",
+        include_str!("../examples/workshop_bolts.matdesk"),
+    ),
+    (
+        "painted_steel",
+        include_str!("../examples/painted_steel.matdesk"),
+    ),
+    (
+        "extinguisher",
+        include_str!("../examples/models/extinguisher.matdesk"),
+    ),
+    (
+        "river_stones",
+        include_str!("../examples/river_stones.matdesk"),
+    ),
+    ("rock_cliff", include_str!("../examples/rock_cliff.matdesk")),
+    (
+        "cooling_lava",
+        include_str!("../examples/cooling_lava.matdesk"),
+    ),
+    (
+        "crushed_stone",
+        include_str!("../examples/crushed_stone.matdesk"),
+    ),
+    (
+        "stone_chippings",
+        include_str!("../examples/stone_chippings.matdesk"),
+    ),
+    (
+        "cracked_mud",
+        include_str!("../examples/cracked_mud.matdesk"),
+    ),
+    (
+        "desert_sand",
+        include_str!("../examples/desert_sand.matdesk"),
+    ),
+    (
+        "woodland_floor",
+        include_str!("../examples/woodland_floor.matdesk"),
+    ),
+    (
+        "autumn_leaves",
+        include_str!("../examples/autumn_leaves.matdesk"),
+    ),
+    ("bark_mulch", include_str!("../examples/bark_mulch.matdesk")),
+    ("mown_lawn", include_str!("../examples/mown_lawn.matdesk")),
+    ("straw_bed", include_str!("../examples/straw_bed.matdesk")),
+    (
+        "forest_moss",
+        include_str!("../examples/forest_moss.matdesk"),
+    ),
+    (
+        "settled_snow",
+        include_str!("../examples/settled_snow.matdesk"),
+    ),
+    ("fresh_snow", include_str!("../examples/fresh_snow.matdesk")),
+    (
+        "water_surface",
+        include_str!("../examples/water_surface.matdesk"),
+    ),
+    (
+        "cable_sweater",
+        include_str!("../examples/cable_sweater.matdesk"),
+    ),
+    (
+        "woolly_sweater",
+        include_str!("../examples/woolly_sweater.matdesk"),
+    ),
+    (
+        "wool_blanket",
+        include_str!("../examples/agent/wool_blanket.matdesk"),
+    ),
+    ("blue_denim", include_str!("../examples/blue_denim.matdesk")),
+    ("wool_felt", include_str!("../examples/wool_felt.matdesk")),
+    ("cut_carpet", include_str!("../examples/cut_carpet.matdesk")),
+    ("short_fur", include_str!("../examples/short_fur.matdesk")),
+    (
+        "saddle_leather",
+        include_str!("../examples/saddle_leather.matdesk"),
+    ),
+    ("snake_skin", include_str!("../examples/snake_skin.matdesk")),
+    (
+        "star_window",
+        include_str!("../examples/agent/star_window.matdesk"),
+    ),
+    ("star_glass", include_str!("../examples/star_glass.matdesk")),
+    (
+        "reeded_glass",
+        include_str!("../examples/reeded_glass.matdesk"),
+    ),
+    (
+        "frosted_glass",
+        include_str!("../examples/frosted_glass.matdesk"),
+    ),
+    (
+        "dirty_glass",
+        include_str!("../examples/dirty_glass.matdesk"),
+    ),
     ("wet_window", include_str!("../examples/wet_window.matdesk")),
+    (
+        "stained_glass",
+        include_str!("../examples/stained_glass.matdesk"),
+    ),
+];
+
+/// What some of them read besides each other, under the names they use.
+const PARTS: [(&str, &[u8]); 4] = [
+    (
+        "extinguisher.glb",
+        include_bytes!("../examples/models/extinguisher.glb"),
+    ),
+    (
+        "tile_crack.matdesk",
+        include_bytes!("../examples/agent/tile_crack.matdesk"),
+    ),
+    (
+        "materials/mineral_veins.matdesk",
+        include_bytes!("../examples/materials/mineral_veins.matdesk"),
+    ),
+    (
+        "art/handling.svg",
+        include_bytes!("../examples/art/handling.svg"),
+    ),
+];
+
+/// What a graph is, where its text does not open with that.
+const ABOUT: [(&str, &str); 6] = [
+    (
+        "arabic_sign",
+        "Enamel street sign in Arabic and English on a folded steel plate, chipped and rusting at the screws.",
+    ),
+    (
+        "brass_hatch",
+        "Worn brass tread plate with screwed strips, polished where feet pass and green in the low parts.",
+    ),
+    (
+        "sandstone_wall",
+        "Wall of rough warm sandstone blocks with worn joints.",
+    ),
+    (
+        "star_window",
+        "Window of colored glass in lead, a planned pattern of eight-pointed stars.",
+    ),
+    (
+        "walnut_parquet",
+        "Black walnut parquet, sawn blocks with eased edges and a rubbed satin finish.",
+    ),
+    (
+        "wool_blanket",
+        "Cream wool blanket with red and green stripes, thick yarn.",
+    ),
 ];
 
 /// The comment that opens every one of them.
-fn about(source: &str) -> &str {
+fn about(name: &str, source: &'static str) -> &'static str {
+    if let Some((_, about)) = ABOUT.iter().find(|(n, _)| *n == name) {
+        return about;
+    }
     source.lines().next().unwrap_or("").trim_start_matches("# ")
 }
 
@@ -1405,7 +1547,7 @@ fn find(query: &str) -> String {
         entries.sort_by_key(|e| e.category);
         let materials: Vec<_> = MATERIALS
             .iter()
-            .map(|(name, source)| format!("- {name}: {}", about(source)))
+            .map(|(name, source)| format!("- {name}: {}", about(name, source)))
             .collect();
         let guide = GUIDE.replace("{MATERIALS}", &materials.join("\n"));
         let mut out = format!("{guide}\n# Everything there is, by category\n");
@@ -1454,7 +1596,7 @@ fn find(query: &str) -> String {
         .filter_map(|(name, source)| {
             let text = format!("{name} {}", source.to_lowercase());
             let score = words.iter().filter(|w| text.contains(*w)).count();
-            (score > 0).then_some((score, name, about(source)))
+            (score > 0).then_some((score, name, about(name, source)))
         })
         .collect();
     whole.sort_by_key(|(score, ..)| std::cmp::Reverse(*score));

@@ -458,6 +458,25 @@ fn a_material_is_written_changed_seen_and_exported() {
     // Ready materials can be seen without saving them, also those built from others.
     c.good("look", r#"{"path":"dusty_tiles","size":128,"view":"flat"}"#);
     assert!(!work.join("dusty_tiles.matdesk").exists());
+    // How far a tile will show when repeated, but not for the maps of a model.
+    let answer = c.good("look", r#"{"path":"mossy_wall","size":128,"view":"flat"}"#);
+    assert!(answer.contains("Repetition "), "{answer}");
+    let answer = c.good("look", r#"{"path":"extinguisher","size":128}"#);
+    assert!(!answer.contains("Repetition "), "{answer}");
+    // Saving a ready material adds the files that it reads, and keeps those already there.
+    let ready = r#"{"path":"props/marble.matdesk","source":"matdesk 1\nimport \"materials/mineral_veins.matdesk\"\ns = @MineralVeins()\nout height = s.veins"}"#;
+    let answer = c.good("write_graph", ready);
+    assert!(
+        answer.contains("Added materials/mineral_veins.matdesk"),
+        "{answer}"
+    );
+    let helper = work.join("props/materials/mineral_veins.matdesk");
+    let own = fs::read_to_string(&helper).unwrap() + "# mine\n";
+    fs::write(&helper, &own).unwrap();
+    let again = ready.replacen('{', r#"{"replace":true,"#, 1);
+    assert!(!c.good("write_graph", &again).contains("Added"));
+    assert_eq!(fs::read_to_string(&helper).unwrap(), own);
+    fs::remove_dir_all(work.join("props")).unwrap();
     fs::remove_file(work.join("uses.matdesk")).unwrap();
     fs::remove_dir_all(work.join("parts")).unwrap();
     fs::remove_dir_all(&copy).unwrap();

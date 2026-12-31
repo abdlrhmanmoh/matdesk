@@ -1,0 +1,56 @@
+# Snake skin: keeled scales that overlap toward the tail, in dark saddles with a pale rim. Swap the colors for another snake.
+matdesk 1
+graph SnakeSkin(
+  seed: int = 3 "Which scales differ",
+  columns: int 8..64 = 28 "Scales across the tile",
+  rows: int 8..96 = 40 "Rows of scales down the tile, an even number",
+  keel: number 0..1 = .5 "Ridge along the middle of a scale",
+  ragged: number 0..1 = .5 "How far single scales stray from the pattern",
+  dry: number 0..1 = .3 "Dull, dusty scales",
+  light: color = srgb(168,136,88) "Scales between the saddles",
+  shade: color = srgb(112,82,50) "The darker ones among them",
+  dark: color = srgb(46,34,26) "Saddles",
+  brown: color = srgb(82,57,37) "Middle of a saddle",
+  rim: color = srgb(206,186,140) "Pale edge around the saddles",
+  skin: color = srgb(50,38,30) "Skin between the scales"
+)
+surface(width=.2,height=.2,depth=.0035)
+
+# One scale, tip down: tucked under the row above, highest near its tip.
+outline = fill(bezier("M.5 .02C.8 .1 .93 .42 .82 .66C.74 .84 .6 .95 .5 .98C.4 .95 .26 .84 .18 .66C.07 .42 .2 .1 .5 .02Z"))
+side = abs(u()-.5)*2
+ridge = (1-smoothstep(side,.02,.17))*smoothstep(v(),.25,.6)*(1-smoothstep(v(),.86,.97))
+arch = 1-side*side*.9
+one = (.12+smoothstep(v(),.0,.9)*.5)*(.55+arch*.45)+ridge*$keel*.16 | clamp(0,1)
+places = grid_layout($columns,$rows,$seed,stagger=.5) | stamp_size(1.2,2.15,random=.05) | stamp_turn(random=4,seed=$seed) | stamp_order(reverse)
+relief = splatter(places,0,one,outline)
+ids = stamp_regions(places,outline)
+along = splatter(places,0,v(),outline)
+ridges = splatter(places,0,ridge,outline)
+tone = region_random(ids,$seed+1)
+odd = region_random(ids,$seed+6)
+
+# The pattern is decided scale by scale, from the place of each scale.
+drift = region_stat(ids,fractal($seed+20,3,5,octaves=3))-.5
+across = abs(fract(region_value(ids,x)*2)-.5)*2
+down = abs(fract(region_value(ids,y)*3)-.5)*2
+field = across*.62+down*.5+(odd-.5)*.14*$ragged+drift*.3*$ragged
+saddle = 1-smoothstep(field,.44,.46)
+edge = smoothstep(field,.44,.46)*(1-smoothstep(field,.55,.6))
+core = 1-smoothstep(field,.1,.32)
+
+pores = fractal($seed+30,190,octaves=3,roughness=.8)
+cloud = fractal($seed+31,9,14,octaves=5)
+seat = 1-smoothstep(relief,.05,.3)
+
+out height = relief+(pores-.5)*.02 | clamp(0,1)
+out normal = normal(height,$surface.scale,filter=sobel)
+out ao = occlusion(height,.012,$surface.scale)
+ground = blend(light,shade,tone*.7+(cloud-.5)*.6 | clamp(0,1))
+rimmed = blend(ground,rim,edge*(.6+odd*.3))
+marked = blend(rimmed,blend(dark,brown,core*.7+tone*.3 | clamp(0,1)),saddle)
+dust = smoothstep(odd+(cloud-.5)*.5,1-$dry*.5,1.15-$dry*.3)
+tips = blend(marked,srgb(188,174,146),dust*.18+ridges*.1+smoothstep(along,.86,1)*.1)
+out base_color = blend(tips,skin,seat*.75)
+out roughness = .34+(cloud-.5)*.1+dust*.25+seat*.3+(pores-.5)*.14-saddle*.04 | clamp(.05,1)
+out metallic = 0

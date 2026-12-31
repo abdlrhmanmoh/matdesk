@@ -137,6 +137,20 @@ impl Folder {
         }
         Ok(result?)
     }
+    /// Put a file that comes with a ready material beside the graph `path`. One that is
+    /// there already stays as it is; the answer tells whether it was added.
+    pub fn supply(&self, path: &str, name: &str, bytes: &[u8]) -> Result<bool> {
+        let parts = graph(path)?;
+        let inner: Vec<&str> = name.split('/').collect();
+        let (file, inner) = inner.split_last().ok_or("expected a file name")?;
+        let dirs = [&parts[..parts.len() - 1], inner].concat();
+        let target = self.directory(&dirs)?.join(file);
+        if target.symlink_metadata().is_ok() {
+            return Ok(false);
+        }
+        fs::File::create_new(&target)?.write_all(bytes)?;
+        Ok(true)
+    }
     /// A new numbered directory for one export of `path`, and its name in the folder.
     pub fn export(&self, path: &str) -> Result<(PathBuf, String)> {
         let parts = graph(path)?;
