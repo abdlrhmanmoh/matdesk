@@ -1671,6 +1671,39 @@ impl Graph {
         self.run(targets, width, height, None, true)
     }
     /// `ids` names the content of each node for `cache`, in node order.
+    /// Name every part that a model lacks before the first of these steps takes any time.
+    fn parts_are_there(&self, plan: &[usize]) -> Result<(), Error> {
+        let mut asked: Vec<(&Arc<crate::Model>, &Stage, Vec<&str>)> = vec![];
+        for &i in plan {
+            let Node::ModelRead {
+                model,
+                read: crate::ModelRead::Part(name),
+                ..
+            } = self.nodes[i].node.as_ref()
+            else {
+                continue;
+            };
+            let mut at = self.position(model);
+            let found = loop {
+                match at.map(|i| self.nodes[i].node.as_ref()) {
+                    Some(Node::Copy(k) | Node::Socket(k, _)) => at = self.position(k),
+                    Some(Node::Model(found)) => break Some(found),
+                    _ => break None,
+                }
+            };
+            let Some(found) = found else { continue };
+            match asked.iter_mut().find(|(m, ..)| Arc::ptr_eq(m, found)) {
+                Some((_, _, names)) => names.push(name),
+                None => asked.push((found, &self.nodes[i], vec![name])),
+            }
+        }
+        for (model, stage, names) in asked {
+            if let Some(message) = model.lacks(&names) {
+                return Err(stage.error(Error::Composite(message)));
+            }
+        }
+        Ok(())
+    }
     pub(crate) fn run(
         &self,
         targets: &[&str],
@@ -1761,6 +1794,7 @@ impl Graph {
                 }
             }
         };
+        self.parts_are_there(&plan)?;
         let mut looks: HashMap<usize, Seen> = HashMap::new();
         // Steps that wait for others to share one pass over the tile with them.
         let mut waiting = Waiting::default();
@@ -1922,6 +1956,15 @@ impl Graph {
                     let at = &fields[k.as_str()];
                     at.blank().is_some() || uniform(at)
                 }),
+                // Whoever says which part is meant knows that it is all of the model, or none.
+                Node::ModelRead {
+                    model,
+                    read: crate::ModelRead::Part(name),
+                    ..
+                } => match fields[model.as_str()].as_ref() {
+                    Value::Model(atlas) => atlas.model.renames(name),
+                    _ => false,
+                },
                 // An even tile stays even on a model.
                 Node::ModelRead { input: Some(k), .. } => uniform(&fields[k.as_str()]),
                 _ => false,
@@ -2109,6 +2152,11 @@ impl Graph {
         let run = previews.as_ref().unwrap_or(run);
         Ok(Arc::new(match node.as_ref() {
             Node::Bitmap(bitmap) => bitmap.render(width, height)?,
+            Node::Input(Kind::Model) => {
+                return Err(Error::Composite(format!(
+                    "{name} is a model that has to be given: set {name}=FILE.glb"
+                )));
+            }
             Node::Input(_) => return Err(Error::Composite(format!("missing input {name}"))),
             Node::Precision {
                 input,

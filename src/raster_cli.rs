@@ -4,6 +4,7 @@ use ::png::{BitDepth, ColorType, Decoder};
 use matdesk::{Bitmap, BitmapFilter, Session};
 use std::{fs::File, io::BufReader};
 
+#[derive(Clone)]
 pub struct Binding {
     pub name: String,
     pub mode: String,

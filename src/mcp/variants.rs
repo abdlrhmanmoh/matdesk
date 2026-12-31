@@ -41,6 +41,14 @@ impl Variants {
         Ok(Self(axes))
     }
 
+    /// The first model of a list of them, for a graph that needs one to be read at all.
+    pub fn first_model(&self) -> Option<(String, String)> {
+        let mut axes = self.0.iter();
+        axes.find_map(|(name, values)| {
+            let [shown, value] = values.first()?;
+            matdesk::chooses_model(shown).then(|| (name.clone(), value.clone()))
+        })
+    }
     /// The settings of every variant with its caption, row by row.
     fn all(&self) -> Vec<(String, Vec<(String, String)>)> {
         let mut all = vec![(String::new(), vec![])];

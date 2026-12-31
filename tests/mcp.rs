@@ -839,6 +839,57 @@ fn a_model_is_seen_dressed_and_exported_by_slot() {
     fs::remove_dir_all(dir).unwrap();
 }
 
+#[test]
+fn one_graph_goes_on_every_model_of_the_folder() {
+    let dir = folder("models");
+    let work = dir.join("work");
+    fs::write(work.join("shared.obj"), sheet(0.5)).unwrap();
+    fs::write(work.join("tin.obj"), sheet(0.5).replace("Steel", "Tin")).unwrap();
+    fs::write(dir.join("secret.obj"), sheet(0.5)).unwrap();
+    let mut c = Client::new(&work);
+    let source = PLAIN
+        .replace("Plain(", "Plain(m: model, ")
+        .replace("metallic = 0", r#"metallic = model_part(m,\"Steel\")"#)
+        .replace("normal(h,.02)", "model_normal(h,m,.02)");
+    assert!(source.contains("m: model"), "{source}");
+    let write = format!(r#"{{"path":"any.matdesk","source":"{source}"}}"#);
+    let answer = c.good("write_graph", &write.replace("Steel", "Trim"));
+    assert!(answer.contains("It works on any model"), "{answer}");
+    let write = write.replace(r#""path""#, r#""replace":true,"path""#);
+    c.good("write_graph", &write);
+    let look = |more: &str| format!(r#"{{"path":"any.matdesk","size":128{more}}}"#);
+    let answer = c.bad("look", &look(""));
+    assert!(
+        answer.contains("The folder has shared.obj, tin.obj"),
+        "{answer}"
+    );
+    let answer = c.good("look", &look(r#","set":{"m":"shared.obj"}"#));
+    assert!(answer.contains("front right"), "{answer}");
+    let both = r#","variants":{"model":["shared.obj","tin.obj,Steel=Tin"]}"#;
+    assert!(
+        c.good("look", &look(both))
+            .contains("model=tin.obj,Steel=Tin")
+    );
+    let answer = c.bad("look", &look(r#","set":{"m":"../secret.obj"}"#));
+    assert!(!answer.contains("secret.obj\"}"), "{answer}");
+
+    let export = |models: &str| format!(r#"{{"path":"any.matdesk","size":64,"models":{models}}}"#);
+    let answer = c.good("export_maps", &export(r#"["tin.obj","shared.obj"]"#));
+    assert!(answer.contains("1 of 2 models failed"), "{answer}");
+    assert!(answer.contains("Slots: Wood, Tin"), "{answer}");
+    let made = work.join("exports/any-shared-001");
+    assert!(made.join("normal.png").is_file() && made.join("source/shared.obj").is_file());
+    let answer = c.good(
+        "export_maps",
+        &export(r#"["tin.obj,Steel=Tin","shared.obj"]"#),
+    );
+    assert!(answer.contains("exports/any-tin-001"), "{answer}");
+    assert!(work.join("exports/any-shared-002/preview.png").is_file());
+    c.bad("export_maps", &export(r#"["any.matdesk"]"#));
+    c.close();
+    fs::remove_dir_all(dir).unwrap();
+}
+
 /// The server keeps results between calls. Nobody may notice from its answers.
 #[test]
 fn answers_are_those_of_a_fresh_server_whatever_file_changed() {

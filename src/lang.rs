@@ -2,7 +2,7 @@ use crate::asset::{self, Asset, AssetKind, Quotes};
 use crate::catalog::{ArgInfo, ArgKind, Args, NodeInfo, Parsed, Value};
 use crate::{Depth, Error, Node, Picture, vector};
 
-use crate::composite::{Definition, Params};
+use crate::composite::{Definition, Expansion, Params};
 use crate::graph::{Origin, Stage};
 use crate::surface::Surface;
 use std::collections::{HashMap, HashSet};
@@ -31,7 +31,7 @@ pub(crate) fn parse(
     params: &Params,
     definition: &Definition,
     graph: Option<&Arc<str>>,
-    budget: &mut usize,
+    budget: &mut Expansion,
     sizes: &mut Vec<(String, String)>,
 ) -> Result<Binding, Error> {
     let mut p = Parser {
@@ -106,7 +106,7 @@ struct Parser<'a> {
     scope: &'a str,
     params: &'a Params,
     definition: &'a Definition,
-    budget: &'a mut usize,
+    budget: &'a mut Expansion,
     /// Parameters that a called material adds for the statements after it.
     sizes: &'a mut Vec<(String, String)>,
     nodes: Vec<Stage>,
@@ -649,6 +649,13 @@ impl<'a> Parser<'a> {
             groups,
             bits,
         } = self.bind(name, &op.info, first)?;
+        if name == "model"
+            && let Some(model) = &self.budget.model
+        {
+            // Another one was chosen from outside; the whole call belongs to its own.
+            let node = Node::Model(Arc::clone(model));
+            return Ok(self.emit(node, name, Some(op.info.name)));
+        }
         let tail = self.rest;
         let minimum = usize::from(op.info.min_repeat);
         if groups < minimum {

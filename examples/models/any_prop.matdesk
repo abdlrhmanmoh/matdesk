@@ -1,0 +1,40 @@
+# Painted steel that was used in a workshop, for any prop with UVs. Set it up once, then run it on every model: --on models/*.glb. A part called Wood gets boards, Metal stays bare, Rubber is grips and feet; everything else is painted. Where a model calls them something else, or has none, say so behind its name: crate.glb,Metal=Steel+Bolts,Rubber=
+matdesk 1
+graph WorkshopPaint(
+  m: model,
+  paint: color = srgb(34,92,84) "Paint",
+  wear: number 0..1 = .6 "Chips and bare corners",
+  rust: number 0..1 = .55 "How many chips are old and rusty",
+  dirt: number 0..1 = .5 "Dirt in corners, dust on top",
+  size: number 0.. = .7 "Size of the pattern in meters, the same on small and large models; 0 fits each model",
+  seed: int = 12 "Which places are hit"
+)
+import "../barn_wood.matdesk"
+wood = model_part(m,"Wood")
+bare = model_part(m,"Metal")
+rubber = model_part(m,"Rubber")
+
+p = @ModelPaint(m=m,paint=paint,amount=$wear,rust=$rust,dirt=$dirt,seed=$seed,size=$size)
+grime = @ModelGrime(m=m,amount=$dirt,seed=$seed+1)
+dust = @ModelDust(m=m,amount=$dirt*.6)
+cloud = on_model(fractal($seed+5,4,octaves=6) | auto_levels(),m,$size)
+fine = on_model(fractal($seed+6,90,octaves=5,roughness=.7) | auto_levels(),m,$size)
+
+# Boards, with the grain along each one.
+w = @BarnWood()
+board = on_model(w.base_color,m,.6,axes=piece,vary=piece)
+lift = on_model(w.height,m,.6,axes=piece,vary=piece)
+# Bare metal: dull steel with rust where dirt gathers.
+crust = smoothstep(cloud*.6+fine*.4+grime*.3,.9-$rust*.5,1-$rust*.5)
+steel = blend(blend(srgb(120,119,116),srgb(164,162,157),cloud),gradient_stops(fine,0,srgb(44,29,23),.55,srgb(78,48,32),1,srgb(116,74,44)),crust)
+black = blend(srgb(30,30,31),srgb(52,51,50),fine*.6+p.bare*.4)
+
+parts = blend(blend(blend(p.base_color,steel,bare),black,rubber),blend(board,srgb(50,40,31),grime*.6),wood)
+out base_color = blend(parts,srgb(132,122,106),dust*.3)
+out height = blend(blend(p.height,crust*fine*.4,bare),lift,wood)
+own = normal_mix(p.normal,model_normal(crust*fine*.4+cloud*.1,m,.0006),max(bare,rubber))
+out normal = normal_mix(own,on_model(w.normal,m,.6,axes=piece,vary=piece),wood)
+out ao = model_ao(m)
+finish = blend(blend(p.roughness,.36+crust*.45+grime*.2,bare),.78+fine*.1,rubber)
+out roughness = blend(blend(finish,on_model(w.roughness,m,.6,axes=piece,vary=piece),wood),.92,dust*.4)
+out metallic = blend(p.metallic,(1-crust)*(1-grime*.7),bare)*(1-wood)*(1-rubber)*(1-dust*.5)

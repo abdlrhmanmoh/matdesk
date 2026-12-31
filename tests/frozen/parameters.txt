@@ -340,6 +340,7 @@
 @ModelPaint.rust = number .5 0..=1
 @ModelPaint.scratches = number .5 0..=1
 @ModelPaint.seed = integer 12 any
+@ModelPaint.size = number 0 >= 0
 @ModelPaint.undercoat = color srgb(104,100,94) any
 @ModelPaint.where = gray .5 any
 @ModelWear.amount = number .4 0..=1

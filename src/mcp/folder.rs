@@ -151,10 +151,14 @@ impl Folder {
         fs::File::create_new(&target)?.write_all(bytes)?;
         Ok(true)
     }
-    /// A new numbered directory for one export of `path`, and its name in the folder.
-    pub fn export(&self, path: &str) -> Result<(PathBuf, String)> {
+    /// A new numbered directory for one export of `path`, on a model of the name `on` if
+    /// there is one, and its name in the folder.
+    pub fn export(&self, path: &str, on: Option<&str>) -> Result<(PathBuf, String)> {
         let parts = graph(path)?;
-        let stem = parts.join("-").replace(".matdesk", "");
+        let mut stem = parts.join("-").replace(".matdesk", "");
+        if let Some(on) = on {
+            stem += &format!("-{on}");
+        }
         let dir = self.directory(&[EXPORTS])?;
         // After the highest number, so that a name never comes back with other content.
         let last = fs::read_dir(&dir)?

@@ -15,6 +15,7 @@ type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 mod raster_cli;
 use raster_cli::Binding;
 
+mod choices;
 mod iteration;
 use iteration::Workspace;
 
@@ -40,6 +41,10 @@ const HELP: &str = "Usage: matdesk [OPTIONS] COMMAND
 
 Options:
   --set NAME=VALUE                 Override a root parameter (repeatable)
+  --on MODEL...                    Run the graph on other models with UVs, one or many: --pbr
+                                   makes a folder for each, --view model one picture of all.
+                                   MODEL.glb,Metal=Steel+Bolts,Rope= says which of its slots
+                                   or objects the graph means; --set model=MODEL.glb is for one
   --bitmap NAME MODE FILTER PNG    Bind gray, linear or srgb input
   --compare REFERENCE.png          Labeled pair for a node or view
   --crop X Y WIDTH HEIGHT          Compare matching windows
@@ -71,8 +76,11 @@ enum ErrorFormat {
     Json,
 }
 
+#[derive(Clone)]
 struct Options {
     sets: Vec<(String, String)>,
+    /// Models to run the graph on, one after the other.
+    on: Vec<String>,
     watch: bool,
     compare: Option<String>,
     crop: Option<[u32; 4]>,
@@ -113,6 +121,7 @@ fn set_error(slot: &mut Option<String>, message: String) {
 fn parse_options(raw: Vec<String>) -> (Options, Vec<String>, Option<String>) {
     let mut options = Options {
         sets: vec![],
+        on: vec![],
         watch: false,
         compare: None,
         crop: None,
@@ -139,6 +148,16 @@ fn parse_options(raw: Vec<String>) -> (Options, Vec<String>, Option<String>) {
         }
         if arg == "--watch" {
             options.watch = true
+        } else if arg == "--on" {
+            let given = raw[i + 1..].iter();
+            let given = given.take_while(|a| !a.starts_with("--") && matdesk::chooses_model(a));
+            let before = options.on.len();
+            options.on.extend(given.cloned());
+            if options.on.len() == before {
+                let message = "--on expects models, such as drum.glb or models/*.glb";
+                set_error(&mut error, message.into());
+            }
+            i += options.on.len() - before;
         } else if arg == "--normal16" {
             options.normal16 = true
         } else if arg == "--timings" {
@@ -461,17 +480,28 @@ fn on_model(
         }),
         _ => return Err("expected YAW PITCH ZOOM".into()),
     };
-    let session = load(file, opts, workspace, Some(path))?;
-    let size = texels(dims[0].max(dims[1]), shot.map_or(1., |s| f64::from(s.zoom)));
-    let dressed = session.dress([size; 2])?.with_light(opts.light);
-    let (pixels, dims) = match shot {
-        Some(shot) => (dressed.render(dims, shot)?, dims),
-        None if dims[0] == dims[1] => (dressed.round(dims[0])?, dims.map(|n| 2 * n)),
-        None => return Err("four sides are square; give one size, or YAW PITCH ZOOM".into()),
+    if shot.is_none() && dims[0] != dims[1] {
+        return Err("four sides are square; give one size, or YAW PITCH ZOOM".into());
+    }
+    let bytes = |session: &mut Session| -> Result<Image> {
+        let size = texels(dims[0].max(dims[1]), shot.map_or(1., |s| f64::from(s.zoom)));
+        let dressed = session.dress([size; 2])?.with_light(opts.light);
+        let (bytes, dimensions) = match shot {
+            Some(shot) => (dressed.render(dims, shot)?, dims),
+            None => (dressed.round(dims[0])?, dims.map(|n| 2 * n)),
+        };
+        Ok(Image {
+            dimensions,
+            format: Format::Rgb8,
+            bytes,
+        })
     };
-    iteration::publish(path, opts, |p| {
-        png(p, dims, ColorType::Rgb, BitDepth::Eight, pixels)
-    })?;
+    let image = match opts.on.is_empty() {
+        true => bytes(load(file, opts, workspace, Some(path))?)?,
+        false => choices::sheet(file, path, opts, workspace, bytes)?,
+    };
+    let dims = image.dimensions;
+    iteration::publish(path, opts, |p| write(p, image))?;
     println!("model {}x{} -> {path}", dims[0], dims[1]);
     Ok(())
 }
@@ -728,6 +758,18 @@ fn colors(rgb: &[u8], count: usize) -> String {
 }
 
 fn render(args: &[String], opts: &Options, workspace: &mut Workspace) -> Result<()> {
+    if !opts.on.is_empty() {
+        if opts.watch && opts.on.len() > 1 {
+            return Err("--watch follows one model".into());
+        }
+        match args {
+            [_, flag, .., dir] if flag == "--pbr" && args.len() == 5 => {
+                return choices::export(args, dir, opts, workspace);
+            }
+            [_, flag, view, ..] if flag == "--view" && view == "model" => {}
+            _ => return Err("--on belongs to --pbr and --view model; elsewhere choose one model with --set model=FILE.glb".into()),
+        }
+    }
     if args == ["--help"] || args == ["-h"] {
         println!("{HELP}");
         return Ok(());
@@ -813,6 +855,11 @@ fn render(args: &[String], opts: &Options, workspace: &mut Workspace) -> Result<
             println!(
                 "  surface: {} x {} m, {} m deep",
                 s.width, s.height, s.depth
+            );
+        }
+        if let Some(name) = session.wants_model() {
+            println!(
+                "  {name}: a model with UVs, .glb, .gltf or .obj  --set {name}=FILE.glb, or --on for one or many"
             );
         }
         for p in session.parameters().iter().filter(|p| p.kind.is_some()) {
