@@ -1,6 +1,6 @@
 //! Model Context Protocol server over stdio, for one folder. Graph files are the only
 //! state: every call reads them again, so the person can edit them at any time.
-use crate::{Options, Result, encode, iteration::Image as Picture, write};
+use crate::{Options, PictureJob, Result, encode, iteration::Image as Picture, save_all};
 use matdesk::{
     Depth, ErrorReport, Light, NumberRange, Session, discovery,
     export::{self, Depths, Format, Image, Layout, Pack, Request, Target},
@@ -739,38 +739,42 @@ impl Server {
             false => Some(export::Material::new(&run)?.with_ior(ior)),
         };
         let mut notes = String::new();
-        let steps_only = extra.iter().map(|step| {
-            let depth = depths.of(step, run.depth(step));
-            (*step, export::field(&run, step, depth))
-        });
         let (dir, name) = self.folder.export(path)?;
         let mut files = vec![];
         let result = (|| -> Result<()> {
-            let mut save = |name: &str, image: Image| {
-                let file = format!("{name}.png");
-                let bits = image.format.bits();
-                files.push((file, bits));
-                write(&dir.join(&files[files.len() - 1].0), image)
-            };
+            let mut pictures: Vec<PictureJob> = vec![];
             for file in &layout.files {
-                let (image, filled) =
-                    file.image(&run, material.as_ref(), [width, height], &depths)?;
-                save(&file.stem, image)?;
+                let make = || file.image(&run, material.as_ref(), [width, height], &depths);
+                pictures.push((file.stem.clone(), Box::new(make)));
+            }
+            if let Some(material) = &material {
+                let preview = || Ok((material.preview(), vec![]));
+                pictures.push(("preview".into(), Box::new(preview)));
+                if maps.contains(&"transmission") {
+                    let backlit = || Ok((material.backlit(), vec![]));
+                    pictures.push(("preview_backlit".into(), Box::new(backlit)));
+                }
+            }
+            for step in extra.iter().copied() {
+                let make = || {
+                    let image = export::field(&run, step, depths.of(step, run.depth(step)));
+                    Ok((image.map_err(|e| e.to_string())?, vec![]))
+                };
+                pictures.push((step.into(), Box::new(make)));
+            }
+            // Named before they are written, so that a failure removes them all.
+            files.extend(pictures.iter().map(|(stem, _)| (format!("{stem}.png"), 0)));
+            let saved: std::result::Result<Vec<_>, _> =
+                save_all(&dir, pictures).into_iter().collect();
+            let mut saved = saved?;
+            files = saved.iter().map(|s| (s.file.clone(), s.bits)).collect();
+            for (file, saved) in layout.files.iter().zip(&mut saved) {
                 if let Some(channels) = file.summary() {
                     notes += &format!("{}.png: {channels}\n", file.stem);
                 }
-                for note in filled {
+                for note in std::mem::take(&mut saved.notes) {
                     notes += &format!("{note}\n");
                 }
-            }
-            if let Some(material) = &material {
-                save("preview", material.preview())?;
-                if maps.contains(&"transmission") {
-                    save("preview_backlit", material.backlit())?;
-                }
-            }
-            for (name, image) in steps_only {
-                save(name, image?)?;
             }
             fs::write(dir.join("source.matdesk"), &source)?;
             if sources.len() > 1 {
