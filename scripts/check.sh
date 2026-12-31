@@ -51,7 +51,7 @@ target() { rustup target list --installed 2>/dev/null | grep -qx "$1"; }
 build() {
     RUSTFLAGS="$flags $2" cargo build --release --locked --bin matdesk --example windows_check --target "$1"
 }
-# The maps of nine materials as each program makes them.
+# The maps of ten materials as each program makes them.
 maps() { "$1/release/examples/windows_check" --expect "$1/release/matdesk"; }
 use() {
     folder=$work/use
