@@ -231,7 +231,10 @@ impl Atlas {
     }
     /// The tangent-space normal of a surface that climbs by `rise` per meter.
     fn lean(&self, at: &Place, rise: V) -> V {
-        let n = unit(sub(at.normal, flat(rise, at.normal)));
+        self.tangent(at, unit(sub(at.normal, flat(rise, at.normal))))
+    }
+    /// A direction in the scene as a renderer reads it from a normal map at this place.
+    pub(super) fn tangent(&self, at: &Place, n: V) -> V {
         let straight = self.model.unwrap.slopes[at.face].is_none_or(|s| s.straight);
         let b = mul(cross(at.mixed, at.tangent), if straight { 1. } else { -1. });
         // Renderers add up these three without making them upright first. Undo just that.
@@ -299,6 +302,12 @@ impl super::Model {
     /// Where a short way over the layout ends when it follows the surface, also over seams.
     /// Nothing where the surface ends or folds sharply.
     pub(super) fn beyond(&self, from: Spot, way: [f32; 2]) -> Option<[f32; 2]> {
+        let (face, weights) = self.stroll(from, way)?;
+        let uv = self.uv(face);
+        Some([0, 1].map(|a| (0..3).map(|k| uv[k][a] * weights[k]).sum()))
+    }
+    /// The same as a triangle and the weights of its corners.
+    pub(super) fn stroll(&self, from: Spot, way: [f32; 2]) -> Option<(usize, V)> {
         let (mesh, unwrap) = (&self.mesh, &self.unwrap);
         let mut face = from.face();
         let mut weights = from.weights();
@@ -323,7 +332,7 @@ impl super::Model {
             }
             weights = add(weights, mul(turn, end.0));
             let Some(edge) = end.1 else {
-                return Some([0, 1].map(|a| (0..3).map(|k| uv[k][a] * weights[k]).sum()));
+                return Some((face, weights));
             };
             let (next, back) = unwrap.beyond[face][edge];
             if next == NONE {

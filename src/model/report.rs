@@ -13,7 +13,7 @@ fn percent(x: f64) -> String {
     }
 }
 /// Meters with as many digits as a person would say.
-fn meters(x: f32) -> String {
+pub(super) fn meters(x: f32) -> String {
     match x.abs() {
         0. ..0.00995 => format!("{:.1} mm", 1000. * x),
         0.00995..0.995 => format!("{:.1} cm", 100. * x),
@@ -50,6 +50,10 @@ impl Model {
                 n => format!("{n} sets of maps, {}", names.join(", ")),
             }
         );
+
+        if let (Some(detail), _) = self.matches() {
+            out += &format!("{detail}\n");
+        }
         for problem in self.problems() {
             out += &format!("model: {problem}\n");
         }

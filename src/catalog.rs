@@ -196,6 +196,12 @@ impl Args {
             _ => Err(format!("expected text option {}", i + 1)),
         }
     }
+    pub fn option_file(&self, i: usize) -> Parsed<&Asset> {
+        match self.options.get(i) {
+            Some(Some(Value::File(asset))) => Ok(asset),
+            _ => Err(format!("expected file option {}", i + 1)),
+        }
+    }
     pub fn option_number(&self, i: usize) -> Parsed<f32> {
         match self.options.get(i) {
             Some(Some(Value::Number(value))) => Ok(*value),

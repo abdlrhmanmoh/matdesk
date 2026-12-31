@@ -63,12 +63,13 @@ pub(crate) struct Unwrap {
     pub uses: OnceLock<super::layout::Uses>,
 }
 
-struct Groups(Vec<u32>);
+/// Members that belong together.
+pub(super) struct Groups(Vec<u32>);
 impl Groups {
-    fn new(n: usize) -> Self {
+    pub fn new(n: usize) -> Self {
         Self((0..n as u32).collect())
     }
-    fn top(&mut self, mut i: u32) -> u32 {
+    pub fn top(&mut self, mut i: u32) -> u32 {
         while self.0[i as usize] != i {
             let up = self.0[self.0[i as usize] as usize];
             self.0[i as usize] = up;
@@ -76,7 +77,7 @@ impl Groups {
         }
         i
     }
-    fn join(&mut self, a: u32, b: u32) {
+    pub fn join(&mut self, a: u32, b: u32) {
         let (a, b) = (self.top(a), self.top(b));
         // The lower number stays, so that the order of the file counts.
         self.0[a.max(b) as usize] = a.min(b);

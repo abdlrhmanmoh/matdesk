@@ -153,6 +153,8 @@ fn models() {
         b"o A\nusemtl M\nv 0 0 0\nv 1 0 0\nv 1 1 0\nv 0 1 0\nvt 0 0\nvt 1 0\nvt 1 1\nvt 0 1\n\
         vn 0 0 1\nf 1/1/1 2/2/1 3/3/1 4/4/1\nf -4/1 -2/3 -1/4\n";
     endure("a.obj", obj, &graph("a.obj"));
+    let high = "m=model(block,high=\"b.obj\"); a=model_relief(m)*model_ao(m,rays=4)";
+    endure("b.obj", obj, high);
 }
 
 #[test]

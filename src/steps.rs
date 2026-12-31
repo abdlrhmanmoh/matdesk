@@ -15,7 +15,8 @@ pub struct Warning {
     pub call: Option<String>,
     /// Line in the document.
     pub line: Option<usize>,
-    /// Stable snake_case name: `flat`, `sparse`, `clipped`, `weak`, `seam` or `unused`.
+    /// Stable snake_case name: `flat`, `sparse`, `clipped`, `weak`, `seam`,
+    /// `high_poly` or `unused`.
     pub kind: &'static str,
     pub message: String,
 }
@@ -300,11 +301,21 @@ impl Session {
     /// Results whose edges do not meet when the tile repeats, with the step that breaks
     /// them. Renders a small copy; real edges on the border do not count. A picture bound
     /// from a file is not judged. Plain ramps count for the maps of a material only.
+    /// The layout of a model does not repeat; places of it that do not find their high poly
+    /// come instead.
     pub fn seams(&self, names: &[&str]) -> Vec<Warning> {
         let maps = self.maps();
-        // The layout of a model does not repeat.
-        if self.model().is_some() {
-            return Vec::new();
+        if let Some(model) = self.model() {
+            let lost = model.matches().1.into_iter();
+            return lost
+                .map(|message| Warning {
+                    node: "model".into(),
+                    call: None,
+                    line: None,
+                    kind: "high_poly",
+                    message,
+                })
+                .collect();
         }
         self.graph()
             .seams(names, names.iter().all(|name| maps.contains(name)))
