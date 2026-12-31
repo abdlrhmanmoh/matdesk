@@ -1,0 +1,37 @@
+# Two meters of matt oak floor in sixteen rows, with even boards and no single one that stands out. oak_floor is the closer view.
+matdesk 1
+graph OakBoards(
+  seed: int = 11 "Which boards",
+  rows: int 1..64 = 16 "Board rows per tile",
+  rings: number 1..64 = 18 "Growth rings per board width",
+  knots: number 0..1 = .3 "Share of knots",
+  stain: number 0..1 = .15 "Darker finish",
+  gloss: number 0..1 = .45 "Higher is shinier",
+  color_variation: number 0..1 = .5 "Difference between pieces",
+  dirt: number 0..1 = 1 "Dark gaps between boards",
+  wood_pale: color = srgb(192,142,102) "Wood, pale",
+  wood_light: color = srgb(176,126,90) "Wood, light",
+  wood_mid: color = srgb(154,108,78) "Wood, mid",
+  wood_dark: color = srgb(122,84,62) "Wood, dark",
+  wood_deep: color = srgb(80,56,44) "Wood, deep",
+  sapwood_color: color = srgb(216,176,130) "Sapwood",
+  stain_color: color = srgb(52,32,20) "Stain",
+  gap_color: color = srgb(52,36,27) "Gap"
+)
+surface(width=2,height=2,depth=.004)
+p = @Planks(seed=$seed,rows=$rows,pieces=2,joint=.01)
+w = @WoodGrain(id=p.id,px=p.px,py=p.py,seed=$seed,rings=$rings,knots=$knots,board=1/$rows,fibers=600)
+wide = fractal(6,8,5,octaves=5)-.5
+g = .43+(w.grain-.43)*.72+wide*.12+(w.tone-.5)*.4*($color_variation-.5)
+honey = gradient_stops(g,.1,wood_pale,.32,wood_light,.55,wood_mid,.8,wood_dark,1,wood_deep)
+pale = blend(honey,sapwood_color,w.sap*.12)
+dark = blend(pale,stain_color,$stain*.8)
+face = smoothstep(p.edge,-.002,.006)
+out base_color = blend(gap_color,dark,max(face,1-$dirt))
+bevel = smoothstep(p.edge,-.004,.03)
+rise = (w.tone-.5)*.08+(random(p.id,2,$seed)-.5)*p.py*.12
+out height = blend(.12,.5+rise+(w.height-.62)*.42+wide*.1,bevel)
+out normal = normal(height,$surface.scale,filter=sobel)
+out ao = occlusion(height,.005,$surface.scale)
+out roughness = .74-$gloss*.5+w.pores*.16-w.late*.05+(w.fiber_tone-.5)*.14+(1-face)*.3 | clamp(.05,1)
+out metallic = 0

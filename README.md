@@ -35,6 +35,12 @@ Matdesk is a command-line tool, a Rust library and a small server for AI agents.
     <td align="center" colspan="3" width="25%"><a href="examples/marked_crate.matdesk"><img src="docs/images/crate.jpg" alt="Marked crate on a sphere"></a><br><sub>Marked crate</sub></td>
     <td align="center" colspan="3" width="25%"><a href="examples/short_fur.matdesk"><img src="docs/images/fur.jpg" alt="Short fur on a sphere"></a><br><sub>Short fur</sub></td>
   </tr>
+  <tr>
+    <td align="center" colspan="3" width="25%"><a href="examples/snake_skin.matdesk"><img src="docs/images/snake_skin.jpg" alt="Snake skin on a sphere"></a><br><sub>Snake skin</sub></td>
+    <td align="center" colspan="3" width="25%"><a href="examples/cooling_lava.matdesk"><img src="docs/images/cooling_lava.jpg" alt="Cooling lava on a sphere"></a><br><sub>Cooling lava</sub></td>
+    <td align="center" colspan="3" width="25%"><a href="examples/painted_parquet.matdesk"><img src="docs/images/painted_parquet.jpg" alt="Painted parquet on a sphere"></a><br><sub>Painted parquet</sub></td>
+    <td align="center" colspan="3" width="25%"><a href="examples/marble_floor.matdesk"><img src="docs/images/marble_floor.jpg" alt="Marble floor on a sphere"></a><br><sub>Marble floor</sub></td>
+  </tr>
   <tr><th colspan="12">Made by an agent, one prompt each, like the tiles above</th></tr>
   <tr>
     <td align="center" colspan="4" width="33%"><a href="examples/agent/star_window.matdesk"><img src="docs/images/agent_star_window.jpg" alt="Star window on a sphere"></a><br><sub>Star window</sub></td>
@@ -283,6 +289,10 @@ A graph can also be made for a model from Blender or another program. Its maps t
 
 <p align="center"><sub>A <a href="examples/models/crate.matdesk">crate</a> with four materials in one graph, and a <a href="examples/models/drum.matdesk">drum</a> with three. Also from Matdesk's preview.</sub></p>
 
+<p align="center"><a href="examples/models/extinguisher.matdesk"><img src="docs/images/extinguisher.jpg" width="300" alt="A red fire extinguisher with chipped paint, a worn paper label in English and Arabic, a steel band and a rubber hose"></a></p>
+
+<p align="center"><sub>A <a href="examples/models/extinguisher.matdesk">fire extinguisher</a>. The words on its label are parameters of the graph. The model was made for this example.</sub></p>
+
 - **Opens** `.glb`, `.gltf` and `.obj` files that already have UVs.
 - **Material slots:** each slot or object can get its own material, by name. Slots that share a layout share one set of maps, and slots that lie over each other get a set each.
 - **Wear follows the shape:** paint chips and rubs off at edges, dirt gathers in corners and dust settles on top.
@@ -332,7 +342,7 @@ It works only inside the folder you give it, never deletes anything and needs no
 
 - **150 base nodes:** noise, shapes, blending, warping, blur, distance, scattering, hair and fibers, piles of 3D pieces, water runoff, flood fill, wear, normal and ambient occlusion.
 - **88 [ready graphs](library/README.md):** bricks, planks, weaves, carpet, straw, wood grain, leather, rock, rust, peeling paint, scratches, leaks, water and more. Each is an editable text file.
-- **51 complete materials** an agent can fetch by name and change.
+- **75 complete materials** an agent can fetch by name and change, by subject with the best of each first. Eight of them are wide versions for large surfaces, where the closer ones [show their repetition](docs/mcp.md#repetition).
 - **Graphs inside graphs:** a graph can expose numbers, colors, text and masks, and be used as one step of another. The broken plaster above is laid over a complete brick material that way, at its real depth.
 - **[Text, SVG and PNG](docs/drawing.md):** lettering in the graph, Arabic included, and shapes or pictures from files, all usable for scattering.
 - **[Models with UVs](#models):** one graph textures a whole model, slot by slot.

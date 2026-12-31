@@ -1,0 +1,29 @@
+# Four meters of cobbles with thin snow in many small drifts, so a whole street shows no pattern. snowy_cobbles is the closer view. Needs cobbled_street.matdesk beside it.
+matdesk 1
+graph SnowyStreet(
+  seed: int = 41 "Stones and snow",
+  amount: number 0..1 = .46 "How much snow has fallen",
+  breakup: number 0..1 = .55 "Bare patches",
+  patches: int 2..32 = 9 "Patches per tile axis; 4 or more hide the repetition",
+  thickness: number 0..1 = .3 "Depth of the snow",
+  snow_white: color = srgb(240,244,249) "Snow, white",
+  snow_shade: color = srgb(200,214,232) "Snow, shade"
+)
+import "cobbled_street.matdesk"
+surface(width=4,height=4,depth=.05)
+g = @CobbledStreet(seed=$seed,rows=26,columns=20,moss=.35)
+# The broad rise of the ground would put all the snow into one corner.
+ground = g.height-blur(g.height,.09)+.5
+s = @Settle(ground=ground,seed=$seed,amount=$amount,breakup=$breakup,thickness=$thickness,scale=$patches,hollows=.8,grit=.35,softness=.2,smoothing=.75,steepness=.012)
+snow = @SnowCover(seed=$seed,drifts=.1,wind=0)
+out height = s.height+(snow.height-.5)*s.mask*.08 | clamp(0,1)
+out normal = normal(height,$surface.scale,filter=sobel)
+open = occlusion(height,.01,$surface.scale)
+out ao = blend(g.ao,open,s.mask)
+# Melt water darkens the stone at the edge of the snow.
+melt = smoothstep(blur(s.mask,.006),.02,.5)*(1-s.mask)
+stone = blend(g.base_color,rgb(0,0,0),melt*.4)
+white = blend(snow_white,snow_shade,clamp(snow.hollow*.4+(1-open)*.8,0,1))
+out base_color = blend(stone,white,s.mask*clamp(.6+s.deep*3,0,1))
+out roughness = blend(g.roughness-melt*.35,.75-snow.glint*.5,s.mask) | clamp(.05,1)
+out metallic = 0
