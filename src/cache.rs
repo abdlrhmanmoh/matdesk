@@ -219,8 +219,8 @@ fn weight(value: &Value) -> usize {
 }
 
 /// Retention weight of a value the caller asked for by name: with it cached, none of
-/// its ancestors are needed.
-pub(crate) const TARGET: u64 = KEEP;
+/// its ancestors are needed. Large enough to outlast the run that makes it and a few more.
+pub(crate) const TARGET: u64 = 1 << 13;
 
 #[cfg(test)]
 mod tests {

@@ -1292,6 +1292,10 @@ macro_rules! visit_inputs {
 }
 
 impl Node {
+    /// Whether a small change of its inputs can change all of it: see `still_size`.
+    fn falls(&self) -> bool {
+        matches!(self, Self::Pile { .. } | Self::Runoff { .. })
+    }
     pub(crate) fn inputs(&self) -> impl Iterator<Item = &str> {
         let mut names = Vec::new();
         visit_inputs!(self, |name| names.push(String::as_str(name)));
@@ -1403,7 +1407,7 @@ pub struct Run<'a> {
     pub(crate) origin: [f64; 2],
     /// Size of the tile in texels.
     dims: [u32; 2],
-    /// What the piles of this run come to rest on, made at `solid::still_size`.
+    /// What decides the way of pieces and drops in this run, made at `still_size`.
     pub(crate) still: Option<Box<Run<'a>>>,
 }
 impl<'a> Run<'a> {
@@ -1501,6 +1505,15 @@ impl<'a> Run<'a> {
 
 /// Texels from which steps are worked off in groups. Smaller tiles fit the cache anyway.
 const GROUP_MIN: u64 = 256 * 256;
+/// The size at which piles come to rest and drops find their way: that of the usual export,
+/// in the proportions of the tile. One changed bit of the ground sends a piece or a drop
+/// another way, and every later one after it, so maps of another size need the same ground.
+fn still_size(dims: [u32; 2]) -> [u32; 2] {
+    const LONGEST: u64 = 2048;
+    let most = u64::from(dims[0].max(dims[1]));
+    dims.map(|n| ((u64::from(n) * LONGEST + most / 2) / most).max(1) as u32)
+}
+
 /// Gray maps that steps may keep from being released while they wait.
 const HELD_MAX: usize = 12;
 
@@ -1771,9 +1784,8 @@ impl Graph {
                 let done = self.finish(&mut waiting, &mut run, &mut uses, &mut looks)?;
                 record(&mut staged, done);
             }
-            if ready.is_none() && matches!(node.as_ref(), Node::Pile { .. }) && run.still.is_none()
-            {
-                let size = crate::solid::still_size(run.dims);
+            if ready.is_none() && node.falls() && run.still.is_none() {
+                let size = still_size(run.dims);
                 if size != run.dims {
                     let names = self.still(&rest);
                     let cache = ids.zip(staged.as_mut());
@@ -1833,17 +1845,22 @@ impl Graph {
         Ok(run)
     }
 
-    /// The steps that decide where the pieces of the piles in `plan` come to rest.
+    /// The steps that decide where the pieces of the piles in `plan` come to rest, and
+    /// which way its drops run.
     fn still(&self, plan: &[usize]) -> Vec<&str> {
         let mut names = Vec::new();
         for &i in plan {
+            let node = self.nodes[i].node.as_ref();
             let Node::Pile {
                 layout,
                 onto,
                 solids,
                 ..
-            } = self.nodes[i].node.as_ref()
+            } = node
             else {
+                if node.falls() {
+                    names.extend(node.inputs());
+                }
                 continue;
             };
             names.extend([layout].into_iter().chain(solids).map(String::as_str));
