@@ -167,3 +167,50 @@ fn zero_budget_disables_and_long_sessions_stay_bounded() {
     }
     assert!(check(&mut s, 640, 410).is_empty());
 }
+
+/// A cached result hides the steps behind it, but not what is wrong with them.
+#[test]
+fn warnings_do_not_depend_on_what_was_asked_before() {
+    let document = |gain: f32, cut: f32| {
+        format!(
+            "graph A(off: number 0..1 = 0 \"a\")
+a = fractal(1,4)*{gain}
+b = smoothstep(a,{cut},{cut}+.1)+a*.01
+c = bits(a*3,8)+smoothstep(a,7,8)
+d = sample(a,.5,.5)
+e = noise(1,4)*$off
+spare = smoothstep(b,5,6)
+out height = clamp(b+c*.1+d*.1+e,0,1)"
+        )
+    };
+    let warnings = |s: &mut Session, side: u32| -> Vec<String> {
+        let steps = s.steps(side, side).unwrap();
+        steps.warnings.iter().map(ToString::to_string).collect()
+    };
+    let mut kept = Session::default();
+    for (gain, cut) in [(1., 0.4), (1., 0.4), (1., 7.), (0.5, 7.), (1., 0.4)] {
+        let source = document(gain, cut);
+        kept.apply(&source).unwrap();
+        for side in [64, 256] {
+            let mut fresh = session(&source);
+            let expected = warnings(&mut fresh, side);
+            assert!(expected.len() > 2, "{expected:?}");
+            assert_eq!(warnings(&mut kept, side), expected, "{gain} {cut} {side}");
+            assert_eq!(warnings(&mut kept, side), expected, "again {gain} {cut}");
+            assert!(kept.cost(side, side) > std::time::Duration::ZERO);
+        }
+    }
+}
+
+#[test]
+fn large_work_aside_leaves_the_kept_results_alone() {
+    let mut s = session(GRAPH);
+    check(&mut s, 31, 17);
+    let before = s.cache_bytes();
+    s.aside(|s| {
+        assert_eq!(s.evaluate(&["z"], 31, 17).unwrap().hits(), 0);
+        assert_eq!(s.cache_bytes(), 0);
+    });
+    assert_eq!(s.cache_bytes(), before);
+    assert!(check(&mut s, 31, 17).is_empty());
+}

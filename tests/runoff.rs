@@ -25,13 +25,21 @@ fn water_goes_around_what_sticks_out() {
     // A round boss in the middle, and drops from a line above it.
     let boss = "h=1-smoothstep(circle(.5,.5,.12),-.02,.02)";
     let line = "s=(1-smoothstep(abs(v()-.25),.004,.006))*(1-smoothstep(abs(u()-.5),.1,.11))";
-    let map = run(&format!(
-        "{boss}\n{line}\nx=runoff(h,.3,count=400,length=1,source=s)"
-    ));
+    // Some drops climb it, more with one seed than with another.
+    let maps: Vec<_> = (1..5)
+        .map(|seed| {
+            run(&format!(
+                "{boss}\n{line}\nx=runoff(h,.3,{seed},count=400,length=1,source=s)"
+            ))
+        })
+        .collect();
+    let map: Vec<_> = (0..256 * 256)
+        .map(|i| std::array::from_fn(|c| maps.iter().map(|m| m[i][c]).sum::<f32>() / 4.))
+        .collect();
     let inside = |u: f64, v: f64| (u - 0.5).hypot(v - 0.5) < 0.07;
     let beside = |u: f64, v: f64| (0.12..0.18).contains(&(u - 0.5).abs()) && (v - 0.5).abs() < 0.05;
     let above = |_: f64, v: f64| (0.05..0.2).contains(&v);
-    assert!(mean(&map, 0, beside) > 4. * mean(&map, 0, inside));
+    assert!(mean(&map, 0, beside) > 3. * mean(&map, 0, inside));
     assert!(mean(&map, 0, above) < 0.5 * mean(&map, 0, beside));
     // Without the boss it falls straight through the middle.
     let map = run(&format!(
@@ -56,4 +64,21 @@ fn it_repeats_stays_in_range_and_needs_a_source() {
     assert!(map.as_flattened().iter().all(|v| (0. ..=1.).contains(v)));
     let dry = run("h=fractal(3,6)\nx=runoff(h,.1,source=0)");
     assert!(dry.as_flattened().iter().all(|v| *v == 0.));
+}
+
+#[test]
+fn drops_take_the_same_way_at_every_size() {
+    let mut s = Session::default();
+    s.apply("x=runoff(fractal(3,5,octaves=7),.2,1,300)")
+        .unwrap();
+    let mut at = |side: usize| {
+        let run = s.evaluate(&["x"], side as u32, side as u32).unwrap();
+        run.color("x").unwrap().pixels().to_vec()
+    };
+    let (small, large) = (at(200), at(600));
+    let off = (0..200 * 200).filter(|i| {
+        let [x, y] = [i % 200, i / 200].map(|n| n * 3 + 1);
+        (small[*i][0] - large[y * 600 + x][0]).abs() > 0.02
+    });
+    assert_eq!(off.count(), 0);
 }

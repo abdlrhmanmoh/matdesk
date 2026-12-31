@@ -39,6 +39,29 @@ fn a_pile_keeps_its_arrangement_at_every_size() {
     assert!(off < 96 * 96 / 25, "{off}");
 }
 
+/// Uneven ground and solids cut from a mask are made anew for every size. Their last bits
+/// differ, and each piece decides where the next ones lie.
+#[test]
+fn neither_uneven_ground_nor_masks_rearrange_a_pile() {
+    let source = "g=fractal(4,20,octaves=6,roughness=.6)
+low=packed_layout(3,500,.05,.13,360,-.4,small=.4,tight=.4)
+top=packed_layout(4,900,.03,.08,360,-.2)
+leaf=solid_sheet(fractal(2,4),fractal(6,20),thick=.05)
+p=pile(low,g,solid_stone(long=1,flat=.8),leaf,scale=.014,tilt=30,lean=.9)
+q=pile(top,p,solid_stone(),tilt=40,settle=3)
+x=pile_map(q,height)";
+    let (small, middle, large) = (gray(source, 128), gray(source, 384), gray(source, 640));
+    for (side, finer) in [(384, middle), (640, large)] {
+        let times = side / 128;
+        let off = (0..128 * 128).filter(|i| {
+            let [x, y] = [i % 128, i / 128].map(|n| n * times + times / 2);
+            (small[*i] - finer[y * side + x]).abs() > 0.1
+        });
+        let off = off.count();
+        assert!(off < 128 * 128 / 25, "{off} at {side}");
+    }
+}
+
 #[test]
 fn threads_do_not_change_a_pile() {
     let source = format!(

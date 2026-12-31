@@ -26,7 +26,7 @@ A solid fits a box one stamp wide. `x` and `y` run like the tile, `z` is up.
 
 Stamps fall in the order of their layout, and `packed_layout` puts large ones first. A piece slides up to `settle` times its size to a lower place, takes over a share `lean` of the slope there, leans by up to `tilt` degrees more, and goes down until a share `sink` of its base is in the ground. `steady` tries several leans and keeps the one that lies lowest, so that a bolt lies on its side; at 0 it may stand on its end. Nothing is pushed away by a later piece, and pieces do not roll on.
 
-The fall is worked out on one grid of 512 by 512 cells, so a pile keeps its arrangement at every size. Pieces smaller than about 1/200 of the tile are too small for it and only sit roughly right. `onto` takes a gray ground, `scale` tile widths high, or an earlier pile. The pieces of one pile may cover the tile 64 times at most.
+The fall is worked out on one grid of 512 by 512 cells, from a layout, a ground and solids made 2048 texels wide whatever size is rendered, so a pile keeps its arrangement at every size. That costs a small preview up to a few seconds when leaves are cut from masks. Strands of `fibers` read a ground of the size that is rendered: one may lie a little differently, but none moves the next. Pieces smaller than about 1/200 of the tile are too small for it and only sit roughly right. `onto` takes a gray ground, `scale` tile widths high, or an earlier pile. The pieces of one pile may cover the tile 64 times at most.
 
 ## Hair and fibers
 

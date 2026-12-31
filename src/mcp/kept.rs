@@ -90,7 +90,7 @@ impl Kept {
     /// answer, judged by how long the steps of the small check took when they were made.
     /// Nearly the same is the same as last time, so that its results still fit.
     pub fn affordable(&self, session: &Session) -> u32 {
-        const PATIENCE: f64 = 30.;
+        const PATIENCE: f64 = 24.;
         let check = session.cost(CHECK_SIZE, CHECK_SIZE).as_secs_f64();
         let scale = (PATIENCE / check.max(1e-3)).sqrt();
         let now = (f64::from(CHECK_SIZE) * scale).min(8192.) as u32;

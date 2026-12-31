@@ -1897,7 +1897,8 @@ impl Graph {
         fields: &HashMap<&str, Arc<Value>>,
         took: Duration,
     ) -> Seen {
-        let uniform = |value: &Value| matches!(value, Value::Gray(f) if f.pixels().uniform().is_some());
+        let uniform =
+            |value: &Value| matches!(value, Value::Gray(f) if f.pixels().uniform().is_some());
         let node = self.nodes[i].node.as_ref();
         let outside = match node {
             Node::Precision { input, depth, .. } if *depth != Depth::Full => fields
