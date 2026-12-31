@@ -231,6 +231,15 @@ impl Field {
             data: vec![value],
         })
     }
+    /// Finite values that a kernel has checked.
+    pub(crate) fn finished(dims: [u32; 2], data: Vec<f32>) -> Self {
+        let dims = size(dims).expect("nonempty domain");
+        Self { dims, data }
+    }
+    /// Every texel, or one value for all of them.
+    pub(crate) fn stored(&self) -> &[f32] {
+        &self.data
+    }
     pub fn dimensions(&self) -> [u32; 2] {
         self.dims.map(NonZeroU32::get)
     }

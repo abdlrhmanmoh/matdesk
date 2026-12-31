@@ -3,6 +3,7 @@
 mod adjust;
 mod asset;
 mod bitmap;
+mod block;
 mod processor;
 pub use processor::Instruction;
 mod builtin;
