@@ -143,7 +143,7 @@ Use positional arguments, then name controls in any order. Skip optional control
 
 ## Discover and use nodes
 
-`matdesk --nodes [FILTER]` searches names and categories (ASCII case-insensitive substring). The 238 entries are **111 built-in DSL calls, 39 catalog calls and 88 editable graphs**, not 238 kernels. See [material authoring](authoring.md) for layout, sampling, local definitions and CLI iteration. Operators such as `*` are syntax for existing calls. `--inspect NAME` gives types, defaults, enforced numeric ranges, cross-argument rules, units in context and a standalone DSL example without rendering. Add `--json` for one machine-readable object. Discovery ignores local overrides; DSL names remain case-sensitive.
+`matdesk --nodes [FILTER]` searches names and categories (ASCII case-insensitive substring). The entries are built-in DSL calls, catalog calls and editable graphs, so there are fewer kernels than entries. See [material authoring](authoring.md) for layout, sampling, local definitions and CLI iteration. Operators such as `*` are syntax for existing calls. `--inspect NAME` gives types, defaults, enforced numeric ranges, cross-argument rules, units in context and a standalone DSL example without rendering. Add `--json` for one machine-readable object. Discovery ignores local overrides; DSL names remain case-sensitive.
 
 ```sh
 matdesk --nodes noise
@@ -161,7 +161,8 @@ Use `matdesk::discovery::nodes("")` or `matdesk::discovery::inspect("Dirt")` fro
 Global options may appear before or after the command; `--` ends option parsing.
 
 - `--bitmap NAME MODE FILTER FILE` supplies a required gray or color input. Repeat for multiple files. [PNG formats and filters](raster.md#inputs).
-- `--threads N` sets the worker limit including the calling thread, `1..=256` (default: available parallelism capped at eight). Rust callers can use `EngineConfig::new(N).run(|| ...)`. Results never depend on the worker count. A worker panic fails the run cleanly as `Error::WorkerPanic`.
+- `--timings` says on stderr where the time went: all steps together, operations by their sum, the slowest single steps with their lines, and on Linux the most memory in use. Steps that share a pass over the tile share its time evenly.
+- `--threads N` sets the worker limit including the calling thread, `1..=256` (default: available parallelism capped at 32). Rust callers can use `EngineConfig::new(N).run(|| ...)`. Results never depend on the worker count. A worker panic fails the run cleanly as `Error::WorkerPanic`.
 - `--error-format text|json` selects stderr diagnostics. The default text line is unchanged: `matdesk: line 2, b (blur): blur sigma in 0..=0.25`. JSON prints one object on stderr with fields `kind`, `message`, `text`, `node`, `call`, `graph`, `line`, `file`; missing context is `null`. Rust callers get the same view from `error.report()` (`ErrorReport`), documented in [error and CLI contracts](decisions.md#errors-and-cli).
 - There is no batch or continue-on-error CLI mode: each invocation runs one command and exits nonzero on error. Use a shell loop or a Rust `Session` for multiple files.
 

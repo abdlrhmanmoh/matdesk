@@ -13,6 +13,7 @@ use std::{
 };
 
 mod block;
+mod four;
 mod gltf;
 mod json;
 mod lay;

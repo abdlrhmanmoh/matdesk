@@ -30,7 +30,14 @@ fn parser_inventory_and_runnable_examples() {
             .evaluate(&["result"], 23, 17)
             .unwrap_or_else(|err| panic!("{}: {err}", e.example));
     }
-    assert_eq!(counts, [111, 39, 88]);
+    // The page that people read first keeps its numbers in step with this list.
+    let page = fs::read_to_string("README.md").unwrap();
+    for text in [
+        format!("**{} base nodes:**", counts[0] + counts[1]),
+        format!("**{} [ready graphs]", counts[2]),
+    ] {
+        assert!(page.contains(&text), "README.md does not say {text}");
+    }
     for spec in catalog() {
         let entry = inspect(spec.name).unwrap();
         assert_eq!(entry.origin, Origin::Catalog);
@@ -53,9 +60,10 @@ fn cli(args: &[&str]) -> String {
 
 #[test]
 fn search_and_inspect() {
+    let graphs = nodes("").filter(|e| e.origin == Origin::Graph).count();
     assert_eq!(cli(&["--nodes"]).lines().count(), nodes("").count());
     assert_eq!(cli(&["--nodes", "TrAnsForm"]).lines().count(), 11);
-    assert_eq!(cli(&["--nodes", "@"]).lines().count(), 88);
+    assert_eq!(cli(&["--nodes", "@"]).lines().count(), graphs);
     assert_eq!(cli(&["--nodes", "@"]), cli(&["--nodes", "generator"]));
     assert_eq!(cli(&["--nodes", "dirT"]).lines().count(), 2);
     let weathering = cli(&["--nodes", "Weathering"]);

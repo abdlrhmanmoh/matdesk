@@ -1720,14 +1720,19 @@ impl Graph {
         }
         // Nested graphs often ask for the same noise. Without a cache it is made once too,
         // and kept until the last step that has the same content.
+        // The place of that step decides, not a count: aliases have the same content too, and
+        // steps in a group store nothing.
         let mut shared: HashMap<u64, (usize, Option<Arc<Value>>)> = HashMap::new();
         if let Some(ids) = ids.filter(|_| outputs_only) {
+            let mut once = HashMap::new();
             for &i in &plan {
-                if self.nodes[i].node.traits().cost > 8 && hit(i).is_none() {
-                    shared.entry(ids[i]).or_default().0 += 1;
+                if self.nodes[i].node.traits().cost > 8
+                    && hit(i).is_none()
+                    && once.insert(ids[i], i).is_some()
+                {
+                    shared.insert(ids[i], (i, None));
                 }
             }
-            shared.retain(|_, (count, _)| *count > 1);
         }
         // Stage the bookkeeping: failed runs must preserve the cache and its order.
         // A run of hits cannot fail and updates it in place below.
@@ -1794,6 +1799,7 @@ impl Graph {
                 }
             }
             let started = Instant::now();
+            let made = ready.is_none();
             let value = match ready {
                 Some(value) => value,
                 None => match self.compute(i, width, height, &run) {
@@ -1807,12 +1813,15 @@ impl Graph {
             };
             record(&mut staged, vec![(i, Arc::clone(&value))]);
             if let Some(id) = ids.map(|ids| ids[i])
-                && let Some((left, kept)) = shared.get_mut(&id)
+                && let Some((last, kept)) = shared.get_mut(&id)
             {
-                *left -= 1;
-                *kept = (*left > 0).then(|| Arc::clone(&value));
+                *kept = (i < *last).then(|| Arc::clone(&value));
             }
-            looks.insert(i, self.see(i, &value, &run.fields, started.elapsed()));
+            let took = started.elapsed();
+            if made {
+                crate::timings::note(&self.nodes[i], run.dims, took);
+            }
+            looks.insert(i, self.see(i, &value, &run.fields, took));
             run.fields.insert(name, value);
             if outputs_only {
                 release(node, &mut uses, &mut run);
@@ -2047,6 +2056,7 @@ impl Graph {
                         Look::Same(value) => crate::pbr::blank(self.kinds[i], value),
                     };
                     looks.insert(i, self.seen(i, look, &run.fields, took));
+                    crate::timings::note(&self.nodes[i], run.dims, took);
                     if read_later(name) {
                         let value = &values[&place];
                         done.push((i, Arc::clone(value)));

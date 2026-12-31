@@ -1,6 +1,6 @@
 # Working on Matdesk
 
-Public repository: write workflow comparisons in Matdesk’s own terminology. Keep local paths, private reference documents and competitor branding out of files and commit messages. Preserve upstream credits and license notices.
+Public repository: write workflow comparisons in Matdesk’s own terminology. Keep local paths, private reference documents and competitor branding out of files and commit messages. Preserve upstream credits and license notices: the open-source projects that were studied or adapted are named in [THIRD_PARTY.md](THIRD_PARTY.md) and `docs/research/`, and only there.
 
 Matdesk is a tool for AI agents, driven by text, the command line and MCP. It gets no graphical interface. Start with [what works now](docs/roadmap.md), then the [authoring guide](docs/authoring.md) and the [agent server](docs/mcp.md) (`src/mcp.rs`), which builds its node lists from `matdesk::discovery`. Keep `src/mcp/guide.md` in step with the language. Record settled choices in [decisions](docs/decisions.md). Before and after a change to a kernel, run the [visual checks](docs/visual-regression.md).
 
@@ -13,7 +13,7 @@ Read [the research index](docs/research/README.md) and [design proposal](docs/re
 - For runtime work, see [the Rust audit](docs/research/rust-audit.md).
 - Keep the engine independent, pure Rust, headless, local and CPU-first. Prioritize seamless 2D materials, typed graphs, deterministic seeds and inspectable intermediate results. Keep reusable artistic graphs separate from native kernels. Models come in with their UVs made and only to be textured; nothing here models or unwraps.
 - Preserve the research snapshots. Record new decisions separately in docs/. Credit upstream developers. Before adapting code, verify file-level terms and record upstream permalink, authors, license, notices, changes and local path in THIRD_PARTY.md. Do not assume a repository license covers every embedded shader or asset.
-- Run cargo fmt --check, cargo test --all-targets and cargo clippy --all-targets -- -D warnings. Test periodic boundaries and non-square domains. Distinguish proposed benchmarks from measured results.
+- Before merging run `sh scripts/check.sh`: format, lints, all tests with overflow checks, the Linux and Windows programs. Plain `cargo test --release` hides overflows. Test periodic boundaries and non-square domains. Distinguish proposed benchmarks from measured results.
 - Files, names and paths have to work on [Windows](docs/windows.md) too: show paths with `matdesk::shown`.
 - The same graph gives the same result on any computer and any system, bit for bit. Never call the system's own math (`x.sin()`, `f64::hypot`, `powi`): use the functions with `m_` in front from `src/mathlib.rs`, and add what is missing there. No fused multiply-add, no result that depends on the number of workers, the processor, the time or the order of a hash map. `tests/same_everywhere.rs` and `tests/frozen/exact.txt` hold this; see [decisions](docs/decisions.md#the-same-result-everywhere).
 - Publish new versions only with [the release script](docs/releasing.md), when asked to.

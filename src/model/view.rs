@@ -13,7 +13,7 @@ use crate::{
     pbr::Value,
     steps::Warning,
 };
-use std::{collections::HashMap, sync::Arc};
+use std::sync::Arc;
 
 /// One look at a model.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -73,15 +73,20 @@ impl Session {
     }
     /// Evaluate the maps for every set and keep them with the model.
     pub fn dress(&mut self, size: [u32; 2]) -> Result<Dressed, Error> {
-        let model = (self.model()).ok_or(Error::InvalidParameter("the graph reads no model"))?;
         let maps = self.maps();
-        let sets = model.sets();
         let runs = self.each_set(|session, _| -> Result<_, Error> {
             let run = session.evaluate_outputs(&maps, size[0], size[1])?;
-            let keep = |name: &&'static str| Some((*name, Arc::clone(run.fields.get(name)?)));
-            let fields: HashMap<_, _> = maps.iter().filter_map(keep).collect();
-            Ok(Run::of(fields))
+            Ok(run.only(&maps))
         })?;
+        self.dress_in(runs)
+    }
+    /// The model in maps that were made before, one run for every set in their order.
+    pub fn dress_in(&self, runs: Vec<Run<'static>>) -> Result<Dressed, Error> {
+        let model = (self.model()).ok_or(Error::InvalidParameter("the graph reads no model"))?;
+        let sets = model.sets();
+        if runs.len() != sets.len().max(1) {
+            return Err(Error::InvalidParameter("one run for every set of maps"));
+        }
         let set = (0..model.mesh.faces.len())
             .map(|f| {
                 sets.iter()
@@ -99,7 +104,23 @@ impl Session {
     }
 }
 
+impl Run<'_> {
+    /// Some of its maps on their own. The values are shared, not copied.
+    pub fn only(&self, names: &[&'static str]) -> Run<'static> {
+        let keep = |name: &&'static str| Some((*name, Arc::clone(self.fields.get(name)?)));
+        Run::of(names.iter().filter_map(keep).collect())
+    }
+}
+
 impl Dressed {
+    /// Whether exported maps may wait in memory until all sets are done, to show the model
+    /// in them. Larger ones cost more memory than making small ones again costs time.
+    pub fn waits(sets: usize, [w, h]: [u32; 2]) -> bool {
+        const ROOM: u64 = 256 << 20;
+        // Two colors and four gray maps.
+        const TEXEL: u64 = 40;
+        sets as u64 * u64::from(w) * u64::from(h) * TEXEL <= ROOM
+    }
     pub fn with_light(mut self, light: Light) -> Self {
         self.light = light;
         self

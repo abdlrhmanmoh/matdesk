@@ -54,16 +54,22 @@ pub(super) fn dressed(
     };
     let maps = maps.min(most.max(512));
     let dressed = session.dress([maps; 2])?.with_light(light);
-    let (side, bytes) = match shot {
-        Some(shot) => (size, dressed.render([size; 2], shot)?),
-        None => (size / 2 * 2, dressed.round(size / 2)?),
+    let image = match shot {
+        Some(shot) => picture(size, dressed.render([size; 2], shot)?),
+        None => all_round(&dressed, size)?,
     };
-    let image = Image {
+    Ok((dressed, image, maps))
+}
+fn picture(side: u32, bytes: Vec<u8>) -> Image {
+    Image {
         dimensions: [side; 2],
         format: Format::Rgb8,
         bytes,
-    };
-    Ok((dressed, image, maps))
+    }
+}
+/// A model from its four sides.
+pub(super) fn all_round(dressed: &matdesk::Dressed, size: u32) -> Result<Image> {
+    Ok(picture(size / 2 * 2, dressed.round(size / 2)?))
 }
 
 /// Turn to the maps that show `slot`, and say which set they are.

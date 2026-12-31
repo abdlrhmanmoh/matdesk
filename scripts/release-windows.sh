@@ -14,6 +14,10 @@ zip=matdesk-windows-x86_64.zip
 test=matdesk-windows-test.zip
 [ -z "$(git status --porcelain)" ] || stop "commit or put away the changes first"
 
+# Nothing goes out that has not passed every check at this commit.
+[ "$(cat "${CARGO_TARGET_DIR:-target}/checked-commit" 2>/dev/null)" = "$(git rev-parse HEAD)" ] ||
+    sh scripts/check.sh >&2 || stop "the checks failed"
+
 # Paths of the building machine stay out of the program.
 cargo=${CARGO_HOME:-$HOME/.cargo}
 flags="-C strip=symbols --remap-path-prefix=$cargo=/cargo --remap-path-prefix=$root=/matdesk"

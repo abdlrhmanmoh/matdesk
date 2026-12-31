@@ -2,10 +2,22 @@
 name = "matdesk"
 version = "0.5.0"
 edition = "2024"
+description = "Seamless PBR materials from text graphs, made for AI agents"
+repository = "https://github.com/abdlrhmanmoh/matdesk"
 license = "MIT"
+# The version that everything is checked with.
+rust-version = "1.100"
+# A program first. The library behind it has no stable interface, so it is not on crates.io.
 publish = false
 
 [dependencies]
 png = "0.18"
 # The same sine on every system. See src/mathlib.rs.
 libm = "0.2"
+
+# As fast as the released program, and it stops where a number leaves its range. The released
+# one goes on there, so a test may pass in it that fails here. See scripts/check.sh.
+[profile.checked]
+inherits = "release"
+overflow-checks = true
+debug-assertions = true

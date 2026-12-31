@@ -2,6 +2,16 @@
 
 A release is a tag and one file, `matdesk-linux-x86_64.zip`. The file name never changes, so the link to the latest one always works. `scripts/release.sh` does all of it.
 
+Before a change goes into `main`, and again before a release:
+
+```sh
+sh scripts/check.sh
+```
+
+It checks format and lints, runs every test with overflow checks on and the main ones again as an older processor would, builds the Linux and Windows programs, tries them and compares their maps. That takes some minutes and nothing leaves the computer. What the computer lacks for a part is listed as not checked: `rustup target add x86_64-unknown-linux-musl x86_64-pc-windows-gnu`, `mingw-w64` and Wine. The release scripts run it themselves unless it has passed at the same commit.
+
+`MATDESK_DAMAGE=20000 cargo test --profile checked --test damaged` tries many more broken pictures, fonts, drawings and models than the usual few. Do that after changing a file reader.
+
 1. Set the new version in `Cargo.toml`, run `cargo check` so that `Cargo.lock` follows, and merge that into `main` with everything else that goes in. Versions are `0.MINOR.PATCH`: MINOR for new nodes, graphs or tools, PATCH for corrections.
 2. On an unchanged checkout of `main`, build and try the file:
 

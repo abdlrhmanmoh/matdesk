@@ -257,16 +257,16 @@ impl Session {
         }
     }
     /// Run `work` for every set of maps of the model, or once without one, and return to
-    /// the first. What the sets have in common is made once.
+    /// the first. What the sets have in common is made once: until all of them are done,
+    /// the maps where the text turns from tiles to the model stay, whatever the budget is.
     pub fn each_set<T, E>(
         &mut self,
         mut work: impl FnMut(&mut Self, usize) -> Result<T, E>,
     ) -> Result<Vec<T>, E> {
-        const SHARED: usize = 1 << 30;
         let count = self.model().map_or(1, |model| model.sets().len());
-        let budget = self.cache.budget();
         if count > 1 {
-            self.cache.set_budget(budget.max(SHARED));
+            let common = self.common();
+            self.cache.hold(common);
         }
         let mut done = Vec::new();
         for set in 0..count {
@@ -277,8 +277,30 @@ impl Session {
             }
         }
         self.use_set(0);
-        self.cache.set_budget(budget);
+        self.cache.hold(HashSet::new());
         done.into_iter().collect()
+    }
+    /// Contents that are the same for every set and are read by steps that differ, or are
+    /// outputs. Nothing behind them is needed a second time.
+    fn common(&self) -> HashSet<u64> {
+        let nodes = &self.graph.nodes;
+        let mut differs = vec![false; nodes.len()];
+        let mut common = HashSet::new();
+        for (i, stage) in nodes.iter().enumerate() {
+            let inputs = || stage.node.inputs().filter_map(|k| self.graph.position(k));
+            differs[i] =
+                matches!(stage.node.as_ref(), Node::Model(_)) || inputs().any(|k| differs[k]);
+            if differs[i] {
+                common.extend(inputs().filter(|k| !differs[*k]).map(|k| self.ids[k]));
+            }
+        }
+        let outputs = self
+            .definition
+            .outputs()
+            .iter()
+            .filter_map(|k| self.graph.position(k));
+        common.extend(outputs.filter(|k| !differs[*k]).map(|k| self.ids[k]));
+        common
     }
     pub(crate) fn definition(&self) -> &Definition {
         &self.definition
