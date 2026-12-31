@@ -33,7 +33,7 @@ A scene of 62,000 triangles with eight slots of 4096 pixel maps, on four cores o
 
 | Picture | Samples | Light | Memory |
 | --- | --- | --- | --- |
-| 960 x 640 | 32 | 16 s | 1.6 GB |
+| 960 x 640 | 32 | 20 s | 1.7 GB |
 | 1920 x 1280 | 128 | 250 s | 1.7 GB |
 
 Nearly all of that memory is maps: twelve bytes for a texel. The picture takes some 60 bytes for a pixel. Making the maps comes before the light and is often the longer part. `maps=1024` makes smaller ones, and `maps=FOLDER` reads those that `--pbr` saved, so that a new camera does not make them again.
