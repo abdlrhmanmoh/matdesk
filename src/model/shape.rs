@@ -169,6 +169,8 @@ impl Atlas {
         let most = (most as f32 * finer.sqrt()).round() as usize;
         for step in (0..).map(|k| 1 << k).take_while(|step| *step <= most) {
             let source = data.clone();
+            // Grain is a small step in value; the shadow of a bolt is a large one.
+            let grain = 1.6 / (rays as f32).sqrt() / (step as f32).sqrt();
             parallel::rows(&mut data, w, 8192, |top, band| {
                 for (k, out) in band.iter_mut().enumerate() {
                     let (x, y) = (k % w, top + k / w);
@@ -176,6 +178,7 @@ impl Atlas {
                     // Neighbors on the layout must be neighbors on the model as well.
                     let near = 4. * step as f32 * texel;
                     let (mut sum, mut total) = (0., 0.);
+                    let own = source[y * w + x];
                     for dy in -2_i64..=2 {
                         for dx in -2_i64..=2 {
                             let sx = x as i64 + dx * step as i64;
@@ -190,6 +193,8 @@ impl Atlas {
                             if dot(gap, gap) > near * near || alike == 0. {
                                 continue;
                             }
+                            let gap = (source[j] - own) / grain;
+                            let alike = alike * (1. - gap * gap).max(0.).powi(2);
                             const TAPS: [f32; 3] = [6., 4., 1.];
                             let weight = TAPS[dx.unsigned_abs() as usize]
                                 * TAPS[dy.unsigned_abs() as usize]
