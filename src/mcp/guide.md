@@ -138,7 +138,8 @@ r = @RustingPaint()
 # Tiles go on at their real size in meters. axes=piece turns the grain along each board.
 wood = on_model(w.base_color,m,1,axes=piece,vary=piece)
 paint = on_model(r.base_color,m,$r.surface.width,$r.surface.height)
-bare = @ModelWear(m=m,amount=$wear) * (1-steel)
+worn = @ModelWear(m=m,amount=$wear)
+bare = worn.bare * (1-steel)
 dirt = @ModelGrime(m=m)
 relief = blend(on_model(w.height,m,1,axes=piece,vary=piece),on_model(r.height,m,$r.surface.width,$r.surface.height),steel)
 out height = relief
@@ -152,7 +153,9 @@ out metallic = 0
 
 - **Material slots.** `model_part(m,"Steel")` is the mask of one slot or object, `model_ids(m,slot)` all of them as a region; `piece` tells loose parts of the mesh apart, such as single boards and bolts. IDs painted as vertex colors come from `model_color(m,paint)`, those in a picture made for the layout from `image("ids.png",1,fit=stretch)`; `color_mask(x,srgb(255,0,0))` turns one color of either into a mask.
 - **One set of maps or several.** Slots that share a layout get one set. Slots that lie over each other in it have a texture each, so the same graph makes a set for each, and export_maps saves each in a directory with its name. `sets=` in `model` decides it by hand.
-- **Masks that are ready.** `@ModelWear(m=m)` for chipped edges, `@ModelGrime(m=m)` for corners and splashes, `@ModelDust(m=m)` for dust, sand or snow from above. They fit the size of the model by themselves.
+- **Used paint, whole.** `p = @ModelPaint(m=m,paint=srgb(30,66,108),where=used,amount=.4,rust=.5)` gives `p.base_color`, `p.normal`, `p.roughness`, `p.metallic` and `p.height`: chips down to primer and metal, old ones rusty, scratches, rubbed corners, dirt in the grooves. Several colors go in as one field, `paint=blend(orange,white,model_part(m,"White"))`.
+- **Where it wears.** Photos of used objects show most edges whole, hairlines along some, and whole flakes gone in a few places. `where` in ModelPaint and ModelWear says which: handles, feet and rims high, the rest low, from `model_part` and `model_map(m,level)`.
+- **Masks that are ready.** `@ModelWear(m=m)` has `bare`, `scratch`, `primer`, `near`, `old`, `rub` and `skin`, for any skin on any ground. `@ModelGrime(m=m)` is dirt in corners and splashes, `@ModelDust(m=m)` dust, sand or snow from above. They fit the size of the model by themselves.
 - **Shape.** `model_ao` is shadow in corners, `model_edges` worn edges or, with `hollows`, places that gather dirt, `model_map(m,up)` where dust and rain land, `model_map(m,level)` splashes from the ground. All read the shape in space, so they go on over UV seams.
 - **Tiles on it.** Noise and patterns drawn straight into the layout break at every seam and change size from piece to piece. `on_model(tile,m,width,height)` lays them on from six sides instead, and any material can go through it. `by=uv` follows the layout where it was laid out by hand, as along a rope.
 - **Relief.** Steps that look at neighbors, such as `normal`, `occlusion`, `blur`, `distance` and `EdgeWear`, do not know the seams. Use them on a tile before it goes on, `model_normal(height,m,meters)` at the end, and `model_edges` for edges. The maps show relief by light only; the outline of the model stays.

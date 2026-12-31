@@ -86,7 +86,7 @@ impl Model {
         let maps = mesh.uvs.len() as u32;
         if maps == 0 {
             return Err(
-                "the model has no UVs; unwrap it in the 3D program and export it with them".into(),
+                "it has no UVs; unwrap it in the 3D program and export it with them".into(),
             );
         }
         if !(1..=maps).contains(&map) {
@@ -98,7 +98,7 @@ impl Model {
         let map = map - 1;
         let unwrap = mesh.unwrap(map);
         if unwrap.slopes.iter().all(Option::is_none) {
-            return Err("this UV map is empty; unwrap the model in the 3D program".into());
+            return Err("it has no usable UVs: none at all, or all in one point; unwrap it in the 3D program and export it with them".into());
         }
         let model = Self {
             mesh: Arc::clone(mesh),
@@ -355,10 +355,7 @@ pub(crate) fn evaluate(node: &Node, w: u32, h: u32, run: &Run, set: usize) -> Re
         ModelRead::Lay(plan) => {
             let longest = atlas.model.mesh.longest();
             let size = plan.size.map(|x| if x > 0. { x } else { longest });
-            let plan = &Laying {
-                size,
-                ..plan.clone()
-            };
+            let plan = &Laying { size, ..*plan };
             match run.fields[input.as_deref().expect("checked on insert")].as_ref() {
                 Value::Gray(f) => atlas.lay_gray(f, plan).map(Value::Gray),
                 Value::Color(f) => atlas.lay_color(f, plan).map(Value::Color),
