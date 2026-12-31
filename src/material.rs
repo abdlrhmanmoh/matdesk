@@ -44,6 +44,13 @@ impl Node {
                 tight,
                 ..
             } => vec![*min, *max, *degrees, *gap, *small, *tight],
+            Solid { shape, .. } => shape.numbers(),
+            SolidJoin { place, .. } => place.to_vec(),
+            Pile { plan: p, .. } => {
+                vec![p.scale, p.tilt, p.sink, p.steady, p.lean, p.settle, p.flip]
+            }
+            PileMap { full, .. } => vec![*full],
+            PilePieces(_) | PilePaint { .. } => vec![],
             Runoff { plan: p, .. } => vec![
                 p.scale, p.length, p.drop, p.fall, p.degrees, p.join, p.aspect,
             ],
@@ -460,6 +467,36 @@ impl Node {
                 || !UNIT_INTERVAL.contains(tight as f64) =>
             {
                 "packed_layout: count <= 65536, 0 < min and max <= 1, gap -0.75..=2, small and tight 0..=1, degrees 0..=360"
+            }
+            Solid { shape, .. } if !shape.valid() => {
+                "solid: shares from 0 to 1, 0..=40 faces, 0..=12 shoots, thin .002..=.5 and thick above 0"
+            }
+            SolidJoin {
+                place: [x, y, z, size, degrees],
+                ..
+            } if [x, y, z]
+                .iter()
+                .any(|c| !crate::constraints::SOLID_SHIFT.contains(*c as f64))
+                || !POSITIVE.contains(size as f64)
+                || !SIGNED_DEGREES.contains(degrees as f64) =>
+            {
+                "solid_join: x, y and z -2..=2, size above 0, degrees -360..=360"
+            }
+            Pile { plan: p, .. }
+                if !NONNEGATIVE.contains(p.scale as f64)
+                    || !crate::constraints::HALF_TURN.contains(p.tilt as f64)
+                    || !crate::constraints::SETTLE.contains(p.settle as f64)
+                    || [p.sink, p.lean, p.flip, p.steady]
+                        .iter()
+                        .any(|x| !UNIT_INTERVAL.contains(*x as f64)) =>
+            {
+                "pile: scale from 0, tilt 0..=180, settle 0..=16, sink, lean, flip and steady 0..=1"
+            }
+            PileMap { full, .. } if !POSITIVE.contains(full as f64) => "pile_map: full above 0",
+            PilePaint { ref pictures, .. }
+                if !crate::constraints::SPLATTER_VARIANTS.contains(pictures.len() as f64) =>
+            {
+                "pile_paint takes 1..=16 pictures"
             }
             Runoff { plan: p, .. }
                 if !SCATTER_COUNT.contains(p.count as f64)

@@ -1,0 +1,67 @@
+# Leaves and twigs that fell on the ground: each leaf is bent in space and rests on the ones below, twigs lie over them and some stones look out. tone, kind and age are random values per piece, leaf, twig and stone are masks, bark runs along the twigs.
+matdesk 1
+graph ForestLitter(
+  seed: int = 5 "Placement and shapes",
+  count: int 8..2048 = 230 "Leaves at most in each of the two layers",
+  size: number .04...6 = .25 "Largest leaf, as a share of the tile",
+  first: int 0..2 = 0 "Shape of the first kind of leaf: 0 oval, 1 oak, 2 maple",
+  second: int 0..2 = 1 "Shape of the second kind",
+  third: int 0..2 = 2 "Shape of the third kind",
+  curl: number 0..1 = .35 "0 for flat, wet leaves, 1 for crisp, curled ones",
+  twigs: int 1..400 = 26 "Twigs on top",
+  long: number .05...8 = .42 "Longest twig, as a share of the tile",
+  stones: int 1..2000 = 60 "Small stones on the ground",
+  bare: number 0..1 = 0 "Bare ground between the leaves",
+  fill: number 0...3 = .006 "How far soil fills the pile, as a share of the tile",
+  tall: number .02..1 = .055 "Height above it that comes out as 1, as a share of the tile"
+)
+oval = fill(path(1,1,.5,.05,.599,.127,.657,.199,.698,.26,.723,.333,.734,.393,.732,.466,.719,.527,.694,.599,.66,.66,.617,.733,.566,.793,.5,.87,.435,.793,.385,.727,.343,.66,.31,.593,.286,.527,.272,.46,.271,.393,.282,.327,.306,.26,.346,.193,.403,.127))
+oak = fill(path(1,1,.5,.055,.55,.07,.615,.126,.6,.17,.555,.206,.63,.25,.71,.271,.725,.31,.67,.351,.585,.38,.66,.426,.765,.43,.785,.491,.71,.52,.59,.556,.63,.6,.7,.631,.695,.675,.62,.696,.555,.72,.57,.781,.53,.82,.5,.85,.471,.82,.431,.775,.446,.72,.382,.69,.309,.675,.304,.625,.373,.6,.412,.55,.294,.52,.221,.485,.24,.43,.343,.42,.417,.38,.333,.345,.279,.31,.294,.265,.373,.25,.446,.2,.402,.17,.387,.12,.451,.07))
+maple = fill(path(1,0,.5,.05,.545,.142,.565,.195,.623,.201,.583,.269,.605,.337,.606,.433,.675,.369,.745,.283,.828,.283,.929,.3,.865,.364,.882,.422,.784,.438,.73,.538,.781,.59,.858,.622,.92,.667,.847,.703,.817,.751,.69,.722,.613,.773,.516,.718,.488,.718,.391,.773,.314,.722,.187,.751,.157,.703,.084,.667,.146,.622,.223,.59,.274,.538,.22,.438,.122,.422,.139,.364,.075,.3,.176,.283,.259,.283,.329,.369,.398,.433,.399,.337,.421,.269,.381,.201,.439,.195,.459,.142))
+one = blend(blend(oval,oak,smoothstep($first,.4,.6)),maple,smoothstep($first,1.4,1.6))
+two = blend(blend(oval,oak,smoothstep($second,.4,.6)),maple,smoothstep($second,1.4,1.6))
+three = blend(blend(oval,oak,smoothstep($third,.4,.6)),maple,smoothstep($third,1.4,1.6))
+a = @LeafBlade(outline=one,seed=1,palmate=smoothstep($first,1.4,1.6),veins=13,curl=.1)
+b = @LeafBlade(outline=two,seed=2,palmate=smoothstep($second,1.4,1.6),veins=9,steep=.65,curl=.1)
+c = @LeafBlade(outline=three,seed=3,palmate=smoothstep($third,1.4,1.6),veins=11,curl=.1)
+relief_a = a.vein+a.net*.3
+relief_b = b.vein+b.net*.3
+relief_c = c.vein+c.net*.3
+leaf_a = solid_sheet(a.mask,relief_a,thick=.012,curl=$curl*.8,cup=$curl*.75,fold=$curl*.5,twist=$curl*.35,wave=.1+$curl*.7,seed=$seed)
+leaf_b = solid_sheet(b.mask,relief_b,thick=.012,curl=$curl*.75,cup=$curl*.6,fold=$curl*.35,twist=$curl*.35,wave=.15+$curl*.84,seed=$seed+1)
+leaf_c = solid_sheet(c.mask,relief_c,thick=.012,curl=$curl*.6,cup=$curl*.6,fold=$curl*.2,twist=$curl*.3,wave=.15+$curl*.84,seed=$seed+2)
+rod = solid_rod($seed,thin=.03,bend=.3,taper=.6,knots=.5,shoots=3,rough=.4)
+pebble = solid_stone($seed,faces=9,soft=.6,rough=.4,lumps=.4,long=.4,flat=.4)
+ground = fractal($seed+9,24,octaves=7,roughness=.62)
+low = packed_layout($seed,$count,$size*.45,$size,360,-.6+$bare*.9,small=.3,tight=.3)
+top = packed_layout($seed+1,$count,$size*.4,$size,360,-.45+$bare*1.4,small=.4,tight=.2)
+few = packed_layout($seed+2,$twigs,$long*.3,$long,360,-.7,small=.6,tight=.1)
+round = packed_layout($seed+3,$stones,$size*.08,$size*.22,360,.1,small=.6,tight=.2)
+stony = pile(round,ground,pebble,seed=$seed,scale=.02,tilt=40,sink=.3)
+lower = pile(low,stony,leaf_a,leaf_b,leaf_c,seed=$seed,tilt=4,sink=.15,lean=.95,settle=.4,flip=.35)
+upper = pile(top,lower,leaf_a,leaf_b,leaf_c,seed=$seed+1,tilt=4,sink=.12,lean=.95,settle=.2,flip=.35)
+all = pile(few,upper,rod,seed=$seed+2,tilt=3,sink=.2,lean=.7,settle=0)
+id = pile_pieces(all)
+layer = pile_map(all,layer)
+x = pile_map(all,x)
+z = pile_map(all,z)
+mottled = fractal($seed+5,5,octaves=6,roughness=.55)
+bark_grain = fractal($seed+6,3,20,octaves=5,roughness=.55)
+one_id = region_random(id,11)
+raw = pile_map(all,height,full=1)
+floor = $fill+(ground-.5)*$fill*.16
+out height = (max(raw,floor)-$fill*.92)/$tall | clamp(0,1)
+out mask = pile_map(all,mask)*smoothstep(raw-floor,-.0003,.0006)
+out twig = smoothstep(layer,3.4,3.6)
+out leaf = smoothstep(layer,1.4,1.6)*(1-twig)
+out stone = smoothstep(layer,.4,.6)*(1-smoothstep(layer,1.4,1.6))
+out order = layer/4
+out vein = pile_paint(all,0,a.vein,b.vein,c.vein)*leaf
+out net = pile_paint(all,0,a.net,b.net,c.net)*leaf
+out edge = pile_paint(all,0,a.edge,b.edge,c.edge)*leaf
+out tone = region_random(id,3)
+out kind = region_random(id,4)
+out age = region_random(id,5)
+# Patterns that lie on the pieces and turn with them.
+out patch = sample(mottled,x*.8+one_id,pile_map(all,y)*.8+fract(one_id*7)+z*.3)
+out bark = sample(bark_grain,x+one_id,pile_map(all,y)+fract(one_id*9))*twig

@@ -437,6 +437,38 @@ pub enum Node {
         scale: f32,
         aspect: f32,
     },
+    /// A piece for `Pile`: its outline is a mask or a path, whichever the shape needs.
+    Solid {
+        shape: crate::SolidShape,
+        seed: u64,
+        outline: Option<String>,
+        relief: Option<String>,
+    },
+    /// Two solids as one; x, y, z, size and degrees of the second.
+    SolidJoin {
+        a: String,
+        b: String,
+        place: [f32; 5],
+    },
+    /// Pieces that fall on a gray ground or on an earlier pile.
+    Pile {
+        layout: String,
+        onto: String,
+        solids: Vec<String>,
+        plan: crate::PilePlan,
+    },
+    PileMap {
+        pile: String,
+        show: crate::PileShow,
+        full: f32,
+    },
+    PilePieces(String),
+    /// Pictures that lie on the pieces, one for each solid.
+    PilePaint {
+        pile: String,
+        back: String,
+        pictures: Vec<String>,
+    },
     /// Red where water ran, green where it stood, blue where it dried.
     Runoff {
         input: String,
@@ -1026,6 +1058,38 @@ macro_rules! visit_inputs {
                     }
                 }
             }
+            Node::Solid {
+                outline, relief, ..
+            } => {
+                for key in [outline, relief].into_iter().flatten() {
+                    visit(key);
+                }
+            }
+            Node::SolidJoin { a, b, .. } => {
+                for key in [a, b] {
+                    visit(key);
+                }
+            }
+            Node::Pile {
+                layout,
+                onto,
+                solids,
+                ..
+            } => {
+                for key in [layout, onto].into_iter().chain(solids) {
+                    visit(key);
+                }
+            }
+            Node::PileMap { pile, .. } | Node::PilePieces(pile) => visit(pile),
+            Node::PilePaint {
+                pile,
+                back,
+                pictures,
+            } => {
+                for key in [pile, back].into_iter().chain(pictures) {
+                    visit(key);
+                }
+            }
             Node::Runoff { input, source, .. } => {
                 for key in [input].into_iter().chain(source) {
                     visit(key);
@@ -1333,6 +1397,20 @@ impl<'a> Run<'a> {
         match self.fields[name].as_ref() {
             Value::Layout(stamps) => stamps,
             _ => unreachable!("layout input checked on insert"),
+        }
+    }
+    /// For kind-checked solid inputs only.
+    pub(crate) fn solid(&self, name: &str) -> &crate::solid::Solid {
+        match self.fields[name].as_ref() {
+            Value::Solid(solid) => solid,
+            _ => unreachable!("solid input checked on insert"),
+        }
+    }
+    /// For kind-checked pile inputs only.
+    pub(crate) fn pile(&self, name: &str) -> &crate::solid::Pile {
+        match self.fields[name].as_ref() {
+            Value::Pile(pile) => pile,
+            _ => unreachable!("pile input checked on insert"),
         }
     }
     /// Steps of the document that came out blank although their inputs vary, such as a
@@ -1743,6 +1821,7 @@ impl Graph {
             },
             Family::Drag => crate::drag::evaluate(node, run)?,
             Family::Region => crate::region::evaluate(node, run)?,
+            Family::Solid => crate::solid::evaluate(node, width, height, run)?,
             Family::Flow => crate::runoff::evaluate(node, width, height, run)?,
             Family::Tint => crate::tint::evaluate(node, width, height, run)?,
             Family::Adjust => crate::adjust::evaluate(node, width, height, run)?,

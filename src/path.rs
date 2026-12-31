@@ -93,6 +93,10 @@ impl PathData {
         let way = sub(last, self.vertices[0]);
         self.closed || way.iter().all(|x| (x - x.round()).abs() < 1e-6)
     }
+    /// Corners of the line; those of a loop end where they start.
+    pub(crate) fn points(&self) -> &[Point] {
+        &self.vertices
+    }
     pub(crate) fn length(&self) -> f64 {
         self.lengths[self.lengths.len() - 1]
     }

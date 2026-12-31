@@ -3,11 +3,12 @@ use crate::asset::Asset;
 use crate::catalog::{ArgInfo, ArgKind, Args, NodeInfo, Op, Parsed};
 use crate::constraints::{
     AT_MOST_ONE, BLUR_SIGMA, BYTE, CELL_PERIODS, CUBE_TILT, DEGREES, DROP_SIZE, EDGE_WIDTH,
-    EXTEND_LENGTH, FBM_OCTAVES, FLOW_STEPS, GRID_COUNT, LINE_RADIUS, LINE_SAMPLES, NONNEGATIVE,
-    PACKED_GAP, POSITIVE, RELIEF_RADIUS, REPEATS, RESAMPLE_CODES, RING_COUNT, RUN_LENGTH,
-    SCATTER_COUNT, SHAPE_HOLLOW, SHAPE_INNER, SHAPE_SIDES, SHAPE_SIZE, SIGNED_DEGREES,
-    SLOPE_RADIUS, SLOPE_SAMPLES, SLOPE_WARP_AMOUNT, STAMP_RESAMPLE_CODES, STAMP_SHIFT, STAMP_SIZE,
-    STREAK_LENGTH, TEXT_LEADING, TEXT_SPACING, TWIST, UNIT_INTERVAL, VARIANT_COUNT, WAVE_CYCLES,
+    EXTEND_LENGTH, FBM_OCTAVES, FLOW_STEPS, GRID_COUNT, HALF_TURN, LINE_RADIUS, LINE_SAMPLES,
+    NONNEGATIVE, PACKED_GAP, POSITIVE, RELIEF_RADIUS, REPEATS, RESAMPLE_CODES, RING_COUNT,
+    ROD_SHOOTS, ROD_WIDTH, RUN_LENGTH, SCATTER_COUNT, SETTLE, SHAPE_HOLLOW, SHAPE_INNER,
+    SHAPE_SIDES, SHAPE_SIZE, SIGNED_DEGREES, SLOPE_RADIUS, SLOPE_SAMPLES, SLOPE_WARP_AMOUNT,
+    SOLID_FACES, SOLID_SHIFT, STAMP_RESAMPLE_CODES, STAMP_SHIFT, STAMP_SIZE, STREAK_LENGTH,
+    TEXT_LEADING, TEXT_SPACING, TWIST, UNIT_INTERVAL, VARIANT_COUNT, WAVE_CYCLES,
 };
 use crate::vector::{
     layout::{self, Align},
@@ -15,8 +16,8 @@ use crate::vector::{
 };
 use crate::{
     BevelProfile, BevelSide, Drawing, DrawingOutput, Extremum, FractalStyle, LayoutChange, Node,
-    Noise, PictureFit, PictureOutput, PictureUse, Placement, StampBlend, StampFilter, StampOrder,
-    StampTest, StampValue, VoronoiOutput,
+    Noise, PictureFit, PictureOutput, PictureUse, PilePlan, PileShow, Placement, SolidShape,
+    StampBlend, StampFilter, StampOrder, StampTest, StampValue, VoronoiOutput,
 };
 use std::sync::Arc;
 
@@ -555,6 +556,42 @@ builtins! {
             gap: a.number(5)?, density: a.optional_field(6), size_map: a.optional_field(7),
             small: a.number(8)?, tight: a.number(9)?,
         };
+    solid_stone(seed:"integer"="1",faces:"integer"="11"@(SOLID_FACES),soft:"number"="0.4"@(UNIT_INTERVAL),rough:"number"="0.4"@(UNIT_INTERVAL),lumps:"number"="0.4"@(UNIT_INTERVAL),long:"number"="0.5"@(UNIT_INTERVAL),flat:"number"="0.35"@(UNIT_INTERVAL)) -> "solid", "solid", "A stone for pile, a new one for every stamp: a ball cut by faces, whose edges are round with soft=1 and broken with 0. rough is the grain of the surface, lumps bend the whole, long and flat draw it out and press it. Few faces, soft=0 and much flat give chips and splinters, faces=0 a pebble", ""
+        => |a| Node::Solid { seed: a.integer(0)?, outline: None, relief: None, shape: SolidShape::Stone {
+            faces: a.u32(1)?, soft: a.number(2)?, rough: a.number(3)?, lumps: a.number(4)?, long: a.number(5)?, flat: a.number(6)?,
+        } };
+    solid_sheet(outline:"gray",relief:"gray"="0",thick:"number"="0.02"@(UNIT_INTERVAL),curl:"number"="0.3"@(UNIT_INTERVAL),cup:"number"="0.25"@(UNIT_INTERVAL),fold:"number"="0.15"@(UNIT_INTERVAL),twist:"number"="0.1"@(UNIT_INTERVAL),wave:"number"="0.3"@(UNIT_INTERVAL),seed:"integer"="1") -> "solid", "solid", "A thin bent sheet for pile, such as a leaf, a petal, a flake of paint or a scrap of paper. outline is a mask on the whole tile with the tip up, relief raises veins or creases by thick. curl bends it from tip to stem, cup from side to side, fold along the middle, twist turns the tip, wave lifts the rim; each piece bends by its own share", "shape(disc,.8)"
+        => |a| Node::Solid { seed: a.integer(8)?, outline: Some(a.field(0)?), relief: a.optional_field(1), shape: SolidShape::Sheet {
+            thick: a.number(2)?, curl: a.number(3)?, cup: a.number(4)?, fold: a.number(5)?, twist: a.number(6)?, wave: a.number(7)?,
+        } };
+    solid_rod(seed:"integer"="1",thin:"number"="0.05"@(ROD_WIDTH),bend:"number"="0.2"@(UNIT_INTERVAL),taper:"number"="0.5"@(UNIT_INTERVAL),knots:"number"="0.3"@(UNIT_INTERVAL),shoots:"integer"="2"@(ROD_SHOOTS),rough:"number"="0.2"@(UNIT_INTERVAL)) -> "solid", "solid", "A round rod for pile, from left to right: a twig, a root, a straw or a needle. thin is its width as a share of its length, taper makes the end thinner, knots swell it here and there, shoots are side branches", ""
+        => |a| Node::Solid { seed: a.integer(0)?, outline: None, relief: None, shape: SolidShape::Rod {
+            thin: a.number(1)?, bend: a.number(2)?, taper: a.number(3)?, knots: a.number(4)?, shoots: a.u32(5)?, rough: a.number(6)?,
+        } };
+    solid_turned(profile:"path") -> "solid", "solid", "Turn an open path around the upright line in the middle of the tile, for a rivet, a shank, a bead, a bowl or an acorn. The distance to x=.5 is the radius, up in the tile is up; start and end at x=.5 to close it", "path(0,1,.5,.3,.8,.4,.7,.6,.5,.6)"
+        => |a| Node::Solid { seed: 0, outline: Some(a.field(0)?), relief: None, shape: SolidShape::Turned };
+    solid_cut(outline:"path",thick:"number"="0.2"@(POSITIVE),bevel:"number"="0.3"@(UNIT_INTERVAL),hole:"number"="0"@(UNIT_INTERVAL)) -> "solid", "solid", "Cut a closed path out of a plate: a nut, a bolt head, a tile chip, a coin, a letter. thick is in the width of the tile, bevel the rounded share of its edges, hole the width of a round hole in the middle", "path(1,0,.1,.1,.9,.2,.5,.9),.2"
+        => |a| Node::Solid { seed: 0, outline: Some(a.field(0)?), relief: None, shape: SolidShape::Cut { thick: a.number(1)?, bevel: a.number(2)?, hole: a.number(3)? } };
+    solid_join(a:"solid",b:"solid",x:"number"="0"@(SOLID_SHIFT),y:"number"="0"@(SOLID_SHIFT),z:"number"="0"@(SOLID_SHIFT),size:"number"="1"@(POSITIVE),degrees:"number"="0"@(SIGNED_DEGREES)) -> "solid", "solid", "Two solids as one piece. b is scaled by size, tipped by degrees around the line from left to right and moved, z is up; a shank under a head makes a bolt", "solid_stone(),solid_rod(),z=.3"
+        => |a| Node::SolidJoin { a: a.field(0)?, b: a.field(1)?, place: [a.number(2)?, a.number(3)?, a.number(4)?, a.number(5)?, a.number(6)?] };
+    pile(layout:"layout",onto:"gray|pile";solid:"solid" / seed:"integer"="1",scale:"number"="0.1"@(NONNEGATIVE),tilt:"number"="15"@(HALF_TURN),sink:"number"="0.1"@(UNIT_INTERVAL),lean:"number"="0.6"@(UNIT_INTERVAL),settle:"number"="0.3"@(SETTLE),flip:"number"="0"@(UNIT_INTERVAL),steady:"number"="0.6"@(UNIT_INTERVAL)) -> "pile", "solid", "Let one solid per stamp fall in the order of the layout, each turned in space until it rests on what lies below, and look at them from above. onto is a gray ground, scale tile widths high where it is 1, or an earlier pile. Several solids are drawn from at random. tilt is how many degrees pieces lean at random, 180 for any side up, lean how far they follow the slope below, sink the share of their base that goes into it, settle how far they slide into a hollow, in their own size, so that small ones roll off large ones with 4, flip the share that lies upside down, steady how surely a leaning piece finds a side to lie on instead of standing on an edge. pile_map, pile_pieces and pile_paint read it", "packed_layout(7,60,.1,.3),0,solid_stone()"
+        => |a| Node::Pile {
+            layout: a.field(0)?, onto: a.field(1)?,
+            solids: a.repeat.iter().map(|s| s.field(0)).collect::<Parsed<_>>()?,
+            plan: PilePlan {
+                seed: a.option(0)?, scale: a.option_number(1)?, tilt: a.option_number(2)?, sink: a.option_number(3)?,
+                lean: a.option_number(4)?, settle: a.option_number(5)?, flip: a.option_number(6)?, steady: a.option_number(7)?,
+            },
+        };
+    pile_map(pile:"pile",show:[height|mask|x|y|z|layer|solid]="height",full:"number"="0.1"@(POSITIVE)) -> "gray", "solid", "Read a pile: its height, 1 at full tile widths, the mask of its pieces, or x, y and z on each piece before it was turned, .5 in its middle, for grain and bands that go through a stone. layer counts from 1 which pile a piece fell with, solid which of the solids it is; both are 0 on the ground. On rods and turned solids x runs along, y around and z out from the middle", "pile(packed_layout(7,60,.1,.3),0,solid_stone())"
+        => |a| Node::PileMap {
+            pile: a.field(0)?, full: a.number(2)?,
+            show: [PileShow::Height, PileShow::Mask, PileShow::X, PileShow::Y, PileShow::Z, PileShow::Layer, PileShow::Solid][a.integer(1)? as usize],
+        };
+    pile_pieces(pile:"pile") -> "region", "solid", "Every visible piece of a pile as a region, for region_random, region_color and the like", "pile(packed_layout(7,60,.1,.3),0,solid_stone())"
+        => |a| Node::PilePieces(a.field(0)?);
+    pile_paint(pile:"pile",back:"gray|color";picture:"gray|color") -> "gray|color", "solid", "Lay a picture on the pieces of a pile, bent and turned with them, such as the veins of a leaf; one for all solids or one for each in their order. back shows between the pieces", "pile(packed_layout(7,60,.1,.3),0,solid_sheet(shape(disc))),0,noise(3,9)"
+        => |a| Node::PilePaint { pile: a.field(0)?, back: a.field(1)?, pictures: a.repeat.iter().map(|p| p.field(0)).collect::<Parsed<_>>()? };
     ring_layout(rings:"integer"@(REPEATS),count:"integer"@(RING_COUNT),size:"number"@(AT_MOST_ONE),inner:"number"="0.15"@(UNIT_INTERVAL),outer:"number"="0.4"@(UNIT_INTERVAL),even:"number"="0"@(UNIT_INTERVAL),stagger:"number"="0"@(UNIT_INTERVAL),spiral:"number"="0"@(UNIT_INTERVAL),twist:"number"="0"@(TWIST),start:"number"="0"@(SIGNED_DEGREES),arc:"number"="360"@(DEGREES),facing:[out|up]="out",seed:"integer"="0") -> "layout", "scatter", "Stamps on rings around the middle; count is that of the outer ring, even=1 thins the inner ones to match, spiral=1 joins the rings, twist turns the outer ones, degrees clockwise from the top", "3,16,.1,even=1"
         => |a| Node::RingLayout {
             rings: a.u32(0)?, count: a.u32(1)?, size: a.number(2)?, radius: [a.number(3)?, a.number(4)?],

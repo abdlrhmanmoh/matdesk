@@ -1,0 +1,46 @@
+# Crushed stone: broken grey rock in a deep pile, each piece with its own shape and side up, small chips and dust in the gaps.
+matdesk 1
+graph CrushedStone(
+  seed: int = 4 "Placement and shapes",
+  count: int 16..4096 = 520 "Large stones at most; those that find no room are left out",
+  size: number .03...4 = .13 "Largest stone, as a share of the tile",
+  small: int 1..12000 = 800 "Middle and small stones that fall into the gaps, at most",
+  chips: int 1..24000 = 1800 "Fine chips between them, at most",
+  faces: int 0..40 = 11 "Broken faces of a stone, 0 for pebbles",
+  soft: number 0..1 = .3 "0 for sharp edges, 1 for worn ones",
+  rough: number 0..1 = .45 "Grain of the surface",
+  flat: number 0..1 = .35 "1 for slabs",
+  spread: number 0..1 = 0 "Room between the stones, with bare ground in it",
+  sunk: number 0...6 = .1 "How far the stones sink into the ground",
+  fill: number 0...3 = .06 "How far dust and fines fill the pile, as a share of the tile",
+  warm: number 0..1 = .35 "Share of brown stones",
+  banded: number 0..1 = .35 "Layers that run through the stones",
+  dust: number 0..1 = .45 "Dust between and on the stones",
+  wet: number 0..1 = 0 "Damp, darker and shiny",
+  roughness: number 0..1 = .82 "Overall roughness",
+  grey_dark: color = srgb(74,71,67) "Grey stone, dark",
+  grey_mid: color = srgb(118,113,105) "Grey stone, mid",
+  grey_light: color = srgb(170,164,154) "Grey stone, light",
+  brown_dark: color = srgb(84,69,57) "Brown stone, dark",
+  brown_mid: color = srgb(132,113,94) "Brown stone, mid",
+  brown_light: color = srgb(186,168,145) "Brown stone, light",
+  dust_color: color = srgb(150,139,123) "Dust",
+  ground_color: color = srgb(82,71,58) "Ground"
+)
+surface(width=.5,height=.5,depth=.04)
+p = @StonePile(seed=$seed,count=$count,size=$size,small=$small,chips=$chips,faces=$faces,soft=$soft,rough=$rough,flat=$flat,spread=$spread,sunk=$sunk,fill=$fill,tall=.08)
+fine = fractal(6,150,octaves=4,roughness=.7)-.5
+out height = p.height
+out normal = normal(height,$surface.scale,filter=sobel)
+out ao = occlusion(height,.05,$surface.scale)
+shade = .12+p.tone*.62+(p.grain-.5)*.75+(p.layers-.5)*$banded*.9+fine*.22
+grey = gradient_stops(shade,0,grey_dark,.45,grey_mid,1,grey_light)
+brown = gradient_stops(shade,0,brown_dark,.45,brown_mid,1,brown_light)
+rock = blend(grey,brown,smoothstep(p.kind-(1-$warm),-.01,.01))
+up = channel(normal_encode(normal),blue)
+silt = clamp(p.deep*.75+smoothstep(up,.8,1)*.25+(p.grain-.5)*.9+fine*.6-.1,0,1)*$dust
+dusty = blend(rock,dust_color,silt*.8)
+dry = blend(blend(ground_color,dust_color,clamp(fine+.4,0,1)*$dust),dusty,p.mask)
+out base_color = blend(dry,srgb(20,18,16),$wet*.5)
+out roughness = $roughness+(p.grain-.5)*.14+silt*.12-$wet*.5 | clamp(.05,1)
+out metallic = 0
