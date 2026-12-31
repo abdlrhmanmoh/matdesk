@@ -95,6 +95,58 @@ impl fmt::Debug for Mesh {
     }
 }
 impl Mesh {
+    /// The parts with these slot or object names, separated by commas, as a model alone.
+    pub(crate) fn only(self: &Arc<Self>, names: &str) -> Result<Arc<Self>, String> {
+        let wanted = names.split(',').map(str::trim).filter(|n| !n.is_empty());
+        let mut keep = [
+            vec![false; self.slots.len()],
+            vec![false; self.objects.len()],
+        ];
+        let mut any = false;
+        for name in wanted {
+            any = true;
+            match super::find(self, name)? {
+                super::Part::Slot(i) => keep[0][i as usize] = true,
+                super::Part::Object(i) => keep[1][i as usize] = true,
+            }
+        }
+        if !any {
+            return Ok(Arc::clone(self));
+        }
+        // Objects choose what is there; slots then choose from that.
+        let kept = |k: usize, i: u32| !keep[k].contains(&true) || keep[k][i as usize];
+        let faces = self.faces.iter().copied();
+        let faces = faces.filter(|f| kept(0, f.slot) && kept(1, f.object));
+        let mut numbers = vec![None; self.objects.len()];
+        let mut objects = Vec::new();
+        let faces = faces
+            .map(|f| {
+                let number = *numbers[f.object as usize].get_or_insert_with(|| {
+                    objects.push(self.objects[f.object as usize].clone());
+                    objects.len() as u32 - 1
+                });
+                Face {
+                    object: number,
+                    ..f
+                }
+            })
+            .collect();
+        let raw = Raw {
+            points: self.points.clone(),
+            normals: self.normals.clone(),
+            uvs: self.uvs.clone(),
+            painted: self.paint.is_some(),
+            paint: self.paint.clone().unwrap_or_default(),
+            faces,
+            slots: self.slots.clone(),
+            keys: Vec::new(),
+            objects,
+            notes: self.notes.clone(),
+        };
+        let mut mesh = raw.finish().map_err(|_| "no part has all of these names")?;
+        mesh.files.clone_from(&self.files);
+        Ok(Arc::new(mesh))
+    }
     /// Diagonal of its box.
     pub(crate) fn size(&self) -> f32 {
         super::vector::length(sub(self.bounds[1], self.bounds[0])).max(1e-9)
@@ -177,7 +229,12 @@ impl Raw {
             && paint.as_ref().is_none_or(|p| p.len() == count)
             && uvs.iter().all(|u| u.len() == count)
             && faces.iter().flatten().all(|c| (*c as usize) < count);
-        if !even || !points.iter().flatten().all(|x| x.is_finite() && x.abs() < 1e7) {
+        if !even
+            || !points
+                .iter()
+                .flatten()
+                .all(|x| x.is_finite() && x.abs() < 1e7)
+        {
             return Err("its corners do not fit together; the file is damaged".into());
         }
         if self.faces.len() + faces.len() > MOST_FACES {
@@ -228,7 +285,9 @@ impl Raw {
             }
         }
         let now = self.points.len();
-        self.uvs.iter_mut().for_each(|m| m.resize(now, [f32::NAN; 2]));
+        self.uvs
+            .iter_mut()
+            .for_each(|m| m.resize(now, [f32::NAN; 2]));
         Ok(())
     }
     fn map(&mut self, map: usize, start: usize) -> &mut Vec<[f32; 2]> {
@@ -286,7 +345,10 @@ impl Raw {
             eat(f.slot);
             eat(f.object);
         }
-        let names = self.slots.iter().chain(self.objects.iter().map(|o| &o.name));
+        let names = self
+            .slots
+            .iter()
+            .chain(self.objects.iter().map(|o| &o.name));
         names.flat_map(|n| n.bytes()).for_each(|b| eat(b.into()));
         Ok(Mesh {
             points: self.points,

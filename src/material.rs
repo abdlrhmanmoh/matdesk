@@ -272,6 +272,15 @@ impl Node {
             return Err(Error::NonFinite);
         }
         let issue = match *self {
+            ModelRead { ref read, .. } if read.issue().is_some() => read.issue().unwrap(),
+            ColorMask {
+                tolerance, soft, ..
+            } if ![tolerance, soft]
+                .iter()
+                .all(|x| UNIT_INTERVAL.contains(*x as f64)) =>
+            {
+                "color_mask tolerance and soft must be in 0..=1"
+            }
             PatternProcessor { counts, .. } if !counts.iter().all(|n| (1..=256).contains(n)) => {
                 "pattern_processor counts must be 1..=256"
             }

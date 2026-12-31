@@ -47,6 +47,7 @@ fn samples(run: &Run, name: &str) -> Vec<i64> {
 fn socket(kind: &str) -> &'static str {
     match kind {
         "gray" => "noise(7,4)",
+        "model" => "model(block)",
         "path" => "path(0,1,0,.5,.3,.3,.7,.7,1,.5)",
         _ => "rgb_channels(noise(7,4),u(),v())",
     }
@@ -121,6 +122,7 @@ fn results() -> BTreeMap<String, Vec<i64>> {
             "layout" => "shown=splatter(result,0,.2+u()*.8)",
             "solid" => "shown=pile_map(pile(grid_layout(2,2),0,result,tilt=50),height,full=.5)",
             "pile" => "shown=pile_map(result,height)",
+            "model" => "shown=model_map(result)",
             _ => "shown=result",
         };
         s.apply(&format!("{}\n{shown}", entry.example)).unwrap();

@@ -304,6 +304,22 @@
 @LooseBolts.size = number .04 0.01..=0.3
 @LooseBolts.spread = number .3 0..=1
 @LooseBolts.tall = number .095 0.02..=1
+@ModelDust.amount = number .5 0..=1
+@ModelDust.patchy = number .5 0..=1
+@ModelDust.seed = integer 7 any
+@ModelDust.size = number 0 >= 0
+@ModelDust.steep = number .3 0..=1
+@ModelGrime.amount = number .5 0..=1
+@ModelGrime.grit = number .5 0..=1
+@ModelGrime.ground = number .3 0..=1
+@ModelGrime.reach = number 0 >= 0
+@ModelGrime.seed = integer 31 any
+@ModelGrime.size = number 0 >= 0
+@ModelWear.amount = number .5 0..=1
+@ModelWear.breakup = number .6 0..=1
+@ModelWear.seed = integer 12 any
+@ModelWear.size = number 0 >= 0
+@ModelWear.width = number 0 >= 0
 @MossClumps.clump_size = number .16 0.02..=0.6
 @MossClumps.clumps = integer 420 8..=2048
 @MossClumps.lush = number .6 0..=1

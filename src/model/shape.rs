@@ -50,8 +50,8 @@ impl Atlas {
         let spot = self.spots[i];
         let uv = self.model.uv(spot.face());
         let p = uv.map(|p| [0, 1].map(|a| p[a] * self.dims[a] as f32));
-        let area = (p[1][0] - p[0][0]) * (p[2][1] - p[0][1])
-            - (p[1][1] - p[0][1]) * (p[2][0] - p[0][0]);
+        let area =
+            (p[1][0] - p[0][0]) * (p[2][1] - p[0][1]) - (p[1][1] - p[0][1]) * (p[2][0] - p[0][0]);
         let weights = spot.weights();
         let near = (0..3)
             .map(|k| {
@@ -139,7 +139,8 @@ impl Atlas {
                 1. - dark / rays as f32
             },
         )?;
-        self.calm(raw, rays, finer).and_then(|data| Field::new(w, h, data))
+        self.calm(raw, rays, finer)
+            .and_then(|data| Field::new(w, h, data))
     }
     /// The direction away from the surface on the side that is shaded.
     fn upright(&self, at: &Place) -> V {
@@ -147,7 +148,11 @@ impl Atlas {
             Some(slope) => slope.normal,
             None => at.normal,
         };
-        if dot(n, at.normal) < 0. { mul(n, -1.) } else { n }
+        if dot(n, at.normal) < 0. {
+            mul(n, -1.)
+        } else {
+            n
+        }
     }
     /// Take the grain of few rays out of a field, without crossing edges.
     fn calm(&self, mut data: Vec<f32>, rays: u32, finer: f32) -> Result<Vec<f32>, Error> {

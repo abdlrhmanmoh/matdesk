@@ -1,0 +1,45 @@
+# An oil drum on a pallet from Blender. Its three material slots lie over each other in the UV layout, so this one graph makes three sets of maps.
+matdesk 1
+graph OilDrum(
+  wear: number 0..1 = .45 "Chipped edges",
+  dirt: number 0..1 = .5 "Dirt in corners and up from the ground",
+  rust: number 0..1 = .28 "Rust through the paint",
+  paint_dark: color = srgb(26,58,98) "Paint, dark",
+  paint_mid: color = srgb(34,72,118) "Paint, mid",
+  paint_light: color = srgb(46,88,136) "Paint, light",
+  band: color = srgb(196,190,172) "Painted band"
+)
+import "../rusting_paint.matdesk"
+import "../barn_wood.matdesk"
+m = model("drum.glb")
+p = @RustingPaint(rust=$rust,size=64,length=.2,paint_dark=paint_dark,paint_mid=paint_mid,paint_light=paint_light,run_pale=srgb(120,90,60),run_deep=srgb(98,62,34),halo_color=srgb(120,84,48),rust_light=srgb(146,88,42),rust_mid=srgb(118,64,32),rust_dark=srgb(88,46,26),rust_core=srgb(58,34,22))
+w = @BarnWood(warmth=.8)
+pallet = model_part(m,"Pallet")
+worn = @ModelWear(m=m,amount=$wear)
+halo = @ModelWear(m=m,amount=$wear*.7+.3)
+grime = @ModelGrime(m=m,amount=$dirt)
+dust = @ModelDust(m=m,amount=.4)
+coarse = on_model(fractal(3,14) | auto_levels(),m,1)
+fine = on_model(fractal(8,120) | auto_levels(),m,1)
+
+paint = on_model(p.base_color,m,.97,axes=world)
+level = model_map(m)
+stripe = smoothstep(abs(level-.55),.1,.101)
+marked = blend(band,paint,max(stripe,smoothstep(coarse*.5+fine*.5,.56,.6)))
+rusty = gradient_stops(fine*.7+coarse*.3,0,srgb(58,32,22),.5,srgb(112,60,34),1,srgb(154,96,54))
+steel = blend(blend(marked,rusty,halo),srgb(150,148,142),worn*.6)
+wood = on_model(w.base_color,m,.6,axes=piece,vary=piece)
+clean = blend(steel,wood,pallet)
+dirty = blend(clean,srgb(46,38,30),grime*.7)
+out base_color = blend(dirty,srgb(142,130,112),dust*.35)
+
+# Paint has a thickness, and rust a rough crust.
+out height = .5+(1-pallet)*((1-halo)*.3+halo*fine*.25)
+skin = on_model(p.normal,m,.97,axes=world)
+grain = on_model(w.normal,m,.6,axes=piece,vary=piece)
+out normal = normal_combine(normal_mix(skin,grain,pallet),model_normal(height,m,.0012))
+out ao = model_ao(m)
+gloss = on_model(p.roughness,m,.97,axes=world)+halo*.35-worn*.2
+matte = on_model(w.roughness,m,.6,axes=piece,vary=piece)
+out roughness = blend(blend(gloss,matte,pallet),.92,max(grime*.5,dust*.4))
+out metallic = worn*.7*(1-pallet)*(1-grime)

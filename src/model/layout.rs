@@ -131,7 +131,13 @@ impl Uses {
             .iter()
             .map(|i| [0, 1].map(|a| (0.5 * (i.low[a] + i.high[a])).floor() as i32))
             .collect();
-        let used = || unwrap.islands.iter().zip(&tile).filter(|(i, _)| i.area > 0.);
+        let used = || {
+            unwrap
+                .islands
+                .iter()
+                .zip(&tile)
+                .filter(|(i, _)| i.area > 0.)
+        };
         let within = used().all(|(i, t)| {
             // Numbered from 1001: ten to the right, any number up. V runs down here.
             (0..10).contains(&t[0])
@@ -166,7 +172,11 @@ impl Uses {
             clash: false,
             tiles: if several { tiles } else { Vec::new() },
             tile,
-            outside: if several { 0. } else { outside / all.max(1e-300) },
+            outside: if several {
+                0.
+            } else {
+                outside / all.max(1e-300)
+            },
             bare: whole / (all + whole).max(1e-300),
             load,
             crowded: 0.,
@@ -191,21 +201,25 @@ impl Uses {
             let layer = uses.layer(unwrap.island[f]);
             let slot = mesh.faces[f].slot as usize;
             let uv = mesh.faces[f].corners.map(|c| mesh.uvs[map][c as usize]);
-            cover(uv.map(|p| p.map(|x| f64::from(x) * f64::from(GRID))), [GRID; 2], |x, y, _| {
-                let n = i64::from(GRID);
-                let i = (y.rem_euclid(n) * n + x.rem_euclid(n)) as usize + layer * cells;
-                if std::mem::replace(&mut last[i], slot as u32) == slot as u32 {
-                    uses.slots[slot][1] += 1;
-                    return;
-                }
-                uses.slots[slot][0] += 1;
-                owner[i] = unwrap.island[f];
-                match slots[i] {
-                    u32::MAX => slots[i] = slot as u32,
-                    // The first slot there stands for all of them.
-                    other => *meet[slot].entry(other as usize).or_insert(0usize) += 1,
-                }
-            });
+            cover(
+                uv.map(|p| p.map(|x| f64::from(x) * f64::from(GRID))),
+                [GRID; 2],
+                |x, y, _| {
+                    let n = i64::from(GRID);
+                    let i = (y.rem_euclid(n) * n + x.rem_euclid(n)) as usize + layer * cells;
+                    if std::mem::replace(&mut last[i], slot as u32) == slot as u32 {
+                        uses.slots[slot][1] += 1;
+                        return;
+                    }
+                    uses.slots[slot][0] += 1;
+                    owner[i] = unwrap.island[f];
+                    match slots[i] {
+                        u32::MAX => slots[i] = slot as u32,
+                        // The first slot there stands for all of them.
+                        other => *meet[slot].entry(other as usize).or_insert(0usize) += 1,
+                    }
+                },
+            );
         }
         uses.covered = slots.iter().filter(|s| **s != u32::MAX).count();
         uses.clash = meet.iter().enumerate().any(|(a, others)| {
@@ -294,9 +308,9 @@ impl Model {
     pub(crate) fn shows(&self, set: &Set, face: usize) -> bool {
         self.unwrap.slopes[face].is_some()
             && set.slot.is_none_or(|s| self.mesh.faces[face].slot == s)
-            && set.tile.is_none_or(|t| {
-                self.uses().tile[self.unwrap.island[face] as usize] == t
-            })
+            && set
+                .tile
+                .is_none_or(|t| self.uses().tile[self.unwrap.island[face] as usize] == t)
     }
     pub(crate) fn uv(&self, face: usize) -> [[f32; 2]; 3] {
         let map = &self.mesh.uvs[self.map as usize];

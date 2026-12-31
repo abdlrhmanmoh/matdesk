@@ -160,7 +160,11 @@ impl File<'_> {
                 5123 => (f32::from(u16::from_le_bytes([b[0], b[1]])), 65535.),
                 _ => (f32::from_le_bytes([b[0], b[1], b[2], b[3]]), 1.),
             };
-            if share { (value / most).max(-1.) } else { value }
+            if share {
+                (value / most).max(-1.)
+            } else {
+                value
+            }
         };
         Ok((0..count)
             .map(|i| {

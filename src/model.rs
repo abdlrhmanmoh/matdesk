@@ -4,6 +4,7 @@
 //! A tile knows nothing of a model. A graph that opens one renders the layout of its UV
 //! map instead of a tile: `model` finds the surface behind every texel, the other
 //! operations read it. Tiles are still made as tiles and then laid on by `on_model`.
+use crate::asset::AssetKind;
 use crate::{Error, Field, Kind, Node, Regions, RgbField, Run, pbr::Value};
 use std::{
     fmt,
@@ -25,8 +26,8 @@ mod unwrap;
 mod vector;
 mod view;
 
-pub use layout::Set;
 pub(crate) use layout::Atlas;
+pub use layout::Set;
 pub use mesh::Mesh;
 pub(crate) use view::seams;
 pub use view::{Dressed, Shot};
@@ -66,13 +67,19 @@ impl fmt::Debug for Model {
     }
 }
 impl Model {
-    /// A file with its first UV map.
-    pub fn open(path: &Path) -> Result<Self, String> {
-        let known = crate::asset::AssetKind::of(&path.to_string_lossy());
-        if known != Some(crate::asset::AssetKind::Model) {
+    /// Whether a file of this name is read as a model.
+    pub fn knows(name: &str) -> bool {
+        AssetKind::of(name) == Some(AssetKind::Model)
+    }
+    /// A file with its first UV map: all of it, or the parts with these names.
+    pub fn open(path: &Path, parts: &str) -> Result<Self, String> {
+        if !Self::knows(&path.to_string_lossy()) {
             return Err("a model is a .glb, .gltf or .obj file; .blend and .fbx are not read, export glTF 2.0 instead".into());
         }
-        Self::new(&Arc::new(Mesh::read(path)?), 1, Sets::Auto)
+        match AssetKind::Model.read(path)? {
+            crate::asset::Asset::Model(mesh) => Self::new(&mesh.only(parts)?, 1, Sets::Auto),
+            _ => unreachable!("read as a model"),
+        }
     }
     /// `map` counts from 1.
     pub fn new(mesh: &Arc<Mesh>, map: u32, sets: Sets) -> Result<Self, String> {
@@ -107,30 +114,34 @@ impl Model {
         }
         Ok(model)
     }
-    /// The number of a slot or object, by its name in any case.
     fn find(&self, name: &str) -> Result<Part, Error> {
-        let slots = &self.mesh.slots;
-        let objects = &self.mesh.objects;
-        let same = |n: &str| n.to_lowercase() == name.trim().to_lowercase();
-        let slot = slots.iter().position(|s| s == name);
-        if let Some(i) = slot.or_else(|| slots.iter().position(|s| same(s))) {
-            return Ok(Part::Slot(i as u32));
-        }
-        let object = objects.iter().position(|o| o.name == name);
-        if let Some(i) = object.or_else(|| objects.iter().position(|o| same(&o.name))) {
-            return Ok(Part::Object(i as u32));
-        }
-        let list = |names: &mut dyn Iterator<Item = &str>| -> String {
-            let names: Vec<_> = names.take(24).collect();
-            names.join(", ")
-        };
-        Err(Error::Composite(format!(
-            "no part {name:?}. Slots: {}. Objects: {}",
-            list(&mut slots.iter().map(String::as_str)),
-            list(&mut objects.iter().map(|o| o.name.as_str()))
-        )))
+        find(&self.mesh, name).map_err(Error::Composite)
     }
 }
+/// The number of a slot or object, by its name in any case.
+fn find(mesh: &Mesh, name: &str) -> Result<Part, String> {
+    let slots = &mesh.slots;
+    let objects = &mesh.objects;
+    let same = |n: &str| n.to_lowercase() == name.trim().to_lowercase();
+    let slot = slots.iter().position(|s| s == name);
+    if let Some(i) = slot.or_else(|| slots.iter().position(|s| same(s))) {
+        return Ok(Part::Slot(i as u32));
+    }
+    let object = objects.iter().position(|o| o.name == name);
+    if let Some(i) = object.or_else(|| objects.iter().position(|o| same(&o.name))) {
+        return Ok(Part::Object(i as u32));
+    }
+    let list = |names: &mut dyn Iterator<Item = &str>| -> String {
+        let names: Vec<_> = names.take(24).collect();
+        names.join(", ")
+    };
+    Err(format!(
+        "no part {name:?}. Slots: {}. Objects: {}",
+        list(&mut slots.iter().map(String::as_str)),
+        list(&mut objects.iter().map(|o| o.name.as_str()))
+    ))
+}
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Part {
     Slot(u32),
@@ -213,7 +224,7 @@ pub enum ModelAxes {
 /// How a tile is laid on a model.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Laying {
-    /// Width and height of the tile in meters.
+    /// Width and height of the tile in meters, or 0 for the size of the model.
     pub size: [f32; 2],
     /// Follow the UV layout instead of the six sides of a box.
     pub by_uv: bool,
@@ -234,18 +245,50 @@ pub enum ModelRead {
     Color(ModelColor),
     /// Shadow of the model on itself: reach in meters, or 0 for as far as fits its size,
     /// and rays per texel.
-    Occlusion { reach: f32, rays: u32 },
+    Occlusion {
+        reach: f32,
+        rays: u32,
+    },
     /// Width in meters.
-    Bend { width: f32, show: ModelBend },
+    Bend {
+        width: f32,
+        show: ModelBend,
+    },
     /// Mask of a slot or object.
     Part(String),
     Ids(ModelIds),
     /// The input, laid on as a tile.
     Lay(Laying),
     /// Normals of a height in the layout: meters from 0 to 1.
-    Relief { depth: f32 },
+    Relief {
+        depth: f32,
+    },
 }
 impl ModelRead {
+    /// What is outside its limits, if anything.
+    pub(crate) fn issue(&self) -> Option<&'static str> {
+        use crate::constraints::{NONNEGATIVE, RAYS, SIGNED_DEGREES, UNIT_INTERVAL};
+        let ok = match self {
+            Self::Occlusion { reach, rays } => {
+                NONNEGATIVE.contains(f64::from(*reach)) && RAYS.contains(f64::from(*rays))
+            }
+            Self::Bend { width: x, .. } | Self::Relief { depth: x } => {
+                NONNEGATIVE.contains(f64::from(*x))
+            }
+            Self::Lay(l) => {
+                l.size.iter().all(|x| NONNEGATIVE.contains(f64::from(*x)))
+                    && UNIT_INTERVAL.contains(f64::from(l.blend))
+                    && SIGNED_DEGREES.contains(f64::from(l.degrees))
+            }
+            _ => true,
+        };
+        (!ok).then_some(match self {
+            Self::Occlusion { .. } => "model_ao reach is 0 or more, rays 4..=1024",
+            Self::Bend { .. } => "model_edges width is 0 or more",
+            Self::Relief { .. } => "model_normal depth is 0 or more",
+            _ => "on_model width and height are 0 or more, blend 0..=1, degrees -360..=360",
+        })
+    }
     pub(crate) fn numbers(&self) -> Vec<f32> {
         match self {
             Self::Occlusion { reach, .. } => vec![*reach],
@@ -272,13 +315,7 @@ impl ModelRead {
     }
 }
 
-pub(crate) fn evaluate(
-    node: &Node,
-    w: u32,
-    h: u32,
-    run: &Run,
-    set: usize,
-) -> Result<Value, Error> {
+pub(crate) fn evaluate(node: &Node, w: u32, h: u32, run: &Run, set: usize) -> Result<Value, Error> {
     let (atlas, input, read) = match node {
         Node::Model(model) => return Atlas::new(model, set, [w, h]).map(Value::Model),
         Node::ModelRead { model, input, read } => (run.model(model), input, read),
@@ -308,6 +345,13 @@ pub(crate) fn evaluate(
             Ok(Value::Region(Regions::label([w, h], labels, key)))
         }
         ModelRead::Lay(plan) => {
+            let [low, high] = atlas.model.mesh.bounds;
+            let longest = (0..3).fold(1e-6_f32, |m, a| m.max(high[a] - low[a]));
+            let size = plan.size.map(|x| if x > 0. { x } else { longest });
+            let plan = &Laying {
+                size,
+                ..plan.clone()
+            };
             match run.fields[input.as_deref().expect("checked on insert")].as_ref() {
                 Value::Gray(f) => atlas.lay_gray(f, plan).map(Value::Gray),
                 Value::Color(f) => atlas.lay_color(f, plan).map(Value::Color),
@@ -316,7 +360,9 @@ pub(crate) fn evaluate(
             }
         }
         ModelRead::Relief { depth } => {
-            let height = run.get(input.as_deref().expect("checked on insert")).unwrap();
+            let height = run
+                .get(input.as_deref().expect("checked on insert"))
+                .unwrap();
             atlas.relief(height, *depth).map(Value::Normal)
         }
     }

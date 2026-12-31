@@ -111,7 +111,11 @@ impl<'a> Layer<'a> {
             let (uv, w) = (model.uv(at.face), spot.weights());
             let [u, v] = [0, 1].map(|a| (0..3).map(|k| uv[k][a] * w[k]).sum::<f32>() * meters);
             let [right, down] = slope.along.map(unit);
-            return [touch(1., [u, -v], right, mul(down, -1.), [0.; 2]), none, none];
+            return [
+                touch(1., [u, -v], right, mul(down, -1.), [0.; 2]),
+                none,
+                none,
+            ];
         }
         let (axes, origin) = match plan.axes {
             ModelAxes::World => ([[1., 0., 0.], [0., 1., 0.], [0., 0., 1.]], [0.; 3]),
@@ -171,7 +175,9 @@ impl<'a> Layer<'a> {
         face: usize,
         uv: [f64; 2],
     ) -> [f64; N] {
-        let print = self.prints[face].as_ref().expect("made for every shown face");
+        let print = self.prints[face]
+            .as_ref()
+            .expect("made for every shown face");
         tile.sample(print.key, uv, &print.taps[..print.count]).0
     }
     fn mean<T: Copy + Sync, const N: usize>(&self, tile: &Patch<T, N>, i: usize) -> [f32; N] {
@@ -376,7 +382,7 @@ impl super::Model {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::{Mesh, Model, Sets};
+    use crate::model::{Model, Sets};
     use std::sync::Arc;
 
     /// A sheet bent into a quarter of a tube, cut into two islands of different direction.
@@ -386,7 +392,13 @@ mod tests {
         for i in 0..=n {
             let a = std::f32::consts::FRAC_PI_2 * i as f32 / n as f32;
             for y in 0..2 {
-                text += &format!("v {} {y} {}\nvn {} 0 {}\n", a.sin(), a.cos(), a.sin(), a.cos());
+                text += &format!(
+                    "v {} {y} {}\nvn {} 0 {}\n",
+                    a.sin(),
+                    a.cos(),
+                    a.sin(),
+                    a.cos()
+                );
                 let t = i as f32 / n as f32;
                 let y = y as f32;
                 // The left half stands upright, the right one lies on its side.
@@ -441,7 +453,12 @@ mod tests {
     fn a_way_over_the_layout_follows_the_surface() {
         let atlas = tube();
         let model = &atlas.model;
-        let islands: Vec<_> = model.unwrap.islands.iter().filter(|i| i.area > 0.).collect();
+        let islands: Vec<_> = model
+            .unwrap
+            .islands
+            .iter()
+            .filter(|i| i.area > 0.)
+            .collect();
         assert_eq!(islands.len(), 2);
         // From just left of the seam to the right.
         let uv = |a: usize, i: usize| (0..3).map(|k| model.uv(i)[k][a]).sum::<f32>() / 3.;

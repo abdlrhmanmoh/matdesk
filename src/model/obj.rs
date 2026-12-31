@@ -132,9 +132,8 @@ fn split(ring: &[V]) -> Vec<[usize; 3]> {
         let n = cross(sub(ring[i], ring[0]), sub(ring[i + 1], ring[0]));
         super::vector::add(sum, n)
     });
-    let side = |a: usize, b: usize, c: usize| {
-        dot(cross(sub(ring[b], ring[a]), sub(ring[c], ring[a])), up)
-    };
+    let side =
+        |a: usize, b: usize, c: usize| dot(cross(sub(ring[b], ring[a]), sub(ring[c], ring[a])), up);
     while left.len() > 3 {
         let n = left.len();
         let ear = (0..n).find(|&i| {
@@ -194,7 +193,9 @@ mod tests {
         assert_eq!(mesh.slots, ["Wood", "Steel"]);
         assert_eq!(mesh.objects[0].name, "Box");
         assert_eq!(mesh.faces.len(), 3);
-        assert_eq!(mesh.uvs[0][0], [0., 1.]);
+        let first = mesh.faces[0].corners.map(|c| c as usize);
+        let low = first.iter().find(|c| mesh.points[**c] == [0.; 3]).unwrap();
+        assert_eq!(mesh.uvs[0][*low], [0., 1.]);
         assert_eq!(mesh.normals[0], [0., 0., 1.]);
         assert!(parse(b"v 0 0 0\nf 1 2 3\n").is_err());
         assert!(parse(b"v 0 x 0\n").is_err());

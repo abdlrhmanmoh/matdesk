@@ -521,7 +521,9 @@ impl Session {
             out.push_str(",\"model\":{\"set\":");
             json::optional(&mut out, Some(set.name.as_str()).filter(|n| !n.is_empty()));
             out.push_str(",\"slots\":");
-            json::array(&mut out, model.slots_of(set), |out, slot| json::string(out, slot));
+            json::array(&mut out, model.slots_of(set), |out, slot| {
+                json::string(out, slot)
+            });
             out.push_str(",\"tangents\":\"mikktspace\"}");
         }
         if clear {

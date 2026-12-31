@@ -1,0 +1,17 @@
+# Dust, snow or sand that fell on a model: on what looks up, thicker in corners, wiped off edges, over UV seams. White = covered.
+matdesk 1
+graph ModelDust(
+  m: model,
+  seed: int = 7 "Patch variation",
+  amount: number 0..1 = .5 "Coverage",
+  steep: number 0..1 = .3 "How far it holds on slopes",
+  patchy: number 0..1 = .5 "Uneven cover",
+  size: number 0.. = 0 "Size of the pattern in meters; 0 fits the size of the model"
+)
+up = model_map(m,up) | smoothstep(.95-$steep*.9,1)
+corner = model_edges(m,0,hollows)
+edge = model_edges(m,0)
+patches = on_model(fractal($seed,5,octaves=7),m,$size)-.5
+grain = on_model(fractal($seed,90,octaves=3,roughness=.8),m,$size)-.5
+lies = $amount*1.5-.25+(patches*2.2+grain*.9)*$patchy+corner*.6-edge*.5
+out mask = smoothstep(lies,0,.9)*up
