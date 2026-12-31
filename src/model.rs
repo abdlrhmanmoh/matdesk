@@ -278,9 +278,9 @@ impl ModelRead {
             Self::Bend { width, scale, .. } => {
                 NONNEGATIVE.contains(f64::from(*width)) && POSITIVE.contains(f64::from(*scale))
             }
-            Self::Relief { depth, share } => {
-                [depth, share].iter().all(|x| NONNEGATIVE.contains(f64::from(**x)))
-            }
+            Self::Relief { depth, share } => [depth, share]
+                .iter()
+                .all(|x| NONNEGATIVE.contains(f64::from(**x))),
             Self::Lay(l) => {
                 l.size.iter().all(|x| NONNEGATIVE.contains(f64::from(*x)))
                     && UNIT_INTERVAL.contains(f64::from(l.blend))
@@ -370,7 +370,9 @@ pub(crate) fn evaluate(node: &Node, w: u32, h: u32, run: &Run, set: usize) -> Re
             let height = run
                 .get(input.as_deref().expect("checked on insert"))
                 .unwrap();
-            atlas.relief(height, depth + share * atlas.model.mesh.longest()).map(Value::Normal)
+            atlas
+                .relief(height, depth + share * atlas.model.mesh.longest())
+                .map(Value::Normal)
         }
     }
 }

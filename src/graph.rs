@@ -2,6 +2,7 @@ use crate::{Depth, Error, Field, NodeError, Noise, Regions, precision};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
+use crate::block::{Group, Input, Look};
 use crate::cache::{Cache, Key, TARGET};
 use crate::operation::Family;
 use crate::pbr::{Kind, RgbField, Value};
@@ -1399,6 +1400,8 @@ pub struct Run<'a> {
     depths: HashMap<&'a str, Depth>,
     /// Tile that steps reading their own place are rendered for; [0, 0] is the tile itself.
     pub(crate) origin: [f64; 2],
+    /// Size of the tile in texels.
+    dims: [u32; 2],
 }
 impl<'a> Run<'a> {
     pub(crate) fn of(fields: HashMap<&'a str, Arc<Value>>) -> Self {
@@ -1409,6 +1412,7 @@ impl<'a> Run<'a> {
             warnings: Vec::new(),
             depths: HashMap::new(),
             origin: [0.; 2],
+            dims: [0; 2],
         }
     }
     /// The depth that the graph sets for a step, also through aliases. `None` means that
@@ -1488,6 +1492,74 @@ impl<'a> Run<'a> {
     /// value, such as aliases or repeated expressions, are listed but share its result.
     pub fn evaluated(&self) -> &[&'a str] {
         &self.order
+    }
+}
+
+/// Texels from which steps are worked off in groups. Smaller tiles fit the cache anyway.
+const GROUP_MIN: u64 = 256 * 256;
+/// Gray maps that steps may keep from being released while they wait.
+const HELD_MAX: usize = 12;
+
+/// One reader less for each input of a finished step. Values nobody reads go away.
+fn release<'a>(node: &'a Node, uses: &mut HashMap<&'a str, usize>, run: &mut Run<'a>) {
+    for input in node.inputs() {
+        let count = uses.get_mut(input).expect("counted before the run");
+        *count -= 1;
+        if *count == 0 {
+            run.fields.remove(input);
+        }
+    }
+}
+
+/// Steps in plan order that `Graph::finish` computes together.
+#[derive(Default)]
+struct Waiting<'a> {
+    steps: Vec<(usize, &'a str, &'a Node)>,
+    names: HashSet<&'a str>,
+    /// How often these steps read each value.
+    reads: HashMap<&'a str, usize>,
+    /// Bytes of maps that are still there for these steps alone.
+    held: usize,
+}
+impl<'a> Waiting<'a> {
+    fn add(&mut self, step: (usize, &'a str, &'a Node), uses: &HashMap<&'a str, usize>, run: &Run) {
+        for input in step.2.inputs() {
+            let reads = self.reads.entry(input).or_default();
+            *reads += 1;
+            if *reads == uses[input]
+                && let Some(value) = run.fields.get(input)
+            {
+                self.held += value.buffer_bytes();
+            }
+        }
+        self.names.insert(step.1);
+        self.steps.push(step);
+    }
+    /// Waiting saves a map per step but holds on to those it reads.
+    fn full(&self, run: &Run) -> bool {
+        let map = 4 * run.dims[0] as usize * run.dims[1] as usize;
+        self.steps.len() >= 512 || self.held > HELD_MAX * map
+    }
+}
+
+/// Warnings with the place of their step, and which values are blank.
+#[derive(Default)]
+struct Notes<'a> {
+    found: Vec<(usize, Warning)>,
+    blank: HashSet<&'a str>,
+}
+impl Notes<'_> {
+    /// In the order of the text, with one note on a flat result per binding.
+    fn into_warnings(mut self) -> Vec<Warning> {
+        self.found.sort_by_key(|(i, _)| *i);
+        let mut out: Vec<Warning> = Vec::new();
+        for (_, warning) in self.found {
+            let known = |w: &Warning| w.kind == "flat" && w.node == warning.node;
+            if warning.kind != "flat" || !out.iter().any(known) {
+                out.push(warning);
+            }
+        }
+        out
     }
 }
 
@@ -1653,51 +1725,75 @@ impl Graph {
             refresh(next);
         }
         let mut run = Run::of(HashMap::new());
+        run.dims = [width, height];
         for &i in &plan {
             let name = self.nodes[i].name.as_ref();
             if let Some(depth) = self.depth(name) {
                 run.depths.insert(name, depth);
             }
         }
-        let mut blank = HashSet::new();
+        let record = |staged: &mut Option<Cache>, done: Vec<(usize, Arc<Value>)>| {
+            for (i, value) in done {
+                if let Some((next, key)) = staged.as_mut().zip(key(i)) {
+                    next.record(key, &value, cost(i));
+                }
+            }
+        };
+        let mut notes = Notes::default();
+        // Steps that wait for others to share one pass over the tile with them.
+        let mut waiting = Waiting::default();
+        let group = outputs_only && u64::from(width) * u64::from(height) >= GROUP_MIN;
         for i in plan {
             let Stage { name, node, .. } = &self.nodes[i];
             if let Some(value) = hit(i) {
                 run.hits += 1;
-                self.watch(i, value, &run.fields, &mut blank, &mut run.warnings);
+                self.watch(i, value.blank(), &run.fields, &mut notes);
                 run.fields.insert(name, Arc::clone(value));
                 continue;
             }
             run.order.push(name);
             let repeated = staged.as_ref().and_then(|next| next.get(key(i)?));
             let same = ids.and_then(|ids| shared.get(&ids[i])?.1.as_ref());
-            let value = match repeated.or(same) {
-                Some(value) => Arc::clone(value),
-                None => self
-                    .compute(i, width, height, &run)
-                    .map_err(|e| self.nodes[i].error(e))?,
-            };
-            if let Some((next, key)) = staged.as_mut().zip(key(i)) {
-                next.record(key, &value, cost(i));
+            let ready = repeated.or(same).map(Arc::clone);
+            if group && ready.is_none() && self.can_wait(i, &run, &waiting) {
+                waiting.add((i, name, node), &uses, &run);
+                if waiting.full(&run) {
+                    let done = self.finish(&mut waiting, &mut run, &mut uses, &mut notes)?;
+                    record(&mut staged, done);
+                }
+                continue;
             }
+            if node.inputs().any(|input| waiting.names.contains(input)) {
+                let done = self.finish(&mut waiting, &mut run, &mut uses, &mut notes)?;
+                record(&mut staged, done);
+            }
+            let value = match ready {
+                Some(value) => value,
+                None => match self.compute(i, width, height, &run) {
+                    Ok(value) => value,
+                    Err(e) => {
+                        // A step that waits comes first in the text, and so does its error.
+                        self.finish(&mut waiting, &mut run, &mut uses, &mut notes)?;
+                        return Err(self.nodes[i].error(e));
+                    }
+                },
+            };
+            record(&mut staged, vec![(i, Arc::clone(&value))]);
             if let Some(id) = ids.map(|ids| ids[i])
                 && let Some((left, kept)) = shared.get_mut(&id)
             {
                 *left -= 1;
                 *kept = (*left > 0).then(|| Arc::clone(&value));
             }
-            self.watch(i, &value, &run.fields, &mut blank, &mut run.warnings);
+            self.watch(i, value.blank(), &run.fields, &mut notes);
             run.fields.insert(name, value);
             if outputs_only {
-                for input in node.inputs() {
-                    let count = uses.get_mut(input).unwrap();
-                    *count -= 1;
-                    if *count == 0 {
-                        run.fields.remove(input);
-                    }
-                }
+                release(node, &mut uses, &mut run);
             }
         }
+        let done = self.finish(&mut waiting, &mut run, &mut uses, &mut notes)?;
+        record(&mut staged, done);
+        run.warnings = notes.into_warnings();
         if let Some(cache) = cache {
             match staged {
                 Some(next) => *cache = next,
@@ -1711,12 +1807,12 @@ impl Graph {
     fn watch<'a>(
         &'a self,
         i: usize,
-        value: &Value,
+        look: Option<String>,
         fields: &HashMap<&str, Arc<Value>>,
-        blank: &mut HashSet<&'a str>,
-        warnings: &mut Vec<Warning>,
+        notes: &mut Notes<'a>,
     ) {
         let stage = &self.nodes[i];
+        let mut warn = |warning| notes.found.push((i, warning));
         let cut = match stage.node.as_ref() {
             Node::Precision { input, depth, .. } if *depth != Depth::Full => fields
                 .get(input.as_str())
@@ -1731,13 +1827,14 @@ impl Graph {
                 "{:.0}% is outside 0..1 and bits={bits} cuts it off",
                 (100. * share).max(1.)
             );
-            warnings.push(stage.warning("clipped", message));
+            warn(stage.warning("clipped", message));
         }
         if let Node::Drawn { drawing, .. } | Node::DrawnPath { drawing, .. } = stage.node.as_ref()
             && stage.written_here()
         {
-            let notes = drawing.notes().iter();
-            warnings.extend(notes.map(|note| stage.warning("drawing", note.clone())));
+            for note in drawing.notes() {
+                warn(stage.warning("drawing", note.clone()));
+            }
         }
         if let Node::Picture { picture, plan, .. } = stage.node.as_ref()
             && plan.output == crate::PictureOutput::Alpha
@@ -1745,14 +1842,14 @@ impl Graph {
             && stage.written_here()
         {
             let message = "the picture has no transparent parts, so this is its whole rectangle";
-            warnings.push(stage.warning("drawing", message.into()));
+            warn(stage.warning("drawing", message.into()));
         }
-        let Some(what) = value.blank() else { return };
-        let inherited = stage.node.inputs().any(|input| blank.contains(input));
+        let Some(what) = look else { return };
+        let inherited = stage.node.inputs().any(|input| notes.blank.contains(input));
         if !stage.written_here() {
             return;
         }
-        blank.insert(&stage.name);
+        notes.blank.insert(&stage.name);
         if self.extreme || self.several {
             return;
         }
@@ -1785,10 +1882,100 @@ impl Graph {
         {
             return;
         }
-        let node = binding(&stage.name).split('#').next().unwrap();
-        if !inherited && !warnings.iter().any(|w| w.node == node && w.kind == "flat") {
-            warnings.push(stage.warning("flat", format!("{what}, although its inputs vary")));
+        if !inherited {
+            let message = format!("{what}, although its inputs vary");
+            notes.found.push((i, stage.warning("flat", message)));
         }
+    }
+
+    /// Whether a step can join those that wait: it needs one texel of each input, and
+    /// one of them varies.
+    fn can_wait(&self, i: usize, run: &Run, waiting: &Waiting) -> bool {
+        let node = self.nodes[i].node.as_ref();
+        let waits = |input| waiting.names.contains(input);
+        if matches!(node, Node::Copy(_) | Node::Socket(..))
+            || matches!(node, Node::Precision { depth, .. } if *depth == Depth::Full)
+        {
+            return node.inputs().any(waits);
+        }
+        let plane = |kind| matches!(kind, Kind::Gray | Kind::Color | Kind::Normal);
+        node.pointwise()
+            && node.inputs().all(|input| plane(self.kind(input)))
+            && (node.inputs().next().is_none()
+                || (node.inputs()).any(|input| waits(input) || !run.fields[input].compact()))
+    }
+
+    /// Compute all steps that wait, keep what others still read and let go of the rest.
+    /// Returns the values that were stored, for the cache.
+    fn finish<'a>(
+        &'a self,
+        waiting: &mut Waiting<'a>,
+        run: &mut Run<'a>,
+        uses: &mut HashMap<&'a str, usize>,
+        notes: &mut Notes<'a>,
+    ) -> Result<Vec<(usize, Arc<Value>)>, Error> {
+        let mut done = Vec::new();
+        let Waiting { steps, reads, .. } = std::mem::take(waiting);
+        if steps.is_empty() {
+            return Ok(done);
+        }
+        let [width, height] = run.dims;
+        let mut group = Group::new(run.dims, run.origin);
+        // Place of each step in the group. Aliases have that of their source.
+        let mut places: HashMap<&str, usize> = HashMap::new();
+        for &(i, name, node) in &steps {
+            let place = if node.pointwise() {
+                let inputs = node.inputs().map(|input| match places.get(input) {
+                    Some(&place) => Input::Step(place),
+                    None => Input::Value(run.fields[input].as_ref()),
+                });
+                group.push(node, self.kinds[i], inputs)
+            } else {
+                places[node.inputs().next().expect("an alias")]
+            };
+            places.insert(name, place);
+        }
+        let read_later = |name: &str| uses[name] > reads.get(name).copied().unwrap_or(0);
+        let mut keep: Vec<_> = (steps.iter())
+            .filter(|(_, name, _)| read_later(name))
+            .map(|(_, name, _)| places[name])
+            .collect();
+        keep.sort_unstable();
+        keep.dedup();
+        match group.run(&keep) {
+            Ok((values, looks)) => {
+                let values: HashMap<_, _> = (keep.into_iter())
+                    .zip(values.into_iter().map(Arc::new))
+                    .collect();
+                for &(i, name, _) in &steps {
+                    let place = places[name];
+                    let look = match looks[place] {
+                        Look::Varied => None,
+                        Look::Same(value) => crate::pbr::blank(self.kinds[i], value),
+                    };
+                    self.watch(i, look, &run.fields, notes);
+                    if read_later(name) {
+                        let value = &values[&place];
+                        done.push((i, Arc::clone(value)));
+                        run.fields.insert(name, Arc::clone(value));
+                    }
+                }
+            }
+            // Once more, one after the other, to name the step that fails.
+            Err(_) => {
+                for &(i, name, _) in &steps {
+                    let value = (self.compute(i, width, height, run))
+                        .map_err(|e| self.nodes[i].error(e))?;
+                    self.watch(i, value.blank(), &run.fields, notes);
+                    done.push((i, Arc::clone(&value)));
+                    run.fields.insert(name, value);
+                }
+            }
+        }
+        for (_, _, node) in steps {
+            release(node, uses, run);
+        }
+        Ok(done)
     }
 
     /// Unique targets and ancestors in topological order, not looking behind `stop`.
@@ -1854,6 +2041,13 @@ impl Graph {
     fn kernel(&self, i: usize, width: u32, height: u32, run: &Run<'_>) -> Result<Value, Error> {
         let node = self.nodes[i].node.as_ref();
         let gray = |k: &str| run.get(k).unwrap();
+        if node.pointwise() {
+            let mut group = Group::new([width, height], run.origin);
+            let inputs = (node.inputs()).map(|input| Input::Value(run.fields[input].as_ref()));
+            let place = group.push(node, self.kinds[i], inputs);
+            let (mut values, _) = group.run(&[place])?;
+            return Ok(values.pop().expect("one was asked for"));
+        }
         Ok(match node.traits().family {
             Family::Source => unreachable!("resolved without a kernel"),
             Family::Precision => match node {
@@ -1898,7 +2092,6 @@ impl Graph {
 
 fn scalar(node: &Node, width: u32, height: u32, run: &Run) -> Result<Value, Error> {
     let gray = |k: &str| run.get(k).unwrap();
-    let input = |key: &String| gray(key).pixels();
     let field = match node {
         Node::PixelProcessor {
             input,
@@ -1916,10 +2109,6 @@ fn scalar(node: &Node, width: u32, height: u32, run: &Run) -> Result<Value, Erro
                 filter,
             )?
         }
-        Node::Channel { input, component } => {
-            let color = run.color(input).unwrap().pixels();
-            Field::generate(width, height, |i| color[i][*component as usize])?
-        }
         Node::Ao { input, scale } | Node::Curvature { input, scale } => {
             crate::pbr::relief(gray(input), *scale, 1., matches!(node, Node::Ao { .. }))?
         }
@@ -1932,46 +2121,13 @@ fn scalar(node: &Node, width: u32, height: u32, run: &Run) -> Result<Value, Erro
         Node::FloodFill { input, diagonal } => {
             return Ok(Value::Region(Regions::fill(gray(input), *diagonal)?));
         }
-        Node::Vertical => Field::generate(width, height, |i| {
-            ((i / width as usize) as f32 + 0.5) / height as f32 + run.origin[1] as f32
-        })?,
-        Node::Random { x, y, seed } => {
-            Field::pointwise(width, height, [input(x), input(y)], |[x, y]| {
-                let index = |a: f32| a.floor() as i32 as u32 as u64;
-                crate::field::random(*seed, index(x) << 32 | index(y))
-            })?
-        }
         Node::GradientNoise {
             seed,
             periods,
             octaves,
         } => crate::gradient::render(width, height, *seed, *periods, *octaves)?,
-        Node::Gradient => Field::generate(width, height, |i| {
-            ((i % width as usize) as f32 + 0.5) / width as f32 + run.origin[0] as f32
-        })?,
-        Node::Invert(key) => {
-            let a = input(key);
-            Field::pointwise(width, height, [a], |[a]| 1. - a)?
-        }
         Node::Noise(noise) => noise.render(width, height)?,
         Node::Constant(x) => Field::generate(width, height, |_| *x)?,
-        Node::Subtract(a, b) | Node::Add(a, b) | Node::Multiply(a, b) => {
-            let (a, b) = (input(a), input(b));
-            let inputs = [a, b];
-            match node {
-                Node::Subtract(..) => Field::pointwise(width, height, inputs, |[a, b]| a - b)?,
-                Node::Add(..) => Field::pointwise(width, height, inputs, |[a, b]| a + b)?,
-                _ => Field::pointwise(width, height, inputs, |[a, b]| a * b)?,
-            }
-        }
-        Node::Clamp {
-            input: key,
-            min,
-            max,
-        } => {
-            let values = input(key);
-            Field::pointwise(width, height, [values], |[a]| a.clamp(*min, *max))?
-        }
         _ => unreachable!("not a scalar operation"),
     };
     Ok(Value::Gray(field))

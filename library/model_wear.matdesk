@@ -38,8 +38,12 @@ rim = line*outer*$corners*(.5+use*1.1)
 spread = edge*outer*use*use*1.1
 strength = max(broken,max(rim,spread))
 damage = strength+(flakes-.5)*.9
+gather = on_model(fractal($seed+23,6,octaves=5) | auto_levels(),m,$size)
 # Pinholes and nicks out on the faces.
-nicks = on_model(smoothstep(voronoi($seed+21,170,output=shade),.985,.99)*(1-smoothstep(voronoi($seed+21,170,output=near),.2,.5)),m,$size)
+spots = voronoi($seed+21,110,output=near)+(fractal($seed+22,260,octaves=2)-.5)*1.1
+picked = voronoi($seed+21,110,output=shade)
+# Few, of any size, and gathered in some places.
+nicks = on_model(smoothstep(.62*smoothstep(picked,.8,1)-spots,0,.08),m,$size)*smoothstep(gather+min(use,.5)*.25,.66,.86)
 
 # Lines run across the faces in some places, and through to the metal where it is hit.
 lines = on_model(@Scratches(seed=$seed,spread=70,length=.16),m,$size*.7)

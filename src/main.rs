@@ -576,18 +576,64 @@ fn export(
 ) -> Result<()> {
     let material = usage(export::Material::new(run))?.with_ior(ior);
     fs::create_dir_all(dir)?;
+    let mut pictures: Vec<PictureJob> = vec![];
     for file in &layout.files {
-        let (image, notes) = file.image(run, Some(&material), size, &opts.depths)?;
-        write(&dir.join(format!("{}.png", file.stem)), image)?;
-        for note in notes {
+        let make = || file.image(run, Some(&material), size, &opts.depths);
+        pictures.push((file.stem.clone(), Box::new(make)));
+    }
+    let preview = || Ok((material.preview(), vec![]));
+    if !model {
+        pictures.push(("preview".into(), Box::new(preview)));
+    }
+    for saved in save_all(dir, pictures) {
+        for note in saved?.notes {
             println!("{note}");
         }
     }
-    if !model {
-        write(&dir.join("preview.png"), material.preview())?;
-    }
     fs::write(dir.join("material.json"), manifest)?;
     Ok(())
+}
+/// A file name without its ending, and how to make the picture and what to say about it.
+type PictureJob<'a> = (
+    String,
+    Box<dyn Fn() -> std::result::Result<(Image, Vec<String>), String> + Send + Sync + 'a>,
+);
+struct Saved {
+    file: String,
+    bits: u32,
+    notes: Vec<String>,
+}
+/// Make pictures and write them side by side, because packing a PNG takes one worker long.
+/// At most four at a time, which bounds the memory. Results keep the order.
+fn save_all(dir: &Path, pictures: Vec<PictureJob>) -> Vec<std::result::Result<Saved, String>> {
+    let save = |(stem, make): &PictureJob| {
+        let (image, notes) = make()?;
+        let (file, bits) = (format!("{stem}.png"), image.format.bits());
+        write(&dir.join(&file), image).map_err(|e| e.to_string())?;
+        Ok(Saved { file, bits, notes })
+    };
+    let engine = matdesk::EngineConfig::current();
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let done = std::sync::Mutex::new(vec![]);
+    let work = || {
+        loop {
+            let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            let Some(picture) = pictures.get(i) else {
+                return;
+            };
+            let saved = save(picture);
+            done.lock().expect("no panic while held").push((i, saved));
+        }
+    };
+    std::thread::scope(|scope| {
+        for _ in 1..engine.threads.min(4).min(pictures.len()) {
+            scope.spawn(|| engine.run(work));
+        }
+        work();
+    });
+    let mut done = done.into_inner().expect("no panic while held");
+    done.sort_by_key(|(i, _)| *i);
+    done.into_iter().map(|(_, saved)| saved).collect()
 }
 /// The main colors of a picture as graph text, from dark to light.
 fn colors(rgb: &[u8], count: usize) -> String {

@@ -70,7 +70,21 @@ Placement uses an editable multi-output generator and ordinary gray coordinates.
 
 ## Pointwise evaluation
 
-- Full-plane pointwise arithmetic (`field::pointwise`, including grayscale and color arithmetic) uses the same scoped row workers when the plane has at least 512² texels and more than one worker is configured. Smaller planes and one-worker runs keep the original serial block loop. Results remain independent of worker count; the parallel path still checks every output for finiteness and returns `Error::NonFinite`. It initializes one output plane before splitting, so peak memory is unchanged.
+- `src/block.rs` holds the arithmetic of all nodes that need one texel of each input. A new per-texel operation gets its formula there and nowhere else.
+- When only outputs are asked for and the tile has at least 256² texels, per-texel steps wait and are worked off together, 1024 texels at a time, until another kernel or an output needs one of them. Large tiles spent more time moving whole planes through memory than computing them. Only results that something outside the group reads are stored. The planes kept for waiting steps are limited to twelve grayscale maps, so memory stays bounded.
+- `evaluate`, which keeps every step for inspection, and small tiles go one step at a time through the same code. `tests/grouping.rs` compares the two bit by bit.
+- If a value in a group is not finite, the group runs again step by step, so the error names the step that caused it. Warnings keep the order of the graph.
+- Results are independent of worker count.
+
+## Wide instructions
+
+- The program is built for every x86-64 processor. Per-texel arithmetic, fractal noise and voronoi noise are compiled a second time with AVX2 and that copy is chosen when the processor has it (`parallel::wide`). It does the same `f64` operations in the same order, without fused multiply-add, so both copies give the same bits.
+- These calls are the only `unsafe` code: a function that requires AVX2 is called right after checking for it. Building the whole program for newer processors would have shut out older ones.
+- Noise walks a row at a time and reuses the lattice values that neighboring texels share, instead of hashing them for each texel.
+
+## Saving
+
+- `--pbr` prepares and compresses up to four pictures side by side. The files are the same as before, and at most four are in memory at once.
 
 ## Parameter metadata and validation
 
