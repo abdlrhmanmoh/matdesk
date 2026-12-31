@@ -102,12 +102,18 @@ fn split<T: Send>(
             let Some((i, chunk)) = next else {
                 return Ok(());
             };
-            match catch_unwind(AssertUnwindSafe(|| run(i * count, chunk))) {
-                Ok(result) => result?,
-                Err(_) => return Err(Error::WorkerPanic),
-            }
+            run(i * count, chunk)?;
         }
     };
+    team(workers, work)
+}
+
+/// Run `work` on this thread and on `workers - 1` others.
+fn team(workers: usize, work: impl Fn() -> Result<(), Error> + Sync) -> Result<(), Error> {
+    let work = || guarded(&work);
+    if workers < 2 {
+        return work();
+    }
     let inherited = configured_workers();
     thread::scope(|scope| {
         // The caller also drains the queue, so a refused thread only costs speed.
@@ -134,6 +140,44 @@ fn split<T: Send>(
     })
 }
 
+/// Whether the processor has the instructions that the wide copies of kernels use.
+#[cfg(target_arch = "x86_64")]
+pub(crate) fn wide() -> bool {
+    std::arch::is_x86_feature_detected!("avx2")
+}
+
+/// Zeros straight from the system: the workers that fill them also touch them first.
+pub(crate) fn zeros<T: Copy + Default>(len: usize) -> Result<Vec<T>, Error> {
+    // `vec!` would end the program where this is refused.
+    Vec::<T>::new()
+        .try_reserve_exact(len)
+        .map_err(|_| Error::InvalidExtent)?;
+    Ok(vec![T::default(); len])
+}
+
+/// Hand out `items` one by one. Each worker has a memory of its own, which `finish` gets
+/// back when nothing failed.
+pub(crate) fn each<T: Send, M>(
+    items: impl Iterator<Item = T> + Send,
+    workers: usize,
+    memory: impl Fn() -> M + Sync,
+    run: impl Fn(&mut M, T) -> Result<(), Error> + Sync,
+    finish: impl Fn(M) + Sync,
+) -> Result<(), Error> {
+    let queue = Mutex::new(items);
+    team(workers, || {
+        let mut memory = memory();
+        loop {
+            let next = queue.lock().unwrap_or_else(|e| e.into_inner()).next();
+            let Some(item) = next else {
+                finish(memory);
+                return Ok(());
+            };
+            run(&mut memory, item)?;
+        }
+    })
+}
+
 /// Evaluate an expensive per-pixel function. Cheap arithmetic is faster serially.
 pub(crate) fn pixels<T: Copy + Default + Send>(
     len: usize,
@@ -151,10 +195,7 @@ pub(crate) fn pixels_with<T: Copy + Default + Send, S>(
     memory: impl Fn() -> S + Sync,
     at: impl Fn(&mut S, usize) -> T + Sync,
 ) -> Result<Vec<T>, Error> {
-    let mut out = Vec::new();
-    out.try_reserve_exact(len)
-        .map_err(|_| Error::InvalidExtent)?;
-    out.resize(len, T::default());
+    let mut out = zeros(len)?;
     rows(&mut out, 1, 8192, |first, chunk| {
         let mut memory = memory();
         for (i, x) in chunk.iter_mut().enumerate() {

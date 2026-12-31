@@ -795,34 +795,10 @@ impl Node {
         };
         match self {
             Wave { cycles, phase } => {
-                let [x, y] = cycles.map(f64::from);
-                let offset = f64::from(*phase).rem_euclid(1.);
-                let sample =
-                    |turns: f64| (0.5 - 0.5 * (std::f64::consts::TAU * turns).cos()) as f32;
-                if *cycles == [0, 0] {
-                    return Field::constant(w, h, sample(offset));
-                }
-                Field::parallel(w, h, |i| {
-                    let (u, v) = center_uv(i);
-                    sample(x * u + y * v + offset)
-                })
-            }
-            Circle { center, radius } | RoundedBox { center, radius, .. } => {
-                let r = *radius as f64;
-                let delta = |u: f64, c: f32| {
-                    ((u - (c as f64).rem_euclid(1.) + 0.5).rem_euclid(1.) - 0.5).abs()
-                };
-                Field::parallel(w, h, |i| {
-                    let (u, v) = center_uv(i);
-                    let (x, y) = (delta(u, center[0]), delta(v, center[1]));
-                    if let RoundedBox { size, .. } = self {
-                        let x = x - size[0] as f64 * 0.5 + r;
-                        let y = y - size[1] as f64 * 0.5 + r;
-                        (x.max(0.).hypot(y.max(0.)) + x.max(y).min(0.) - r) as f32
-                    } else {
-                        (x.hypot(y) - r) as f32
-                    }
-                })
+                assert_eq!(*cycles, [0, 0], "waves are computed in blocks");
+                let turns = f64::from(*phase).rem_euclid(1.);
+                let value = 0.5 - 0.5 * (std::f64::consts::TAU * turns).cos();
+                Field::constant(w, h, value as f32)
             }
             Fbm {
                 seed,
@@ -842,60 +818,6 @@ impl Node {
                         .rev()
                         .fold(0., |s, n| s * 0.5 + n.sample(u, v).expect("finite centers"))
                         / norm
-                })
-            }
-            Levels {
-                input,
-                black,
-                white,
-                gamma,
-            } => {
-                let a = get(input).pixels();
-                let lo = *black as f64;
-                let span = *white as f64 - lo;
-                let exponent = 1. / *gamma as f64;
-                Field::parallel(w, h, |i| {
-                    ((a[i] as f64 - lo) / span).clamp(0., 1.).powf(exponent) as f32
-                })
-            }
-            SmoothExtremum { a, b, soft, larger } => {
-                let inputs = [a, b].map(|key| get(key).pixels());
-                let sign = if *larger { -1. } else { 1. };
-                Field::pointwise(w, h, inputs, |[a, b]| {
-                    let near = (soft - (a - b).abs()).max(0.) / soft;
-                    let sharp = if *larger { a.max(b) } else { a.min(b) };
-                    sharp - sign * near * near * soft * 0.25
-                })
-            }
-            HeightMask {
-                a,
-                b,
-                mask,
-                contrast,
-            } => {
-                let inputs = [a, b, mask].map(|key| get(key).pixels());
-                Field::pointwise(w, h, inputs, |[a, b, mask]| {
-                    let t = f64::from(mask.clamp(0., 1.));
-                    if t == 0. || t == 1. || a == b || *contrast == 0. {
-                        return t as f32;
-                    }
-                    // Multiply B:A odds by 2^stops. Scale the smaller weight
-                    // down instead of overflowing the larger one.
-                    let stops = (f64::from(b) - f64::from(a)) * f64::from(*contrast);
-                    let gain = (-stops.abs()).exp2();
-                    let (wa, wb) = if stops > 0. {
-                        ((1. - t) * gain, t)
-                    } else {
-                        (1. - t, t * gain)
-                    };
-                    (wb / (wa + wb)) as f32
-                })
-            }
-            Blend { a, b, mask } => {
-                let (a, b, m) = (get(a).pixels(), get(b).pixels(), get(mask).pixels());
-                Field::pointwise(w, h, [a, b, m], |[a, b, m]| {
-                    let t = m.clamp(0., 1.) as f64;
-                    (a as f64 * (1. - t) + b as f64 * t) as f32
                 })
             }
             DirectionalBlur {

@@ -39,20 +39,6 @@ impl Node {
                 *smoothing,
                 width_map.as_deref().map(get),
             ),
-            HistogramScan {
-                input,
-                position,
-                width,
-            } => {
-                let a = get(input).pixels();
-                Field::pointwise(w, h, [a], |[a]| {
-                    if *width == 0. {
-                        f32::from(a > *position)
-                    } else {
-                        ((a as f64 - *position as f64) / *width as f64 + 0.5).clamp(0., 1.) as f32
-                    }
-                })
-            }
             EdgeDetect { input } => {
                 let a = &get(input).pixels().to_slice();
                 Field::parallel(w, h, |i| {
