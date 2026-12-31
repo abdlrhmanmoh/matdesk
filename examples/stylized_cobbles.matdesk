@@ -1,0 +1,59 @@
+# Stylized cobbled path, painted: big flat round stones in warm grey, each with a few chiselled faces, moss and small tufts of grass between them.
+matdesk 1
+graph StylizedCobbles(
+  seed: int = 6 "Which stones",
+  across: int 2..32 = 7 "Stones across",
+  down: int 2..32 = 8 "Stones down",
+  joint: number .02...5 = .1 "Joint width, as a share of a stone",
+  grass: number 0..1 = .5 "Tufts in the joints",
+  light: number 0..1 = .65 "Painted light and shadow",
+  edge: number 0..1 = .7 "Painted highlight on the edges",
+  patches: number 0..1 = .45 "Patches of other tones in each stone",
+  variation: number 0..1 = .5 "Difference between stones",
+  roughness: number 0..1 = .7 "Overall roughness",
+  stone_dark: color = srgb(118,98,108) "Stone, dark",
+  stone_mid: color = srgb(170,146,134) "Stone",
+  stone_light: color = srgb(220,202,170) "Stone, light",
+  soil_color: color = srgb(88,72,70) "Soil",
+  green_dark: color = srgb(52,104,72) "Grass, in the shade",
+  green_light: color = srgb(160,196,84) "Grass, at the tips",
+  warm: color = srgb(255,222,160) "Hue of the painted light",
+  cool: color = srgb(92,70,126) "Hue of the painted shadow"
+)
+surface(width=2,height=2,depth=.045)
+bx = fractal(41,6,octaves=2,roughness=.3)-.5
+by = fractal(42,6,octaves=2,roughness=.3)-.5
+cells = warp(voronoi($seed,$across,$down,jitter=.72,output=border),bx,by,.05)
+# Softening and cutting again rounds the corners.
+raw = smoothstep(cells,$joint*.5,$joint*.5+.02)
+stone = smoothstep(blur(raw,.011),.64,.7)
+pieces = flood_fill(stone)
+tone = region_random(pieces,3)
+inside = blur(distance(1-stone,.08),.0018)
+g1 = region_gradient(pieces,random=360,seed=1)
+g2 = region_gradient(pieces,random=360,seed=2)
+g3 = region_gradient(pieces,random=360,seed=3)
+wide = .012+region_random(pieces,9)*.02
+slope = clamp(inside/wide,0,1)
+# Flat faces that meet in soft edges, over a rounded border.
+top = smooth_min(smooth_min(.95,.5+g1*1.1,.03),.52+g2*1.15,.03)+(g3-.5)*.2
+strokes = @BrushStrokes(seed=$seed,count=1300,size=.11,thin=.5,spread=180,dry=.3)
+moss = @BrushStrokes(seed=21,count=5000,size=.03,thin=.7,spread=360,dry=.2)
+ground = .12+fractal(17,16,octaves=3,roughness=.5)*.12
+rock = .3+top*.5*(.45+.55*sqrt(slope*(2-slope)))+(blur(strokes.tone,.002)-.5)*.03
+near = 1-smoothstep(blur(raw,.02),.35,.75)
+tufts = @GrassTufts(where=near*smoothstep(fractal(23,7,octaves=2),.4,.6)*$grass*2,seed=$seed,count=2600,size=.05,spread=80,broad=1.5)
+out height = blend(blend(ground,rock,stone),.42+tufts.along*.16,tufts.mask*.4) | clamp(0,1)
+out normal = normal(height,$surface.scale,filter=sobel)
+out ao = occlusion(height,.02,$surface.scale)
+paint = @PaintedLight(height=height,seed=$seed,depth=$surface.scale,reach=.003,rim_width=.005,breaks=10,shade_width=.025)
+# The faces are read again with their slopes drawn steeper than they are.
+faces = @PaintedLight(height=top,depth=.09,reach=.003)
+shade = .5+(tone-.5)*1.5*$variation+(strokes.tone-.5)*1.1*$patches+(faces.light-.5)*1.5
+body = color_adjust(gradient_stops(clamp(shade,0,1),.05,stone_dark,.5,stone_mid,.95,stone_light),hue=(region_random(pieces,5)-.5)*50*$variation)
+bed = blend(soil_color,green_dark,smoothstep(moss.tone+(fractal(24,6,octaves=2)-.5)*1.2,.3,.45)*.9)
+fresh = blend(bed,green_light,smoothstep(moss.tone,.6,.95)*.35)
+stones = @PaintedColor(color=blend(fresh,body,stone),light=paint.light,rim=paint.rim*stone,shade=paint.shade,strength=$light,edge=$edge,hollow=.5,warm=warm,cool=cool)
+out base_color = blend(stones,blend(green_dark,green_light,clamp(tufts.along*1.1+(tufts.tone-.5)*.5,0,1)),tufts.mask)
+out roughness = blend(.9,$roughness+(strokes.tone-.5)*.14-paint.rim*.1,stone*(1-tufts.mask)) | clamp(0,1)
+out metallic = 0

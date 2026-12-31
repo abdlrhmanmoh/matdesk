@@ -1,0 +1,54 @@
+# Stylized grass, painted: tufts of broad blades, dark at the root and light at the tips, over soft patches of warm and cool green, with a few small flowers. Seen from the side, tips up the tile, as on a bank or in the distance; for ground seen from above set spread=360.
+matdesk 1
+graph StylizedGrass(
+  seed: int = 3 "Placement",
+  tufts: int 50..6000 = 2600 "Tufts in the full layer",
+  size: number .02...3 = .115 "Height of a tuft, as a share of the tile",
+  spread: number 0..360 = 46 "How far tufts turn, in degrees; 360 for every way",
+  bright: number 0..1 = .5 "Light tufts on top",
+  flowers: number 0..1 = .35 "Small flowers",
+  light: number 0..1 = .6 "Painted light from root to tip",
+  patches: number 0..1 = .6 "Large patches of warm and cool green",
+  roughness: number 0..1 = .75 "Overall roughness",
+  deep: color = srgb(38,98,78) "Shadow between the blades",
+  green: color = srgb(74,146,66) "Grass",
+  tip: color = srgb(164,204,82) "Tips",
+  sunny: color = srgb(222,226,112) "Tips of the light tufts",
+  cool: color = srgb(40,132,112) "Cool patches",
+  petal: color = srgb(250,244,226) "Petals",
+  heart: color = srgb(246,190,70) "Middle of a flower"
+)
+surface(width=1.6,height=1.6,depth=.015)
+# Large soft patches decide where grass is warm, cool, thick or thin.
+area = equalize(fractal($seed,3,octaves=3,roughness=.35))
+thick = equalize(fractal(41,9,octaves=2,roughness=.4))
+strokes = @BrushStrokes(seed=$seed,count=900,size=.12,thin=.3,degrees=-90,spread=60,dry=.6)
+low = @GrassTufts(seed=$seed,count=$tufts,size=$size,spread=$spread,broad=1.35)
+top = @GrassTufts(where=smoothstep(thick,1-$bright*.9,1.5-$bright*.9),seed=77,count=1100,size=$size,spread=$spread,broad=1.35)
+# A flower: five petals around a dot.
+petals = svg("<svg viewBox='0 0 100 100'><g fill='#fff'><ellipse cx='50' cy='27' rx='15' ry='21'/><ellipse cx='50' cy='27' rx='15' ry='21' transform='rotate(72 50 50)'/><ellipse cx='50' cy='27' rx='15' ry='21' transform='rotate(144 50 50)'/><ellipse cx='50' cy='27' rx='15' ry='21' transform='rotate(216 50 50)'/><ellipse cx='50' cy='27' rx='15' ry='21' transform='rotate(288 50 50)'/></g></svg>",size=1)
+dot = 1-smoothstep(circle(.5,.5,.12),-.01,.01)
+spots = scatter_layout(19,900,.018,.027,360,smoothstep(fractal(20,9,octaves=2),.55,.75)*$flowers)
+bloom = splatter(spots,0,1,petals,resample=area)
+middle = splatter(spots,0,dot,petals,resample=area)
+shadow = blur(translate(bloom,0,.006),.003)
+
+ground = .1+strokes.tone*.3
+h1 = blend(ground,.2+low.along*.5+low.own*.1,low.mask)
+h2 = blend(h1,.35+top.along*.55,top.mask)
+# Relief stays low and soft: tufts swell a little, the drawing is in the color.
+swell = blur(max(low.along*low.mask,top.along*top.mask),.012)
+out height = blur(h2,.0011)*.55+swell*.35+bloom*.12 | clamp(0,1)
+out normal = normal(height,$surface.scale,filter=sobel)
+out ao = occlusion(height,.03,$surface.scale)
+base = blend(green,cool,smoothstep(area,.62,.95)*$patches*.8)
+tips = blend(tip,blend(green,tip,.35),smoothstep(area,.55,.95)*$patches)
+s1 = clamp(.45+(.02+low.along*.95+(low.tone-.5)*.5+(low.own-.5)*.35-.45)*(.4+$light),0,1)
+c0 = blend(deep,base,.15+strokes.tone*.5)
+c1 = blend(c0,gradient_stops(s1,0,deep,.42,base,1,tips),low.mask)
+s2 = clamp(.45+(.12+top.along*.95+(top.tone-.5)*.5+(top.own-.5)*.25-.45)*(.4+$light),0,1)
+c2 = blend(c1,gradient_stops(s2,0,base,.45,tips,1,sunny),top.mask*smoothstep(top.along,.0,.3))
+c3 = blend(c2,deep,shadow*(1-bloom)*.6)
+out base_color = blend(c3,blend(petal,heart,middle),bloom)
+out roughness = $roughness+(1-low.along)*.1 | clamp(0,1)
+out metallic = 0
