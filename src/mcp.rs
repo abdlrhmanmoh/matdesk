@@ -1138,7 +1138,7 @@ fn edit(mut text: String, edits: &Value) -> Result<String> {
 }
 
 /// Complete materials an agent can start from, as name and text.
-const MATERIALS: [(&str, &str); 45] = [
+const MATERIALS: [(&str, &str); 51] = [
     (
         "brick_wall",
         include_str!("../examples/brick_wall/wall.matdesk"),
@@ -1246,6 +1246,15 @@ const MATERIALS: [(&str, &str); 45] = [
     (
         "workshop_bolts",
         include_str!("../examples/workshop_bolts.matdesk"),
+    ),
+    ("short_fur", include_str!("../examples/short_fur.matdesk")),
+    ("cut_carpet", include_str!("../examples/cut_carpet.matdesk")),
+    ("wool_felt", include_str!("../examples/wool_felt.matdesk")),
+    ("straw_bed", include_str!("../examples/straw_bed.matdesk")),
+    ("mown_lawn", include_str!("../examples/mown_lawn.matdesk")),
+    (
+        "woolly_sweater",
+        include_str!("../examples/woolly_sweater.matdesk"),
     ),
     (
         "river_stones",

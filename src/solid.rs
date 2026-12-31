@@ -7,9 +7,11 @@ use crate::{
 
 mod form;
 mod pile;
+mod strand;
 
 pub(crate) use form::Solid;
 pub(crate) use pile::Pile;
+pub use strand::Fibers;
 
 type V3 = [f64; 3];
 /// Rows of a rotation.
@@ -139,6 +141,8 @@ pub struct PilePlan {
     pub settle: f32,
     /// Share of the pieces that lie upside down.
     pub flip: f32,
+    /// Samples per texel along each side.
+    pub samples: u32,
 }
 
 /// What `pile_map` reads.
@@ -155,6 +159,9 @@ pub enum PileShow {
     Layer,
     /// Number of its solid, from 1.
     Solid,
+    /// Random numbers of each piece.
+    Tone,
+    Kind,
 }
 
 pub(crate) fn evaluate(node: &Node, w: u32, h: u32, run: &Run) -> Result<Value, Error> {
@@ -199,6 +206,26 @@ pub(crate) fn evaluate(node: &Node, w: u32, h: u32, run: &Run) -> Result<Value, 
             };
             Pile::new([w, h], run.layout(layout), onto, &solids, plan).map(Value::Pile)
         }
+        Node::Fibers {
+            onto,
+            density,
+            flow,
+            long,
+            plan,
+            samples,
+        } => {
+            let onto = match run.get(onto) {
+                Some(ground) => pile::Onto::Ground(ground),
+                None => pile::Onto::Pile(run.pile(onto)),
+            };
+            let gray = |key: &'_ Option<String>| key.as_deref().map(|k| run.get(k).unwrap());
+            let maps = strand::Maps {
+                density: gray(density),
+                flow: gray(flow),
+                long: gray(long),
+            };
+            Pile::grow([w, h], onto, plan, &maps, *samples).map(Value::Pile)
+        }
         Node::PileMap {
             pile,
             show,
@@ -214,22 +241,36 @@ pub(crate) fn evaluate(node: &Node, w: u32, h: u32, run: &Run) -> Result<Value, 
                 }
                 _ => (0., full),
             };
-            Field::generate(w, h, |i| match show {
-                PileShow::Height | PileShow::Above => {
-                    ((f64::from(pile.height[i]) - floor) / room) as f32
+            // Mean over the samples of a texel, or over those that show a piece.
+            let mean = |i: usize, all: bool, read: &dyn Fn(usize) -> f64| {
+                let (mut sum, mut count) = (0., 0.);
+                for k in pile.under(i).filter(|k| all || pile.labels[*k] != 0) {
+                    sum += read(k);
+                    count += 1.;
                 }
-                PileShow::Mask => f32::from(pile.labels[i] != 0),
-                PileShow::X => pile.place(i)[0],
-                PileShow::Y => pile.place(i)[1],
-                PileShow::Z => pile.place(i)[2],
-                PileShow::Layer | PileShow::Solid => match pile.labels[i] {
-                    0 => 0.,
-                    label => {
-                        let piece = pile.pieces[label as usize - 1];
-                        let from = [piece.layer, piece.variant];
-                        1. + from[usize::from(*show == PileShow::Solid)] as f32
+                (sum / f64::max(count, 1.)) as f32
+            };
+            let piece = |k: usize| pile.pieces[pile.labels[k] as usize - 1];
+            let random = |k: usize, seed| f64::from(crate::field::random(seed, piece(k).key));
+            let place = |i, c: usize| mean(i, false, &|k| f64::from(pile.place(k)[c]));
+            Field::parallel(w, h, |i| match show {
+                PileShow::Height | PileShow::Above => {
+                    mean(i, true, &|k| (f64::from(pile.height[k]) - floor) / room)
+                }
+                PileShow::Mask => mean(i, true, &|k| f64::from(u8::from(pile.labels[k] != 0))),
+                PileShow::X => place(i, 0),
+                PileShow::Y => place(i, 1),
+                PileShow::Z => place(i, 2),
+                PileShow::Tone => mean(i, false, &|k| random(k, 3)),
+                PileShow::Kind => mean(i, false, &|k| random(k, 7)),
+                PileShow::Layer | PileShow::Solid => {
+                    let k = pile.middle(i);
+                    match pile.labels[k] {
+                        0 => 0.,
+                        _ if *show == PileShow::Solid => 1. + piece(k).variant as f32,
+                        _ => 1. + piece(k).layer as f32,
                     }
-                },
+                }
             })
             .map(Value::Gray)
         }
@@ -238,7 +279,9 @@ pub(crate) fn evaluate(node: &Node, w: u32, h: u32, run: &Run) -> Result<Value, 
             let key = |label: u32| pile.pieces[label as usize - 1].key;
             Ok(Value::Region(Regions::label(
                 [w, h],
-                pile.labels.clone(),
+                (0..w as usize * h as usize)
+                    .map(|i| pile.labels[pile.middle(i)])
+                    .collect(),
                 key,
             )))
         }
@@ -254,21 +297,36 @@ pub(crate) fn evaluate(node: &Node, w: u32, h: u32, run: &Run) -> Result<Value, 
             };
             if let Some(back) = run.get(back) {
                 let fields: Vec<_> = pictures.iter().map(|key| run.get(key).unwrap()).collect();
-                return Field::parallel(w, h, |i| match choice(i) {
-                    None => back.pixels()[i],
-                    Some(n) => form::clamped(fields[n], pile.place(i)),
+                return Field::parallel(w, h, |i| {
+                    let (mut sum, mut count) = (0., 0.);
+                    for k in pile.under(i) {
+                        sum += match choice(k) {
+                            None => back.pixels()[i],
+                            Some(n) => form::clamped(fields[n], pile.place(k)),
+                        };
+                        count += 1.;
+                    }
+                    sum / count
                 })
                 .map(Value::Gray);
             }
             let back = run.color(back).unwrap();
             let colors: Vec<_> = pictures.iter().map(|key| run.color(key).unwrap()).collect();
-            RgbField::parallel(w, h, |i| match choice(i) {
-                None => back.pixels()[i],
-                Some(n) => {
-                    let color = colors[n];
-                    let read = |x: usize, y: usize| color.pixels()[y * w as usize + x];
-                    form::between([w, h], pile.place(i), read)
+            RgbField::parallel(w, h, |i| {
+                let (mut sum, mut count) = ([0.; 3], 0.);
+                for k in pile.under(i) {
+                    let color = match choice(k) {
+                        None => back.pixels()[i],
+                        Some(n) => {
+                            let color = colors[n];
+                            let read = |x: usize, y: usize| color.pixels()[y * w as usize + x];
+                            form::between([w, h], pile.place(k), read)
+                        }
+                    };
+                    sum = std::array::from_fn(|c| sum[c] + color[c]);
+                    count += 1.;
                 }
+                sum.map(|c| c / count)
             })
             .map(Value::Color)
         }

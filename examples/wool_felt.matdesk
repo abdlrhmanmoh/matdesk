@@ -1,0 +1,25 @@
+# Wool felt: fibers of a few greys pressed every which way into a sheet, with loose ones on top.
+matdesk 1
+graph WoolFelt(
+  seed: int = 2 "Placement",
+  count: int 100..400000 = 130000 "Fibers per tile",
+  length: number .005...6 = .17 "Longest fiber, as a share of the tile",
+  width: number .0002...02 = .0017 "Width of a fiber, as a share of the tile",
+  loose: number 0..1 = .3 "Loose fibers on top",
+  melange: number 0..1 = .45 "Difference between the fibers",
+  cloudy: number 0..1 = .3 "Thicker and thinner areas",
+  roughness: number 0..1 = .93 "Overall roughness",
+  felt_color: color = srgb(128,126,122) "Felt",
+  dark_color: color = srgb(66,65,66) "Dark fibers",
+  light_color: color = srgb(204,200,192) "Light fibers"
+)
+surface(width=.05,height=.05,depth=.0007)
+w = @Felt(seed=$seed,count=$count,length=$length,width=$width,loose=$loose,tall=.012)
+cloud = fractal($seed+5,5,octaves=5,roughness=.55)-.5
+out height = clamp(w.height+cloud*$cloudy*.35,0,1)
+out normal = normal_mix(normal(0,1),normal(height,$surface.scale,filter=sobel),.7)
+out ao = occlusion(height,.012,$surface.scale)
+shade = .5+(w.tone-.5)*$melange*1.7+cloud*$cloudy*.25+(w.height-.55)*.35
+out base_color = gradient_stops(shade,0,dark_color,.5,felt_color,1,light_color)
+out roughness = $roughness+(w.kind-.5)*.06 | clamp(.05,1)
+out metallic = 0

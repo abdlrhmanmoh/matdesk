@@ -2,13 +2,14 @@
 use crate::asset::Asset;
 use crate::catalog::{ArgInfo, ArgKind, Args, NodeInfo, Op, Parsed};
 use crate::constraints::{
-    AT_MOST_ONE, BLUR_SIGMA, BYTE, CELL_PERIODS, CUBE_TILT, DEGREES, DROP_SIZE, EDGE_WIDTH,
-    EXTEND_LENGTH, FBM_OCTAVES, FLOW_STEPS, GRID_COUNT, HALF_TURN, LINE_RADIUS, LINE_SAMPLES,
-    NONNEGATIVE, PACKED_GAP, POSITIVE, RELIEF_RADIUS, REPEATS, RESAMPLE_CODES, RING_COUNT,
-    ROD_SHOOTS, ROD_WIDTH, RUN_LENGTH, SCATTER_COUNT, SETTLE, SHAPE_HOLLOW, SHAPE_INNER,
-    SHAPE_SIDES, SHAPE_SIZE, SIGNED_DEGREES, SLOPE_RADIUS, SLOPE_SAMPLES, SLOPE_WARP_AMOUNT,
-    SOLID_FACES, SOLID_SHIFT, STAMP_RESAMPLE_CODES, STAMP_SHIFT, STAMP_SIZE, STREAK_LENGTH,
-    TEXT_LEADING, TEXT_SPACING, TWIST, UNIT_INTERVAL, VARIANT_COUNT, WAVE_CYCLES,
+    AT_MOST_ONE, BLUR_SIGMA, BYTE, CELL_PERIODS, CLUMP_SIZE, CUBE_TILT, DEGREES, DROP_SIZE,
+    EDGE_WIDTH, EXTEND_LENGTH, FBM_OCTAVES, FIBER_COUNT, FIBER_LENGTH, FIBER_TWIST, FIBER_WIDTH,
+    FLOW_STEPS, GRID_COUNT, HALF_TURN, LINE_RADIUS, LINE_SAMPLES, NONNEGATIVE, PACKED_GAP,
+    PILE_SAMPLES, POSITIVE, RELIEF_RADIUS, REPEATS, RESAMPLE_CODES, RING_COUNT, ROD_SHOOTS,
+    ROD_WIDTH, RUN_LENGTH, SCATTER_COUNT, SETTLE, SHAPE_HOLLOW, SHAPE_INNER, SHAPE_SIDES,
+    SHAPE_SIZE, SIGNED_DEGREES, SLOPE_RADIUS, SLOPE_SAMPLES, SLOPE_WARP_AMOUNT, SOLID_FACES,
+    SOLID_SHIFT, STAMP_RESAMPLE_CODES, STAMP_SHIFT, STAMP_SIZE, STREAK_LENGTH, TEXT_LEADING,
+    TEXT_SPACING, TWIST, UNIT_INTERVAL, VARIANT_COUNT, WAVE_CYCLES,
 };
 use crate::vector::{
     layout::{self, Align},
@@ -574,19 +575,32 @@ builtins! {
         => |a| Node::Solid { seed: 0, outline: Some(a.field(0)?), relief: None, shape: SolidShape::Cut { thick: a.number(1)?, bevel: a.number(2)?, hole: a.number(3)? } };
     solid_join(a:"solid",b:"solid",x:"number"="0"@(SOLID_SHIFT),y:"number"="0"@(SOLID_SHIFT),z:"number"="0"@(SOLID_SHIFT),size:"number"="1"@(POSITIVE),degrees:"number"="0"@(SIGNED_DEGREES)) -> "solid", "solid", "Two solids as one piece. b is scaled by size, tipped by degrees around the line from left to right and moved, z is up; a shank under a head makes a bolt", "solid_stone(),solid_rod(),z=.3"
         => |a| Node::SolidJoin { a: a.field(0)?, b: a.field(1)?, place: [a.number(2)?, a.number(3)?, a.number(4)?, a.number(5)?, a.number(6)?] };
-    pile(layout:"layout",onto:"gray|pile";solid:"solid" / seed:"integer"="1",scale:"number"="0.1"@(NONNEGATIVE),tilt:"number"="15"@(HALF_TURN),sink:"number"="0.1"@(UNIT_INTERVAL),lean:"number"="0.6"@(UNIT_INTERVAL),settle:"number"="0.3"@(SETTLE),flip:"number"="0"@(UNIT_INTERVAL),steady:"number"="0.6"@(UNIT_INTERVAL)) -> "pile", "solid", "Let one solid per stamp fall in the order of the layout, each turned in space until it rests on what lies below, and look at them from above. onto is a gray ground, scale tile widths high where it is 1, or an earlier pile. Several solids are drawn from at random. tilt is how many degrees pieces lean at random, 180 for any side up, lean how far they follow the slope below, sink the share of their base that goes into it, settle how far they slide into a hollow, in their own size, so that small ones roll off large ones with 4, flip the share that lies upside down, steady how surely a leaning piece finds a side to lie on instead of standing on an edge. pile_map, pile_pieces and pile_paint read it", "packed_layout(7,60,.1,.3),0,solid_stone()"
+    pile(layout:"layout",onto:"gray|pile";solid:"solid" / seed:"integer"="1",scale:"number"="0.1"@(NONNEGATIVE),tilt:"number"="15"@(HALF_TURN),sink:"number"="0.1"@(UNIT_INTERVAL),lean:"number"="0.6"@(UNIT_INTERVAL),settle:"number"="0.3"@(SETTLE),flip:"number"="0"@(UNIT_INTERVAL),steady:"number"="0.6"@(UNIT_INTERVAL),samples:"integer"="1"@(PILE_SAMPLES)) -> "pile", "solid", "Let one solid per stamp fall in the order of the layout, each turned in space until it rests on what lies below, and look at them from above. onto is a gray ground, scale tile widths high where it is 1, or an earlier pile. Several solids are drawn from at random. tilt is how many degrees pieces lean at random, 180 for any side up, lean how far they follow the slope below, sink the share of their base that goes into it, settle how far they slide into a hollow, in their own size, so that small ones roll off large ones with 4, flip the share that lies upside down, steady how surely a leaning piece finds a side to lie on instead of standing on an edge, samples=2 smooths the rims of small pieces and takes four times the memory. pile_map, pile_pieces and pile_paint read it", "packed_layout(7,60,.1,.3),0,solid_stone()"
         => |a| Node::Pile {
             layout: a.field(0)?, onto: a.field(1)?,
             solids: a.repeat.iter().map(|s| s.field(0)).collect::<Parsed<_>>()?,
             plan: PilePlan {
                 seed: a.option(0)?, scale: a.option_number(1)?, tilt: a.option_number(2)?, sink: a.option_number(3)?,
-                lean: a.option_number(4)?, settle: a.option_number(5)?, flip: a.option_number(6)?, steady: a.option_number(7)?,
+                lean: a.option_number(4)?, settle: a.option_number(5)?, flip: a.option_number(6)?, steady: a.option_number(7)?, samples: a.option(8)? as u32,
             },
         };
-    pile_map(pile:"pile",show:[height|mask|x|y|z|layer|solid|above]="height",full:"number"="0.1"@(POSITIVE),fill:"number"="0"@(UNIT_INTERVAL)) -> "gray", "solid", "Read a pile: its height, 1 at full tile widths, the mask of its pieces, or x, y and z on each piece before it was turned, .5 in its middle, for grain and bands that go through a stone. layer counts from 1 which pile a piece fell with, solid which of the solids it is; both are 0 on the ground. above is the height over the level that a share fill of the tile lies below, for dust or soil between the pieces; 1 is full above that level, or the highest place if that is higher. On rods and turned solids x runs along, y around and z out from the middle", "pile(packed_layout(7,60,.1,.3),0,solid_stone())"
+    fibers(onto:"gray|pile",count:"integer"@(FIBER_COUNT),length:"number"@(FIBER_LENGTH),width:"number"@(FIBER_WIDTH),seed:"integer"="1",density:"gray"="1",flow:"gray"="0",long:"gray"="1" / scale:"number"="0.1"@(NONNEGATIVE),degrees:"number"="90"@(SIGNED_DEGREES),spread:"number"="0.15"@(UNIT_INTERVAL),stand:"number"="0.3"@(UNIT_INTERVAL),droop:"number"="0.5"@(UNIT_INTERVAL),curl:"number"="0.3"@(UNIT_INTERVAL),kink:"number"="0.1"@(UNIT_INTERVAL),clump:"number"="0.3"@(UNIT_INTERVAL),bundle:"number"="0"@(UNIT_INTERVAL),clumps:"number"="0.05"@(CLUMP_SIZE),even:"number"="0"@(UNIT_INTERVAL),twist:"number"="0"@(FIBER_TWIST),vary:"number"="0.4"@(UNIT_INTERVAL),taper:"number"="0.6"@(UNIT_INTERVAL),depth:"number"="0"@(UNIT_INTERVAL),stiff:"number"="0"@(UNIT_INTERVAL),samples:"integer"="2"@(PILE_SAMPLES)) -> "pile", "solid", "Many thin strands on a gray ground, scale tile widths high, or on an earlier pile: hair, wool, straw, grass, loose threads. length and width are shares of the tile. degrees is where they point, clockwise from right, spread how far each turns from it, 1 for every way; flow turns them by whole circles, density thins them, long shortens them. stand=0 lies flat, 1 stands up, droop bends the tips back down, depth stacks lying strands in a layer, stiff=1 lets them lie straight over hollows like stalks. curl bows each strand, kink makes it crooked. Tips gather in clumps by clump, roots by bundle; clumps is their distance, even=1 sets them in rows, twist winds them like yarn. pile_map reads it: mask is the opacity, x runs from root to tip, y across, z is a random value per clump, tone and kind per strand", "0,3000,.15,.003"
+        => |a| Node::Fibers {
+            onto: a.field(0)?, density: a.optional_field(5), flow: a.optional_field(6), long: a.optional_field(7),
+            samples: a.option(16)? as u32,
+            plan: crate::Fibers {
+                count: a.u32(1)?, length: a.number(2)?, width: a.number(3)?, seed: a.integer(4)?,
+                scale: a.option_number(0)?, degrees: a.option_number(1)?, spread: a.option_number(2)?,
+                stand: a.option_number(3)?, droop: a.option_number(4)?, curl: a.option_number(5)?,
+                kink: a.option_number(6)?, clump: a.option_number(7)?, bundle: a.option_number(8)?,
+                clumps: a.option_number(9)?, even: a.option_number(10)?, twist: a.option_number(11)?,
+                vary: a.option_number(12)?, taper: a.option_number(13)?, depth: a.option_number(14)?, stiff: a.option_number(15)?,
+            },
+        };
+    pile_map(pile:"pile",show:[height|mask|x|y|z|layer|solid|above|tone|kind]="height",full:"number"="0.1"@(POSITIVE),fill:"number"="0"@(UNIT_INTERVAL)) -> "gray", "solid", "Read a pile: its height, 1 at full tile widths, the mask of its pieces, or x, y and z on each piece before it was turned, .5 in its middle, for grain and bands that go through a stone. layer counts from 1 which pile a piece fell with, solid which of the solids it is; both are 0 on the ground. tone and kind are two random values per piece, clean also on strands thinner than a texel. above is the height over the level that a share fill of the tile lies below, for dust or soil between the pieces; 1 is full above that level, or the highest place if that is higher. On rods and turned solids x runs along, y around and z out from the middle", "pile(packed_layout(7,60,.1,.3),0,solid_stone())"
         => |a| Node::PileMap {
             pile: a.field(0)?, full: a.number(2)?, fill: a.number(3)?,
-            show: [PileShow::Height, PileShow::Mask, PileShow::X, PileShow::Y, PileShow::Z, PileShow::Layer, PileShow::Solid, PileShow::Above][a.integer(1)? as usize],
+            show: [PileShow::Height, PileShow::Mask, PileShow::X, PileShow::Y, PileShow::Z, PileShow::Layer, PileShow::Solid, PileShow::Above, PileShow::Tone, PileShow::Kind][a.integer(1)? as usize],
         };
     pile_pieces(pile:"pile") -> "region", "solid", "Every visible piece of a pile as a region, for region_random, region_color and the like", "pile(packed_layout(7,60,.1,.3),0,solid_stone())"
         => |a| Node::PilePieces(a.field(0)?);

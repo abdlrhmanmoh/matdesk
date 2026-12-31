@@ -1,0 +1,28 @@
+# Hair that lies in one direction and gathers in locks: fur, mane or, with wide and short strands, grass. mask is the opacity of the hair, along runs from root to tip, tone and kind are random values per hair, lock per lock.
+matdesk 1
+graph Fur(
+  ground: gray = 0 "Height below the hair, 1 is one tenth of the tile",
+  flow: gray = 0 "Turns the hair, 1 for a full circle",
+  density: gray = 1 "Thins the hair where it is dark",
+  long: gray = 1 "Shortens the hair where it is dark",
+  seed: int = 3 "Placement",
+  count: int 100..400000 = 70000 "Hairs per tile",
+  length: number .005...5 = .13 "Longest hair, as a share of the tile",
+  width: number .0002...03 = .002 "Width of a hair, as a share of the tile",
+  degrees: number -360..360 = 80 "Where the hair points, clockwise from right",
+  loose: number 0..1 = .14 "How far hairs leave that direction",
+  stand: number 0..1 = .35 "0 for hair that lies flat, 1 for upright",
+  lock: number 0..1 = .55 "How firmly tips gather in locks",
+  locks: number .005...5 = .04 "Distance between locks, as a share of the tile",
+  curl: number 0..1 = .25 "Bend of each hair",
+  kink: number 0..1 = .08 "Crooked hair",
+  taper: number 0..1 = .75 "Thin tips",
+  tall: number .002...5 = .045 "Height that comes out as 1, as a share of the tile; more if hair is higher"
+)
+hair = fibers(ground,$count,$length,$width,$seed,density,flow,long,degrees=$degrees,spread=$loose,stand=$stand,clump=$lock,clumps=$locks,curl=$curl,kink=$kink,taper=$taper,depth=$tall*.12)
+out height = pile_map(hair,above,full=$tall) | clamp(0,1)
+out mask = pile_map(hair,mask)
+out along = pile_map(hair,x)
+out tone = pile_map(hair,tone)
+out kind = pile_map(hair,kind)
+out lock = pile_map(hair,z)

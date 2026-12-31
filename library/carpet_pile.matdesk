@@ -1,0 +1,23 @@
+# Tufts of cut yarn that stand side by side, as in a carpet. mask is the opacity of the yarn, along runs from root to tip, tone is a random value per thread, tuft per tuft.
+matdesk 1
+graph CarpetPile(
+  long: gray = 1 "Worn or pressed places are shorter where it is dark",
+  seed: int = 5 "Placement",
+  tufts: int 4..160 = 26 "Tufts across the tile",
+  threads: int 1000..400000 = 90000 "Threads per tile",
+  length: number .005...3 = .055 "Length of the pile, as a share of the tile",
+  width: number .0003...02 = .0036 "Width of a thread, as a share of the tile",
+  open: number 0..1 = .48 "0 for an even velvet, 1 for tufts that stand apart",
+  even: number 0..1 = .75 "0 for tufts anywhere, 1 for straight rows",
+  twist: number -4..4 = .5 "Turns of the yarn",
+  crimp: number 0..1 = .3 "Crooked threads",
+  lean: number 0..1 = .12 "How far the pile leans to one side",
+  degrees: number -360..360 = 70 "Side that it leans to",
+  tall: number .002...5 = .06 "Height that comes out as 1, as a share of the tile; more if a thread is higher"
+)
+yarn = fibers(0,$threads,$length,$width,$seed,1,0,long,degrees=$degrees,spread=1-$lean*.6,stand=.86-$lean*.5,droop=.2,clump=$open,bundle=$open*.7,clumps=1/$tufts,even=$even,twist=$twist,curl=.25,kink=$crimp,taper=.15,vary=.16)
+out height = pile_map(yarn,above,full=$tall) | clamp(0,1)
+out mask = pile_map(yarn,mask)
+out along = pile_map(yarn,x)
+out tone = pile_map(yarn,tone)
+out tuft = pile_map(yarn,z)
