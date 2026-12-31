@@ -126,7 +126,7 @@ mod tests {
 
     #[test]
     fn quick_remainders_match_the_general_ones() {
-        let mut x = 1e-12;
+        let mut x = 1e-12_f64;
         while x < 1e18 {
             for x in [x, -x, x.round(), -x.round(), 1. + x, 1. - x] {
                 assert_eq!(turn(x), x.rem_euclid(1.), "{x}");
