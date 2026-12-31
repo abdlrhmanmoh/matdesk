@@ -232,7 +232,9 @@ fn tangents(mesh: &Mesh, slopes: &[Option<Slope>], laid: &[u32]) -> Vec<[V; 3]> 
             let n = mesh.normals[c];
             let t = unit(flat(slope.along[0], n));
             let side = |other: usize| unit(flat(sub(points[other], points[k]), n));
-            let turn = dot(side((k + 1) % 3), side((k + 2) % 3)).clamp(-1., 1.).acos();
+            let turn = dot(side((k + 1) % 3), side((k + 2) % 3))
+                .clamp(-1., 1.)
+                .acos();
             let sum = sums.entry((shade[c], slope.straight)).or_default();
             for a in 0..3 {
                 sum[a] += f64::from(turn * t[a]);
@@ -340,6 +342,7 @@ fn frames(mesh: &Mesh, piece: &[u32], count: usize) -> Vec<Piece> {
 
 /// Eigenvalues of a symmetric matrix from large to small, and the direction of the first
 /// (Jacobi's method).
+#[allow(clippy::needless_range_loop)] // Rows and columns of one matrix.
 fn main_axes(mut m: [[f64; 3]; 3]) -> ([f64; 3], [f64; 3]) {
     let mut turn = [[1., 0., 0.], [0., 1., 0.], [0., 0., 1.]];
     for _ in 0..16 {

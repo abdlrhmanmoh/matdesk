@@ -396,7 +396,12 @@ impl<'a> Material<'a> {
             u,
             v,
         };
-        self.lit(&place, &taps, unit(add(n, mul(corner.normal, z))), corner.lit)
+        self.lit(
+            &place,
+            &taps,
+            unit(add(n, mul(corner.normal, z))),
+            corner.lit,
+        )
     }
     fn shade(&self, v: Vertex) -> [u8; 3] {
         let taps = Taps::new(self.dims, v.u, v.v);

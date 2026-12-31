@@ -1766,6 +1766,12 @@ impl Graph {
         {
             return;
         }
+        // An even tile stays even on a model.
+        if let Node::ModelRead { input: Some(k), .. } = stage.node.as_ref()
+            && matches!(fields[k.as_str()].as_ref(), Value::Gray(f) if f.pixels().uniform().is_some())
+        {
+            return;
+        }
         // Times a parameter at 0 is a control that is turned off, not a mistake.
         let off = |input: &String| {
             let stage = self.indices.get(input.as_str()).map(|&i| &self.nodes[i]);

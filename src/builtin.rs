@@ -5,8 +5,8 @@ use crate::constraints::{
     AT_MOST_ONE, BLUR_SIGMA, BYTE, CELL_PERIODS, CLUMP_SIZE, CUBE_TILT, DEGREES, DROP_SIZE,
     EDGE_WIDTH, EXTEND_LENGTH, FBM_OCTAVES, FIBER_COUNT, FIBER_LENGTH, FIBER_TWIST, FIBER_WIDTH,
     FLOW_STEPS, GRID_COUNT, HALF_TURN, LINE_RADIUS, LINE_SAMPLES, NONNEGATIVE, PACKED_GAP,
-    PILE_SAMPLES, POSITIVE, RELIEF_RADIUS, REPEATS, RESAMPLE_CODES, RING_COUNT, ROD_SHOOTS,
-    RAYS, ROD_WIDTH, RUN_LENGTH, SCATTER_COUNT, SETTLE, SHAPE_HOLLOW, SHAPE_INNER, SHAPE_SIDES,
+    PILE_SAMPLES, POSITIVE, RAYS, RELIEF_RADIUS, REPEATS, RESAMPLE_CODES, RING_COUNT, ROD_SHOOTS,
+    ROD_WIDTH, RUN_LENGTH, SCATTER_COUNT, SETTLE, SHAPE_HOLLOW, SHAPE_INNER, SHAPE_SIDES,
     SHAPE_SIZE, SIGNED_DEGREES, SLOPE_RADIUS, SLOPE_SAMPLES, SLOPE_WARP_AMOUNT, SOLID_FACES,
     SOLID_SHIFT, STAMP_RESAMPLE_CODES, STAMP_SHIFT, STAMP_SIZE, STREAK_LENGTH, TEXT_LEADING,
     TEXT_SPACING, TWIST, UNIT_INTERVAL, UV_MAPS, VARIANT_COUNT, WAVE_CYCLES,
@@ -16,9 +16,10 @@ use crate::vector::{
     svg::{self, Fit},
 };
 use crate::{
-    BevelProfile, BevelSide, Drawing, DrawingOutput, Extremum, FractalStyle, LayoutChange, Node,
-    Laying, Model, ModelAxes, ModelBend, ModelColor, ModelIds, ModelNumber, ModelRead, Noise, PictureFit, PictureOutput, PictureUse, PilePlan, PileShow, Placement, SolidShape,
-    Sets, StampBlend, StampFilter, StampOrder, StampTest, StampValue, VoronoiOutput,
+    BevelProfile, BevelSide, Drawing, DrawingOutput, Extremum, FractalStyle, Laying, LayoutChange,
+    Model, ModelAxes, ModelBend, ModelColor, ModelIds, ModelNumber, ModelRead, Node, Noise,
+    PictureFit, PictureOutput, PictureUse, PilePlan, PileShow, Placement, Sets, SolidShape,
+    StampBlend, StampFilter, StampOrder, StampTest, StampValue, VoronoiOutput,
 };
 use std::sync::Arc;
 
@@ -614,13 +615,13 @@ builtins! {
         => |a| Node::PilePieces(a.field(0)?);
     pile_paint(pile:"pile",back:"gray|color";picture:"gray|color") -> "gray|color", "solid", "Lay a picture on the pieces of a pile, bent and turned with them, such as the veins of a leaf; one for all solids or one for each in their order. back shows between the pieces", "pile(packed_layout(7,60,.1,.3),0,solid_sheet(shape(disc))),0,noise(3,9)"
         => |a| Node::PilePaint { pile: a.field(0)?, back: a.field(1)?, pictures: a.repeat.iter().map(|p| p.field(0)).collect::<Parsed<_>>()? };
-    model(file:"glb"="block" / uv:"integer"="1"@(UV_MAPS),sets:[auto|one|slots]="auto") -> "model", "model", "A model from another program, next to the graph: .glb, .gltf or .obj with UVs, in meters. The maps of a graph that opens one fill its UV layout instead of a tile. uv is the UV map to use. Slots that share a layout get one set of maps; slots that lie over each other, each with a texture of its own, get a set each from the same graph, and so do UV tiles from 1001 on. sets=one or slots decides it by hand. look on the file itself shows the model and names its slots, objects and UV problems", ""
+    model(file:"glb"="block" / uv:"integer"="1"@(UV_MAPS),sets:[auto|one|slots]="auto",parts:"text"="\"\"") -> "model", "model", "A model from another program, next to the graph: .glb, .gltf or .obj with UVs, in meters. The maps of a graph that opens one fill its UV layout instead of a tile. uv is the UV map to use. Slots that share a layout get one set of maps; slots that lie over each other, each with a texture of its own, get a set each from the same graph, and so do UV tiles from 1001 on. sets=one or slots decides it by hand. parts=\"Cup,Handle\" takes only the objects or slots with these names and leaves out the rest of the scene. look on the file itself shows the model and names its slots, objects and UV problems", ""
         => |a| {
             let Asset::Model(mesh) = a.file(0)? else {
                 return Err("expected a model".into());
             };
             let sets = [Sets::Auto, Sets::One, Sets::Slots][a.option(1)? as usize];
-            Node::Model(Arc::new(Model::new(mesh, a.option(0)? as u32, sets)?))
+            Node::Model(Arc::new(Model::new(&mesh.only(a.option_text(2)?)?, a.option(0)? as u32, sets)?))
         };
     model_part(model:"model",name:"text") -> "gray", "model", "Mask of one material slot or object by its name: 1 there, 0 on the rest. Add masks to join parts", "model(block),\"Trim\""
         => |a| read_model(a, ModelRead::Part(a.text(1)?.into()))?;
@@ -636,7 +637,7 @@ builtins! {
         => |a| read_model(a, ModelRead::Bend { width: a.number(1)?, show: [ModelBend::Edges, ModelBend::Hollows, ModelBend::Both][a.integer(2)? as usize] })?;
     model_normal(height:"gray",model:"model",depth:"number"="0.01"@(NONNEGATIVE)) -> "normal", "model", "Normal map of a height made for a model, depth meters from 0 to 1. Slopes follow the surface over the seams of round parts, and the tangents are those of Blender, Unreal, Unity and glTF (MikkTSpace). normal() knows nothing of a model and belongs to tiles", "noise(7,9),model(block),.01"
         => |a| Node::ModelRead { input: Some(a.field(0)?), model: a.field(1)?, read: ModelRead::Relief { depth: a.number(2)? } };
-    on_model(tile:"gray|color|normal",model:"model",width:"number"="1"@(POSITIVE),height:"number"="width"@(POSITIVE) / by:[box|uv]="box",axes:[object|piece|world]="object",degrees:"number"="0"@(SIGNED_DEGREES),blend:"number"="0.2"@(UNIT_INTERVAL),vary:[none|slot|object|piece|island|paint]="none",seed:"integer"="1") -> "gray|color|normal", "model", "Lay a tile on a model at its real size, width and height in meters. box projects it from six sides, so UV seams do not show; blend is how far the sides run into each other on slopes. by=uv follows the UV layout at one scale for every piece of it, for grain that was laid out by hand, and shows the seams. axes turns the box with each object, with the longest side of each loose piece upright, as grain runs in boards, or not at all; degrees turns the tile clockwise. vary gives every part its own cut of the tile. A normal map comes out in the tangents of the model", "noise(7,4),model(block),.4"
+    on_model(tile:"gray|color|normal",model:"model",width:"number"="1"@(NONNEGATIVE),height:"number"="width"@(NONNEGATIVE) / by:[box|uv]="box",axes:[object|piece|world]="object",degrees:"number"="0"@(SIGNED_DEGREES),blend:"number"="0.2"@(UNIT_INTERVAL),vary:[none|slot|object|piece|island|paint]="none",seed:"integer"="1") -> "gray|color|normal", "model", "Lay a tile on a model at its real size, width and height in meters; 0 takes the size of the model. box projects it from six sides, so UV seams do not show; blend is how far the sides run into each other on slopes. by=uv follows the UV layout at one scale for every piece of it, for grain that was laid out by hand, and shows the seams. axes turns the box with each object, with the longest side of each loose piece upright, as grain runs in boards, or not at all; degrees turns the tile clockwise. vary gives every part its own cut of the tile. A normal map comes out in the tangents of the model", "noise(7,4),model(block),.4"
         => |a| {
             let vary = [None, Some(ModelIds::Slot), Some(ModelIds::Object), Some(ModelIds::Piece), Some(ModelIds::Island), Some(ModelIds::Paint)];
             Node::ModelRead {

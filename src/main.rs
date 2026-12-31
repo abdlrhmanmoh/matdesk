@@ -445,10 +445,7 @@ fn on_model(
         _ => return Err("expected YAW PITCH ZOOM".into()),
     };
     let session = load(file, opts, workspace, Some(path))?;
-    let size = texels(
-        dims[0].max(dims[1]),
-        shot.map_or(1., |s| f64::from(s.zoom)),
-    );
+    let size = texels(dims[0].max(dims[1]), shot.map_or(1., |s| f64::from(s.zoom)));
     let dressed = session.dress([size; 2])?.with_light(opts.light);
     let (pixels, dims) = match shot {
         Some(shot) => (dressed.render(dims, shot)?, dims),
@@ -463,7 +460,7 @@ fn on_model(
 }
 /// What a model file holds, in words and as a picture.
 fn describe(file: &str, output: &[String]) -> Result<()> {
-    let model = Arc::new(Model::open(Path::new(file))?);
+    let model = Arc::new(Model::open(Path::new(file), "")?);
     print!("{}", model.report());
     match output {
         [] => {}
@@ -471,7 +468,13 @@ fn describe(file: &str, output: &[String]) -> Result<()> {
             const SIDE: u32 = 640;
             let pixels = model.sheet(SIDE)?;
             let dims = [2 * SIDE; 2];
-            png(Path::new(path), dims, ColorType::Rgb, BitDepth::Eight, pixels)?;
+            png(
+                Path::new(path),
+                dims,
+                ColorType::Rgb,
+                BitDepth::Eight,
+                pixels,
+            )?;
             println!("Colors: {}", legend(&model));
         }
         _ => return Err("usage: matdesk MODEL.glb --model [OUTPUT.png]".into()),
@@ -481,7 +484,9 @@ fn describe(file: &str, output: &[String]) -> Result<()> {
 /// Which slot has which color in the pictures of a bare model.
 fn legend(model: &Model) -> String {
     let pairs = model.slots().iter().zip(model.colors());
-    let pairs: Vec<_> = pairs.map(|(slot, color)| format!("{slot} {color}")).collect();
+    let pairs: Vec<_> = pairs
+        .map(|(slot, color)| format!("{slot} {color}"))
+        .collect();
     pairs.join(", ")
 }
 /// The lit tile seen straight on, as large as asked and in its real proportions.

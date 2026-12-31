@@ -199,12 +199,14 @@ mod tests {
 
     #[test]
     fn reads_what_exporters_write() {
-        let json =
-            Json::parse(r#" {"a":[1,-2.5e1,true,null],"b":{"c":"\u0633\"\ud83d\ude00"}} "#).unwrap();
+        let json = Json::parse(r#" {"a":[1,-2.5e1,true,null],"b":{"c":"\u0633\"\ud83d\ude00"}} "#)
+            .unwrap();
         assert_eq!(json.get("a").at(1).number(), Some(-25.));
         assert_eq!(json.get("b").get("c").text(), Some("س\"😀"));
         assert_eq!(json.get("x").get("y").at(3), &Json::Null);
-        for bad in ["", "{", "[1,", "{\"a\"}", "[1]x", "\"", "\"\\u12", "nan", "[\"\\"] {
+        for bad in [
+            "", "{", "[1,", "{\"a\"}", "[1]x", "\"", "\"\\u12", "nan", "[\"\\",
+        ] {
             assert!(Json::parse(bad).is_err(), "{bad}");
         }
         assert!(Json::parse(&"[".repeat(9999)).is_err());

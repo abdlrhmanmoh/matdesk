@@ -33,7 +33,8 @@ pub(super) fn make() -> Mesh {
         count: 0,
     };
     // Normal, right, up, and the lower left corner in the layout.
-    let sides: [([f32; 3], [f32; 3], [f32; 3], [f32; 2]); 6] = [
+    type Side = ([f32; 3], [f32; 3], [f32; 3], [f32; 2]);
+    let sides: [Side; 6] = [
         ([0., 0., 1.], [1., 0., 0.], [0., 1., 0.], [0.03, 0.03]),
         ([0., 0., -1.], [-1., 0., 0.], [0., 1., 0.], [0.03, 0.25]),
         ([0., 1., 0.], [1., 0., 0.], [0., 0., -1.], [0.03, 0.47]),
@@ -66,7 +67,12 @@ pub(super) fn make() -> Mesh {
         }
     }
     for i in 0..STEPS {
-        text.face(&[wall[2 * i], wall[2 * i + 2], wall[2 * i + 3], wall[2 * i + 1]]);
+        text.face(&[
+            wall[2 * i],
+            wall[2 * i + 2],
+            wall[2 * i + 3],
+            wall[2 * i + 1],
+        ]);
     }
     let lid: Vec<usize> = (0..STEPS)
         .map(|i| {

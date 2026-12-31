@@ -1,0 +1,16 @@
+# Worn edges of a model: chips and rubbed stretches along its real edges, over UV seams. White = worn. Flat ground stays black.
+matdesk 1
+graph ModelWear(
+  m: model,
+  seed: int = 12 "Where the wear breaks up",
+  width: number 0.. = 0 "Width of the worn band in meters; 0 fits the size of the model",
+  amount: number 0..1 = .5 "Coverage, from a few chips to every edge",
+  breakup: number 0..1 = .6 "How patchy and chipped the band is",
+  size: number 0.. = 0 "Size of the pattern in meters; 0 fits the size of the model"
+)
+edge = model_edges(m,$width)
+# Whole stretches escape wear, and small chips bite into the rest.
+stretches = on_model(fractal($seed,5,octaves=5),m,$size)-.5
+chips = on_model(fractal($seed,43,octaves=6,roughness=.65),m,$size)-.5
+reach = edge*(1+(stretches*3+chips*3.4)*$breakup)
+out mask = reach-(1-$amount)*1.1 | smoothstep(0,.14)

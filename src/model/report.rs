@@ -1,5 +1,8 @@
 //! A model in words: what it is made of and what its UVs lack.
-use super::{Model, Set, Sets, stamp};
+use super::{
+    Model, Set, Sets, stamp,
+    vector::{cross, length, sub},
+};
 use std::{collections::BTreeMap, fmt::Write as _};
 
 fn percent(x: f64) -> String {
@@ -35,6 +38,23 @@ impl Model {
         let names = self.mesh.slots.iter().zip(found);
         names.filter(|(_, f)| *f).map(|(n, _)| n.as_str()).collect()
     }
+    /// The slots and sets of maps of a model that a graph reads, and what its UVs lack.
+    pub fn brief(&self) -> String {
+        let sets = self.sets();
+        let names: Vec<_> = sets.iter().map(|s| s.name.as_str()).collect();
+        let mut out = format!(
+            "Made for a model with the slots {}: {}.\n",
+            self.mesh.slots.join(", "),
+            match sets.len() {
+                1 => "one set of maps".into(),
+                n => format!("{n} sets of maps, {}", names.join(", ")),
+            }
+        );
+        for problem in self.problems() {
+            out += &format!("model: {problem}\n");
+        }
+        out
+    }
     /// Facts and problems, a line each.
     pub fn report(&self) -> String {
         let (mesh, unwrap, uses) = (&self.mesh, &self.unwrap, self.uses());
@@ -51,7 +71,6 @@ impl Model {
         let mut area = vec![0.; mesh.slots.len()];
         let mut whole = 0.;
         for (f, face) in mesh.faces.iter().enumerate() {
-            use super::vector::{cross, length, sub};
             let [a, b, c] = mesh.corners(f);
             let part = 0.5 * f64::from(length(cross(sub(b, a), sub(c, a))));
             area[face.slot as usize] += part;
@@ -120,7 +139,9 @@ impl Model {
             let why = match (uses.tiles.is_empty(), self.sets) {
                 (false, _) => "Its UVs lie on several tiles",
                 (_, Sets::Slots) => "sets=slots",
-                _ => "Its slots lie over each other in the layout, so each has a texture of its own",
+                _ => {
+                    "Its slots lie over each other in the layout, so each has a texture of its own"
+                }
             };
             line(format!(
                 "{why}: {} sets of maps, {}. One graph makes them all.",
@@ -162,24 +183,64 @@ impl Model {
         let (mesh, uses) = (&self.mesh, self.uses());
         let mut found = Vec::new();
         if uses.bare > 1e-5 {
-            let mut names: Vec<&str> = Vec::new();
+            // Objects without any UVs, and shares of slots whose UVs are one point or line.
+            let map = &mesh.uvs[self.map as usize];
+            let mut lacking: Vec<&str> = Vec::new();
+            let mut flat: BTreeMap<(u32, u32), [f64; 2]> = BTreeMap::new();
             for (f, face) in mesh.faces.iter().enumerate() {
-                let name = mesh.objects[face.object as usize].name.as_str();
-                if self.unwrap.slopes[f].is_none() && !names.contains(&name) {
-                    names.push(name);
+                let [a, b, c] = mesh.corners(f);
+                let area = f64::from(length(cross(sub(b, a), sub(c, a))));
+                if face.corners.iter().any(|c| map[*c as usize][0].is_nan()) {
+                    let name = mesh.objects[face.object as usize].name.as_str();
+                    if !lacking.contains(&name) {
+                        lacking.push(name);
+                    }
+                    continue;
                 }
+                let share = flat.entry((face.object, face.slot)).or_default();
+                share[0] += area;
+                share[1] += if self.unwrap.slopes[f].is_none() {
+                    area
+                } else {
+                    0.
+                };
             }
-            names.truncate(8);
-            found.push(format!(
-                "Without UVs: {} of the surface, in {}. No map can color it; unwrap it in the 3D program.",
-                percent(uses.bare),
-                names.join(", ")
-            ));
+            let short = |names: Vec<String>| match names.len() {
+                0..=12 => names.join(", "),
+                n => format!("{} and {} more", names[..12].join(", "), n - 12),
+            };
+            if !lacking.is_empty() {
+                let names = lacking.iter().map(|n| n.to_string()).collect();
+                found.push(format!(
+                    "No UVs at all: {}. No map can color them; unwrap them in the 3D program.",
+                    short(names)
+                ));
+            }
+            let flat: Vec<_> = (flat.iter().filter(|(_, [all, bad])| *bad > 0.005 * all))
+                .map(|((object, slot), [all, bad])| {
+                    format!(
+                        "{} of {} on {}",
+                        percent(bad / all),
+                        mesh.slots[*slot as usize],
+                        mesh.objects[*object as usize].name
+                    )
+                })
+                .collect();
+            if !flat.is_empty() {
+                found.push(format!(
+                    "UVs collapsed to a point or a line: {}. No map can color those places; unwrap them again in the 3D program, after its modifiers are applied.",
+                    short(flat)
+                ));
+            }
         }
         let twice: Vec<_> = (uses.slots.iter().zip(&mesh.slots))
             .filter(|([all, twice], _)| *twice as f64 > 0.01 * *all as f64 && *twice > 8)
             .map(|([all, twice], name)| {
-                format!("{name} {}", percent(*twice as f64 / *all as f64))
+                let over = 1. + *twice as f64 / *all as f64;
+                match over < 1.95 {
+                    true => format!("{name} at {}", percent(over - 1.)),
+                    false => format!("{name} {over:.0} layers deep"),
+                }
             })
             .collect();
         if !twice.is_empty() {

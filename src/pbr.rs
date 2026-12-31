@@ -529,8 +529,12 @@ impl Node {
             Self::Fibers { .. } => Err(Error::InvalidParameter(
                 "fibers takes a gray ground or an earlier pile, and gray maps",
             )),
-            Self::ColorMask { input, pick, .. } if k(input) == Color && k(pick) == Color => Ok(Gray),
-            Self::ColorMask { .. } => Err(Error::InvalidParameter("color_mask compares two colors")),
+            Self::ColorMask { input, pick, .. } if k(input) == Color && k(pick) == Color => {
+                Ok(Gray)
+            }
+            Self::ColorMask { .. } => {
+                Err(Error::InvalidParameter("color_mask compares two colors"))
+            }
             Self::Model(_) => Ok(Model),
             Self::ModelRead { model, input, read } => match k(model) {
                 Model => read.kind(input.as_deref().map(&k)),

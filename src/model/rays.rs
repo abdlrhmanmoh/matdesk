@@ -82,7 +82,9 @@ impl Tree {
                 count: count as u32,
             };
             let spans = sub(centers.high, centers.low);
-            let axis = (0..3).max_by(|a, b| spans[*a].total_cmp(&spans[*b])).unwrap();
+            let axis = (0..3)
+                .max_by(|a, b| spans[*a].total_cmp(&spans[*b]))
+                .unwrap();
             if count <= LEAF {
                 branches.push(leaf);
                 continue;

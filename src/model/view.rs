@@ -64,10 +64,11 @@ impl Session {
             targets = (0..graph.nodes.len()).collect();
         }
         let plan = graph.closure(&targets, |_| false);
-        plan.iter().find_map(|i| match graph.nodes[*i].node.as_ref() {
-            Node::Model(model) => Some(Arc::clone(model)),
-            _ => None,
-        })
+        plan.iter()
+            .find_map(|i| match graph.nodes[*i].node.as_ref() {
+                Node::Model(model) => Some(Arc::clone(model)),
+                _ => None,
+            })
     }
     /// Evaluate the maps for every set and keep them with the model.
     pub fn dress(&mut self, size: [u32; 2]) -> Result<Dressed, Error> {
@@ -81,7 +82,11 @@ impl Session {
             Ok(Run::of(fields))
         })?;
         let set = (0..model.mesh.faces.len())
-            .map(|f| sets.iter().position(|s| model.shows(s, f)).map(|i| i as u32))
+            .map(|f| {
+                sets.iter()
+                    .position(|s| model.shows(s, f))
+                    .map(|i| i as u32)
+            })
             .collect();
         Ok(Dressed {
             model,
@@ -213,8 +218,8 @@ fn clay(slot: usize) -> Run<'static> {
 fn quarters(views: &[Vec<u8>], side: u32) -> Vec<u8> {
     let stride = 3 * side as usize;
     let mut out = Vec::with_capacity(4 * stride * side as usize);
-    for pair in views.chunks_exact(2) {
-        for (left, right) in pair[0].chunks_exact(stride).zip(pair[1].chunks_exact(stride)) {
+    for [left, right] in views.as_chunks::<2>().0 {
+        for (left, right) in left.chunks_exact(stride).zip(right.chunks_exact(stride)) {
             out.extend(left);
             out.extend(right);
         }
@@ -277,7 +282,8 @@ fn draw<'a>(
             let [a, b, c] = face.corners.map(|c| screen[c as usize]);
             let low = |k: usize| a[k].min(b[k]).min(c[k]);
             let high = |k: usize| a[k].max(b[k]).max(c[k]);
-            let ys = (low(1).max(top as f32) as usize)..=(high(1).min((top + rows) as f32) as usize);
+            let ys =
+                (low(1).max(top as f32) as usize)..=(high(1).min((top + rows) as f32) as usize);
             if high(1) < top as f32 || low(1) > (top + rows) as f32 || high(0) < 0. {
                 continue;
             }
@@ -325,23 +331,35 @@ fn draw<'a>(
         let area = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
         let weights = [edge(b, c) / area, edge(c, a) / area, edge(a, b) / area];
         let at = model.at(f, weights);
-        let uv = model.uv(f);
-        let uv = [0, 1].map(|a| (0..3).map(|k| uv[k][a] * weights[k]).sum::<f32>());
         let slope = &model.unwrap.slopes[f];
+        // A bare model has one color; a place without UVs takes any direction.
+        let (uv, tangent) = match slope {
+            Some(_) => {
+                let uv = model.uv(f);
+                let uv = [0, 1].map(|a| (0..3).map(|k| uv[k][a] * weights[k]).sum::<f32>());
+                (uv, at.tangent)
+            }
+            None => ([0.5; 2], beside(at.normal)[0]),
+        };
+        let mixed = if slope.is_some() { at.mixed } else { at.normal };
         // The back of a surface is lit as if it were a thin sheet.
         let turned = if dot(at.normal, eye) < -0.2 { -1. } else { 1. };
         let straight = slope.is_none_or(|s| s.straight);
         let side = if straight { 1. } else { -1. };
         // How much of the window the model leaves in sight.
         let flat = slope.map_or(at.normal, |s| s.normal);
-        let flat = if dot(flat, at.normal) < 0. { mul(flat, -1.) } else { flat };
+        let flat = if dot(flat, at.normal) < 0. {
+            mul(flat, -1.)
+        } else {
+            flat
+        };
         let key = add(
             add(mul(axes[0], KEY[0]), mul(axes[1], KEY[1])),
             mul(axes[2], KEY[2]),
         );
         let from = add(at.point, mul(flat, 4e-4 * size * turned));
         let [p, q] = beside(key);
-        const RAYS: u64 = 3;
+        const RAYS: u64 = 8;
         let open = (0..RAYS).filter(|k| {
             // The window has a width, so shadows have a soft edge.
             let [x, y] = [0, 1].map(|s| random(31 + s, i as u64 * RAYS + k) - 0.5);
@@ -355,9 +373,9 @@ fn draw<'a>(
         ];
         let _ = z;
         material.light(Corner {
-            normal: seen(mul(at.mixed, turned)),
-            tangent: seen(at.tangent),
-            across: seen(mul(cross(at.mixed, at.tangent), side)),
+            normal: seen(mul(mixed, turned)),
+            tangent: seen(tangent),
+            across: seen(mul(cross(mixed, tangent), side)),
             at: [x, y],
             uv,
             lit,
@@ -372,7 +390,10 @@ fn draw<'a>(
             for s in 0..FINE * FINE {
                 let i = (y * FINE + s / FINE) * fw + x * FINE + s % FINE;
                 // Mixed as seen, so that a bright spot does not swallow its neighbors.
-                sum = add(sum, shade(i).map(|c| crate::linear_to_srgb(c.clamp(0., 1.))));
+                sum = add(
+                    sum,
+                    shade(i).map(|c| crate::linear_to_srgb(c.clamp(0., 1.))),
+                );
             }
             *texel = sum.map(|c| (255. * c / (FINE * FINE) as f32).round() as u8);
         }
@@ -420,9 +441,8 @@ pub(crate) fn seams(model: &Model, run: &Run, maps: &[&str]) -> Vec<Warning> {
                 let way = [0, 1].map(|a| (uv[(e + 2) % 3][a] - edge[a]) * size[a]);
                 let long = way[0].hypot(way[1]);
                 (long > 3. * NEAR).then(|| {
-                    [NEAR, 3. * NEAR].map(|d| {
-                        [0, 1].map(|a| f64::from(edge[a] + way[a] / long * d / size[a]))
-                    })
+                    [NEAR, 3. * NEAR]
+                        .map(|d| [0, 1].map(|a| f64::from(edge[a] + way[a] / long * d / size[a])))
                 })
             };
             if let (Some([a, b]), Some([c, d])) = (inward(f, e), inward(g, back as usize)) {
@@ -440,7 +460,9 @@ pub(crate) fn seams(model: &Model, run: &Run, maps: &[&str]) -> Vec<Warning> {
                 return [f.sample(u, v).unwrap_or(0.), 0., 0.];
             }
             let color = run.color(map).and_then(|f| f.sample(u, v).ok());
-            color.unwrap_or_default().map(|x| crate::linear_to_srgb(x.clamp(0., 1.)))
+            color
+                .unwrap_or_default()
+                .map(|x| crate::linear_to_srgb(x.clamp(0., 1.)))
         };
         let gap = |a: V, b: V| sub(a, b).iter().fold(0_f32, |m, x| m.max(x.abs()));
         let (mut over, mut beside) = (0., 0.);

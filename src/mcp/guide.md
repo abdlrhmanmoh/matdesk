@@ -1,6 +1,6 @@
 # Matdesk graphs
 
-A graph is a text file that turns into seamless PBR maps. One `name = expression` per line, in any order; `#` starts a comment. Every value is a field over one tile that wraps at its edges.
+A graph is a text file that turns into seamless PBR maps. One `name = expression` per line, in any order; `#` starts a comment. Every value is a field over one tile that wraps at its edges, or over the UV layout of a model.
 
 This page holds facts: what the language does, where its limits are and what breaks a result. How you get to a material is up to you, and every approach named here is only one that has worked.
 
@@ -62,6 +62,7 @@ out metallic = 0
 - **Bit depth.** Every call takes `bits=8`, `16` or `32`, and `x | bits(16)` does it for an expression. Steps already work in 32-bit float, so a lower depth only loses precision for what follows, and 8 and 16 cut values to 0..1. Set `bits=16` on the step behind a map or mask to save that file with 16 bits: worth it for the roughness and normal of glossy surfaces and for maps that will be graded later. Choices in export_maps win over the graph.
 - **Sampling.** Steps that move, bend or stamp a picture take `resample=`. The default bilinear suits heights, noise and color. Use `nearest` for IDs, regions and hard masks, above all before `edge_detect` or `flood_fill`: it keeps edges sharp and invents no values in between. Use `area` for stamps drawn small.
 - **Engines.** Programs differ in packed channels, file names and the direction of the normal map. The `target` of export_maps sets them: blender, gltf, godot, unreal, unity or specgloss. For any other program use `normals`, `glossiness` and `pack`.
+- **A model with UVs.** Put a `.glb`, `.gltf` or `.obj` file into the folder. look on it shows the model, its UV layout, its size, the names of its slots and objects, and what is wrong with the UVs. A graph that opens it with `m = model("crate.glb")` makes maps for that layout; the section on models below has a full example.
 - **Limits.** Values are clamped to 0..1 when written. Keep height inside that range or flat patches appear.
 - **Fine detail** separates a real surface from a drawn one. Color and roughness vary there at 2 to 8 pixels, as `fractal(5,220,octaves=3,roughness=.8)-.5` does with a small weight, and the height is broadly uneven. Colors within one real material differ less than one expects.
 
@@ -119,6 +120,43 @@ out worn = @EdgeWear(height=height,depth=.06)
 ```
 
 Fields go in by name, as `height=height` does. EdgeWear and CavityDirt read real relief: `depth=$surface.scale` suits rough surfaces, and about .06 shallow ones such as floors, where the true depth leaves the mask empty.
+
+## A model from another program
+
+A graph that reads `model(...)` fills the UV layout of the model instead of a tile, with padding around every piece of it.
+
+```text
+matdesk 1
+graph CrateWear(wear: number 0..1 = .5 "Bare wood on the edges")
+import "barn_wood.matdesk"
+import "rusting_paint.matdesk"
+m = model("crate.glb")
+# One mask per material slot, by the names that look gives.
+steel = model_part(m,"Steel")
+w = @BarnWood()
+r = @RustingPaint()
+# Tiles go on at their real size in meters. axes=piece turns the grain along each board.
+wood = on_model(w.base_color,m,1,axes=piece,vary=piece)
+paint = on_model(r.base_color,m,$r.surface.width,$r.surface.height)
+bare = @ModelWear(m=m,amount=$wear) * (1-steel)
+dirt = @ModelGrime(m=m)
+relief = blend(on_model(w.height,m,1,axes=piece,vary=piece),on_model(r.height,m,$r.surface.width,$r.surface.height),steel)
+out height = relief
+out normal = model_normal(relief,m,.004)
+out ao = model_ao(m)
+clean = blend(blend(wood,srgb(158,130,96),bare),paint,steel)
+out base_color = blend(clean,srgb(62,52,40),dirt*.7)
+out roughness = blend(.8,on_model(r.roughness,m,$r.surface.width,$r.surface.height),steel)
+out metallic = 0
+```
+
+- **Material slots.** `model_part(m,"Steel")` is the mask of one slot or object, `model_ids(m,slot)` all of them as a region; `piece` tells loose parts of the mesh apart, such as single boards and bolts. IDs painted as vertex colors come from `model_color(m,paint)`, those in a picture made for the layout from `image("ids.png",1,fit=stretch)`; `color_mask(x,srgb(255,0,0))` turns one color of either into a mask.
+- **One set of maps or several.** Slots that share a layout get one set. Slots that lie over each other in it have a texture each, so the same graph makes a set for each, and export_maps saves each in a directory with its name. `sets=` in `model` decides it by hand.
+- **Masks that are ready.** `@ModelWear(m=m)` for chipped edges, `@ModelGrime(m=m)` for corners and splashes, `@ModelDust(m=m)` for dust, sand or snow from above. They fit the size of the model by themselves.
+- **Shape.** `model_ao` is shadow in corners, `model_edges` worn edges or, with `hollows`, places that gather dirt, `model_map(m,up)` where dust and rain land, `model_map(m,level)` splashes from the ground. All read the shape in space, so they go on over UV seams.
+- **Tiles on it.** Noise and patterns drawn straight into the layout break at every seam and change size from piece to piece. `on_model(tile,m,width,height)` lays them on from six sides instead, and any material can go through it. `by=uv` follows the layout where it was laid out by hand, as along a rope.
+- **Relief.** Steps that look at neighbors, such as `normal`, `occlusion`, `blur`, `distance` and `EdgeWear`, do not know the seams. Use them on a tile before it goes on, `model_normal(height,m,meters)` at the end, and `model_edges` for edges. The maps show relief by light only; the outline of the model stays.
+- **What is not read.** `.fbx`, `.blend`, `.usd` and `.stl` need an export to glTF 2.0 without compression. Skeletons and animation are ignored, the model is taken as it rests.
 
 ## Masks from a mask
 

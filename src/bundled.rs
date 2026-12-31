@@ -68,6 +68,18 @@ pub(crate) static GENERATORS: LazyLock<Vec<Generator>> = LazyLock::new(|| {
         ),
         (
             "generator/weathering",
+            include_str!("../library/model_wear.matdesk"),
+        ),
+        (
+            "generator/weathering",
+            include_str!("../library/model_grime.matdesk"),
+        ),
+        (
+            "generator/weathering",
+            include_str!("../library/model_dust.matdesk"),
+        ),
+        (
+            "generator/weathering",
             include_str!("../library/leaks.matdesk"),
         ),
         (
