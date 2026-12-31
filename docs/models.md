@@ -22,7 +22,7 @@ Agents do the same with `look` and `export_maps`.
 | `.glb` and `.gltf` (glTF 2.0) with their `.bin` files beside them, `.obj` | `.fbx`, `.blend`, `.usd`, `.stl`: export glTF 2.0 |
 | UV maps, normals, vertex colors, names of materials and objects, transforms, mirrored parts | Draco and meshopt compression, skeletons, animation, materials and textures of the file |
 
-glTF is an open format that Blender, Maya, 3ds Max, Houdini and the engines write, with units, names and tangents defined in its specification. FBX is closed and has none, and STL has no UVs at all. A model has at most 4 million triangles and a file 512 MB.
+glTF is an open format that Blender, Maya, 3ds Max, Houdini and the engines write, with units, names and tangents defined in its specification. FBX is closed and has none, and STL has no UVs at all. A model has at most 4 million triangles, a high poly 10 million, and a file 512 MB.
 
 ## Steps
 
@@ -32,6 +32,25 @@ glTF is an open format that Blender, Maya, 3ds Max, Houdini and the engines writ
 - **Tangents** are those of MikkTSpace, which Blender, glTF, Unreal and Unity use. On the flat faces of the crate the normals that Blender reads from the map lie within a tenth of a degree of the intended ones.
 - **Sets of maps.** Slots that lie over each other in the layout, by more than 2% of the smaller one, get a set each. So do UV tiles from 1001 on. `sets=one` and `sets=slots` decide it by hand.
 - **Problems** in the UVs are named with the object and slot they are in: none at all, collapsed to a point, lying over each other inside a slot, outside the square, too close together. Nothing unwraps a model here.
+
+## High poly
+
+```text
+m = model("junction_box_low.glb",high="junction_box_high.glb")
+out normal = normal_combine(model_detail(m),p.normal)
+out height = model_relief(m)
+out ao = model_ao(m)
+```
+
+`high=` opens a dense model of the same thing in the same place. The maps still belong to the low poly and its UVs. The [junction box](../examples/models/junction_box.matdesk) is a small pair to start from.
+
+- **Wear, dirt and shadow follow it.** `model_ao`, `model_edges`, `model_map` and `model_color` read the high poly, and so do `ModelPaint`, `ModelWear`, `ModelGrime` and `ModelDust`. A bolt that exists only there gets its own chips and its own dirt.
+- **`model_detail`** is its normal map, in MikkTSpace. `normal_combine` puts relief of your own on it.
+- **`model_relief`** is its height: .5 on the low poly, brighter above it. 0 and 1 are the largest distance found, or `range` in meters.
+- **Names.** With several objects, `Knob_low` looks at `Knob_high` only, so close parts do not print on each other. `_low`, `_lp`, `_high`, `_hp` and what follows them do not count, and `Knob_high_bolts` belongs to `Knob_low` too. `pairs=all` lets everything look at everything.
+- **Distance.** How far the high poly lies from the low one is measured by itself, for every object. `distance=` in meters decides it by hand. A ray never goes past the middle between two parts that face each other, nor out through the back.
+- **Bolts stay upright.** Rays turn towards the soft normal only close to hard edges, so details on a flat face do not lean. No cage has to be made.
+- **Misses.** Where a ray meets nothing the nearest place on the high poly is taken, so no hole is left. Every check says which object it happens on, how often and where in the layout, and `model_relief(m,missed)` is the mask. Parts that run into each other always have some.
 
 ## Wear
 
@@ -47,8 +66,12 @@ On four cores of a server at 2.1 GHz, `--pbr` with the files:
 | Drum, 5,000 triangles, three sets | 102 s | not measured |
 | `ModelPaint` on 1,000,000 triangles | 46 s | not measured |
 
+A high poly of 5 million triangles takes 10 s to open and 0.9 GB of memory. Its normal map takes about 3 s more at 1024² and 10 s at 2048².
+
 ## Limits
 
+- A strongly curved low poly with few sides shows its corners in the outline, whatever its maps hold.
+- Details of a high poly on both sides of a hard edge are squeezed or stretched a little within the band where the rays turn.
 - The maps show relief by light only. The outline of the model stays as it is.
 - Box projection blends where two sides meet on a slope, which softens a strong pattern there. `by=uv` follows the layout instead and shows its seams.
 - Blur, distance and the masks for tiles know nothing of UV seams. Use them on a tile before it goes on.

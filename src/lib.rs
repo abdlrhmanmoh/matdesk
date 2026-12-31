@@ -75,7 +75,7 @@ pub use jpeg::decode_jpeg;
 pub use measure::{Measure, Repetition};
 pub use model::{
     Dressed, Laying, Mesh, Model, ModelAxes, ModelBend, ModelColor, ModelIds, ModelNumber,
-    ModelRead, Set, Sets, Shot,
+    ModelRead, ModelRelief, Set, Sets, Shot,
 };
 pub use organic::{FractalStyle, VoronoiOutput};
 pub use parallel::{DEFAULT_MAX_THREADS, EngineConfig};

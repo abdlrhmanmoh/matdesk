@@ -13,7 +13,7 @@ use std::{
 };
 
 /// Well-spread points in a square (Roberts, 2018).
-fn spread(i: u32) -> [f32; 2] {
+pub(super) fn spread(i: u32) -> [f32; 2] {
     const STEP: [f64; 2] = [0.754_877_666_246_692_7, 0.569_840_290_998_053_3];
     STEP.map(|s| (0.5 + s * f64::from(i)).fract() as f32)
 }
@@ -49,10 +49,10 @@ impl Atlas {
             }
         };
         Field::parallel(w, h, |i| match what {
-            ModelNumber::Level | ModelNumber::Y => share(self.place(i).point, 1),
-            ModelNumber::X => share(self.place(i).point, 0),
-            ModelNumber::Z => share(self.place(i).point, 2),
-            ModelNumber::Up => self.place(i).normal[1].clamp(0., 1.),
+            ModelNumber::Level | ModelNumber::Y => share(self.close(i).point, 1),
+            ModelNumber::X => share(self.close(i).point, 0),
+            ModelNumber::Z => share(self.close(i).point, 2),
+            ModelNumber::Up => self.close(i).normal[1].clamp(0., 1.),
             ModelNumber::Cover => f32::from(u8::from(self.spots[i].covered())),
             ModelNumber::Wire => self.wire(i),
         })
@@ -80,12 +80,12 @@ impl Atlas {
         let [low, high] = mesh.bounds;
         RgbField::of(self.dims, |i| match what {
             ModelColor::Position => {
-                let p = self.place(i).point;
+                let p = self.close(i).point;
                 std::array::from_fn(|a| {
                     ((p[a] - low[a]) / (high[a] - low[a]).max(1e-20)).clamp(0., 1.)
                 })
             }
-            ModelColor::Normal => self.place(i).normal.map(|x| 0.5 + 0.5 * x),
+            ModelColor::Normal => self.close(i).normal.map(|x| 0.5 + 0.5 * x),
             ModelColor::Paint => {
                 let spot = self.spots[i];
                 let corners = mesh.faces[spot.face()].corners;
@@ -115,42 +115,72 @@ impl Atlas {
         // A larger map has more texels for the same shadow, so each needs fewer rays.
         let finer = (self.spots.len() as f32 / (1 << 20) as f32).max(1.);
         let rays = ((rays as f32 / finer).ceil() as u32).max(6.min(rays));
-        let tree = mesh.tree();
         let lift = 2e-5 * size + 1e-3 * reach.min(size) * 0.05;
-        let raw = parallel::pixels(
-            self.spots.len(),
-            |x: &f32| x.is_finite(),
-            |i| {
-                let at = self.place(i);
-                let up = self.upright(&at);
-                let from = add(at.point, mul(up, lift));
-                let [t, b] = beside(at.normal);
-                let turn = [random(11, i as u64), random(23, i as u64)];
-                let mut dark = 0.;
-                for k in 0..rays {
-                    let [x, y] = spread(k);
-                    let (x, y) = ((x + turn[0]).fract(), (y + turn[1]).fract());
-                    let (side, up_part) = (x.sqrt(), (1. - x).sqrt());
-                    let (s, c) = (TAU * y).m_sin_cos();
-                    let way = add(
-                        add(mul(t, side * c), mul(b, side * s)),
-                        mul(at.normal, up_part),
-                    );
-                    // A coarse mesh leans under its smooth shading; look above both.
-                    let below = dot(way, up);
-                    let way = match below < 0.02 {
-                        true => unit(add(way, mul(up, 0.04 - 2. * below))),
-                        false => way,
-                    };
-                    if let Some(t) = tree.hit(from, way, reach, false) {
-                        // Fades out, so that no line shows where the reach ends.
-                        let far = t / reach;
-                        dark += 1. - far * far;
-                    }
+        // Darkness from the rays `turns` above a place, on a surface with the normal `up`.
+        let dark = |i: usize,
+                    from: V,
+                    normal: V,
+                    up: V,
+                    turns: std::ops::Range<u32>,
+                    hit: &dyn Fn(V, V) -> Option<f32>| {
+            let from = add(from, mul(up, lift));
+            let [t, b] = beside(normal);
+            let turn = [random(11, i as u64), random(23, i as u64)];
+            let mut dark = 0.;
+            for k in turns {
+                let [x, y] = spread(k);
+                let (x, y) = ((x + turn[0]).fract(), (y + turn[1]).fract());
+                let (side, up_part) = (x.sqrt(), (1. - x).sqrt());
+                let (s, c) = (TAU * y).m_sin_cos();
+                let way = add(
+                    add(mul(t, side * c), mul(b, side * s)),
+                    mul(normal, up_part),
+                );
+                // A coarse mesh leans under its smooth shading; look above both.
+                let below = dot(way, up);
+                let way = match below < 0.02 {
+                    true => unit(add(way, mul(up, 0.04 - 2. * below))),
+                    false => way,
+                };
+                if let Some(t) = hit(from, way) {
+                    // Fades out, so that no line shows where the reach ends.
+                    let far = t / reach;
+                    dark += 1. - far * far;
                 }
-                1. - dark / rays as f32
-            },
-        )?;
+            }
+            dark
+        };
+        let finite = |x: &f32| x.is_finite();
+        let raw = match self.model.looker() {
+            None => {
+                let tree = mesh.tree();
+                let hit = |from: V, way: V| tree.hit(from, way, reach, false);
+                parallel::pixels(self.spots.len(), finite, |i| {
+                    let at = self.place(i);
+                    let up = self.upright(&at);
+                    1. - dark(i, at.point, at.normal, up, 0..rays, &hit) / rays as f32
+                })?
+            }
+            // The rays start from several places in a texel, since details may be smaller.
+            Some(looker) => {
+                let (tree, belongs) = looker.shadow();
+                let hit = |from: V, way: V| tree.first(from, way, reach, &belongs).map(|h| h.0);
+                let count = if rays >= 8 { 4 } else { 1 };
+                parallel::pixels(self.spots.len(), finite, |i| {
+                    let (mut sum, mut used, mut places) = (0., 0, 0);
+                    for found in self.samples(&looker, i, count) {
+                        let Some((point, normal, up)) = looker.surface(found) else {
+                            continue;
+                        };
+                        places += 1;
+                        let end = (rays * places).div_ceil(count).min(rays);
+                        sum += dark(i, point, normal, up, used..end, &hit);
+                        used = end;
+                    }
+                    if used > 0 { 1. - sum / used as f32 } else { 1. }
+                })?
+            }
+        };
         self.calm(raw, rays, finer)
             .and_then(|data| Field::new(w, h, data))
     }
@@ -173,7 +203,7 @@ impl Atlas {
             self.spots.len(),
             |_| true,
             |i| {
-                let at = self.place(i);
+                let at = self.close(i);
                 (at.point, at.normal, self.texel(at.face))
             },
         )?;
@@ -262,7 +292,7 @@ impl Atlas {
             |x: &f32| x.is_finite(),
             Around::default,
             |around, i| {
-                let at = self.place(i);
+                let at = self.close(i);
                 dots.bend(around, at.point, at.normal, width)
             },
         )?);
@@ -276,7 +306,7 @@ impl Atlas {
     fn dots(&self, width: f32) -> Dots {
         /// About forty in reach of every place, as long as the memory allows.
         const MOST: f64 = 6e6;
-        let mesh = &self.model.mesh;
+        let mesh = self.shape();
         let sides = |f: usize| {
             let [a, b, c] = mesh.corners(f);
             (a, sub(b, a), sub(c, a))

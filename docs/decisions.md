@@ -188,6 +188,10 @@ Placement uses an editable multi-output generator and ordinary gray coordinates.
 - What the sets of a model have in common is made once. While they are made, `Session::each_set` holds the maps where the graph turns from tiles to the model, and nothing else, outside the cache budget. A budget large enough for everything took 1.5 GB for the drum at 1024².
 - The preview in an export shows the exported maps themselves while those of all sets stay under 256 MB, and maps made for it at 1280² otherwise.
 - glTF and OBJ are read by code of this project, without new dependencies. FBX is closed and undocumented. Unwrapping stays with the 3D program.
+- A high poly is an option of `model`, not a model beside it. Every step that reads the shape then follows it without a change to the graph, and without the option not a bit differs.
+- Rays towards a high poly leave along the plain normal of the face and turn to the shading normal within a band beside folds, whose width comes from the gap between the two models there. Rays along the shading normal everywhere, the usual way, lean every bolt on a flat face with soft edges.
+- A ray that misses takes the nearest place and is counted, since a hole in a map is worse than a slightly wrong place. The count comes with every check as `high_poly`.
+- With a high poly the 3D view takes its shadows from it. Those of the coarse faces would cut the soft shading that the normal map restores.
 - Tangents are computed in the engine after the published MikkTSpace method and checked against those of Blender.
 
 ## Sprites

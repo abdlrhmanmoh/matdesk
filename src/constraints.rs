@@ -117,6 +117,7 @@ pub(crate) const FIBER_WIDTH: NumberRange = NumberRange::between(0.000_099, 0.10
 pub(crate) const FIBER_TWIST: NumberRange = NumberRange::between(-8., 8.);
 pub(crate) const CLUMP_SIZE: NumberRange = NumberRange::between(0.003_999, 1.);
 pub(crate) const RAYS: NumberRange = NumberRange::between(4., 1024.);
+pub(crate) const TEXEL_SAMPLES: NumberRange = NumberRange::between(1., 64.);
 pub(crate) const UV_MAPS: NumberRange = NumberRange::between(1., 8.);
 pub(crate) const PILE_SAMPLES: NumberRange = NumberRange::between(1., 4.);
 pub(crate) const SETTLE: NumberRange = NumberRange::between(0., 16.);

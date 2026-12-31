@@ -785,7 +785,11 @@ impl<'a> Parser<'a> {
             return match kind {
                 AssetKind::Font => vector::layout::built_in(name).map(Asset::Font),
                 AssetKind::Picture => (name == "board").then(|| Asset::Picture(Picture::board())),
-                AssetKind::Model => (name == "block").then(|| Asset::Model(crate::Mesh::block())),
+                AssetKind::Model => match name {
+                    "block" => Some(Asset::Model(crate::Mesh::block())),
+                    "none" if arg.default == Some("none") => Some(Asset::None),
+                    _ => None,
+                },
                 AssetKind::Drawing => None,
             }
             .ok_or_else(|| match kind {
