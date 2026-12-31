@@ -6,6 +6,7 @@
 <p align="center">
   <a href="#gallery">Gallery</a> ·
   <a href="#try-it">Try it</a> ·
+  <a href="#models">Models</a> ·
   <a href="#connect-an-agent">Connect an agent</a> ·
   <a href="#what-is-in-it">What is in it</a> ·
   <a href="#limits">Limits</a> ·
@@ -16,7 +17,7 @@
 
 <p align="center"><sub><a href="examples/agent/broken_tiles.matdesk">Broken tiles</a>, made by an AI agent from one prompt and a photo to compare with. The photo is not part of it, only the graph.</sub></p>
 
-Matdesk is a command-line tool, a Rust library and a small server for AI agents. A material is a text file: each line is one step, and steps feed each other like nodes in a graph. Matdesk runs it on the CPU and writes tiling texture maps. There is no editor window, and none is planned. The agent writes the graph, looks at the picture, fixes it and exports.
+Matdesk is a command-line tool, a Rust library and a small server for AI agents. A material is a text file: each line is one step, and steps feed each other like nodes in a graph. Matdesk runs it on the CPU and writes tiling texture maps, or the maps for a [model with UVs](#models). There is no editor window, and none is planned. The agent writes the graph, looks at the picture, fixes it and exports.
 
 ## Gallery
 
@@ -29,10 +30,10 @@ Matdesk is a command-line tool, a Rust library and a small server for AI agents.
     <td align="center" colspan="3" width="25%"><a href="examples/oak_floor.matdesk"><img src="docs/images/oak.jpg" alt="Oak floor on a sphere"></a><br><sub>Oak floor</sub></td>
   </tr>
   <tr>
-    <td align="center" colspan="3" width="25%"><a href="examples/weathered_steel.matdesk"><img src="docs/images/steel.jpg" alt="Weathered steel on a sphere"></a><br><sub>Weathered steel</sub></td>
+    <td align="center" colspan="3" width="25%"><a href="examples/river_stones.matdesk"><img src="docs/images/river_stones.jpg" alt="River stones on a sphere"></a><br><sub>River stones</sub></td>
     <td align="center" colspan="3" width="25%"><a href="examples/broken_plaster.matdesk"><img src="docs/images/plaster.jpg" alt="Broken plaster on a sphere"></a><br><sub>Broken plaster</sub></td>
     <td align="center" colspan="3" width="25%"><a href="examples/marked_crate.matdesk"><img src="docs/images/crate.jpg" alt="Marked crate on a sphere"></a><br><sub>Marked crate</sub></td>
-    <td align="center" colspan="3" width="25%"><a href="examples/saddle_leather.matdesk"><img src="docs/images/leather.jpg" alt="Saddle leather on a sphere"></a><br><sub>Saddle leather</sub></td>
+    <td align="center" colspan="3" width="25%"><a href="examples/short_fur.matdesk"><img src="docs/images/fur.jpg" alt="Short fur on a sphere"></a><br><sub>Short fur</sub></td>
   </tr>
   <tr><th colspan="12">Made by an agent, one prompt each, like the tiles above</th></tr>
   <tr>
@@ -255,6 +256,8 @@ cd ~/apps/matdesk
 ./matdesk examples/weathered_steel.matdesk --view sphere 1024 sphere.png
 # See and check every step of the graph on one sheet
 ./matdesk examples/weathered_steel.matdesk --steps 192 steps.png
+# Change a parameter
+./matdesk examples/river_stones.matdesk --view sphere 512 stones.png --set seed=9
 # Look up nodes
 ./matdesk --nodes textile
 ./matdesk --inspect Tiles
@@ -271,6 +274,29 @@ cargo build --release
 ```
 
 The program is then `target/release/matdesk`.
+
+## Models
+
+A graph can also be made for a model from Blender or another program. Its maps then fill the UV layout of that model.
+
+<p align="center"><img src="docs/images/model_previews.jpg" alt="An old wooden crate with metal corners and a rope handle, and a worn blue oil drum on a pallet"></p>
+
+<p align="center"><sub>A <a href="examples/models/crate.matdesk">crate</a> with four materials in one graph, and a <a href="examples/models/drum.matdesk">drum</a> with three. Also from Matdesk's preview.</sub></p>
+
+- **Opens** `.glb`, `.gltf` and `.obj` files that already have UVs.
+- **Material slots:** each slot or object can get its own material, by name. Slots that share a layout share one set of maps, and slots that lie over each other get a set each.
+- **Wear follows the shape:** paint chips and rubs off at edges, dirt gathers in corners and dust settles on top.
+- **No seams to hide:** patterns are laid on at their real size and go across UV seams.
+
+```sh
+# What is in a model, and a picture with its UV layout
+./matdesk examples/models/drum.glb --model sheet.png
+# See the graph on its model, then write the maps
+./matdesk examples/models/drum.matdesk --view model 1024 drum.png
+./matdesk examples/models/drum.matdesk --pbr 2048 2048 drum
+```
+
+This needs version 0.5.0 or later. [More about models](docs/models.md)
 
 ## Connect an agent
 
@@ -297,7 +323,7 @@ The agent gets four tools:
 
 - **`find_nodes`**: a short guide to the language, the nodes and complete materials to start from.
 - **`write_graph`**: saves a graph or edits part of one, and reports likely mistakes such as an empty mask.
-- **`look`**: a picture of the material, of one step or of every step, next to a reference if there is one.
+- **`look`**: a picture of the material, of one step, of every step or of up to nine variants at once, next to a reference if there is one. It also gives figures for color, roughness and relief.
 - **`export_maps`**: writes the maps into a new folder each time.
 
 It works only inside the folder you give it, never deletes anything and needs no network. [Step by step, and how to update](docs/connect.md) · [More about the server](docs/mcp.md)
@@ -309,7 +335,8 @@ It works only inside the folder you give it, never deletes anything and needs no
 - **51 complete materials** an agent can fetch by name and change.
 - **Graphs inside graphs:** a graph can expose numbers, colors, text and masks, and be used as one step of another. The broken plaster above is laid over a complete brick material that way, at its real depth.
 - **[Text, SVG and PNG](docs/drawing.md):** lettering in the graph, Arabic included, and shapes or pictures from files, all usable for scattering.
-- **[Models with UVs](docs/models.md):** open a `.glb`, `.gltf` or `.obj` and make its maps, with occlusion and edges read from its shape, a different material for each slot, and no visible seams.
+- **[Models with UVs](#models):** one graph textures a whole model, slot by slot.
+- **Color from a photo:** `--palette` lists the main colors of a picture, and `match_color` takes them over into a material.
 - **Glass and more:** optional transmission, opacity, emission and subsurface maps.
 - **Control per step:** 8, 16 or 32 [bits](docs/pbr.md#bit-depth), and nearest or smooth sampling where a step moves or stamps a picture.
 - **[Export presets](docs/pbr.md#files-for-an-engine):** Blender, glTF, Godot, Unreal, Unity and specular/glossiness, or your own channel packing.
@@ -319,11 +346,12 @@ On one computer, the same file, size and version give the same maps, however man
 
 ## Limits
 
-- It runs on the CPU only. Large maps take time and memory: 8192 pixels needs several gigabytes.
+- It runs on the CPU only. On four cores of a 2.1 GHz server, most materials measured take 5 to 20 seconds for all maps at 2048 pixels and up to about 80 at 4096. 8192 pixels needs several gigabytes of memory.
 - The export presets follow the engines' public documentation. They have not been tried inside the engines yet.
 - The preview is for judging a material, not a production renderer. It has no cast shadows apart from relief on the sphere.
 - Your own fonts must be TrueType (`.ttf`). OpenType `.otf` files are not supported yet.
-- Models are read from glTF and OBJ, not from FBX or `.blend`, and must have UVs already.
+- Models are read from glTF and OBJ, not from FBX or `.blend`, and must have UVs already. Nothing is unwrapped here.
+- On a model, relief is in the shading only, its outline does not change. A graph that makes several sets of maps is slow, the drum takes over a minute and a half at 2048 pixels on that server.
 - Maps are saved as PNG, up to 16 bits per channel.
 - Some materials are weaker than others. Moss and snow still look less natural than the ones shown here.
 
@@ -339,6 +367,7 @@ On one computer, the same file, size and version give the same maps, however man
 | Set the real size, cut out shapes, glow | [Real-world size and extra maps](docs/pbr.md#real-world-size) | [Leaf card](examples/leaf_card.matdesk) |
 | Texture a model with UVs | [Models](docs/models.md) | [Crate](examples/models/crate.matdesk) · [Drum](examples/models/drum.matdesk) |
 | Bring words, logos and pictures | [Words, SVG files and pictures](docs/drawing.md) | [Marked crate](examples/marked_crate.matdesk) |
+| Texture a model with UVs | [Models](docs/models.md) | [Oil drum](examples/models/drum.matdesk) |
 | Read PNGs and pack data channels | [Raster inputs and outputs](docs/raster.md) | [Bitmap inputs](examples/bitmap.matdesk) |
 | Program pixel values and stamp sizes | [Scalar processors](docs/processors.md) | [Embossed dots](examples/processors.matdesk) |
 
