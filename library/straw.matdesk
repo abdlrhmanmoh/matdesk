@@ -1,0 +1,23 @@
+# Stalks that lie in a deep layer: straw, hay, reed or pine needles. mask is the opacity, tone and kind are random values per stalk, along runs from one end to the other, across from side to side, order grows from the lowest layer to the top one.
+matdesk 1
+graph Straw(
+  seed: int = 4 "Placement",
+  count: int 50..200000 = 2600 "Stalks at most in each layer",
+  length: number .02..1 = .42 "Longest stalk, as a share of the tile",
+  width: number .0005...05 = .0095 "Width of a stalk, as a share of the tile",
+  along: number 0..1 = .15 "1 for stalks that lie side by side",
+  degrees: number -360..360 = 20 "Their direction",
+  bend: number 0..1 = .12 "Bent stalks",
+  chaff: int 1..400000 = 9000 "Short broken bits between them",
+  tall: number .002...5 = .06 "Height that comes out as 1, as a share of the tile; more if a stalk is higher"
+)
+low = fibers(0,$count,$length*.7,$width*.9,$seed,degrees=$degrees,spread=1-$along*.9,stand=0,clump=0,stiff=1,curl=$bend,kink=$bend*.4,vary=.7,taper=0,depth=$tall*.3)
+bits = fibers(low,$chaff,$length*.2,$width*.55,$seed+1,degrees=$degrees,spread=1,stand=.02,clump=0,stiff=1,curl=$bend,kink=$bend,vary=.8,taper=0,depth=$tall*.1)
+top = fibers(bits,$count,$length,$width,$seed+2,fractal($seed,3,octaves=3)*.5,degrees=$degrees,spread=1-$along*.9,stand=.015,clump=0,stiff=1,curl=$bend,kink=$bend*.4,vary=.6,taper=0,depth=$tall*.35)
+out height = pile_map(top,above,full=$tall) | clamp(0,1)
+out mask = pile_map(top,mask)
+out tone = pile_map(top,tone)
+out kind = pile_map(top,kind)
+out along = pile_map(top,x)
+out across = pile_map(top,y)
+out order = pile_map(top,layer)/3

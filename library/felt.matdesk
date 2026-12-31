@@ -1,0 +1,22 @@
+# Wool fibers that lie over each other every which way, pressed into a sheet: felt, fleece, paper pulp, insulation. mask is the opacity, tone and kind are random values per fiber, up is 1 on the loose fibers on top.
+matdesk 1
+graph Felt(
+  density: gray = 1 "Thins the fibers where it is dark",
+  seed: int = 2 "Placement",
+  count: int 100..150000 = 110000 "Fibers per tile",
+  length: number .005...6 = .17 "Longest fiber, as a share of the tile",
+  width: number .0002...02 = .0017 "Width of a fiber, as a share of the tile",
+  curl: number 0..1 = .75 "Bend of the fibers",
+  kink: number 0..1 = .55 "Crooked fibers",
+  along: number 0..1 = 0 "1 for fibers combed in one direction",
+  degrees: number -360..360 = 0 "Direction of the combing",
+  loose: number 0..1 = .3 "Loose fibers on top",
+  tall: number .001...5 = .012 "Height that comes out as 1, as a share of the tile; more if a fiber is higher"
+)
+sheet = fibers(0,$count,$length,$width,$seed,density,degrees=$degrees,spread=1-$along*.93,stand=0,clump=0,curl=$curl,kink=$kink,vary=.6,taper=.1,depth=$tall*.55)
+top = fibers(sheet,$count,$length,$width*.8,$seed+1,density*$loose*.1,degrees=$degrees,spread=1-$along*.85,stand=.02,clump=0,curl=$curl,kink=$kink,vary=.6,taper=.3,depth=$tall*.3)
+out height = pile_map(top,above,full=$tall) | clamp(0,1)
+out mask = pile_map(top,mask)
+out tone = pile_map(top,tone)
+out kind = pile_map(top,kind)
+out up = smoothstep(pile_map(top,layer),1.4,1.6)
