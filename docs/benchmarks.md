@@ -111,3 +111,31 @@ Default-worker median / p95 in milliseconds, 20 trials (before → after):
 | Concrete | 2048² | 1963.61 / 1982.34 → 1420.11 / 1482.45 | 2547.17 / 2555.06 → 2046.37 / 2117.87 | 787.9 → 772.2 |
 
 Warm requests still resolved all six targets with 6 hits and 0 evaluated nodes, cache bytes were unchanged, and the fresh exports and verification pass matched pixels across worker limits. Cold session peak RSS rose by at most 0.6 MiB over baseline (up to 32 MiB lower at 2048²), and fresh-export peaks by at most 0.5 MiB; the parallel path allocates the same single output plane as before. At 512² and 1024², four-worker cold medians improved 1.27–1.49×; one-worker cold medians stayed within 5% of baseline through the unchanged serial path.
+
+### Grouped steps, noise by rows, files side by side
+
+Measured 2026-12-31 on 4 cores of an Intel Xeon at 2.1 GHz (AVX2), 15 GiB of memory, Linux. The static 0.4.0 release against the static build of 0.4.1, `--pbr` including the files, in seconds. Runs alternate between the two; the better of two at 1024², one run at the larger sizes. The machine is shared, so a tenth up or down means nothing.
+
+| Material | 1024² | 2048² | 4096² |
+|---|---:|---:|---:|
+| `broken_tiles` | 10.30 → 5.59 | 43.38 → 20.13 | 171.95 → 76.62 |
+| `cable_sweater` | 6.61 → 3.68 | 26.22 → 12.06 | 115.51 → 59.22 |
+| `woodland_floor` | 7.01 → 4.44 | 23.35 → 14.52 | 108.91 → 69.52 |
+| `wet_cobbles` | 5.19 → 2.79 | 22.40 → 10.67 | 85.55 → 43.87 |
+| `broken_plaster` | 4.41 → 2.18 | 23.00 → 8.89 | 81.10 → 35.12 |
+| `weathered_steel` | 3.88 → 2.33 | 17.39 → 10.83 | 66.69 → 38.18 |
+| `star_window` | 5.06 → 3.29 | 19.57 → 12.37 | 78.53 → 51.28 |
+| `river_stones` | 3.54 → 2.00 | 13.56 → 7.19 | 54.64 → 28.62 |
+| `cable_knit` | 3.39 → 1.47 | 11.77 → 4.89 | 56.21 → 28.48 |
+| `short_fur` | 3.46 → 2.93 | 12.56 → 10.59 | 26.62 → 20.24 |
+| `cut_carpet` | 3.87 → 3.41 | 12.71 → 10.49 | not run |
+| `wool_felt` | 5.67 → 5.13 | 18.56 → 15.81 | not run |
+| `straw_bed` | 3.18 → 2.59 | 10.20 → 7.87 | not run |
+| `mown_lawn` | 2.95 → 2.31 | 9.78 → 7.70 | 30.03 → 19.16 |
+| `woolly_sweater` | 9.30 → 5.17 | 27.44 → 14.93 | not run |
+
+Every file of every run is the same byte for byte. Beyond that, all maps and warnings of the 82 example materials match bit for bit at 640×448, 192×128 and 77×240, as do their 16-bit files at 640², 400 random noises, and the [visual checks](visual-regression.md).
+
+Peak memory grows by up to a fifth where many steps wait together (`broken_plaster` at 4096²: 1926 to 2311 MiB) and hardly changes elsewhere. The largest, `broken_tiles` at 4096², goes from 4615 to 4936 MiB.
+
+What gained least: `fibers` takes about nine tenths of the time of fur, carpet and felt and is unchanged. `woodland_floor` and `star_window` spend much of theirs in piles, shapes and warps, which were already spread over all cores and are not faster now.

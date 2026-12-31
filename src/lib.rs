@@ -3,6 +3,7 @@
 mod adjust;
 mod asset;
 mod bitmap;
+mod block;
 mod processor;
 pub use processor::Instruction;
 mod builtin;
@@ -90,12 +91,54 @@ pub const VERSION: u32 = 1;
 
 /// Maps an integer texel coordinate into a repeating image axis.
 pub fn wrap_texel(index: i64, extent: std::num::NonZeroU32) -> u32 {
-    index.rem_euclid(i64::from(extent.get())) as u32
+    wrap(index, i64::from(extent.get())) as u32
+}
+
+/// `index.rem_euclid(n)` without a division for the tile and its neighbors.
+#[inline(always)]
+pub(crate) fn wrap(index: i64, n: i64) -> i64 {
+    if (0..n).contains(&index) {
+        index
+    } else if (-n..0).contains(&index) {
+        index + n
+    } else if (n..2 * n).contains(&index) {
+        index - n
+    } else {
+        index.rem_euclid(n)
+    }
+}
+/// `x.rem_euclid(1.)`, which is exact and has no need for the slow general remainder.
+/// Only the sign of a zero can differ.
+#[inline(always)]
+pub(crate) fn turn(x: f64) -> f64 {
+    // Whole numbers of this size fit both types.
+    if x.abs() < 4e15 {
+        let rest = x - (x as i64) as f64;
+        if rest < 0. { rest + 1. } else { rest }
+    } else {
+        x.rem_euclid(1.)
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn quick_remainders_match_the_general_ones() {
+        let mut x = 1e-12_f64;
+        while x < 1e18 {
+            for x in [x, -x, x.round(), -x.round(), 1. + x, 1. - x] {
+                assert_eq!(turn(x), x.rem_euclid(1.), "{x}");
+            }
+            x *= 1.37;
+        }
+        for n in [1, 2, 7, 64] {
+            for i in -5 * n..5 * n {
+                assert_eq!(wrap(i, n), i.rem_euclid(n));
+            }
+        }
+    }
 
     #[test]
     fn wraps_across_both_edges_and_multiple_tiles() {

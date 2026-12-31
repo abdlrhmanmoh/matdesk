@@ -74,8 +74,8 @@ pub(super) fn flow(
             return src.pixels()[i];
         }
         for _ in 1..steps {
-            u = (u + dt * f64::from(dx)).rem_euclid(1.);
-            v = (v + dt * f64::from(dy)).rem_euclid(1.);
+            u = crate::turn(u + dt * f64::from(dx));
+            v = crate::turn(v + dt * f64::from(dy));
             dx = x.sample(u, v).expect("finite flow position");
             dy = y.sample(u, v).expect("finite flow position");
         }
