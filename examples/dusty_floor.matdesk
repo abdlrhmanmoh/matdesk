@@ -1,0 +1,24 @@
+# Three and a half meters of clay tiles under dust in many thin patches, so an empty room shows no pattern. dusty_tiles is the closer view. Needs quarry_tiles.matdesk beside it.
+matdesk 1
+graph DustyFloor(
+  seed: int = 41 "Tiles and dust",
+  amount: number 0..1 = .4 "How much dust has gathered",
+  breakup: number 0..1 = .45 "Uneven patches",
+  patches: int 2..32 = 10 "Patches per tile axis; 4 or more hide the repetition",
+  wiped: number 0..1 = .35 "Tracks where the dust was brushed away",
+  dust_pale: color = srgb(186,174,154) "Dust, pale",
+  dust_dark: color = srgb(142,128,108) "Dust, dark"
+)
+import "quarry_tiles.matdesk"
+surface(width=3.6,height=3.6,depth=.012)
+g = @QuarryTiles(seed=$seed,columns=18,rows=18)
+s = @Settle(ground=g.height,seed=$seed,amount=$amount,breakup=$breakup,thickness=.08,scale=$patches,hollows=1,grit=.9,softness=.9,smoothing=.2,steepness=.02)
+track = @Smudges(seed=$seed,size=.16,count=256,amount=$wiped,streaks=.8)
+speck = fractal(3,240,octaves=3,roughness=.9)-.5
+film = clamp(s.mask*(1-track*.8*(1-s.deep))+speck*.35*s.mask,0,1)
+out height = blend(g.height,s.height,film)
+out normal = normal(height,$surface.scale,filter=sobel)
+out ao = g.ao
+out base_color = blend(g.base_color,blend(dust_dark,dust_pale,clamp(.6+speck,0,1)),film*.7)
+out roughness = blend(g.roughness,.95,film) | clamp(.05,1)
+out metallic = 0

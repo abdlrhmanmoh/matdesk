@@ -4,7 +4,7 @@ A graph can be made for a model from another program instead of a tile. Its maps
 
 ![A wooden crate and an oil drum on a pallet, each textured by one graph](images/models.jpg)
 
-Rendered in Blender with the exported maps. The [crate](../examples/models/crate.matdesk) has four material slots on one shared layout, so it gets one set of maps. The [drum](../examples/models/drum.matdesk) has three slots whose UVs lie over each other, so its graph makes three. Both models are part of this project and under its license.
+Rendered in Blender with the exported maps. The [crate](../examples/models/crate.matdesk) has four material slots on one shared layout, so it gets one set of maps. The [drum](../examples/models/drum.matdesk) has three slots whose UVs lie over each other, so its graph makes three. A third, the [fire extinguisher](../examples/models/extinguisher.matdesk), has a paper label whose words are parameters, laid around the tank. All three models are part of this project and under its license.
 
 ```sh
 matdesk crate.glb --model sheet.png                      # what is in it, and a picture with its layout

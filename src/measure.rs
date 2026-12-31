@@ -2,6 +2,83 @@
 use crate::srgb_to_linear;
 use std::fmt;
 
+/// Side of the picture that repetition is read from.
+const COARSE: usize = 64;
+/// The broadest shapes: up to this many waves over the tile, in any direction.
+const BROAD: f64 = 3.5;
+
+/// How much of a tile's color sits in shapes so broad that the eye finds them again in
+/// every repeat.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Repetition {
+    /// Spread of the color (CIELAB, lightness from 0 to 100) in one to three waves per tile.
+    pub broad: f64,
+    /// Where those shapes stand out most, in tile fractions from the top left.
+    pub at: [f64; 2],
+}
+
+impl Repetition {
+    /// Measure one tile given as packed RGB rows.
+    pub fn new([w, h]: [usize; 2], rgb: &[u8]) -> Self {
+        assert!(w > 0 && h > 0 && rgb.len() == 3 * w * h, "packed RGB rows");
+        let (columns, rows) = (COARSE.min(w), COARSE.min(h));
+        let mut cells = vec![([0f64; 3], 0f64); columns * rows];
+        for (i, texel) in rgb.as_chunks::<3>().0.iter().enumerate() {
+            let (sum, count) = &mut cells[i / w * rows / h * columns + i % w * columns / w];
+            for c in 0..3 {
+                sum[c] += f64::from(srgb_to_linear(f32::from(texel[c]) / 255.));
+            }
+            *count += 1.;
+        }
+        let colors: Vec<[f64; 3]> = (cells.iter())
+            .map(|(sum, count)| lab(sum.map(|v| v / count)))
+            .collect();
+        let turn = |i: usize, n: usize| std::f64::consts::TAU * i as f64 / n as f64;
+        let mut broad = vec![[0f64; 3]; colors.len()];
+        let most = BROAD as i32;
+        // One of each pair of opposite waves; the other holds the same.
+        for (kx, ky) in (0..=most).flat_map(|y| (-most..=most).map(move |x| (x, y))) {
+            if (ky, kx) <= (0, 0) || f64::from(kx * kx + ky * ky).sqrt() > BROAD {
+                continue;
+            }
+            // Waves finer than the cells of a very small picture cannot be told.
+            if 2 * kx.unsigned_abs() as usize >= columns || 2 * ky as usize >= rows {
+                continue;
+            }
+            let phase = |i: usize| {
+                f64::from(kx) * turn(i % columns, columns) + f64::from(ky) * turn(i / columns, rows)
+            };
+            let mut wave = [[0f64; 2]; 3];
+            for (i, color) in colors.iter().enumerate() {
+                let (sin, cos) = phase(i).sin_cos();
+                for c in 0..3 {
+                    wave[c][0] += color[c] * cos * 2. / colors.len() as f64;
+                    wave[c][1] += color[c] * sin * 2. / colors.len() as f64;
+                }
+            }
+            for (i, value) in broad.iter_mut().enumerate() {
+                let (sin, cos) = phase(i).sin_cos();
+                for c in 0..3 {
+                    value[c] += wave[c][0] * cos + wave[c][1] * sin;
+                }
+            }
+        }
+        let far: Vec<f64> = (broad.iter())
+            .map(|v| v.iter().map(|x| x * x).sum())
+            .collect();
+        let (most, _) = (far.iter().enumerate())
+            .max_by(|a, b| a.1.total_cmp(b.1))
+            .unwrap();
+        Self {
+            broad: (far.iter().sum::<f64>() / far.len() as f64).sqrt(),
+            at: [
+                ((most % columns) as f64 + 0.5) / columns as f64,
+                ((most / columns) as f64 + 0.5) / rows as f64,
+            ],
+        }
+    }
+}
+
 /// Rows of the finest grid, and of the two that separate fine, middle and coarse.
 const ROWS: [usize; 3] = [512, 128, 16];
 
@@ -210,6 +287,23 @@ mod tests {
         assert!(fine < 0.1 && middle > 8. && coarse < 0.1);
         let [fine, middle, coarse] = board(128);
         assert!(fine < 0.1 && middle < 0.1 && coarse > 8.);
+    }
+    #[test]
+    fn broad_shapes_count_as_repetition() {
+        let tile = |waves: f64| {
+            let rgb: Vec<u8> = (0..256 * 128)
+                .flat_map(|i| {
+                    let x = (i % 256) as f64 / 256.;
+                    [(120. + 40. * (x * waves * std::f64::consts::TAU).sin()) as u8; 3]
+                })
+                .collect();
+            Repetition::new([256, 128], &rgb)
+        };
+        // The same contrast shows in one wave and hides in eight.
+        assert!(tile(1.).broad > 8. && tile(3.).broad > 8.);
+        assert!(tile(8.).broad < 0.3);
+        assert!(((tile(1.).at[0] - 0.25).abs()).min((tile(1.).at[0] - 0.75).abs()) < 0.03);
+        assert!(Repetition::new([1, 1], &[9; 3]).broad == 0.);
     }
     #[test]
     fn color_and_differences_are_named() {

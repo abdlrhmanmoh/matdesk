@@ -26,11 +26,30 @@ Clients that add servers from a terminal take the same command after their own `
 |Tool|What the agent does with it|
 |---|---|
 |`find_nodes`|Without a query: the [language guide](../src/mcp/guide.md), complete materials to start from and every node and ready graph with its arguments. With names: meaning, limits and examples, or the whole text of a complete material. With words: a search.|
-|`write_graph`|Saves a new graph, or replaces exact pieces of an existing one. A graph with an error is not saved. Answers with the range of every step that changed and [likely mistakes](inspect.md#every-step-at-once).|
-|`look`|A picture of the material, of a [model file](models.md) with its slots and UV problems, of a graph on its model, of one step or of all steps, zoomed in if asked, beside a reference PNG or JPEG if there is one, or up to nine versions over one or two parameters. Gives figures too: colors, roughness and contrast at three sizes, for the reference as well. A PNG or JPEG photo in the folder is shown with its main colors. Also lists the folder and returns the text of a graph.|
+|`write_graph`|Saves a new graph, or replaces exact pieces of an existing one. A graph with an error is not saved. Adds the model, drawing or helper graph that a ready material reads, unless the folder has one. Answers with the range of every step that changed and [likely mistakes](inspect.md#every-step-at-once).|
+|`look`|A picture of the material, of a [model file](models.md) with its slots and UV problems, of a graph on its model, of one step or of all steps, zoomed in if asked, beside a reference PNG or JPEG if there is one, or up to nine versions over one or two parameters. Gives figures too: colors, roughness and contrast at three sizes, for the reference as well, and how far a tile will [show its repetition](#repetition). A PNG or JPEG photo in the folder is shown with its main colors. Also lists the folder and returns the text of a graph.|
 |`export_maps`|Writes the maps, `material.json` and a copy of the graph with every file it needs into a new numbered directory under `exports`. Normals and height have 16 bits and the rest 8, unless the graph or the call [says otherwise](pbr.md#bit-depth). Also saves single steps such as a mask, and with `target` the [files of one engine](pbr.md#files-for-an-engine).|
 
 The lists come from the program itself, so new nodes appear without any change here.
+
+## Repetition
+
+A tile that looks good alone can still give itself away on a wall, because the eye finds the same broad patch in every repeat. `look` gives a figure for that: the spread of the color, in CIELAB, that sits in one to three waves over the tile, and the place where it is strongest. Next to repeated pictures of the ready materials, below 3 it was seldom seen and above 5 easily. A planned pattern, such as a window or a blanket, has a high figure too, and that is no fault. A single odd board or stone barely moves the figure, so `view=tiled` is still the last word.
+
+![Snowy cobbles, mossy brick, a tin roof and painted steel, repeated three times each way; below each its wide version](images/repetition.jpg)
+
+Above, `snowy_cobbles`, `mossy_brick`, `tin_roof` and `painted_steel`, three tiles each way. Below, `snowy_street`, `mossy_wall`, `rusty_roof` and `steel_plate`, also three tiles each way. A tile of these is larger, so the picture shows more meters, and its patches are many and small instead of few and broad.
+
+|Closer|Figure|Wide|Figure|
+|---|---|---|---|
+|`painted_steel`, `weathered_steel`|17.1, 11.2|`steel_plate`|3.2|
+|`snowy_cobbles`|8.3|`snowy_street`|1.6|
+|`wet_asphalt`|6.8|`rainy_road`|1.9|
+|`wet_cobbles`|6.5|`rainy_street`|3.2|
+|`tin_roof`|6.4|`rusty_roof`|1.4|
+|`mossy_brick`|6.1|`mossy_wall`|2.6|
+|`dusty_tiles`|4.2|`dusty_floor`|1.6|
+|`oak_floor`|1.3, with one pale board|`oak_boards`|0.8|
 
 ## What it may touch
 

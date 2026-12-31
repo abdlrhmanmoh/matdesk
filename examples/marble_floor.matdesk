@@ -1,0 +1,56 @@
+# Polished white marble in square slabs, each cut from another part of the block and turned, so the veins never line up into stripes.
+matdesk 1
+graph MarbleFloor(
+  seed: int = 6 "Which part of the block each slab shows",
+  slabs: int 1..32 = 4 "Slabs per tile axis",
+  width: number .0001..1 = .013 "Vein width; .008 to .025 looks natural",
+  bend: number 0..1 = .24 "Vein displacement; .08 to .35 looks natural",
+  branches: number 0..1 = .8 "Strength of the secondary veins",
+  pigment: number 0..1 = .85 "Vein color",
+  polish: number 0..1 = .75 "Higher is glossier",
+  wear: number 0..1 = .4 "Dull walked paths and fine scratches",
+  color_variation: number 0..1 = .5 "Difference between slabs",
+  stone_shade: color = srgb(178,182,187) "Stone, shaded",
+  stone_mid: color = srgb(208,206,200) "Stone",
+  stone_light: color = srgb(230,227,220) "Stone, light",
+  vein_dark: color = srgb(64,69,75) "Vein, dark",
+  vein_light: color = srgb(150,150,144) "Vein, light",
+  warm_color: color = srgb(190,158,112) "Warm rim of some veins",
+  joint_color: color = srgb(150,144,132) "Joint"
+)
+import "materials/mineral_veins.matdesk"
+surface(width=2.4,height=2.4,depth=.004)
+t = @Tiles(columns=$slabs,rows=$slabs,joint=.012)
+stone = @MineralVeins(width=$width,bend=$bend,branches=$branches)
+
+# Every slab reads its own window of the block, half of them turned a quarter.
+turned = smoothstep(random(t.id,3,$seed),.4999,.5001)
+way = smoothstep(random(t.id,4,$seed),.4999,.5001)*2-1
+across = blend(t.px,t.py,turned)*way
+down = blend(t.py,t.px,turned)
+x = across*2.4/$slabs+random(t.id,1,$seed)
+y = down*2.4/$slabs+random(t.id,2,$seed)
+veins = sample(stone.veins,x,y)
+cloud = sample(stone.cloud,x,y)
+rim = sample(stone.halo-stone.core,x,y) | clamp(0,1)
+haze = sample(fractal(75,14,octaves=5),x,y)-.5
+crystal = fractal(72,230,octaves=2,roughness=.8)-.5
+
+own = (random(t.id,5,$seed)-.5)*$color_variation
+tone = cloud+haze*.5+crystal*.1+own*.5
+body = gradient_stops(tone,.15,stone_shade,.5,stone_mid,.85,stone_light)
+warm = blend(body,warm_color,rim*smoothstep(haze,.02,.3)*$pigment*.5)
+slab = blend(warm,blend(vein_dark,vein_light,cloud),veins*$pigment)
+face = smoothstep(t.edge,-.003,.004)
+gritty = fractal(8,120,octaves=4,roughness=.75)
+out base_color = blend(blend(joint_color,rgb(0,0,0),(1-gritty)*.5),slab,face)
+lean = (random(t.id,6,$seed)-.5)*.1
+out height = blend(.35+gritty*.1,.6+lean+(cloud-.5)*.02-veins*.03,smoothstep(t.edge,-.001,.008))
+out normal = normal(height,$surface.scale,filter=sobel)
+out ao = occlusion(height,.006,$surface.scale)
+walked = fractal($seed,8,octaves=6)
+scuff = @Scratches(seed=$seed)
+rubbed = @Smudges(seed=$seed,size=.2,count=160,amount=.5)
+glossy = .42-$polish*.4+veins*.07+haze*.05+(smoothstep(walked,.4,.7)*.12+scuff*.2+rubbed*.08)*$wear
+out roughness = blend(.85,glossy,face) | clamp(.04,1)
+out metallic = 0

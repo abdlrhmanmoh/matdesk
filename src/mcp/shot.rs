@@ -155,7 +155,7 @@ impl Shot<'_> {
         Ok(Taken {
             image,
             text,
-            figures: figures::of_material(&run)?,
+            figures: figures::of_material(&run, true)?,
             subject,
         })
     }
@@ -177,7 +177,7 @@ impl Shot<'_> {
         Ok(Taken {
             image,
             text,
-            figures: figures::of_material(dressed.run())?,
+            figures: figures::of_material(dressed.run(), false)?,
             subject: None,
         })
     }

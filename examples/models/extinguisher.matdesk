@@ -1,0 +1,79 @@
+# A used fire extinguisher: chipped red paint, worn steel, dusty rubber and a printed paper label that wraps around the tank. Model made for this example.
+matdesk 1
+graph FireExtinguisher(
+  seed: int = 5 "Which places are hit",
+  wear: number 0..1 = .6 "Chips and scratches in the paint",
+  rust: number 0..1 = .6 "How many chips are old and rusty",
+  dirt: number 0..1 = .45 "Dirt in corners and up from the ground",
+  torn: number 0..1 = .45 "How far the label is torn at its edges and scuffed",
+  title: text = "FIRE EXTINGUISHER" "First line of the label",
+  second: text = "طفاية حريق" "Second line",
+  steps: text = "1  PULL THE PIN\n2  AIM AT THE BASE\n3  SQUEEZE" "Instructions",
+  red: color = srgb(158,22,18) "Paint",
+  paper: color = srgb(222,212,186) "Label",
+  ink: color = srgb(36,32,30) "Print",
+  band: color = srgb(150,24,18) "Band behind the title"
+)
+m = model("extinguisher.glb")
+steel = model_part(m,"Steel")
+rubber = model_part(m,"Rubber")
+tank = 1-steel-rubber
+level = model_map(m,level)
+
+# Paint. The foot, the shoulder and the place below the strap take the knocks.
+foot = 1-smoothstep(level,.0,.07)
+used = .4+foot*.55+smoothstep(level,.72,.82)*.35
+p = @ModelPaint(m=m,paint=red,where=used,amount=$wear,rust=$rust,dirt=$dirt,seed=$seed,gloss=.7)
+
+# Where on the label, in its own width and height: meters from the axis, then around the tank.
+x = (model_map(m,x)*.2179-.09984)/.07
+front = smoothstep(model_map(m,z),.5,.51)
+s = clamp(x,-.95,.95)
+turn = s*(1+s*s*(.1667+s*s*(.075+s*s*(.0446+s*s*.0304))))
+across = turn/2.16+.5
+down = (.383-level*.543)/.14
+inside = min(min(across,1-across)*1.08,min(down,1-down))
+fray = on_model(fractal($seed+3,9),m,.12)
+tear = on_model(fractal($seed+4,70,octaves=4),m,.12)
+border = inside-(smoothstep(fray,.55,.9)*.16+(tear-.5)*.03)*$torn
+label = smoothstep(border,0,.004)*front*tank
+
+# The print, drawn flat and then read around the tank.
+top = text($title,.07,bold,y=.115)+text($second,.1,bold,y=.255)
+lines = text($steps,.044,bold,left,x=.35,y=.595,leading=1.75)
+flame = svg("<svg viewBox='0 0 100 100'><path d='M50 6C56 26 80 36 80 64C80 82 67 95 50 95C33 95 20 82 20 64C20 50 29 44 33 33C38 38 40 43 41 49C47 38 50 24 50 6ZM50 90C59 90 64 83 64 75C64 65 54 60 51 49C44 58 36 64 36 75C36 83 41 90 50 90Z' fill-rule='evenodd'/></svg>",.27,x=.19,y=.595)
+frame = 1-smoothstep(abs(min(min(u(),1-u()),min(v(),1-v()))-.035),.003,.005)
+rule = 1-smoothstep(abs(v()-.86),.002,.004)
+small = text("CHECK THE PRESSURE EVERY YEAR",.035,bold,y=.91)
+bar = (1-smoothstep(v(),.375,.378))*smoothstep(min(min(u(),1-u()),v()),.035,.037)
+printed = blend(blend(paper,band,bar),paper,clamp(top,0,1)*bar)
+art = blend(printed,ink,clamp(lines+small+frame*(1-bar)+rule*smoothstep(min(u(),1-u()),.07,.072),0,1))
+picture = sample(blend(art,band,flame),across,down)
+
+# Old paper: yellowed toward the edges, rubbed where it bulges, a few scratches down to the white.
+stain = on_model(fractal($seed+6,6),m,.2)
+fibers = on_model(fractal($seed+7,160,octaves=3,roughness=.8),m,.12)
+aged = blend(picture,srgb(150,120,78),(1-smoothstep(inside,.0,.16))*.3+smoothstep(stain,.5,.85)*.35)
+lines_rubbed = on_model(@Scratches(seed=$seed+8,count=160,length=.16,spread=60,deep=.6),m,.14)
+rubbed = clamp(lines_rubbed*.8+smoothstep(fibers*.35+stain*.65,.72-$torn*.12,.86)*.6,0,1)*$torn*1.6 | clamp(0,1)
+sheet = blend(aged,blend(paper,srgb(238,232,216),.5),rubbed*.8)
+
+# Steel and rubber.
+w = @ModelWear(m=m,seed=$seed+1,amount=.55)
+g = @ModelGrime(m=m,seed=$seed+2,amount=$dirt)
+d = @ModelDust(m=m,seed=$seed+2,amount=.35)
+cast = on_model(fractal($seed+10,60,octaves=5),m,.1)
+metal = blend(blend(srgb(128,125,120),srgb(178,176,171),w.rub*.7+cast*.3),srgb(84,56,38),smoothstep(cast*.4+g.mask*.7,.62,.8)*.7*$rust)
+tube = blend(srgb(34,34,35),srgb(62,60,58),cast*.5+w.rub*.5)
+
+base = blend(blend(blend(p.base_color,sheet,label),metal,steel),tube,rubber)
+grime = clamp(g.mask*(.4+steel*.5),0,1)*(1-label*.4)
+out base_color = blend(blend(base,srgb(58,48,38),grime),srgb(140,130,114),d.mask*(.12+rubber*.25))
+rough = blend(blend(blend(p.roughness,.62+rubbed*.15+(fibers-.5)*.12,label),.34+cast*.22,steel),.72+cast*.12,rubber)
+out roughness = blend(rough,.88,grime*.7) | clamp(.05,1)
+out metallic = blend(p.metallic*(1-label)*tank,1,steel)*(1-grime*.8)
+own = blend(.5+(cast-.5)*.05,.5+(cast-.5)*.2,rubber)
+relief = blend(p.height*(1-label)+label*(.93+(fibers-.5)*.05),own,1-tank)
+out height = relief | clamp(0,1)
+out normal = model_normal(relief,m,.0006)
+out ao = model_ao(m)
