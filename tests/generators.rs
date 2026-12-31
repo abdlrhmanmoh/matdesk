@@ -37,6 +37,8 @@ fn generator_defaults_are_repeatable_bounded_and_nonconstant() {
         ("tread_plate", "height"),
         ("wire_mesh", "height"),
         ("perforated", "height"),
+        ("brush_strokes", "tone"),
+        ("grass_tufts", "along"),
     ] {
         let render = || {
             let mut s = Session::default();

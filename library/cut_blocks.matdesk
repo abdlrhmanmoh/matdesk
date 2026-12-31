@@ -1,0 +1,32 @@
+# Blocks as a sculptor cuts them: uneven sizes, slanted sides, every side with a slope of its own from sharp to broad, a few corners knocked off, faces that lean, and a split in some. For painted bricks, stone blocks, slabs and tiles. Lengths in course heights.
+matdesk 1
+graph CutBlocks(
+  seed: int = 4 "Which blocks",
+  rows: int 2..64 = 10 "Courses per tile, even",
+  columns: int 1..64 = 5 "Blocks per course",
+  joint: number .02...5 = .1 "Joint width in course heights",
+  loose: number 0..1 = .55 "Slanted sides and uneven sizes",
+  bevel: number .02..1 = .13 "Width of the cut sides in course heights",
+  uneven: number 0..1 = 1 "0 cuts all sides alike, 1 gives each its own slope",
+  chips: number 0..1 = .35 "Corners knocked off and splits"
+)
+y = v()*$rows
+row = floor(y)
+x = u()*$columns+modulo(row,2)*.5+(random(row,3,$seed)-.5)*.3*$loose
+near = floor(x+.5)
+slip = (random(modulo(near,$columns),row,$seed)-.5)*.9*$loose
+piece = floor(x-slip)
+column = modulo(piece,$columns)
+from = piece+(random(column,row,$seed)-.5)*.9*$loose
+to = piece+1+(random(modulo(piece+1,$columns),row,$seed)-.5)*.9*$loose
+long = $rows/$columns
+out id = row*$columns+column
+out px = (x-(from+to)*.5)*long
+out py = y-row-.5
+out hx = (to-from)*.5*long-$joint*.5
+out hy = .5-$joint*.5-random(id,40,$seed)*.05*$loose
+c = @CutPieces(id=id,px=px,py=py,hx=hx,hy=hy,seed=$seed,loose=$loose,bevel=$bevel,uneven=$uneven,chips=$chips)
+out rim = c.rim
+out mask = c.mask
+out crack = c.crack
+out face = c.face

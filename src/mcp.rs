@@ -1585,6 +1585,23 @@ const ABOUT: [(&str, &str); 6] = [
     ),
 ];
 
+/// Materials that look painted by hand. They stay apart from the realistic ones, so that
+/// nobody gets one for the other.
+const STYLIZED: &[(&str, &str)] = &[
+    (
+        "stylized_planks",
+        include_str!("../examples/stylized_planks.matdesk"),
+    ),
+    (
+        "stylized_bricks",
+        include_str!("../examples/stylized_bricks.matdesk"),
+    ),
+    (
+        "stylized_grass",
+        include_str!("../examples/stylized_grass.matdesk"),
+    ),
+];
+
 /// Finished sprites, for effects and interfaces. They are few and stay apart from the
 /// materials.
 const SPRITES: &[(&str, &str)] = &[
@@ -1600,7 +1617,7 @@ const SPRITES: &[(&str, &str)] = &[
 ];
 /// Everything that is ready, as name and text.
 fn ready() -> impl Iterator<Item = &'static (&'static str, &'static str)> {
-    MATERIALS.iter().chain(SPRITES)
+    MATERIALS.iter().chain(STYLIZED).chain(SPRITES)
 }
 
 /// The comment that opens every one of them.
@@ -1629,6 +1646,7 @@ fn find(query: &str) -> String {
             lines.collect::<Vec<_>>().join("\n")
         };
         let guide = GUIDE.replace("{MATERIALS}", &list(MATERIALS));
+        let guide = guide.replace("{STYLIZED}", &list(STYLIZED));
         let guide = guide.replace("{SPRITES}", &list(SPRITES));
         let mut out = format!("{guide}\n# Everything there is, by category\n");
         let mut category = "";
@@ -1648,9 +1666,11 @@ fn find(query: &str) -> String {
         let found = ready().find(|(m, _)| plain(m) == plain(name));
         match found {
             Some((name, source)) => {
-                let kind = match SPRITES.iter().any(|(m, _)| m == name) {
-                    true => "sprite",
-                    false => "material",
+                let among = |list: &[(&str, &str)]| list.iter().any(|(m, _)| m == name);
+                let kind = match (among(SPRITES), among(STYLIZED)) {
+                    (true, _) => "sprite",
+                    (_, true) => "stylized material",
+                    _ => "material",
                 };
                 Some(format!("{name}.matdesk, a complete {kind}:\n{source}"))
             }

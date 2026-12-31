@@ -1,0 +1,84 @@
+# Painted grass in tufts of broad blades that lie over each other, all tips up the tile. mask is their opacity, soft at the feet, along runs from root to tip, tone tells the blades and their two halves apart, own is a random value per tuft.
+matdesk 1
+graph GrassTufts(
+  where: gray = 1 "Where tufts grow",
+  seed: int = 3 "Placement",
+  count: int 1..8000 = 2600 "Tufts per tile",
+  size: number .01...3 = .115 "Height of a tuft, as a share of the tile",
+  spread: number 0..360 = 46 "How far tufts turn, in degrees; 360 for every way",
+  broad: number .3..2 = 1 "Width of the blades"
+)
+local Tuft(seed: int = 1, broad: number = 1)
+  h0 = (.62+random(0,1,$seed)*.24)*0.639
+  t0 = (.94-v())/h0
+  s0 = clamp(t0,0,1)
+  d0 = u()-.5+0.067-(random(0,2,$seed)-.5)*.05-(-0.380+(random(0,3,$seed)-.5)*.16)*s0*(.25+.75*s0)
+  w0 = $broad*(.045+random(0,4,$seed)*.02)*sqrt(s0+.1)*(1-s0)*1.5
+  b0 = smoothstep(w0-abs(d0),0,.006)*smoothstep(t0,0,.01)*(1-smoothstep(t0,.985,1))
+  q0 = .3+random(0,5,$seed)*.4+(smoothstep(d0,-.004,.004)-.5)*-.26
+  h1 = (.62+random(1,1,$seed)*.24)*0.658
+  t1 = (.94-v())/h1
+  s1 = clamp(t1,0,1)
+  d1 = u()-.5-0.063-(random(1,2,$seed)-.5)*.05-(0.360+(random(1,3,$seed)-.5)*.16)*s1*(.25+.75*s1)
+  w1 = $broad*(.045+random(1,4,$seed)*.02)*sqrt(s1+.1)*(1-s1)*1.5
+  b1 = smoothstep(w1-abs(d1),0,.006)*smoothstep(t1,0,.01)*(1-smoothstep(t1,.985,1))
+  q1 = .3+random(1,5,$seed)*.4+(smoothstep(d1,-.004,.004)-.5)*.26
+  h2 = (.62+random(2,1,$seed)*.24)*0.829
+  t2 = (.94-v())/h2
+  s2 = clamp(t2,0,1)
+  d2 = u()-.5+0.032-(random(2,2,$seed)-.5)*.05-(-0.180+(random(2,3,$seed)-.5)*.16)*s2*(.25+.75*s2)
+  w2 = $broad*(.045+random(2,4,$seed)*.02)*sqrt(s2+.1)*(1-s2)*1.5
+  b2 = smoothstep(w2-abs(d2),0,.006)*smoothstep(t2,0,.01)*(1-smoothstep(t2,.985,1))
+  q2 = .3+random(2,5,$seed)*.4+(smoothstep(d2,-.004,.004)-.5)*-.26
+  h3 = (.62+random(3,1,$seed)*.24)*0.810
+  t3 = (.94-v())/h3
+  s3 = clamp(t3,0,1)
+  d3 = u()-.5-0.035-(random(3,2,$seed)-.5)*.05-(0.200+(random(3,3,$seed)-.5)*.16)*s3*(.25+.75*s3)
+  w3 = $broad*(.045+random(3,4,$seed)*.02)*sqrt(s3+.1)*(1-s3)*1.5
+  b3 = smoothstep(w3-abs(d3),0,.006)*smoothstep(t3,0,.01)*(1-smoothstep(t3,.985,1))
+  q3 = .3+random(3,5,$seed)*.4+(smoothstep(d3,-.004,.004)-.5)*.26
+  h4 = (.62+random(4,1,$seed)*.24)*0.970
+  t4 = (.94-v())/h4
+  s4 = clamp(t4,0,1)
+  d4 = u()-.5+0.006-(random(4,2,$seed)-.5)*.05-(-0.032+(random(4,3,$seed)-.5)*.16)*s4*(.25+.75*s4)
+  w4 = $broad*(.045+random(4,4,$seed)*.02)*sqrt(s4+.1)*(1-s4)*1.5
+  b4 = smoothstep(w4-abs(d4),0,.006)*smoothstep(t4,0,.01)*(1-smoothstep(t4,.985,1))
+  q4 = .3+random(4,5,$seed)*.4+(smoothstep(d4,-.004,.004)-.5)*-.26
+  h5 = (.62+random(5,1,$seed)*.24)*0.924
+  t5 = (.94-v())/h5
+  s5 = clamp(t5,0,1)
+  d5 = u()-.5-0.014-(random(5,2,$seed)-.5)*.05-(0.080+(random(5,3,$seed)-.5)*.16)*s5*(.25+.75*s5)
+  w5 = $broad*(.045+random(5,4,$seed)*.02)*sqrt(s5+.1)*(1-s5)*1.5
+  b5 = smoothstep(w5-abs(d5),0,.006)*smoothstep(t5,0,.01)*(1-smoothstep(t5,.985,1))
+  q5 = .3+random(5,5,$seed)*.4+(smoothstep(d5,-.004,.004)-.5)*.26
+  a0 = s0
+  c0 = q0
+  m0 = b0
+  a1 = blend(a0,s1,b1)
+  c1 = blend(c0,q1,b1)
+  m1 = max(m0,b1)
+  a2 = blend(a1,s2,b2)
+  c2 = blend(c1,q2,b2)
+  m2 = max(m1,b2)
+  a3 = blend(a2,s3,b3)
+  c3 = blend(c2,q3,b3)
+  m3 = max(m2,b3)
+  a4 = blend(a3,s4,b4)
+  c4 = blend(c3,q4,b4)
+  m4 = max(m3,b4)
+  a5 = blend(a4,s5,b5)
+  c5 = blend(c4,q5,b5)
+  m5 = max(m4,b5)
+  out along = a5
+  out tone = c5
+  # The feet run out softly into what grows behind.
+  out mask = m5*smoothstep(a5,.02,.42)
+end
+a = @Tuft(seed=1,broad=$broad)
+b = @Tuft(seed=5,broad=$broad)
+c = @Tuft(seed=11,broad=$broad)
+l = stamp_turn(stamp_size(scatter_layout($seed,$count,$size,$size,0,where),random=.4,random_x=.25,seed=2),random=$spread,flip_x=.5,seed=8)
+out mask = splatter(l,0,a.mask,a.mask,b.mask,b.mask,c.mask,c.mask,resample=area)
+out along = splatter(l,0,a.along,a.mask,b.along,b.mask,c.along,c.mask,resample=area)
+out tone = splatter(l,.5,a.tone,a.mask,b.tone,b.mask,c.tone,c.mask,resample=area)
+out own = region_random(stamp_regions(l,a.mask,b.mask,c.mask,resample=area),5)

@@ -69,11 +69,15 @@ out metallic = 0
 
 ## What is ready
 
-Complete materials. find_nodes gives the whole text for a name, look shows one by its name without saving it, and write_graph can save it under a new name to change it. They are there to start from, to borrow from or to ignore:
+Complete **realistic** materials. find_nodes gives the whole text for a name, look shows one by its name without saving it, and write_graph can save it under a new name to change it. They are there to start from, to borrow from or to ignore:
 
 {MATERIALS}
 
 The list goes by subject, the best of each subject first: `brick_wall` is the reference brick and `terracotta_floor` the reference clay floor. The wide ones (mossy_wall, rainy_road, snowy_street, rainy_street, dusty_floor, rusty_roof, steel_plate, oak_boards) are for large surfaces, their closer partners for a small prop. write_graph adds the model, drawing or helper graph that a ready material reads.
+
+Complete **stylized** materials, painted as for a game with a drawn look: large simple shapes, few chosen cracks, flat strokes, and light painted into the color. They share one range of colors and one light, from above left, and dress a scene together. Their names all start with `stylized_`; none of the materials above looks like this, and none of these looks real:
+
+{STYLIZED}
 
 Finished sprites, for the few times that no material is asked for:
 
@@ -115,6 +119,7 @@ Ready graphs, made beside scans of real surfaces:
 - **Water:** Water (waves, calm pools, rain rings), WaterLevel (puddles on any material, from its height), WaterPaths (streams over any height that go around what sticks out: where they ran, stood and dried).
 - **Wear, from the height:** EdgeWear, CavityDirt. **From a mask:** Leaks (broad curtains), Trickles (single thin runs, some with a bead). **On their own:** Scratches, Cracks, Peeling, Grime, Smudges, Spatter, Rust (solid crust), RustBloom (specks through paint).
 - **For your own knitting:** KnitStitches draws the V stitches on any coordinates, so they turn and pack with whatever carries them. CableStrand gives the coordinates along one strand of a crossing.
+- **Stylized, for the painted look only:** PaintedLight (from any height: light on the slopes, a broken highlight on the crests, shade in the hollows) with PaintedColor (lays them over a color as warm light and cool shadow), BrushStrokes (flat strokes with one hard side, own ones for every piece by its `id`), CutPieces (chiselled sides, all different, and knocked off corners for any pieces), CutBlocks (the same with courses of blocks laid out), GrassTufts (broad blades in tufts). Painted light belongs to one direction: a tile turned on a model shows it from the wrong side, and `light=0,edge=0` in the materials takes it out.
 - **Simple shapes:** Ridges, Studs, and Stains for dried liquid.
 - **Older ones:** Dirt, Grunge, Fabric, Twill and Setts stay for existing files; Grime, Cloth and Courses replace them.
 

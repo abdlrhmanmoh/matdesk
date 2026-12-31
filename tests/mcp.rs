@@ -1006,6 +1006,12 @@ fn sprites_need_no_material() {
     );
     let guide = c.good("find_nodes", "{}");
     assert!(guide.contains("- game_panel:") && !guide.contains("{SPRITES}"));
+    // Painted materials stand apart from the realistic ones, in the list and by name.
+    let (real, painted) = guide.split_once("Complete **stylized** materials").unwrap();
+    assert!(real.contains("- brick_wall:") && !real.contains("- stylized_"));
+    assert!(painted.contains("- stylized_bricks:") && !guide.contains("{STYLIZED}"));
+    let bricks = c.good("find_nodes", r#"{"query":"stylized_bricks"}"#);
+    assert!(bricks.contains("a complete stylized material"));
     c.close();
     fs::remove_dir_all(dir).unwrap();
 }
