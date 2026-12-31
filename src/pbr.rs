@@ -129,10 +129,16 @@ impl Value {
 /// How to call a map that has `value` at every texel.
 pub(crate) fn blank(kind: Kind, value: f32) -> Option<String> {
     Some(match kind {
-        Kind::Gray => format!("{} everywhere", (value * 1000.).round() / 1000.),
+        // Adding 0 turns -0 into 0. Workers may meet either one first, and they are the same.
+        Kind::Gray => format!("{} everywhere", (value * 1000.).round() / 1000. + 0.),
         Kind::Color => "one color everywhere".into(),
         _ => "flat everywhere".into(),
     })
+}
+#[test]
+fn a_blank_map_of_zeros_has_one_name() {
+    assert_eq!(blank(Kind::Gray, -0.), blank(Kind::Gray, 0.));
+    assert_eq!(blank(Kind::Gray, -0.0001).unwrap(), "0 everywhere");
 }
 pub(crate) fn decode_normal(rgb: [f32; 3]) -> [f32; 3] {
     normals::decode(rgb, false)
