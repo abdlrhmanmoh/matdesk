@@ -332,6 +332,8 @@ pub(crate) struct Atlas {
     pub spots: Vec<Spot>,
     /// See `Atlas::bends`.
     pub(super) bends: Mutex<Vec<(f32, Arc<Vec<f32>>)>>,
+    /// What every texel shows of the dense model, if there is one.
+    pub(super) behind: Option<Vec<super::detail::Found>>,
 }
 impl std::fmt::Debug for Atlas {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -342,7 +344,9 @@ impl std::fmt::Debug for Atlas {
 impl Atlas {
     pub fn buffer_bytes(&self) -> usize {
         // With room for what `bends` will keep, so that this never changes.
+        let behind = self.behind.as_ref().map_or(0, Vec::capacity);
         self.spots.capacity() * (size_of::<Spot>() + BENDS_KEPT * size_of::<f32>())
+            + behind * size_of::<super::detail::Found>()
     }
     pub fn new(model: &Arc<Model>, set: usize, dims: [u32; 2]) -> Result<Self, Error> {
         let [w, h] = dims.map(|n| n as usize);
@@ -377,6 +381,7 @@ impl Atlas {
             dims,
             spots,
             bends: Mutex::default(),
+            behind: None,
         };
         if !any {
             // Too small a picture for this layout: any place is better than none.
@@ -386,9 +391,11 @@ impl Atlas {
                 face: face | BESIDE,
                 at: [1. / 3.; 2],
             });
+            atlas.look_behind()?;
             return Ok(atlas);
         }
         atlas.spread()?;
+        atlas.look_behind()?;
         Ok(atlas)
     }
     /// Give uncovered texels the nearest place on the surface.

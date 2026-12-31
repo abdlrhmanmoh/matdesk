@@ -24,7 +24,7 @@ const PROGRAM: &str = if cfg!(windows) {
 const RESULT: &str = "matdesk-result.txt";
 const PICTURE: &str = "matdesk-picture.png";
 /// Materials that between them use most of the program.
-const MATERIALS: [&str; 9] = [
+const MATERIALS: [&str; 10] = [
     "old_brick",
     "broken_plaster",
     "weathered_concrete",
@@ -34,6 +34,7 @@ const MATERIALS: [&str; 9] = [
     "oak_floor",
     "agent/arabic_sign",
     "models/crate",
+    "models/junction_box",
 ];
 const SIZE: &str = "512";
 const PLAIN: &str = "graph Plain()\\nn = fractal(7,4)\\nout height = n\\nout normal = normal(n,.02)\\nout ao = occlusion(n,.03,.02)\\nout base_color = blend(srgb(90,60,40),srgb(200,180,150),n)\\nout roughness = .6+n*.2\\nout metallic = 0";

@@ -12,7 +12,7 @@ use std::{
 };
 
 /// Triangles of one model.
-pub(super) const MOST_FACES: usize = 4_000_000;
+pub(super) const MOST_FACES: usize = 10_000_000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Face {
@@ -244,7 +244,7 @@ impl Raw {
         }
         if self.faces.len() + faces.len() > MOST_FACES {
             return Err(format!(
-                "it has over {} million triangles; use the low-poly version",
+                "it has over {} million triangles; use a lighter version",
                 MOST_FACES / 1_000_000
             ));
         }

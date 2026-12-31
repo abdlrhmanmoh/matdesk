@@ -141,7 +141,9 @@ impl Node {
                 crate::ModelRead::Occlusion { .. } | crate::ModelRead::Bend { .. } => {
                     (Model, Never, KEEP)
                 }
-                crate::ModelRead::Lay(_) => (Model, Never, 32),
+                crate::ModelRead::Lay(_)
+                | crate::ModelRead::Detail { .. }
+                | crate::ModelRead::Rise { .. } => (Model, Never, 32),
                 _ => (Model, Never, 4),
             },
             Self::Runoff { .. } => (Flow, Never, KEEP),

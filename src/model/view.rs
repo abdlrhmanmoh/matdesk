@@ -143,7 +143,7 @@ impl Dressed {
         let materials = (self.runs.iter())
             .map(|run| Ok(Material::new(run)?.for_model(self.ior, self.light)))
             .collect::<Result<Vec<_>, Error>>()?;
-        draw(&self.model, [w, h], shot, |f| {
+        draw(&self.model, [w, h], shot, false, |f| {
             self.set[f].map(|set| &materials[set as usize])
         })
     }
@@ -157,7 +157,7 @@ impl Model {
             .iter()
             .map(|run| Ok(Material::new(run)?.for_model(1.5, Light::Front)))
             .collect::<Result<Vec<_>, Error>>()?;
-        draw(self, size, shot, |f| {
+        draw(self, size, shot, true, |f| {
             Some(&clays[self.mesh.faces[f].slot as usize])
         })
     }
@@ -256,6 +256,7 @@ fn draw<'a>(
     model: &Model,
     [w, h]: [u32; 2],
     shot: Shot,
+    bare: bool,
     dress: impl Fn(usize) -> Option<&'a Material<'a>> + Sync,
 ) -> Result<Vec<u8>, Error> {
     let mesh = &model.mesh;
@@ -336,6 +337,8 @@ fn draw<'a>(
     })?;
     let tree = mesh.tree();
     let size = mesh.size();
+    // Coarse faces turned from the window would cut the soft shading of the shape they stand for.
+    let looker = if bare { None } else { model.looker() };
     let back = [38. / 255.; 3].map(crate::srgb_to_linear);
     let shade = |i: usize| -> V {
         let (face, z) = front[i];
@@ -365,7 +368,12 @@ fn draw<'a>(
         };
         let mixed = if slope.is_some() { at.mixed } else { at.normal };
         // The back of a surface is lit as if it were a thin sheet.
-        let turned = if dot(at.normal, eye) < -0.2 { -1. } else { 1. };
+        let turned = match &looker {
+            // Soft normals of a coarse face may lean far away from the eye.
+            Some(_) => dot(super::detail::outward(mesh, f), eye) < 0.,
+            None => dot(at.normal, eye) < -0.2,
+        };
+        let turned = if turned { -1. } else { 1. };
         let straight = slope.is_none_or(|s| s.straight);
         let side = if straight { 1. } else { -1. };
         // How much of the window the model leaves in sight.
@@ -382,10 +390,17 @@ fn draw<'a>(
         let from = add(at.point, mul(flat, 4e-4 * size * turned));
         let [p, q] = beside(key);
         const RAYS: u64 = 8;
+        let behind = looker
+            .as_ref()
+            .and_then(|l| l.surface(l.find(f, weights)).map(|s| (l, s)));
         let open = (0..RAYS).filter(|k| {
             // The window has a width, so shadows have a soft edge.
             let [x, y] = [0, 1].map(|s| random(31 + s, i as u64 * RAYS + k) - 0.5);
             let way = unit(add(key, add(mul(p, 0.3 * x), mul(q, 0.3 * y))));
+            if let Some((looker, (on, _, plain))) = &behind {
+                let from = add(*on, mul(*plain, 4e-4 * size * turned));
+                return dot(way, *plain) * turned > 0. && !looker.shaded(from, way, 4. * size);
+            }
             dot(way, flat) * turned > 0. && tree.hit(from, way, 4. * size, true).is_none()
         });
         let lit = open.count() as f32 / RAYS as f32;

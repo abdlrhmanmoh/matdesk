@@ -1,0 +1,18 @@
+# A cast junction box from Blender: 100 triangles that take the bolts, grooves and vents of a high poly, and wear and dirt that follow them.
+matdesk 1
+graph JunctionBox(
+  paint: color = srgb(196,120,22) "Paint",
+  wear: number 0..1 = .45 "Chips and scratches",
+  dirt: number 0..1 = .4 "Dirt in the grooves and around the bolts",
+  seed: int = 1 "Placement"
+)
+# Body_low looks at body_high and knob_low at knob_high, by their names.
+m = model("junction_box_low.glb",high="junction_box_high.glb")
+p = @ModelPaint(m=m,paint=paint,amount=$wear,dirt=$dirt,seed=$seed)
+out base_color = p.base_color
+# The shape of the high poly first, then the relief of the chips on it.
+out normal = normal_combine(model_detail(m),p.normal)
+out height = model_relief(m)
+out ao = model_ao(m)
+out roughness = p.roughness
+out metallic = p.metallic

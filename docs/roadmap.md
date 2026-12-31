@@ -14,7 +14,7 @@ State of version 0.6.0. `matdesk --nodes` and `matdesk --inspect NAME` list what
 |Paths, text with any `.ttf`, SVG, PNG and JPEG|[Paths](path.md), [drawing](drawing.md), [raster](raster.md)|
 |Wear, runs, water over any relief|[Wear](wear.md), [ready graphs](../library/README.md)|
 |PBR export with engine presets, 8 to 32 bits for each step, glass, opacity, glow|[PBR](pbr.md)|
-|Models with UVs and several material slots|[Models](models.md)|
+|Models with UVs and several material slots, and a high poly baked to a low one|[Models](models.md)|
 |A server with four tools for agents|[Agent server](mcp.md)|
 |CPU previews, a sheet of every step, checks|[Views](inspect.md)|
 

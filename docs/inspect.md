@@ -44,6 +44,7 @@ Renders every binding of the document at SIZE×SIZE and puts them on one sheet i
 | `sparse` | All but 0.2% of the tile has one value. |
 | `clipped` | More than 0.5% of a map lies outside 0–1 and will be cut off on export. |
 | `weak` | The normal map is so shallow that an 8-bit file rounds it to flat. |
+| `high_poly` | A model does not find its [high poly](models.md#high-poly) in some places, or only far away, or by no name. Names the objects and where in the layout. |
 | `seam` | The edges of an output do not meet when the tile repeats. Names the outputs, the sides, the step that breaks it and what would keep it. See [below](#seams). |
 | `unused` | No declared output needs the binding. |
 

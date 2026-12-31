@@ -62,6 +62,8 @@ pub(crate) enum Asset {
     Drawing(Arc<str>),
     Picture(Arc<Picture>),
     Model(Arc<Mesh>),
+    /// No file, where one may be left out.
+    None,
 }
 /// By the text that names them. A file that failed says why where it is used.
 pub(crate) type Files = BTreeMap<String, Result<Asset, String>>;

@@ -8,8 +8,8 @@ use crate::constraints::{
     PILE_SAMPLES, POSITIVE, RAYS, RELIEF_RADIUS, REPEATS, RESAMPLE_CODES, RING_COUNT, ROD_SHOOTS,
     ROD_WIDTH, RUN_LENGTH, SCATTER_COUNT, SETTLE, SHAPE_HOLLOW, SHAPE_INNER, SHAPE_SIDES,
     SHAPE_SIZE, SIGNED_DEGREES, SLOPE_RADIUS, SLOPE_SAMPLES, SLOPE_WARP_AMOUNT, SOLID_FACES,
-    SOLID_SHIFT, STAMP_RESAMPLE_CODES, STAMP_SHIFT, STAMP_SIZE, STREAK_LENGTH, TEXT_LEADING,
-    TEXT_SPACING, TWIST, UNIT_INTERVAL, UV_MAPS, VARIANT_COUNT, WAVE_CYCLES,
+    SOLID_SHIFT, STAMP_RESAMPLE_CODES, STAMP_SHIFT, STAMP_SIZE, STREAK_LENGTH, TEXEL_SAMPLES,
+    TEXT_LEADING, TEXT_SPACING, TWIST, UNIT_INTERVAL, UV_MAPS, VARIANT_COUNT, WAVE_CYCLES,
 };
 use crate::vector::{
     layout::{self, Align},
@@ -17,8 +17,8 @@ use crate::vector::{
 };
 use crate::{
     BevelProfile, BevelSide, Drawing, DrawingOutput, Extremum, FractalStyle, Laying, LayoutChange,
-    Model, ModelAxes, ModelBend, ModelColor, ModelIds, ModelNumber, ModelRead, Node, Noise,
-    PictureFit, PictureOutput, PictureUse, PilePlan, PileShow, Placement, Sets, SolidShape,
+    Model, ModelAxes, ModelBend, ModelColor, ModelIds, ModelNumber, ModelRead, ModelRelief, Node,
+    Noise, PictureFit, PictureOutput, PictureUse, PilePlan, PileShow, Placement, Sets, SolidShape,
     StampBlend, StampFilter, StampOrder, StampTest, StampValue, VoronoiOutput,
 };
 use std::sync::Arc;
@@ -615,13 +615,22 @@ builtins! {
         => |a| Node::PilePieces(a.field(0)?);
     pile_paint(pile:"pile",back:"gray|color";picture:"gray|color") -> "gray|color", "solid", "Lay a picture on the pieces of a pile, bent and turned with them, such as the veins of a leaf; one for all solids or one for each in their order. back shows between the pieces", "pile(packed_layout(7,60,.1,.3),0,solid_sheet(shape(disc))),0,noise(3,9)"
         => |a| Node::PilePaint { pile: a.field(0)?, back: a.field(1)?, pictures: a.repeat.iter().map(|p| p.field(0)).collect::<Parsed<_>>()? };
-    model(file:"glb"="block" / uv:"integer"="1"@(UV_MAPS),sets:[auto|one|slots]="auto",parts:"text"="\"\"") -> "model", "model", "A model from another program, next to the graph: .glb, .gltf or .obj with UVs, in meters. The maps of a graph that opens one fill its UV layout instead of a tile. uv is the UV map to use. Slots that share a layout get one set of maps; slots that lie over each other, each with a texture of its own, get a set each from the same graph, and so do UV tiles from 1001 on. sets=one or slots decides it by hand. parts=\"Cup,Handle\" takes only the objects or slots with these names and leaves out the rest of the scene. look on the file itself shows the model and names its slots, objects and UV problems", ""
+    model(file:"glb"="block" / uv:"integer"="1"@(UV_MAPS),sets:[auto|one|slots]="auto",parts:"text"="\"\"",high:"glb"="none",distance:"number"="0"@(NONNEGATIVE),pairs:[names|all]="names") -> "model", "model", "A model from another program, next to the graph: .glb, .gltf or .obj with UVs, in meters. The maps of a graph that opens one fill its UV layout instead of a tile. uv is the UV map to use. Slots that share a layout get one set of maps; slots that lie over each other, each with a texture of its own, get a set each from the same graph, and so do UV tiles from 1001 on. sets=one or slots decides it by hand. parts=\"Cup,Handle\" takes only the objects or slots with these names and leaves out the rest of the scene. look on the file itself shows the model and names its slots, objects and UV problems. high=\"crate_high.glb\" is a dense model of the same thing in the same place: shadow, edges, dirt and wear then follow its bolts and grooves, model_detail and model_relief bake it. Objects look at the one with their name, Knob_low at Knob_high, or with pairs=all at everything; distance in meters is how far it is looked for, 0 finds out", ""
         => |a| {
             let Asset::Model(mesh) = a.file(0)? else {
                 return Err("expected a model".into());
             };
             let sets = [Sets::Auto, Sets::One, Sets::Slots][a.option(1)? as usize];
-            Node::Model(Arc::new(Model::new(&mesh.only(a.option_text(2)?)?, a.option(0)? as u32, sets)?))
+            let model = Model::new(&mesh.only(a.option_text(2)?)?, a.option(0)? as u32, sets)?;
+            let (distance, by) = (a.option_number(4)?, a.option(5)?);
+            if !(0. ..=1e6).contains(&distance) {
+                return Err("distance is 0 or more meters".into());
+            }
+            Node::Model(Arc::new(match a.option_file(3)? {
+                Asset::Model(dense) => model.with_detail(dense, distance, by == 0, mesh),
+                _ if distance > 0. || by > 0 => return Err("distance and pairs belong to a high poly; name it with high=\"high.glb\"".into()),
+                _ => model,
+            }))
         };
     model_part(model:"model",name:"text") -> "gray", "model", "Mask of one material slot or object by its name: 1 there, 0 on the rest. Add masks to join parts", "model(block),\"Trim\""
         => |a| read_model(a, ModelRead::Part(a.text(1)?.into()))?;
@@ -635,6 +644,10 @@ builtins! {
         => |a| read_model(a, ModelRead::Occlusion { reach: a.number(1)?, rays: a.option(0)? as u32 })?;
     model_edges(model:"model",width:"number"="0"@(NONNEGATIVE),show:[edges|hollows|both]="edges" / scale:"number"="1"@(POSITIVE)) -> "gray", "model", "Where a model bends: edges is 1 on a right-angled edge and fades over width, in meters, for wear; hollows is the same for inner corners and places where parts touch, for dirt. both is one field with .5 on flat ground. It reads the real shape, so it goes on over UV seams. 0 takes a width that fits the size. scale multiplies either: at 4, corners of the whole shape stay and the lips of narrow grooves vanish", "model(block),.03"
         => |a| read_model(a, ModelRead::Bend { width: a.number(1)?, scale: a.option_number(0)?, show: [ModelBend::Edges, ModelBend::Hollows, ModelBend::Both][a.integer(2)? as usize] })?;
+    model_detail(model:"model" / samples:"integer"="4"@(TEXEL_SAMPLES)) -> "normal", "model", "Normal map that carries the shape of the high poly of a model, opened with high=, to the model itself, in its MikkTSpace tangents. samples per texel smooth fine details. Add relief of your own with normal_combine(model_detail(m),model_normal(height,m,.001))", "model(block,high=block)"
+        => |a| read_model(a, ModelRead::Detail { samples: a.option(0)? as u32 })?;
+    model_relief(model:"model",show:[height|missed]="height",range:"number"="0"@(NONNEGATIVE) / samples:"integer"="4"@(TEXEL_SAMPLES)) -> "gray", "model", "How far the high poly of a model, opened with high=, lies above or below it: .5 is on the model, 1 is range meters above, 0 as far below. range=0 takes the largest distance. missed is 1 where rays from the model meet nothing of the high poly and the nearest place is taken instead", "model(block,high=block)"
+        => |a| read_model(a, ModelRead::Rise { show: [ModelRelief::Height, ModelRelief::Missed][a.integer(1)? as usize], range: a.number(2)?, samples: a.option(0)? as u32 })?;
     model_normal(height:"gray",model:"model",depth:"number"="0.01"@(NONNEGATIVE) / share:"number"="0"@(NONNEGATIVE)) -> "normal", "model", "Normal map of a height made for a model, depth meters from 0 to 1. share adds depth as a part of the longest side of the model, for one of unknown size. Slopes follow the surface over the seams of round parts, and the tangents are those of Blender, Unreal, Unity and glTF (MikkTSpace). normal() knows nothing of a model and belongs to tiles", "noise(7,9),model(block),.01"
         => |a| Node::ModelRead { input: Some(a.field(0)?), model: a.field(1)?, read: ModelRead::Relief { depth: a.number(2)?, share: a.option_number(0)? } };
     on_model(tile:"gray|color|normal",model:"model",width:"number"="1"@(NONNEGATIVE),height:"number"="width"@(NONNEGATIVE) / by:[box|uv]="box",axes:[object|piece|world]="object",degrees:"number"="0"@(SIGNED_DEGREES),blend:"number"="0.2"@(UNIT_INTERVAL),vary:[none|slot|object|piece|island|paint]="none",seed:"integer"="1") -> "gray|color|normal", "model", "Lay a tile on a model at its real size, width and height in meters; 0 takes the size of the model. box projects it from six sides, so UV seams do not show; blend is how far the sides run into each other on slopes. by=uv follows the UV layout at one scale for every piece of it, for grain that was laid out by hand, and shows the seams. axes turns the box with each object, with the longest side of each loose piece upright, as grain runs in boards, or not at all; degrees turns the tile clockwise. vary gives every part its own cut of the tile. A normal map comes out in the tangents of the model", "noise(7,4),model(block),.4"

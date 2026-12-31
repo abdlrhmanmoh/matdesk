@@ -13,6 +13,7 @@ use std::{
 };
 
 mod block;
+mod detail;
 mod four;
 mod gltf;
 mod json;
@@ -35,6 +36,8 @@ pub use view::{Dressed, Shot};
 
 /// Bytes of a model file.
 pub(crate) const LARGEST: usize = 512 << 20;
+/// Triangles of a model that gets maps. A high poly may have more, up to `mesh::MOST_FACES`.
+const MOST_LIGHT_FACES: usize = 4_000_000;
 /// Layouts that the triangles may fill before it is plain that they repeat a texture.
 const MOST_REPEATS: f64 = 24.;
 
@@ -55,16 +58,23 @@ pub struct Model {
     map: u32,
     sets: Sets,
     unwrap: Arc<unwrap::Unwrap>,
+    /// A dense model whose shape is read in place of this one.
+    detail: Option<Arc<detail::Detail>>,
 }
 impl PartialEq for Model {
     fn eq(&self, other: &Self) -> bool {
         (self.map, self.sets) == (other.map, other.sets)
             && (Arc::ptr_eq(&self.mesh, &other.mesh) || self.mesh == other.mesh)
+            && self.detail == other.detail
     }
 }
 impl fmt::Debug for Model {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "Model({:?}, {}, {:?})", self.mesh, self.map, self.sets)
+        write!(f, "Model({:?}, {}, {:?}", self.mesh, self.map, self.sets)?;
+        if let Some(detail) = &self.detail {
+            write!(f, ", {detail:?}")?;
+        }
+        f.write_str(")")
     }
 }
 impl Model {
@@ -84,6 +94,12 @@ impl Model {
     }
     /// `map` counts from 1.
     pub fn new(mesh: &Arc<Mesh>, map: u32, sets: Sets) -> Result<Self, String> {
+        if mesh.faces.len() > MOST_LIGHT_FACES {
+            return Err(format!(
+                "it has over {} million triangles; give its maps to the low-poly version, with this one as high=",
+                MOST_LIGHT_FACES / 1_000_000
+            ));
+        }
         let maps = mesh.uvs.len() as u32;
         if maps == 0 {
             return Err(
@@ -106,6 +122,7 @@ impl Model {
             map,
             sets,
             unwrap,
+            detail: None,
         };
         let load = model.uses().load;
         if load > MOST_REPEATS {
@@ -114,6 +131,19 @@ impl Model {
             ));
         }
         Ok(model)
+    }
+    /// With the shape of a dense model of the same thing. `distance` in meters is how far
+    /// from this one it is looked for, 0 finds out; `named` pairs objects by their names,
+    /// among all those of `light`, the file that this one was taken from.
+    pub fn with_detail(
+        mut self,
+        dense: &Arc<Mesh>,
+        distance: f32,
+        named: bool,
+        light: &Mesh,
+    ) -> Self {
+        self.detail = Some(Arc::new(detail::Detail::new(dense, distance, named, light)));
+        self
     }
     fn find(&self, name: &str) -> Result<Part, Error> {
         find(&self.mesh, name).map_err(Error::Composite)
@@ -213,6 +243,15 @@ pub enum ModelBend {
     Both,
 }
 
+/// A gray map of a dense model on a light one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ModelRelief {
+    /// How far it lies above or below, .5 on the light model.
+    Height,
+    /// Where rays meet nothing of it.
+    Missed,
+}
+
 /// Directions that a tile is laid by.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ModelAxes {
@@ -261,6 +300,16 @@ pub enum ModelRead {
     Ids(ModelIds),
     /// The input, laid on as a tile.
     Lay(Laying),
+    /// Normals of the dense model, with this many samples per texel.
+    Detail {
+        samples: u32,
+    },
+    /// How far the dense model lies above and below, `range` meters both ways, or 0 for all.
+    Rise {
+        show: ModelRelief,
+        range: f32,
+        samples: u32,
+    },
     /// Normals of a height in the layout: meters from 0 to 1.
     Relief {
         depth: f32,
@@ -271,13 +320,20 @@ pub enum ModelRead {
 impl ModelRead {
     /// What is outside its limits, if anything.
     pub(crate) fn issue(&self) -> Option<&'static str> {
-        use crate::constraints::{NONNEGATIVE, POSITIVE, RAYS, SIGNED_DEGREES, UNIT_INTERVAL};
+        use crate::constraints::{
+            NONNEGATIVE, POSITIVE, RAYS, SIGNED_DEGREES, TEXEL_SAMPLES, UNIT_INTERVAL,
+        };
         let ok = match self {
             Self::Occlusion { reach, rays } => {
                 NONNEGATIVE.contains(f64::from(*reach)) && RAYS.contains(f64::from(*rays))
             }
             Self::Bend { width, scale, .. } => {
                 NONNEGATIVE.contains(f64::from(*width)) && POSITIVE.contains(f64::from(*scale))
+            }
+            Self::Detail { samples } => TEXEL_SAMPLES.contains(f64::from(*samples)),
+            Self::Rise { range, samples, .. } => {
+                NONNEGATIVE.contains(f64::from(*range))
+                    && TEXEL_SAMPLES.contains(f64::from(*samples))
             }
             Self::Relief { depth, share } => [depth, share]
                 .iter()
@@ -292,6 +348,8 @@ impl ModelRead {
         (!ok).then_some(match self {
             Self::Occlusion { .. } => "model_ao reach is 0 or more, rays 4..=1024",
             Self::Bend { .. } => "model_edges width is 0 or more, scale above 0",
+            Self::Detail { .. } => "model_detail samples are 1..=64",
+            Self::Rise { .. } => "model_relief range is 0 or more, samples 1..=64",
             Self::Relief { .. } => "model_normal depth and share are 0 or more",
             _ => "on_model width and height are 0 or more, blend 0..=1, degrees -360..=360",
         })
@@ -302,16 +360,22 @@ impl ModelRead {
             Self::Bend { width, scale, .. } => vec![*width, *scale],
             Self::Lay(l) => vec![l.size[0], l.size[1], l.blend, l.degrees],
             Self::Relief { depth, share } => vec![*depth, *share],
+            Self::Rise { range, .. } => vec![*range],
             _ => vec![],
         }
     }
     pub(crate) fn kind(&self, input: Option<Kind>) -> Result<Kind, Error> {
         match (self, input) {
             (
-                Self::Number(_) | Self::Occlusion { .. } | Self::Bend { .. } | Self::Part(_),
+                Self::Number(_)
+                | Self::Occlusion { .. }
+                | Self::Bend { .. }
+                | Self::Rise { .. }
+                | Self::Part(_),
                 None,
             ) => Ok(Kind::Gray),
             (Self::Color(_), None) => Ok(Kind::Color),
+            (Self::Detail { .. }, None) => Ok(Kind::Normal),
             (Self::Ids(_), None) => Ok(Kind::Region),
             (Self::Lay(_), Some(kind @ (Kind::Gray | Kind::Color | Kind::Normal))) => Ok(kind),
             (Self::Relief { .. }, Some(Kind::Gray)) => Ok(Kind::Normal),
@@ -336,6 +400,12 @@ pub(crate) fn evaluate(node: &Node, w: u32, h: u32, run: &Run, set: usize) -> Re
         ModelRead::Bend { width, scale, show } => {
             atlas.bend(*width, *scale, *show).map(Value::Gray)
         }
+        ModelRead::Detail { samples } => atlas.detail_normal(*samples).map(Value::Normal),
+        ModelRead::Rise {
+            show,
+            range,
+            samples,
+        } => atlas.relief_of(*show, *range, *samples).map(Value::Gray),
         ModelRead::Part(name) => {
             let part = model.find(name)?;
             Field::parallel(w, h, |i| {
