@@ -7,6 +7,10 @@ use crate::{
 pub enum Kind {
     Path,
     Layout,
+    /// One piece, or several to choose from, for `pile`.
+    Solid,
+    /// Pieces that lie on each other, seen from above.
+    Pile,
     /// Connected components from `flood_fill`. Gray inputs accept one as its preview.
     Region,
     Gray,
@@ -17,6 +21,8 @@ pub enum Kind {
 pub(crate) enum Value {
     Path(crate::path::PathData),
     Layout(Vec<crate::scatter::Stamp>),
+    Solid(crate::solid::Solid),
+    Pile(crate::solid::Pile),
     Region(Regions),
     Gray(Field),
     Color(RgbField),
@@ -27,6 +33,8 @@ impl Value {
         match self {
             Self::Path(p) => p.buffer_bytes(),
             Self::Layout(stamps) => stamps.capacity() * size_of::<crate::scatter::Stamp>(),
+            Self::Solid(s) => s.buffer_bytes(),
+            Self::Pile(p) => p.buffer_bytes(),
             Self::Region(r) => r.buffer_bytes(),
             Self::Gray(f) => f.buffer_bytes(),
             Self::Color(f) | Self::Normal(f) => f.data.capacity() * size_of::<[f32; 3]>(),
@@ -38,7 +46,9 @@ impl Value {
             Self::Gray(f) => Self::Gray(Field::constant(1, 1, f.pixels().uniform()?).ok()?),
             Self::Color(f) => Self::Color(RgbField::constant(1, 1, f.pixels().uniform()?).ok()?),
             Self::Normal(f) => Self::Normal(RgbField::constant(1, 1, f.pixels().uniform()?).ok()?),
-            Self::Path(_) | Self::Layout(_) | Self::Region(_) => return None,
+            Self::Path(_) | Self::Layout(_) | Self::Region(_) | Self::Solid(_) | Self::Pile(_) => {
+                return None;
+            }
         })
     }
     /// Why nothing is to be seen, for a value that should vary. Values stored as one texel
@@ -58,7 +68,8 @@ impl Value {
             Self::Normal(f) => same(f.pixels()).map(|_| "flat everywhere".into()),
             Self::Region(r) => (r.count() == 0).then(|| "no regions found".into()),
             Self::Layout(stamps) => stamps.is_empty().then(|| "no stamps left".into()),
-            Self::Path(_) => None,
+            Self::Pile(p) => (p.count() == 0).then(|| "no pieces".into()),
+            Self::Path(_) | Self::Solid(_) => None,
         }
     }
     /// Spread a one-texel value over a domain.
@@ -67,14 +78,16 @@ impl Value {
             Self::Gray(f) => Self::Gray(Field::constant(w, h, f.pixels()[0])?),
             Self::Color(f) => Self::Color(RgbField::constant(w, h, f.pixels()[0])?),
             Self::Normal(f) => Self::Normal(RgbField::constant(w, h, f.pixels()[0])?),
-            Self::Path(_) | Self::Layout(_) | Self::Region(_) => unreachable!("not a field"),
+            Self::Path(_) | Self::Layout(_) | Self::Region(_) | Self::Solid(_) | Self::Pile(_) => {
+                unreachable!("not a field")
+            }
         })
     }
     /// Whether this holds no plane, so keeping it costs next to nothing.
     pub(crate) fn compact(&self) -> bool {
         match self {
             Self::Path(_) | Self::Layout(_) => true,
-            Self::Region(_) => false,
+            Self::Region(_) | Self::Solid(_) | Self::Pile(_) => false,
             Self::Gray(f) => f.pixels().uniform().is_some(),
             Self::Color(f) | Self::Normal(f) => f.pixels().uniform().is_some(),
         }
@@ -445,6 +458,62 @@ impl Node {
                 if k(a) == Color && k(b) == Color && k(mask) == Gray =>
             {
                 Ok(Color)
+            }
+            Self::Solid {
+                shape,
+                outline,
+                relief,
+                ..
+            } => {
+                let kind = outline.as_deref().map(&k);
+                let fits = match shape {
+                    crate::SolidShape::Stone { .. } | crate::SolidShape::Rod { .. } => {
+                        kind.is_none()
+                    }
+                    crate::SolidShape::Sheet { .. } => kind == Some(Gray),
+                    crate::SolidShape::Turned | crate::SolidShape::Cut { .. } => kind == Some(Path),
+                };
+                if fits && relief.as_deref().map(&k).is_none_or(|r| r == Gray) {
+                    Ok(Solid)
+                } else {
+                    Err(Error::InvalidParameter(
+                        "solid_sheet takes a gray outline and relief, solid_turned and solid_cut a path",
+                    ))
+                }
+            }
+            Self::SolidJoin { a, b, .. } if k(a) == Solid && k(b) == Solid => Ok(Solid),
+            Self::SolidJoin { .. } => Err(Error::InvalidParameter("solid_join takes two solids")),
+            Self::Pile {
+                layout,
+                onto,
+                solids,
+                ..
+            } if k(layout) == Layout
+                && matches!(k(onto), Gray | Pile)
+                && crate::constraints::SPLATTER_VARIANTS.contains(solids.len() as f64)
+                && solids.iter().all(|s| k(s) == Solid) =>
+            {
+                Ok(Pile)
+            }
+            Self::Pile { .. } => Err(Error::InvalidParameter(
+                "pile takes a layout, a gray ground or an earlier pile, and 1..=16 solids",
+            )),
+            Self::PileMap { pile, .. } if k(pile) == Pile => Ok(Gray),
+            Self::PilePieces(pile) if k(pile) == Pile => Ok(Region),
+            Self::PilePaint {
+                pile,
+                back,
+                pictures,
+            } if k(pile) == Pile
+                && matches!(k(back), Gray | Color)
+                && pictures.iter().all(|p| k(p) == k(back)) =>
+            {
+                Ok(k(back))
+            }
+            Self::PileMap { .. } | Self::PilePieces(_) | Self::PilePaint { .. } => {
+                Err(Error::InvalidParameter(
+                    "expected a pile, and pictures that are all gray or all color",
+                ))
             }
             Self::Runoff { input, source, .. }
                 if k(input) == Gray && source.as_ref().is_none_or(|s| k(s) == Gray) =>

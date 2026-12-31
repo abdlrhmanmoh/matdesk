@@ -88,11 +88,11 @@ fn uniform_inputs_match_planes_of_the_same_value() {
                 .into_iter()
                 .find(|k| i.kind.split('|').any(|part| part == *k))
         };
-        let blocked = |i: &Input| ["path", "layout", "region"].contains(&i.kind);
+        let blocked = |i: &Input| ["path", "layout", "region", "solid", "pile"].contains(&i.kind);
         if !entry.inputs.iter().any(|i| field(i).is_some()) || entry.inputs.iter().any(blocked) {
             continue;
         }
-        if entry.output == "layout" || entry.output == "region" {
+        if ["layout", "region", "solid", "pile"].contains(&entry.output.as_str()) {
             continue;
         }
         for value in ["0", "-0", ".37", "1", "-.6"] {

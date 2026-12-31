@@ -77,6 +77,21 @@ impl Stamp {
             ..Self::new(id, center, side, [columns, rows, columns * rows])
         }
     }
+    pub(crate) fn id(&self) -> u32 {
+        self.id
+    }
+    /// Radians clockwise.
+    pub(crate) fn angle(&self) -> f64 {
+        self.sin.atan2(self.cos)
+    }
+    /// Middle and sides in tiles.
+    pub(crate) fn footprint(&self) -> ([f64; 2], [f64; 2]) {
+        let part = |values: [f64; 2]| [0, 1].map(|c| values[c] / f64::from(self.cells[c]));
+        (part(self.center), part(self.stretch.map(|s| s * self.side)))
+    }
+    pub(crate) fn variant(&self, count: usize) -> usize {
+        ((self.choice * count as f64) as usize).min(count - 1)
+    }
     /// Brightness left to this stamp, on a lane of its own. The variant draw stands in for
     /// the layout seed.
     fn strength(&self, vary: f32) -> f64 {
@@ -87,6 +102,10 @@ impl Stamp {
 
 /// Keeps region identities apart from the draws a layout makes with the same seed.
 const IDENTITY: u64 = 1 << 32;
+/// Key of the region that shows a stamp.
+pub(crate) fn identity(id: u32) -> u64 {
+    IDENTITY | u64::from(id)
+}
 
 /// A side from `min` to `max`. A graph that sets only the largest may go below the smallest.
 fn between(min: f32, max: f32, share: f64) -> f64 {
