@@ -14,6 +14,24 @@ pub(crate) fn evaluate(node: &Node, w: u32, h: u32, run: &Run) -> Result<Value, 
         let ranks = Ranks::new(&input.to_vec());
         return Field::pointwise(w, h, [input], |[v]| ranks.of(v)).map(Value::Gray);
     }
+    if let Node::ColorMask {
+        input,
+        pick,
+        tolerance,
+        soft,
+    } = node
+    {
+        let (input, pick) = (color(input), color(pick));
+        let seen = |c: [f32; 3]| c.map(|x| linear_to_srgb(x.clamp(0., 1.)));
+        return Field::parallel(w, h, |i| {
+            let (a, b) = (seen(input[i]), seen(pick[i]));
+            let gap = (0..3).fold(0_f32, |m, k| m.max((a[k] - b[k]).abs()));
+            // Files keep colors in steps, so the same color is allowed half a step.
+            let over = gap - tolerance - 0.002;
+            1. - (over / soft.max(1e-6)).clamp(0., 1.)
+        })
+        .map(Value::Gray);
+    }
     Ok(Value::Color(match node {
         Node::ColorAdjust { input, by } => {
             let input = color(input);

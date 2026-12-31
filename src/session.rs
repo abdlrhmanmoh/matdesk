@@ -200,6 +200,68 @@ impl Session {
         }
         relief
     }
+    /// Choose the set of maps to make for a model that has several. Steps that read no
+    /// model keep their cached results.
+    pub fn use_set(&mut self, set: usize) {
+        if self.graph.set == set {
+            return;
+        }
+        self.graph.set = set;
+        let mut moved = vec![false; self.graph.nodes.len()];
+        for i in 0..moved.len() {
+            let stage = &self.graph.nodes[i];
+            let inputs = stage.node.inputs().filter_map(|k| self.graph.position(k));
+            let inputs: Vec<usize> = inputs.collect();
+            let model = matches!(stage.node.as_ref(), Node::Model(_));
+            moved[i] = model || inputs.iter().any(|k| moved[*k]);
+            if moved[i] {
+                self.ids[i] = self.identity(i, &inputs);
+            }
+        }
+    }
+    /// The set of maps chosen with `use_set`.
+    pub fn set(&self) -> usize {
+        self.graph.set
+    }
+    /// What the result of a step is known by in the cache.
+    fn identity(&mut self, i: usize, inputs: &[usize]) -> u64 {
+        let graph = &self.graph;
+        match graph.nodes[i].node.as_ref() {
+            Node::Copy(_) => self.ids[inputs[0]],
+            // Reading a region through a gray socket is a conversion, not an alias.
+            Node::Socket(k, kind) if graph.kind(k) == *kind => self.ids[inputs[0]],
+            // Each set shows another part of the surface.
+            node @ Node::Model(_) => self.identities.id(node, vec![graph.set as u64]),
+            node => {
+                let inputs = inputs.iter().map(|&k| self.ids[k]).collect();
+                self.identities.id(node, inputs)
+            }
+        }
+    }
+    /// Run `work` for every set of maps of the model, or once without one, and return to
+    /// the first. What the sets have in common is made once.
+    pub fn each_set<T, E>(
+        &mut self,
+        mut work: impl FnMut(&mut Self, usize) -> Result<T, E>,
+    ) -> Result<Vec<T>, E> {
+        const SHARED: usize = 1 << 30;
+        let count = self.model().map_or(1, |model| model.sets().len());
+        let budget = self.cache.budget();
+        if count > 1 {
+            self.cache.set_budget(budget.max(SHARED));
+        }
+        let mut done = Vec::new();
+        for set in 0..count {
+            self.use_set(set);
+            done.push(work(self, set));
+            if done[set].is_err() {
+                break;
+            }
+        }
+        self.use_set(0);
+        self.cache.set_budget(budget);
+        done.into_iter().collect()
+    }
     pub(crate) fn definition(&self) -> &Definition {
         &self.definition
     }
@@ -330,6 +392,7 @@ impl Session {
                 (Node::Copy(_), _) => ids[inputs[0]],
                 // Reading a region through a gray socket is a conversion, not an alias.
                 (Node::Socket(k, kind), _) if graph.kind(k) == *kind => ids[inputs[0]],
+                (Node::Model(_), _) => self.identities.id(node, vec![old.set as u64]),
                 (_, Some(i))
                     if Arc::ptr_eq(&old.nodes[i].node, node) && inputs.iter().all(|&k| kept[k]) =>
                 {
@@ -354,7 +417,13 @@ impl Session {
             .sweep(ids.iter().copied().chain(self.cache.ids()));
         self.ids = ids;
         self.instances = instances;
+        let set = self.graph.set;
         self.graph = graph;
+        self.graph.set = set;
+        self.graph.several = self.graph.nodes.iter().any(|s| match s.node.as_ref() {
+            Node::Model(model) => model.sets().len() > 1,
+            _ => false,
+        });
         Ok(())
     }
 }

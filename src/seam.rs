@@ -34,7 +34,11 @@ impl Border {
                 Box::new(|i| [preview.pixels()[i], 0., 0.])
             }
             Value::Color(f) | Value::Normal(f) => Box::new(|i| f.pixels()[i]),
-            Value::Path(_) | Value::Layout(_) | Value::Solid(_) | Value::Pile(_) => {
+            Value::Path(_)
+            | Value::Layout(_)
+            | Value::Solid(_)
+            | Value::Pile(_)
+            | Value::Model(_) => {
                 return None;
             }
         };

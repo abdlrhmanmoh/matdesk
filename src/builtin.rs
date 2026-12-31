@@ -6,10 +6,10 @@ use crate::constraints::{
     EDGE_WIDTH, EXTEND_LENGTH, FBM_OCTAVES, FIBER_COUNT, FIBER_LENGTH, FIBER_TWIST, FIBER_WIDTH,
     FLOW_STEPS, GRID_COUNT, HALF_TURN, LINE_RADIUS, LINE_SAMPLES, NONNEGATIVE, PACKED_GAP,
     PILE_SAMPLES, POSITIVE, RELIEF_RADIUS, REPEATS, RESAMPLE_CODES, RING_COUNT, ROD_SHOOTS,
-    ROD_WIDTH, RUN_LENGTH, SCATTER_COUNT, SETTLE, SHAPE_HOLLOW, SHAPE_INNER, SHAPE_SIDES,
+    RAYS, ROD_WIDTH, RUN_LENGTH, SCATTER_COUNT, SETTLE, SHAPE_HOLLOW, SHAPE_INNER, SHAPE_SIDES,
     SHAPE_SIZE, SIGNED_DEGREES, SLOPE_RADIUS, SLOPE_SAMPLES, SLOPE_WARP_AMOUNT, SOLID_FACES,
     SOLID_SHIFT, STAMP_RESAMPLE_CODES, STAMP_SHIFT, STAMP_SIZE, STREAK_LENGTH, TEXT_LEADING,
-    TEXT_SPACING, TWIST, UNIT_INTERVAL, VARIANT_COUNT, WAVE_CYCLES,
+    TEXT_SPACING, TWIST, UNIT_INTERVAL, UV_MAPS, VARIANT_COUNT, WAVE_CYCLES,
 };
 use crate::vector::{
     layout::{self, Align},
@@ -17,8 +17,8 @@ use crate::vector::{
 };
 use crate::{
     BevelProfile, BevelSide, Drawing, DrawingOutput, Extremum, FractalStyle, LayoutChange, Node,
-    Noise, PictureFit, PictureOutput, PictureUse, PilePlan, PileShow, Placement, SolidShape,
-    StampBlend, StampFilter, StampOrder, StampTest, StampValue, VoronoiOutput,
+    Laying, Model, ModelAxes, ModelBend, ModelColor, ModelIds, ModelNumber, ModelRead, Noise, PictureFit, PictureOutput, PictureUse, PilePlan, PileShow, Placement, SolidShape,
+    Sets, StampBlend, StampFilter, StampOrder, StampTest, StampValue, VoronoiOutput,
 };
 use std::sync::Arc;
 
@@ -29,6 +29,7 @@ macro_rules! builtins {
     (@kind "font") => { ArgKind::File };
     (@kind "svg") => { ArgKind::File };
     (@kind "png") => { ArgKind::File };
+    (@kind "glb") => { ArgKind::File };
     (@kind [$($choice:tt)*]) => { ArgKind::Integer };
     (@kind $field:literal) => { ArgKind::Field };
     (@accepts [$first:ident $(| $rest:ident)*]) => {
@@ -98,6 +99,13 @@ fn placement(a: &Args, size: f32, at: usize, width: f32) -> Parsed<Placement> {
         aspect: a.option_number(3)?,
         copies: [count(0)?, count(1)?],
         shift: a.option_number(2)?,
+    })
+}
+fn read_model(a: &Args, read: ModelRead) -> Parsed<Node> {
+    Ok(Node::ModelRead {
+        model: a.field(0)?,
+        input: None,
+        read,
     })
 }
 fn drawing(a: &Args, fit: usize) -> Parsed<Arc<Drawing>> {
@@ -606,6 +614,42 @@ builtins! {
         => |a| Node::PilePieces(a.field(0)?);
     pile_paint(pile:"pile",back:"gray|color";picture:"gray|color") -> "gray|color", "solid", "Lay a picture on the pieces of a pile, bent and turned with them, such as the veins of a leaf; one for all solids or one for each in their order. back shows between the pieces", "pile(packed_layout(7,60,.1,.3),0,solid_sheet(shape(disc))),0,noise(3,9)"
         => |a| Node::PilePaint { pile: a.field(0)?, back: a.field(1)?, pictures: a.repeat.iter().map(|p| p.field(0)).collect::<Parsed<_>>()? };
+    model(file:"glb"="block" / uv:"integer"="1"@(UV_MAPS),sets:[auto|one|slots]="auto") -> "model", "model", "A model from another program, next to the graph: .glb, .gltf or .obj with UVs, in meters. The maps of a graph that opens one fill its UV layout instead of a tile. uv is the UV map to use. Slots that share a layout get one set of maps; slots that lie over each other, each with a texture of its own, get a set each from the same graph, and so do UV tiles from 1001 on. sets=one or slots decides it by hand. look on the file itself shows the model and names its slots, objects and UV problems", ""
+        => |a| {
+            let Asset::Model(mesh) = a.file(0)? else {
+                return Err("expected a model".into());
+            };
+            let sets = [Sets::Auto, Sets::One, Sets::Slots][a.option(1)? as usize];
+            Node::Model(Arc::new(Model::new(mesh, a.option(0)? as u32, sets)?))
+        };
+    model_part(model:"model",name:"text") -> "gray", "model", "Mask of one material slot or object by its name: 1 there, 0 on the rest. Add masks to join parts", "model(block),\"Trim\""
+        => |a| read_model(a, ModelRead::Part(a.text(1)?.into()))?;
+    model_ids(model:"model",by:[slot|object|piece|island|paint]="slot") -> "region", "model", "Parts of a model as regions, for region_random, region_color and the like: material slots, objects, loose pieces of the mesh such as single boards and bolts, pieces of the UV layout, or vertex colors", "model(block),object"
+        => |a| read_model(a, ModelRead::Ids([ModelIds::Slot, ModelIds::Object, ModelIds::Piece, ModelIds::Island, ModelIds::Paint][a.integer(1)? as usize]))?;
+    model_map(model:"model",show:[level|up|x|y|z|cover|wire]="level") -> "gray", "model", "Read the shape of a model: level runs from its lowest place to its highest, up is 1 where the surface looks at the sky and 0 on walls, for dust, snow and rain; x, y and z run through its box, y up. cover is the part of the layout that is used, wire the lines of the triangles", "model(block),up"
+        => |a| read_model(a, ModelRead::Number([ModelNumber::Level, ModelNumber::Up, ModelNumber::X, ModelNumber::Y, ModelNumber::Z, ModelNumber::Cover, ModelNumber::Wire][a.integer(1)? as usize]))?;
+    model_color(model:"model",show:[position|normal|paint]="position") -> "color", "model", "Place in the box of a model, direction of its surface in the scene, or its vertex colors. With color_mask painted colors become masks", "model(block),normal"
+        => |a| read_model(a, ModelRead::Color([ModelColor::Position, ModelColor::Normal, ModelColor::Paint][a.integer(1)? as usize]))?;
+    model_ao(model:"model",reach:"number"="0"@(NONNEGATIVE) / rays:"integer"="32"@(RAYS)) -> "gray", "model", "Shadow that a model casts into its own corners, all parts together: 1 in the open, 0 closed in. reach is how far it looks in meters; 0 takes a third of the size of the model, a small one keeps to joints and contacts. rays is per texel of a map of 1024 pixels, larger maps share them; more take longer and leave less grain", "model(block),.3,rays=8"
+        => |a| read_model(a, ModelRead::Occlusion { reach: a.number(1)?, rays: a.option(0)? as u32 })?;
+    model_edges(model:"model",width:"number"="0"@(NONNEGATIVE),show:[edges|hollows|both]="edges") -> "gray", "model", "Where a model bends: edges is 1 on a right-angled edge and fades over width, in meters, for wear; hollows is the same for inner corners and places where parts touch, for dirt. both is one field with .5 on flat ground. It reads the real shape, so it goes on over UV seams. 0 takes a width that fits the size", "model(block),.03"
+        => |a| read_model(a, ModelRead::Bend { width: a.number(1)?, show: [ModelBend::Edges, ModelBend::Hollows, ModelBend::Both][a.integer(2)? as usize] })?;
+    model_normal(height:"gray",model:"model",depth:"number"="0.01"@(NONNEGATIVE)) -> "normal", "model", "Normal map of a height made for a model, depth meters from 0 to 1. Slopes follow the surface over the seams of round parts, and the tangents are those of Blender, Unreal, Unity and glTF (MikkTSpace). normal() knows nothing of a model and belongs to tiles", "noise(7,9),model(block),.01"
+        => |a| Node::ModelRead { input: Some(a.field(0)?), model: a.field(1)?, read: ModelRead::Relief { depth: a.number(2)? } };
+    on_model(tile:"gray|color|normal",model:"model",width:"number"="1"@(POSITIVE),height:"number"="width"@(POSITIVE) / by:[box|uv]="box",axes:[object|piece|world]="object",degrees:"number"="0"@(SIGNED_DEGREES),blend:"number"="0.2"@(UNIT_INTERVAL),vary:[none|slot|object|piece|island|paint]="none",seed:"integer"="1") -> "gray|color|normal", "model", "Lay a tile on a model at its real size, width and height in meters. box projects it from six sides, so UV seams do not show; blend is how far the sides run into each other on slopes. by=uv follows the UV layout at one scale for every piece of it, for grain that was laid out by hand, and shows the seams. axes turns the box with each object, with the longest side of each loose piece upright, as grain runs in boards, or not at all; degrees turns the tile clockwise. vary gives every part its own cut of the tile. A normal map comes out in the tangents of the model", "noise(7,4),model(block),.4"
+        => |a| {
+            let vary = [None, Some(ModelIds::Slot), Some(ModelIds::Object), Some(ModelIds::Piece), Some(ModelIds::Island), Some(ModelIds::Paint)];
+            Node::ModelRead {
+                input: Some(a.field(0)?), model: a.field(1)?,
+                read: ModelRead::Lay(Laying {
+                    size: [a.number(2)?, a.number(3)?], by_uv: a.option(0)? == 1,
+                    axes: [ModelAxes::Object, ModelAxes::Piece, ModelAxes::World][a.option(1)? as usize],
+                    degrees: a.option_number(2)?, blend: a.option_number(3)?, vary: vary[a.option(4)? as usize], seed: a.option(5)?,
+                }),
+            }
+        };
+    color_mask(color:"color",pick:"color",tolerance:"number"="0.1"@(UNIT_INTERVAL),soft:"number"="0.05"@(UNIT_INTERVAL)) -> "gray", "color", "Where a color is close to another: 1 within tolerance of pick, as a share of the range of a channel as seen, 0 beyond, with an edge soft wide. For ID maps painted in plain colors and for vertex colors", "rgb_channels(noise(7,4),0,0),rgb(.5,0,0)"
+        => |a| Node::ColorMask { input: a.field(0)?, pick: a.field(1)?, tolerance: a.number(2)?, soft: a.number(3)? };
     ring_layout(rings:"integer"@(REPEATS),count:"integer"@(RING_COUNT),size:"number"@(AT_MOST_ONE),inner:"number"="0.15"@(UNIT_INTERVAL),outer:"number"="0.4"@(UNIT_INTERVAL),even:"number"="0"@(UNIT_INTERVAL),stagger:"number"="0"@(UNIT_INTERVAL),spiral:"number"="0"@(UNIT_INTERVAL),twist:"number"="0"@(TWIST),start:"number"="0"@(SIGNED_DEGREES),arc:"number"="360"@(DEGREES),facing:[out|up]="out",seed:"integer"="0") -> "layout", "scatter", "Stamps on rings around the middle; count is that of the outer ring, even=1 thins the inner ones to match, spiral=1 joins the rings, twist turns the outer ones, degrees clockwise from the top", "3,16,.1,even=1"
         => |a| Node::RingLayout {
             rings: a.u32(0)?, count: a.u32(1)?, size: a.number(2)?, radius: [a.number(3)?, a.number(4)?],
