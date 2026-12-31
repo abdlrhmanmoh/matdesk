@@ -32,7 +32,7 @@ graph WoodlandFloor(
   soil_color: color = srgb(46,36,28) "Soil"
 )
 surface(width=.6,height=.6,depth=.033)
-p = @ForestLitter(seed=$seed,count=$count,size=$size,first=$first,second=$second,third=$third,curl=$curl,twigs=$twigs,long=$long,stones=$stones,bare=$bare,fill=.006,tall=.055)
+p = @ForestLitter(seed=$seed,count=$count,size=$size,first=$first,second=$second,third=$third,curl=$curl,twigs=$twigs,long=$long,stones=$stones,bare=$bare,fill=.05,tall=.055)
 fine = fractal(6,150,octaves=4,roughness=.7)-.5
 out height = p.height
 out normal = normal(height,$surface.scale,filter=sobel)

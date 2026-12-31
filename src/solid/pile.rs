@@ -82,6 +82,16 @@ impl Pile {
     pub(crate) fn count(&self) -> usize {
         self.pieces.len()
     }
+    /// The height that a share of the tile lies below, and nearly the highest one. Both
+    /// come from the grid on which pieces rest, so they are the same at every size.
+    pub(super) fn levels(&self, share: f64) -> (f64, f64) {
+        let mut heights = self.top.clone();
+        let mut at = |share: f64| {
+            let place = ((heights.len() - 1) as f64 * share).round() as usize;
+            f64::from(*heights.select_nth_unstable_by(place, f32::total_cmp).1)
+        };
+        (at(share), at(0.999))
+    }
     pub(super) fn place(&self, i: usize) -> [f32; 3] {
         self.places[i].map(|c| f32::from(c) / 65535.)
     }
