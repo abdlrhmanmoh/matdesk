@@ -47,8 +47,8 @@ cp docs/png-notices.md "$dir/docs/"
 cp docs/research/MaterialMaker-MIT.md "$dir/docs/research/"
 cp fonts/README.md fonts/*OFL.txt "$dir/fonts/"
 cp "$(rustc --print sysroot)/share/doc/rust/COPYRIGHT-library.html" "$dir/docs/rust-library-notices.html"
-# Graphs and the drawings they read, without their rendered maps.
-git ls-files examples | grep -E '\.(matdesk|svg)$' | while IFS= read -r file; do
+# Graphs and the drawings and models they read, without their rendered maps.
+git ls-files examples | grep -E '\.(matdesk|svg|glb)$' | while IFS= read -r file; do
     mkdir -p "$dir/$(dirname "$file")"
     cp "$file" "$dir/$file"
 done
