@@ -1,9 +1,10 @@
 use crate::{Depth, Error, Field, NodeError, Noise, Regions, precision};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use crate::block::{Group, Input, Look};
-use crate::cache::{Cache, Key, TARGET};
+use crate::cache::{Cache, Key, Seen, TARGET};
 use crate::operation::Family;
 use crate::pbr::{Kind, RgbField, Value};
 use crate::steps::Warning;
@@ -1742,7 +1743,7 @@ impl Graph {
                 }
             }
         };
-        let mut notes = Notes::default();
+        let mut looks: HashMap<usize, Seen> = HashMap::new();
         // Steps that wait for others to share one pass over the tile with them.
         let mut waiting = Waiting::default();
         let rest: Vec<usize> = plan.iter().copied().filter(|&i| hit(i).is_none()).collect();
@@ -1751,7 +1752,6 @@ impl Graph {
             let Stage { name, node, .. } = &self.nodes[i];
             if let Some(value) = hit(i) {
                 run.hits += 1;
-                self.watch(i, value.blank(), &run.fields, &mut notes);
                 run.fields.insert(name, Arc::clone(value));
                 continue;
             }
@@ -1762,13 +1762,13 @@ impl Graph {
             if group && ready.is_none() && self.can_wait(i, &run, &waiting) {
                 waiting.add((i, name, node), &uses, &run);
                 if waiting.full(&run) {
-                    let done = self.finish(&mut waiting, &mut run, &mut uses, &mut notes)?;
+                    let done = self.finish(&mut waiting, &mut run, &mut uses, &mut looks)?;
                     record(&mut staged, done);
                 }
                 continue;
             }
             if node.inputs().any(|input| waiting.names.contains(input)) {
-                let done = self.finish(&mut waiting, &mut run, &mut uses, &mut notes)?;
+                let done = self.finish(&mut waiting, &mut run, &mut uses, &mut looks)?;
                 record(&mut staged, done);
             }
             if ready.is_none() && matches!(node.as_ref(), Node::Pile { .. }) && run.still.is_none()
@@ -1781,13 +1781,14 @@ impl Graph {
                     run.still = Some(Box::new(still));
                 }
             }
+            let started = Instant::now();
             let value = match ready {
                 Some(value) => value,
                 None => match self.compute(i, width, height, &run) {
                     Ok(value) => value,
                     Err(e) => {
                         // A step that waits comes first in the text, and so does its error.
-                        self.finish(&mut waiting, &mut run, &mut uses, &mut notes)?;
+                        self.finish(&mut waiting, &mut run, &mut uses, &mut looks)?;
                         return Err(self.nodes[i].error(e));
                     }
                 },
@@ -1799,16 +1800,30 @@ impl Graph {
                 *left -= 1;
                 *kept = (*left > 0).then(|| Arc::clone(&value));
             }
-            self.watch(i, value.blank(), &run.fields, &mut notes);
+            looks.insert(i, self.see(i, &value, &run.fields, started.elapsed()));
             run.fields.insert(name, value);
             if outputs_only {
                 release(node, &mut uses, &mut run);
             }
         }
-        let done = self.finish(&mut waiting, &mut run, &mut uses, &mut notes)?;
+        let done = self.finish(&mut waiting, &mut run, &mut uses, &mut looks)?;
         record(&mut staged, done);
-        run.warnings = notes.into_warnings();
         run.still = None;
+        // Steps behind a kept value were not visited. What they showed is kept as well, so
+        // that warnings do not depend on what was asked before.
+        let mut notes = Notes::default();
+        for i in self.closure(&targets, |_| false) {
+            let before = || cache.as_deref()?.seen(key(i)?);
+            if let Some(seen) = looks.get(&i).or_else(before) {
+                self.watch(i, seen, &mut notes);
+            }
+        }
+        run.warnings = notes.into_warnings();
+        if let Some(next) = &mut staged {
+            for (i, seen) in looks {
+                next.see(key(i).expect("cached run"), seen);
+            }
+        }
         if let Some(cache) = cache {
             match staged {
                 Some(next) => *cache = next,
@@ -1848,35 +1863,68 @@ impl Graph {
         names
     }
 
-    /// Note a blank value, and warn where the document's own text first produces one.
-    fn watch<'a>(
-        &'a self,
+    /// What a step shows that may deserve a warning, wherever it is written.
+    fn see(
+        &self,
         i: usize,
-        look: Option<String>,
+        value: &Value,
         fields: &HashMap<&str, Arc<Value>>,
-        notes: &mut Notes<'a>,
-    ) {
-        let stage = &self.nodes[i];
-        let mut warn = |warning| notes.found.push((i, warning));
-        let cut = match stage.node.as_ref() {
+        took: Duration,
+    ) -> Seen {
+        self.seen(i, value.blank(), fields, took)
+    }
+    fn seen(
+        &self,
+        i: usize,
+        blank: Option<String>,
+        fields: &HashMap<&str, Arc<Value>>,
+        took: Duration,
+    ) -> Seen {
+        let uniform = |value: &Value| matches!(value, Value::Gray(f) if f.pixels().uniform().is_some());
+        let node = self.nodes[i].node.as_ref();
+        let outside = match node {
             Node::Precision { input, depth, .. } if *depth != Depth::Full => fields
                 .get(input.as_str())
-                .map(|value| (precision::outside(value), depth.bits())),
-            _ => None,
+                .map_or(0., |value| precision::outside(value)),
+            _ => 0.,
         };
-        if let Some((share, bits)) = cut
-            && share > 0.005
-            && stage.written_here()
+        let meant = blank.is_some()
+            && match node {
+                // One place of a picture, read for the whole tile, is meant to be one value.
+                Node::Sample { x, y, .. } => [x, y].iter().all(|k| {
+                    let at = &fields[k.as_str()];
+                    at.blank().is_some() || uniform(at)
+                }),
+                // An even tile stays even on a model.
+                Node::ModelRead { input: Some(k), .. } => uniform(&fields[k.as_str()]),
+                _ => false,
+            };
+        Seen {
+            blank,
+            outside,
+            meant,
+            took,
+        }
+    }
+
+    /// Note a blank value, and warn where the document's own text first produces one.
+    fn watch<'a>(&'a self, i: usize, seen: &Seen, notes: &mut Notes<'a>) {
+        let stage = &self.nodes[i];
+        if !stage.written_here() {
+            return;
+        }
+        let mut warn = |warning| notes.found.push((i, warning));
+        if let Node::Precision { depth, .. } = stage.node.as_ref()
+            && seen.outside > 0.005
         {
             let message = format!(
-                "{:.0}% is outside 0..1 and bits={bits} cuts it off",
-                (100. * share).max(1.)
+                "{:.0}% is outside 0..1 and bits={} cuts it off",
+                (100. * seen.outside).max(1.),
+                depth.bits()
             );
             warn(stage.warning("clipped", message));
         }
-        if let Node::Drawn { drawing, .. } | Node::DrawnPath { drawing, .. } = stage.node.as_ref()
-            && stage.written_here()
-        {
+        if let Node::Drawn { drawing, .. } | Node::DrawnPath { drawing, .. } = stage.node.as_ref() {
             for note in drawing.notes() {
                 warn(stage.warning("drawing", note.clone()));
             }
@@ -1884,34 +1932,14 @@ impl Graph {
         if let Node::Picture { picture, plan, .. } = stage.node.as_ref()
             && plan.output == crate::PictureOutput::Alpha
             && !picture.has_alpha()
-            && stage.written_here()
         {
             let message = "the picture has no transparent parts, so this is its whole rectangle";
             warn(stage.warning("drawing", message.into()));
         }
-        let Some(what) = look else { return };
+        let Some(what) = &seen.blank else { return };
         let inherited = stage.node.inputs().any(|input| notes.blank.contains(input));
-        if !stage.written_here() {
-            return;
-        }
         notes.blank.insert(&stage.name);
-        if self.extreme || self.several {
-            return;
-        }
-        // One place of a picture, read for the whole tile, is meant to be one value.
-        if let Node::Sample { x, y, .. } = stage.node.as_ref()
-            && [x, y].iter().all(|k| {
-                let at = &fields[k.as_str()];
-                at.blank().is_some()
-                    || matches!(at.as_ref(), Value::Gray(f) if f.pixels().uniform().is_some())
-            })
-        {
-            return;
-        }
-        // An even tile stays even on a model.
-        if let Node::ModelRead { input: Some(k), .. } = stage.node.as_ref()
-            && matches!(fields[k.as_str()].as_ref(), Value::Gray(f) if f.pixels().uniform().is_some())
-        {
+        if self.extreme || self.several || seen.meant {
             return;
         }
         // Times a parameter at 0 is a control that is turned off, not a mistake.
@@ -1957,13 +1985,14 @@ impl Graph {
         waiting: &mut Waiting<'a>,
         run: &mut Run<'a>,
         uses: &mut HashMap<&'a str, usize>,
-        notes: &mut Notes<'a>,
+        looks: &mut HashMap<usize, Seen>,
     ) -> Result<Vec<(usize, Arc<Value>)>, Error> {
         let mut done = Vec::new();
         let Waiting { steps, reads, .. } = std::mem::take(waiting);
         if steps.is_empty() {
             return Ok(done);
         }
+        let started = Instant::now();
         let [width, height] = run.dims;
         let mut group = Group::new(run.dims, run.origin);
         // Place of each step in the group. Aliases have that of their source.
@@ -1988,17 +2017,18 @@ impl Graph {
         keep.sort_unstable();
         keep.dedup();
         match group.run(&keep) {
-            Ok((values, looks)) => {
+            Ok((values, shown)) => {
+                let took = started.elapsed() / steps.len() as u32;
                 let values: HashMap<_, _> = (keep.into_iter())
                     .zip(values.into_iter().map(Arc::new))
                     .collect();
                 for &(i, name, _) in &steps {
                     let place = places[name];
-                    let look = match looks[place] {
+                    let look = match shown[place] {
                         Look::Varied => None,
                         Look::Same(value) => crate::pbr::blank(self.kinds[i], value),
                     };
-                    self.watch(i, look, &run.fields, notes);
+                    looks.insert(i, self.seen(i, look, &run.fields, took));
                     if read_later(name) {
                         let value = &values[&place];
                         done.push((i, Arc::clone(value)));
@@ -2009,9 +2039,10 @@ impl Graph {
             // Once more, one after the other, to name the step that fails.
             Err(_) => {
                 for &(i, name, _) in &steps {
+                    let started = Instant::now();
                     let value = (self.compute(i, width, height, run))
                         .map_err(|e| self.nodes[i].error(e))?;
-                    self.watch(i, value.blank(), &run.fields, notes);
+                    looks.insert(i, self.see(i, &value, &run.fields, started.elapsed()));
                     done.push((i, Arc::clone(&value)));
                     run.fields.insert(name, value);
                 }

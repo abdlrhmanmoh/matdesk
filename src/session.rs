@@ -1,7 +1,7 @@
 use crate::composite::Definition;
 use crate::{
     Error, Graph, Node, Run,
-    cache::{Cache, Identities},
+    cache::{Cache, Identities, Key},
     graph::Stage,
     lang,
 };
@@ -38,6 +38,15 @@ impl Session {
     /// Limit cached buffer bytes (default 512 MiB); zero disables caching.
     pub fn set_cache_budget(&mut self, bytes: usize) {
         self.cache.set_budget(bytes);
+    }
+    /// How long the steps that were made at a size took when they were, together. Kept
+    /// results count as if they were made now; without a cache it is zero.
+    pub fn cost(&self, width: u32, height: u32) -> std::time::Duration {
+        let ids: HashSet<u64> = self.ids.iter().copied().collect();
+        let took = |id, dims| Some(self.cache.seen(Key { id, dims })?.took);
+        ids.into_iter()
+            .filter_map(|id| took(id, Some([width, height])).or_else(|| took(id, None)))
+            .sum()
     }
     /// Buffers plus fixed bookkeeping of all cached values. Aliases share one entry.
     pub fn cache_bytes(&self) -> usize {
@@ -413,8 +422,12 @@ impl Session {
             self.identities
                 .discard_unused_bitmaps(&ids.iter().copied().collect());
         }
-        self.identities
+        let left = self
+            .identities
             .sweep(ids.iter().copied().chain(self.cache.ids()));
+        if let Some(left) = left {
+            self.cache.forget(|id| left.contains(&id));
+        }
         self.ids = ids;
         self.instances = instances;
         let set = self.graph.set;
