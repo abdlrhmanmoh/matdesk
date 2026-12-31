@@ -461,6 +461,7 @@ pub enum Node {
         pile: String,
         show: crate::PileShow,
         full: f32,
+        fill: f32,
     },
     PilePieces(String),
     /// Pictures that lie on the pieces, one for each solid.

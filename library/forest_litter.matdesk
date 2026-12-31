@@ -12,8 +12,8 @@ graph ForestLitter(
   long: number .05...8 = .42 "Longest twig, as a share of the tile",
   stones: int 1..2000 = 60 "Small stones on the ground",
   bare: number 0..1 = 0 "Bare ground between the leaves",
-  fill: number 0...3 = .006 "How far soil fills the pile, as a share of the tile",
-  tall: number .02..1 = .055 "Height above it that comes out as 1, as a share of the tile"
+  fill: number 0...95 = .05 "Share of the tile where soil fills the gaps",
+  tall: number .02..1 = .055 "Height above it that comes out as 1, as a share of the tile; more if a piece is higher"
 )
 oval = fill(path(1,1,.5,.05,.599,.127,.657,.199,.698,.26,.723,.333,.734,.393,.732,.466,.719,.527,.694,.599,.66,.66,.617,.733,.566,.793,.5,.87,.435,.793,.385,.727,.343,.66,.31,.593,.286,.527,.272,.46,.271,.393,.282,.327,.306,.26,.346,.193,.403,.127))
 oak = fill(path(1,1,.5,.055,.55,.07,.615,.126,.6,.17,.555,.206,.63,.25,.71,.271,.725,.31,.67,.351,.585,.38,.66,.426,.765,.43,.785,.491,.71,.52,.59,.556,.63,.6,.7,.631,.695,.675,.62,.696,.555,.72,.57,.781,.53,.82,.5,.85,.471,.82,.431,.775,.446,.72,.382,.69,.309,.675,.304,.625,.373,.6,.412,.55,.294,.52,.221,.485,.24,.43,.343,.42,.417,.38,.333,.345,.279,.31,.294,.265,.373,.25,.446,.2,.402,.17,.387,.12,.451,.07))
@@ -48,10 +48,10 @@ z = pile_map(all,z)
 mottled = fractal($seed+5,5,octaves=6,roughness=.55)
 bark_grain = fractal($seed+6,3,20,octaves=5,roughness=.55)
 one_id = region_random(id,11)
-raw = pile_map(all,height,full=1)
-floor = $fill+(ground-.5)*$fill*.16
-out height = (max(raw,floor)-$fill*.92)/$tall | clamp(0,1)
-out mask = pile_map(all,mask)*smoothstep(raw-floor,-.0003,.0006)
+raw = pile_map(all,above,full=$tall,fill=$fill)
+floor = (ground-.5)*.12
+out height = (max(raw,floor)+.07)/1.07 | clamp(0,1)
+out mask = pile_map(all,mask)*smoothstep(raw-floor,-.004,.008)
 out twig = smoothstep(layer,3.4,3.6)
 out leaf = smoothstep(layer,1.4,1.6)*(1-twig)
 out stone = smoothstep(layer,.4,.6)*(1-smoothstep(layer,1.4,1.6))

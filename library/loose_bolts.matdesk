@@ -6,7 +6,7 @@ graph LooseBolts(
   size: number .01...3 = .04 "Width of a washer, as a share of the tile",
   long: number .5..2.5 = 1.5 "Length of the bolts in washers",
   spread: number 0..1 = .3 "Room between the pieces",
-  tall: number .02..1 = .095 "Height that comes out as 1, as a share of the tile"
+  tall: number .02..1 = .095 "Height that comes out as 1, as a share of the tile; more if a piece is higher"
 )
 six = path(1,0,.95,.5,.725,.89,.275,.89,.05,.5,.275,.11,.725,.11)
 head = solid_cut(six,thick=.36,bevel=.22)
@@ -24,7 +24,7 @@ all = pile(top,first,screw,hex,ring,screw,seed=$seed+1,tilt=180,sink=.02,lean=.9
 id = pile_pieces(all)
 which = pile_map(all,solid)
 # The ground below is not quite even.
-out height = pile_map(all,height,full=$tall)+(.05+fractal($seed+9,5,octaves=6,roughness=.55)*.14)*.0085/$tall | clamp(0,1)
+out height = pile_map(all,above,full=$tall)+(.05+fractal($seed+9,5,octaves=6,roughness=.55)*.14)*.0085/$tall | clamp(0,1)
 out mask = pile_map(all,mask)
 out nut = smoothstep(which,1.4,1.6)*(1-smoothstep(which,2.4,2.6))
 out washer = smoothstep(which,2.4,2.6)*(1-smoothstep(which,3.4,3.6))

@@ -583,10 +583,10 @@ builtins! {
                 lean: a.option_number(4)?, settle: a.option_number(5)?, flip: a.option_number(6)?, steady: a.option_number(7)?,
             },
         };
-    pile_map(pile:"pile",show:[height|mask|x|y|z|layer|solid]="height",full:"number"="0.1"@(POSITIVE)) -> "gray", "solid", "Read a pile: its height, 1 at full tile widths, the mask of its pieces, or x, y and z on each piece before it was turned, .5 in its middle, for grain and bands that go through a stone. layer counts from 1 which pile a piece fell with, solid which of the solids it is; both are 0 on the ground. On rods and turned solids x runs along, y around and z out from the middle", "pile(packed_layout(7,60,.1,.3),0,solid_stone())"
+    pile_map(pile:"pile",show:[height|mask|x|y|z|layer|solid|above]="height",full:"number"="0.1"@(POSITIVE),fill:"number"="0"@(UNIT_INTERVAL)) -> "gray", "solid", "Read a pile: its height, 1 at full tile widths, the mask of its pieces, or x, y and z on each piece before it was turned, .5 in its middle, for grain and bands that go through a stone. layer counts from 1 which pile a piece fell with, solid which of the solids it is; both are 0 on the ground. above is the height over the level that a share fill of the tile lies below, for dust or soil between the pieces; 1 is full above that level, or the highest place if that is higher. On rods and turned solids x runs along, y around and z out from the middle", "pile(packed_layout(7,60,.1,.3),0,solid_stone())"
         => |a| Node::PileMap {
-            pile: a.field(0)?, full: a.number(2)?,
-            show: [PileShow::Height, PileShow::Mask, PileShow::X, PileShow::Y, PileShow::Z, PileShow::Layer, PileShow::Solid][a.integer(1)? as usize],
+            pile: a.field(0)?, full: a.number(2)?, fill: a.number(3)?,
+            show: [PileShow::Height, PileShow::Mask, PileShow::X, PileShow::Y, PileShow::Z, PileShow::Layer, PileShow::Solid, PileShow::Above][a.integer(1)? as usize],
         };
     pile_pieces(pile:"pile") -> "region", "solid", "Every visible piece of a pile as a region, for region_random, region_color and the like", "pile(packed_layout(7,60,.1,.3),0,solid_stone())"
         => |a| Node::PilePieces(a.field(0)?);
