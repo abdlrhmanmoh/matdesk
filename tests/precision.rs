@@ -16,6 +16,7 @@ fn with_bits(entry: &Entry, bits: &str) -> String {
         .filter(|i| i.default.is_none())
         .map(|i| match i.kind {
             "gray" => format!("{}=noise(7,4)", i.name),
+            "model" => format!("{}=model(block)", i.name),
             _ => format!("{}=rgb(.6,.3,.1)", i.name),
         })
         .collect();

@@ -27,7 +27,8 @@ Single-output instances work like ordinary fields. To use an edited copy immedia
 
 | [EdgeWear](edge_wear.matdesk) | `mask` | Chipped edges of a `height`. Pass `depth=$surface.scale`. `amount` for coverage, `width` for the band. Flat ground stays clean. |
 | [CavityDirt](cavity_dirt.matdesk) | `mask` | Dirt in the hollows of a `height`. `reach` sets how far it spreads from a corner. |
-| [ModelWear](model_wear.matdesk) | `mask` | EdgeWear for a graph that reads a `model`: chips along its real edges, over UV seams. `worn = @ModelWear(m=m)`, widths in meters. |
+| [ModelPaint](model_paint.matdesk) | `base_color`, `normal`, `roughness`, `metallic`, `height`, `bare` | Used, painted metal for a graph that reads a `model`: any `paint`, chips, rust, scratches, dirt. `where` is a map of use. |
+| [ModelWear](model_wear.matdesk) | `bare`, `scratch`, `primer`, `near`, `old`, `rub`, `skin` | The damage alone, for paint, varnish or any other skin. Flakes gather where things are hit, over UV seams. |
 | [ModelGrime](model_grime.matdesk) | `mask` | Dirt in the corners of a model and splashes from the ground up. |
 | [ModelDust](model_dust.matdesk) | `mask` | Dust, sand or snow on what looks up on a model, wiped off its edges. |
 | [Leaks](leaks.matdesk) | `mask` | Runs down the tile from a `source` mask, such as chips, bolts or a ledge. |
