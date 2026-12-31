@@ -73,6 +73,14 @@ impl Folder {
             .filter(|p| p.starts_with(&self.root) && p.is_file())
             .ok_or_else(|| format!("no file {path} in the folder").into())
     }
+    /// An export that is there, by the name that its answer gave.
+    pub fn exported(&self, path: &str) -> Result<PathBuf> {
+        let parts = names(path)?;
+        let inside = parts.first() == Some(&EXPORTS) && parts.len() == 2;
+        let dir = self.root.join(parts.join("/")).canonicalize().ok();
+        dir.filter(|p| inside && p.starts_with(&self.root) && p.is_dir())
+            .ok_or_else(|| format!("no export {path}; maps is a number of pixels or an earlier export such as {EXPORTS}/crate-001").into())
+    }
     pub fn read(&self, path: &str) -> Result<String> {
         graph(path)?;
         let file = self.file(path)?;

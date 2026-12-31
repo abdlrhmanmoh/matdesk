@@ -15,10 +15,11 @@ use std::{
     panic::{AssertUnwindSafe, catch_unwind},
     path::Path,
     path::PathBuf,
-    sync::{LazyLock, Mutex, mpsc},
+    sync::{LazyLock, Mutex, MutexGuard, mpsc},
 };
 
 mod figures;
+mod finish;
 mod folder;
 mod json;
 mod kept;
@@ -64,6 +65,12 @@ enum Incoming {
     Broken(&'static str, i32),
 }
 
+/// Requests without an answer yet, and whether the client gave up on them.
+fn open() -> MutexGuard<'static, BTreeMap<String, bool>> {
+    static OPEN: Mutex<BTreeMap<String, bool>> = Mutex::new(BTreeMap::new());
+    OPEN.lock().unwrap_or_else(|e| e.into_inner())
+}
+
 pub fn serve(folder: &Path, opts: &Options) -> Result<()> {
     if opts.watch
         || opts.compare.is_some()
@@ -79,10 +86,8 @@ pub fn serve(folder: &Path, opts: &Options) -> Result<()> {
         folder: Folder::new(folder)?,
         handshake: false,
         kept: Kept::default(),
+        now: None,
     };
-    // Requests without an answer yet, and whether the client gave up on them.
-    static OPEN: Mutex<BTreeMap<String, bool>> = Mutex::new(BTreeMap::new());
-    let open = || OPEN.lock().unwrap_or_else(|e| e.into_inner());
     // Bounded, so that a client that never reads answers cannot fill the memory.
     let (sender, receiver) = mpsc::sync_channel(16);
     // Reading goes on during a render, so that a cancelled call is not started.
@@ -120,6 +125,7 @@ pub fn serve(folder: &Path, opts: &Options) -> Result<()> {
         let answer = if gone(&id) {
             None
         } else {
+            server.now.clone_from(&id);
             server.answer(message)
         };
         let answer = answer.filter(|_| !gone(&id));
@@ -183,6 +189,8 @@ struct Server {
     /// The client opened with `initialize`.
     handshake: bool,
     kept: Kept,
+    /// The request that is being answered.
+    now: Option<String>,
 }
 
 impl Server {
@@ -525,6 +533,15 @@ impl Server {
             _ => self.load(path, &args.set()?)?,
         };
         let shaped = session.model().is_some();
+        if view == Some("final") || (view.is_none() && args.get("final").is_some()) {
+            if step.is_some() {
+                return Err("final shows the whole material, not a step".into());
+            }
+            return self.look_finished(args, &mut session);
+        }
+        if args.get("final").is_some() {
+            return Err("final works with view=final".into());
+        }
         let view = view.unwrap_or(match (shaped, session.is_sprite()) {
             (true, _) => "model",
             (false, true) => "sprite",
@@ -722,6 +739,12 @@ impl Server {
 
     fn export_maps(&self, args: &Arguments) -> Result<Answer> {
         let path = args.required("path")?;
+        if args.text("target")? == Some("final") {
+            return self.export_finished(args, path);
+        }
+        if args.get("final").is_some() {
+            return Err("final works with target=final".into());
+        }
         let source = self.folder.read(path)?;
         let (mut session, sources) = self.load_files(path, &args.set()?)?;
         let steps = session.steps(CHECK_SIZE, CHECK_SIZE)?;
@@ -1166,7 +1189,10 @@ impl<'a> Arguments<'a> {
         let target = match self.text("target")? {
             None => Target::Maps,
             Some(name) => Target::parse(name).ok_or_else(|| {
-                format!("target is sprite or one of {}", Target::NAMES.join(", "))
+                format!(
+                    "target is sprite, final or one of {}",
+                    Target::NAMES.join(", ")
+                )
             })?,
         };
         let normals_down = match self.text("normals")? {

@@ -40,6 +40,7 @@ mod picture;
 mod precision;
 mod region;
 mod relief;
+pub mod render;
 pub(crate) use pbr::srgb_byte;
 pub use pbr::{Kind, RgbField, linear_to_srgb, shade, srgb_to_linear};
 pub use precision::Depth;

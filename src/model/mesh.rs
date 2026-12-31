@@ -95,6 +95,35 @@ impl fmt::Debug for Mesh {
     }
 }
 impl Mesh {
+    /// Triangles that no file has, to trace rays through. Nothing else reads them.
+    pub(crate) fn bare(points: Vec<V>, normals: Vec<V>, uvs: Vec<[f32; 2]>) -> Self {
+        Self {
+            points,
+            normals,
+            uvs: vec![uvs],
+            paint: None,
+            faces: Vec::new(),
+            slots: Vec::new(),
+            objects: Vec::new(),
+            bounds: [[f32::MAX; 3], [f32::MIN; 3]],
+            files: Vec::new(),
+            notes: Vec::new(),
+            digest: 0,
+            tree: OnceLock::new(),
+            unwraps: Mutex::default(),
+        }
+    }
+    /// The box around what its triangles use.
+    pub(crate) fn measure(&mut self) {
+        let mut bounds = [[f32::MAX; 3], [f32::MIN; 3]];
+        for p in (self.faces.iter()).flat_map(|f| f.corners.map(|c| self.points[c as usize])) {
+            for a in 0..3 {
+                bounds[0][a] = bounds[0][a].min(p[a]);
+                bounds[1][a] = bounds[1][a].max(p[a]);
+            }
+        }
+        self.bounds = bounds;
+    }
     /// The parts with these slot or object names, separated by commas, as a model alone.
     pub(crate) fn only(self: &Arc<Self>, names: &str) -> Result<Arc<Self>, String> {
         let wanted = names.split(',').map(str::trim).filter(|n| !n.is_empty());

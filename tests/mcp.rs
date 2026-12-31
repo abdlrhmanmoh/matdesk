@@ -839,6 +839,63 @@ fn a_model_is_seen_dressed_and_exported_by_slot() {
     fs::remove_dir_all(dir).unwrap();
 }
 
+/// The finished picture: small ones come back, large ones become files.
+#[test]
+fn a_finished_picture_is_seen_and_saved() {
+    let dir = folder("final");
+    let work = dir.join("work");
+    fs::write(work.join("shared.obj"), sheet(0.5)).unwrap();
+    let mut c = Client::new(&work);
+    let write = format!(r#"{{"path":"a.matdesk","source":"{PLAIN}"}}"#);
+    c.good("write_graph", &write);
+    let look = |settings: &str| {
+        format!(
+            r#"{{"path":"a.matdesk","view":"final","size":128,"final":{{"samples":4{settings}}}}}"#
+        )
+    };
+    let answer = c.good(
+        "look",
+        &look(r#","shape":"wall","yaw":30,"lamps":[{"yaw":-40,"strength":2}],"backdrop":false"#),
+    );
+    assert!(
+        answer.contains("yaw=30") && answer.contains("lamp=yaw:-40"),
+        "{answer}"
+    );
+    assert!(answer.contains(r#""type":"image""#));
+    for (settings, said) in [
+        (r#","fov":3"#, "no setting fov"),
+        (r#","lamps":[{"color":3}]"#, "lamp has no color"),
+        (r#","sky":"../a.hdr""#, "plain relative path"),
+        (r#","maps":"exports/a-009""#, "no export"),
+        (r#","target":[1,2]"#, "3 numbers"),
+    ] {
+        let answer = c.bad("look", &look(settings));
+        assert!(answer.contains(said), "{settings}: {answer}");
+    }
+    let long = r#"{"path":"a.matdesk","view":"final","final":{"samples":9000}}"#;
+    assert!(c.bad("look", long).contains("export_maps target=final"));
+    let odd = r#"{"path":"a.matdesk","view":"final","zoom":2}"#;
+    assert!(c.bad("look", odd).contains("view=final takes"));
+    let odd = r#"{"path":"a.matdesk","view":"sphere","final":{}}"#;
+    assert!(c.bad("look", odd).contains("view=final"));
+
+    c.good("export_maps", r#"{"path":"a.matdesk","size":32}"#);
+    let answer = c.good(
+        "export_maps",
+        r#"{"path":"a.matdesk","target":"final","size":96,"final":{"samples":4,"maps":"exports/a-001"}}"#,
+    );
+    assert!(
+        answer.contains("exports/a-002/final.png") && answer.contains("96x64"),
+        "{answer}"
+    );
+    let made = work.join("exports/a-002");
+    assert!(made.join("final.png").is_file() && made.join("source.matdesk").is_file());
+    let used = fs::read_to_string(made.join("final.txt")).unwrap();
+    assert!(used.contains("lens=60"), "{used}");
+    c.close();
+    fs::remove_dir_all(dir).unwrap();
+}
+
 /// The server keeps results between calls. Nobody may notice from its answers.
 #[test]
 fn answers_are_those_of_a_fresh_server_whatever_file_changed() {

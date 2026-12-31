@@ -36,6 +36,12 @@ const MATERIALS: [&str; 10] = [
     "models/crate",
     "models/junction_box",
 ];
+/// Of these a small finished picture too: a model, glass with light behind it, a ground.
+const FINALS: [(&str, &str); 3] = [
+    ("models/crate", "fstop=2"),
+    ("star_glass", "shape=wall"),
+    ("river_stones", "shape=ground"),
+];
 const SIZE: &str = "512";
 const PLAIN: &str = "graph Plain()\\nn = fractal(7,4)\\nout height = n\\nout normal = normal(n,.02)\\nout ao = occlusion(n,.03,.02)\\nout base_color = blend(srgb(90,60,40),srgb(200,180,150),n)\\nout roughness = .6+n*.2\\nout metallic = 0";
 
@@ -108,6 +114,21 @@ impl Kit {
     /// One line per file: material, file name and a hash of its bytes.
     fn maps(&self, name: &str) -> Result<Vec<String>> {
         let dir = self.export(name, SIZE, &name.replace('/', "-"))?;
+        if let Some((_, setting)) = FINALS.iter().find(|(n, _)| *n == name) {
+            let graph = self.examples.join(format!("{name}.matdesk"));
+            let (graph, out) = (graph.to_string_lossy(), dir.join("final.png"));
+            let out = out.to_string_lossy();
+            self.run(&[
+                &graph,
+                "--final",
+                "96",
+                "64",
+                &out,
+                "samples=8",
+                "maps=256",
+                setting,
+            ])?;
+        }
         let mut lines = vec![];
         for entry in fs::read_dir(&dir).map_err(text)?.flatten() {
             let file = entry.file_name().to_string_lossy().into_owned();

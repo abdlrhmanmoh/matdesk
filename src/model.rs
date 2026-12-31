@@ -21,15 +21,16 @@ mod lay;
 mod layout;
 mod mesh;
 mod obj;
-mod rays;
+pub(crate) mod rays;
 mod report;
 mod shape;
 mod unwrap;
-mod vector;
+pub(crate) mod vector;
 mod view;
 
 pub(crate) use layout::Atlas;
 pub use layout::Set;
+pub(crate) use mesh::Face;
 pub use mesh::Mesh;
 pub(crate) use view::seams;
 pub use view::{Dressed, Shot};
@@ -144,6 +145,20 @@ impl Model {
     ) -> Self {
         self.detail = Some(Arc::new(detail::Detail::new(dense, distance, named, light)));
         self
+    }
+    /// Whether a triangle has UVs that a map can use.
+    pub(crate) fn sloped(&self, face: usize) -> bool {
+        self.unwrap.slopes[face].is_some()
+    }
+    /// Whether the layout has a triangle the right way round.
+    pub(crate) fn straight(&self, face: usize) -> bool {
+        self.unwrap.slopes[face].is_none_or(|s| s.straight)
+    }
+    /// Corners of the parts with these slot or object names, separated by commas.
+    pub(crate) fn part_points(&self, names: &str) -> Result<Vec<vector::V>, String> {
+        let part = self.mesh.only(names)?;
+        let used = part.faces.iter().flat_map(|f| f.corners);
+        Ok(used.map(|c| part.points[c as usize]).collect())
     }
     fn find(&self, name: &str) -> Result<Part, Error> {
         find(&self.mesh, name).map_err(Error::Composite)

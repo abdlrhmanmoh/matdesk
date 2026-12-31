@@ -15,6 +15,7 @@ type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 mod raster_cli;
 use raster_cli::Binding;
 
+mod final_cli;
 mod iteration;
 use iteration::Workspace;
 
@@ -34,6 +35,13 @@ const HELP: &str = "Usage: matdesk [OPTIONS] COMMAND
     flat is the lit tile straight on, without camera; from WIDTH alone it keeps the
     proportions of surface(width=,height=)
     model shows a graph made for a model on it, from four sides or from one camera
+  FILE --final WIDTH HEIGHT OUTPUT.png [SETTING=VALUE...]
+    The finished picture: light that bounces, a lens and lamps. Slower than --view. A model
+    in its maps, or a tile on a ball. Common settings, in any order:
+      yaw=35 pitch=20 lens=60 zoom=1 frame=Body,Lid fstop=4 samples=128 exposure=0
+      lamp=yaw:-50,pitch:45,strength:2,kelvin:5600 (repeatable) sky=studio backdrop=off
+      shape=ground maps=2048, or maps=FOLDER of --pbr to spare making them again
+    --final help lists them all
   MODEL.glb --model [OUTPUT.png]   What a model holds: size, slots, objects, UV problems
   --mcp FOLDER                     Serve agents over stdio, inside one folder
   --version                        Show the version
@@ -743,6 +751,9 @@ fn render(args: &[String], opts: &Options, workspace: &mut Workspace) -> Result<
         .first()
         .is_some_and(|s| matches!(s.as_str(), "--nodes" | "--inspect"));
     let interface = args.get(1).is_some_and(|s| s == "--interface");
+    if args.get(1).is_some_and(|s| s == "--final") || args == ["--final", "help"] {
+        return final_cli::shoot(args, opts, workspace);
+    }
     if discovery && !opts.sets.is_empty() {
         return Err("--set requires a graph".into());
     }
