@@ -30,6 +30,10 @@ if [ -n "$notes" ]; then
     fi
 fi
 
+# Nothing goes out that has not passed every check at this commit.
+[ "$(cat "${CARGO_TARGET_DIR:-target}/checked-commit" 2>/dev/null)" = "$commit" ] ||
+    sh scripts/check.sh >&2 || stop "the checks failed"
+
 # Paths of the building machine stay out of the program.
 cargo=${CARGO_HOME:-$HOME/.cargo}
 RUSTFLAGS="-C strip=symbols --remap-path-prefix=$cargo=/cargo --remap-path-prefix=$root=/matdesk" \

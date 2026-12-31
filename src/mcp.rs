@@ -432,7 +432,7 @@ impl Server {
         let mut added = vec![];
         for (name, bytes) in PARTS {
             if text.contains(&format!("\"{name}\"")) && self.folder.supply(path, name, bytes)? {
-                added.push(name);
+                added.push(*name);
             }
         }
         // Ranges before the change, when the old graph rendered.
@@ -783,9 +783,15 @@ impl Server {
         let mut manifests = vec![];
         // Large maps would push out what the next look needs, and nobody asks for them twice.
         let result = session.aside(|session| -> Result<()> {
+            let waits = matdesk::Dressed::waits(sets.len(), [width, height]);
+            let waits = waits && model.is_some() && !maps.is_empty();
+            let mut runs = vec![];
             session.each_set(|session, set| -> Result<()> {
                 let manifest = session.manifest(width, height, &depths, &layout);
                 let run = session.evaluate_outputs(&targets, width, height)?;
+                if waits {
+                    runs.push(run.only(&maps));
+                }
                 // Every image is ready to compute before anything is written.
                 let material = match maps.is_empty() {
                     true => None,
@@ -845,7 +851,10 @@ impl Server {
             })?;
             if model.is_some() && !maps.is_empty() {
                 let front = matdesk::Light::Front;
-                let (_, image, _) = model::dressed(session, None, front, 1280, width.max(height))?;
+                let image = match waits {
+                    true => model::all_round(&session.dress_in(runs)?, 1280)?,
+                    false => model::dressed(session, None, front, 1280, width.max(height))?.1,
+                };
                 files.push(("preview.png".into(), 8));
                 write(&dir.join("preview.png"), image)?;
             }
@@ -1234,7 +1243,7 @@ fn edit(mut text: String, edits: &Value) -> Result<String> {
 
 /// Complete materials an agent can start from, as name and text: by subject, and in each
 /// the best first.
-const MATERIALS: [(&str, &str); 75] = [
+const MATERIALS: &[(&str, &str)] = &[
     (
         "brick_wall",
         include_str!("../examples/brick_wall/wall.matdesk"),
@@ -1478,7 +1487,7 @@ const MATERIALS: [(&str, &str); 75] = [
 ];
 
 /// What some of them read besides each other, under the names they use.
-const PARTS: [(&str, &[u8]); 4] = [
+const PARTS: &[(&str, &[u8])] = &[
     (
         "extinguisher.glb",
         include_bytes!("../examples/models/extinguisher.glb"),
@@ -1877,4 +1886,14 @@ fn crops_wrap_and_pictures_shrink_to_fit() {
         "{w}x{h}"
     );
     assert!((LARGEST_PICTURE / 2..=LARGEST_PICTURE).contains(&png.len()));
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn the_readme_counts_the_ready_materials() {
+        let page = include_str!("../README.md");
+        let text = format!("**{} complete materials**", super::MATERIALS.len());
+        assert!(page.contains(&text), "README.md does not say {text}");
+    }
 }

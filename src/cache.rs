@@ -127,6 +127,9 @@ pub(crate) struct Cache {
     queue: BTreeMap<(u64, u64), Key>,
     /// Of every value made while the budget was above 0, also those that left.
     seen: HashMap<Key, Seen>,
+    /// Contents that stay for now besides the budget, and their values.
+    hold: HashSet<u64>,
+    held: HashMap<Key, Arc<Value>>,
     floor: u64,
     clock: u64,
     bytes: usize,
@@ -138,6 +141,8 @@ impl Default for Cache {
             entries: HashMap::new(),
             queue: BTreeMap::new(),
             seen: HashMap::new(),
+            hold: HashSet::new(),
+            held: HashMap::new(),
             floor: 0,
             clock: 0,
             bytes: 0,
@@ -146,18 +151,21 @@ impl Default for Cache {
     }
 }
 impl Cache {
-    pub fn budget(&self) -> usize {
-        self.budget
-    }
     pub fn get(&self, key: Key) -> Option<&Arc<Value>> {
-        self.entries.get(&key).map(|e| &e.value)
+        let entry = self.entries.get(&key).map(|e| &e.value);
+        entry.or_else(|| self.held.get(&key))
+    }
+    /// Keep the values of these contents until the next call, charged to nobody.
+    pub fn hold(&mut self, ids: HashSet<u64>) {
+        self.held.retain(|key, _| ids.contains(&key.id));
+        self.hold = ids;
     }
     pub fn seen(&self, key: Key) -> Option<&Seen> {
         self.seen.get(&key)
     }
     /// The first word stands: an alias has the key of its source.
     pub fn see(&mut self, key: Key, seen: Seen) {
-        if self.budget > 0 {
+        if self.budget > 0 || !self.hold.is_empty() {
             self.seen.entry(key).or_insert(seen);
         }
     }
@@ -200,6 +208,9 @@ impl Cache {
         }
     }
     pub fn record(&mut self, key: Key, value: &Arc<Value>, cost: u64) {
+        if self.hold.contains(&key.id) {
+            self.held.insert(key, Arc::clone(value));
+        }
         let weight = weight(value);
         if weight > self.budget {
             return;

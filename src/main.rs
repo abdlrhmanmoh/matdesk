@@ -54,6 +54,7 @@ Options:
   --light front|behind             Behind shows glass against a bright sky, as in a window
   --watch                          Re-render one PNG on dependency changes
   --threads N                      Worker count (1..256)
+  --timings                        Say on stderr which steps took the time
   --error-format text|json         Diagnostic format
 Use - for stdin; -- ends option parsing.";
 
@@ -74,6 +75,7 @@ struct Options {
     crop: Option<[u32; 4]>,
     bitmaps: Vec<Binding>,
     threads: Option<usize>,
+    timings: bool,
     error_format: ErrorFormat,
     normal16: bool,
     depths: Depths,
@@ -112,6 +114,7 @@ fn parse_options(raw: Vec<String>) -> (Options, Vec<String>, Option<String>) {
         crop: None,
         bitmaps: Vec::new(),
         threads: None,
+        timings: false,
         error_format: ErrorFormat::Text,
         normal16: false,
         depths: Depths::default(),
@@ -133,6 +136,8 @@ fn parse_options(raw: Vec<String>) -> (Options, Vec<String>, Option<String>) {
             options.watch = true
         } else if arg == "--normal16" {
             options.normal16 = true
+        } else if arg == "--timings" {
+            options.timings = true
         } else if arg == "--crop" {
             let [x, y, w, h, ..] = &raw[i + 1..] else {
                 set_error(&mut error, "--crop expects X Y WIDTH HEIGHT".into());
@@ -824,6 +829,7 @@ fn render(args: &[String], opts: &Options, workspace: &mut Workspace) -> Result<
             return Err(format!("--bits {name}: expected one of {}", roles.join(", ")).into());
         }
         let seams = session.seams(&maps);
+        let own = maps.clone();
         let mut targets = maps;
         for source in opts.request.packs.iter().flat_map(|p| p.sources()) {
             if session.graph().contains(source) && !targets.contains(&source) {
@@ -833,10 +839,15 @@ fn render(args: &[String], opts: &Options, workspace: &mut Workspace) -> Result<
         let ior = session.volume().ior;
         let sets = session.model().map_or(vec![], |model| model.sets());
         one_folder_each(&sets.iter().map(|set| set.folder()).collect::<Vec<_>>())?;
+        let waits = !sets.is_empty() && matdesk::Dressed::waits(sets.len(), [w, h]);
+        let mut runs = vec![];
         session.each_set(|session, i| {
             let manifest = session.manifest(w, h, &opts.depths, &layout);
             let run = session.evaluate_outputs(&targets, w, h)?;
             warn(&run, &seams, opts);
+            if waits {
+                runs.push(run.only(&own));
+            }
             // Each set has its own directory, named like its slot.
             let folder = sets.get(i).map_or(String::new(), |set| set.folder());
             if !folder.is_empty() {
@@ -848,7 +859,11 @@ fn render(args: &[String], opts: &Options, workspace: &mut Workspace) -> Result<
         })?;
         if !sets.is_empty() {
             const SIDE: u32 = 640;
-            let shown = session.dress([texels(SIDE, 1.); 2])?.round(SIDE)?;
+            let dressed = match waits {
+                true => session.dress_in(runs)?,
+                false => session.dress([texels(SIDE, 1.); 2])?,
+            };
+            let shown = dressed.round(SIDE)?;
             let file = Path::new(path).join("preview.png");
             png(&file, [2 * SIDE; 2], ColorType::Rgb, BitDepth::Eight, shown)?;
         }
@@ -914,6 +929,51 @@ fn load<'a>(
     }
     Ok(session)
 }
+/// Run `work` and list what took longest: whole operations first, then single steps.
+fn timings(work: impl FnOnce() -> Result<()>) -> Result<()> {
+    const LINES: usize = 12;
+    let started = std::time::Instant::now();
+    let (result, mut steps) = matdesk::timings::timed(work);
+    let total = started.elapsed().as_secs_f64();
+    let threads = EngineConfig::current().threads;
+    let sum: f64 = steps.iter().map(|s| s.took.as_secs_f64()).sum();
+    eprint!(
+        "{total:.2} s with {threads} threads, {sum:.2} s of it in {} steps",
+        steps.len()
+    );
+    // Linux knows the most memory that the program had.
+    let status = fs::read_to_string("/proc/self/status").unwrap_or_default();
+    let peak = status.lines().find_map(|l| l.strip_prefix("VmHWM:"));
+    if let Some(kib) = peak.and_then(|l| l.trim().strip_suffix(" kB")?.parse::<f64>().ok()) {
+        eprint!(", {:.0} MiB at most", kib / 1024.);
+    }
+    eprintln!();
+    let mut kinds = std::collections::BTreeMap::<&str, (f64, usize)>::new();
+    for step in &steps {
+        let kind = kinds.entry(&step.operation).or_default();
+        *kind = (kind.0 + step.took.as_secs_f64(), kind.1 + 1);
+    }
+    let mut kinds: Vec<_> = kinds.into_iter().collect();
+    kinds.sort_by(|a, b| b.1.0.total_cmp(&a.1.0));
+    for (kind, (took, count)) in kinds.iter().take(LINES) {
+        eprintln!("{took:8.3} s  {kind} x{count}");
+    }
+    steps.sort_by_key(|s| std::cmp::Reverse(s.took));
+    for step in steps.iter().take(LINES) {
+        let [w, h] = step.size;
+        let place = match (&step.graph, step.line) {
+            (Some(graph), Some(line)) => format!(", {graph} line {line}"),
+            (None, Some(line)) => format!(", line {line}"),
+            _ => String::new(),
+        };
+        let took = step.took.as_secs_f64();
+        eprintln!(
+            "{took:8.3} s  {} {} {w}x{h}{place}",
+            step.step, step.operation
+        );
+    }
+    result
+}
 fn diagnostic(error: Box<dyn std::error::Error>, format: ErrorFormat) {
     let report = error
         .downcast_ref::<matdesk::Error>()
@@ -933,6 +993,7 @@ fn main() -> ExitCode {
             let run = || match args.as_slice() {
                 [flag, folder] if flag == "--mcp" => mcp::serve(Path::new(folder), &options),
                 [flag, ..] if flag == "--mcp" => Err("usage: matdesk --mcp FOLDER".into()),
+                _ if options.timings => timings(|| iteration::execute(&args, &options)),
                 _ => iteration::execute(&args, &options),
             };
             match options.threads {

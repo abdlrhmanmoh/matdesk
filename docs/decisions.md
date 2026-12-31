@@ -51,7 +51,7 @@ Placement uses an editable multi-output generator and ordinary gray coordinates.
 
 ## Threads and worker panics
 
-- Expensive kernels and inspection rows use scoped pure-Rust CPU workers (`src/parallel.rs`). The default worker limit, including the calling thread, is available parallelism capped at `DEFAULT_MAX_THREADS = 8`; this preserves the original default behavior. Results never depend on the worker count.
+- Expensive kernels and inspection rows use pure-Rust CPU workers (`src/parallel.rs`). They wait for the next kernel in one pool (`src/parallel/pool.rs`) instead of being made for each: a render has hundreds of kernels, and making 16 threads took 0.7 ms every time. A kernel that finds the pool busy goes on alone, so work inside work cannot wait for itself. The default worker limit, including the calling thread, is available parallelism capped at `DEFAULT_MAX_THREADS = 32`. On 16 cores with 32 hardware threads all 32 took a quarter to 40 percent less time than the former 8, even while threads were still made for every kernel; more workers than cores cost nothing measurable now. `--threads N` leaves cores to other programs. Results never depend on the worker count.
 - Rust callers set a thread-local limit with `EngineConfig::new(n).run(|| ...)`; zero behaves like one, nested calls restore the previous limit, and helper threads inherit it. The CLI exposes `--threads N` for `N` in `1..=256` (larger requests are rejected to bound thread spawning). The effective count is also bounded by the amount of work.
 - A panic inside a worker chunk is caught and returned as `Error::WorkerPanic` (`kind: "worker_panic"`). The CLI reports it through the normal error path instead of aborting the process. Failure to spawn an optional helper only reduces parallelism.
 
@@ -185,12 +185,14 @@ Placement uses an editable multi-output generator and ordinary gray coordinates.
 - Tiles go on by projection in space at a stated size in meters, not through the UVs, because seams and uneven texel density are the two faults that show first on a model.
 - Every texel outside the layout stands for the nearest place on the surface. Padding then needs no step of its own, and no step has to know where the layout ends.
 - Slots that share a layout make one set of maps and slots that lie over each other one each, found by drawing them. Overlap between slots with textures of their own is normal and gets no warning; overlap within a slot does.
+- What the sets of a model have in common is made once. While they are made, `Session::each_set` holds the maps where the graph turns from tiles to the model, and nothing else, outside the cache budget. A budget large enough for everything took 1.5 GB for the drum at 1024².
+- The preview in an export shows the exported maps themselves while those of all sets stay under 256 MB, and maps made for it at 1280² otherwise.
 - glTF and OBJ are read by code of this project, without new dependencies. FBX is closed and undocumented. Unwrapping stays with the 3D program.
 - Tangents are computed in the engine after the published MikkTSpace method and checked against those of Blender.
 
 ## Discovery and verification
 
 - Bitmap inputs are supplied by the CLI or Rust caller as [explicit snapshots](raster.md). Files that a graph names itself are read by [`image`, `svg` and `text`](drawing.md). Resampling and decoded sample values are part of node identity. Binding paths are not. Linear RGB8 data packing is opt-in; ordinary Color PNG output retains the sRGB transfer.
-- Discovery is compiled from descriptors: 111 built-in DSL calls, 39 catalog calls and 88 editable bundled graphs, 238 entries total. `src/bundled.rs` registers bundled graphs; file-local imports override them at load time and are intentionally not indexed.
-- The standard checks are `cargo fmt --check`, `cargo test --all-targets` and `cargo clippy --all-targets -- -D warnings`, run locally; no hosted CI workflow is configured.
+- Discovery is compiled from descriptors: built-in DSL calls, catalog calls and editable bundled graphs. Numbers of them stand in the README only, where a test compares them with the program. `src/bundled.rs` registers bundled graphs; file-local imports override them at load time and are intentionally not indexed.
+- The standard checks are `cargo fmt --check`, `cargo test --all-targets` and `cargo clippy --all-targets -- -D warnings`, run locally. `scripts/check.sh` runs all of it and more, and the release scripts refuse a commit that it has not passed. Its tests are built with the `checked` profile: optimized, but a number that leaves its range stops the program. There is no hosted CI.
 - [Releases](releasing.md) are made by one local script, for the same reason: it builds a static Linux program from `main`, tries the unpacked zip, and publishes only after the uploaded file came back unchanged. The file name has no version, so one link always leads to the latest.

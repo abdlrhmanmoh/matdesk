@@ -47,6 +47,19 @@ fn grouped_steps_give_the_bits_of_single_ones() {
 }
 
 #[test]
+fn other_names_for_repeated_steps_change_nothing() {
+    let mut s = Session::default();
+    s.set_cache_budget(0);
+    s.apply("a=fractal(7,4); b=fractal(7,4); c=a; d=b; out=a*.4+b*.3+c*.2+d*.1")
+        .unwrap();
+    let single = bits(&s.evaluate(&["out"], 320, 224).unwrap(), "out");
+    for workers in [1, 3] {
+        let run = EngineConfig::new(workers).run(|| s.evaluate_outputs(&["out"], 320, 224));
+        assert!(bits(&run.unwrap(), "out") == single);
+    }
+}
+
+#[test]
 fn a_failure_in_a_group_names_its_step() {
     let mut s = Session::default();
     s.apply(

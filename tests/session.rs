@@ -192,3 +192,42 @@ fn failed_run_does_not_replace_cached_fields() {
     s.apply("a=-0").unwrap();
     assert!(s.evaluate(&["a"], 2, 3).unwrap().get("a").unwrap().pixels()[0].is_sign_negative());
 }
+
+#[test]
+fn sets_share_their_tiles_without_a_larger_cache() {
+    let mut s = Session::default();
+    s.set_cache_budget(0);
+    s.load("examples/models/drum.matdesk").unwrap();
+    let maps = s.maps();
+    let bits = |run: &matdesk::Run| -> Vec<Vec<u32>> {
+        let pixels = |m: &&str| match run.get(m) {
+            Some(f) => f.pixels().iter().map(|x| x.to_bits()).collect(),
+            None => {
+                let f = run.color(m).or(run.normal(m)).unwrap();
+                f.pixels()
+                    .iter()
+                    .flat_map(|c| c.map(f32::to_bits))
+                    .collect()
+            }
+        };
+        maps.iter().map(pixels).collect()
+    };
+    // The wood of the pallet is a tile; its boards are made once.
+    let shared = s
+        .each_set(|s, set| {
+            let run = s.evaluate_outputs(&maps, 64, 64)?;
+            let wood = run.evaluated().iter().any(|n| n.starts_with("w#"));
+            assert_eq!(wood, set == 0);
+            let bits = bits(&run);
+            assert_eq!(s.cache_bytes(), 0);
+            Ok::<_, matdesk::Error>(bits)
+        })
+        .unwrap();
+    assert_eq!(shared.len(), 3);
+    for (set, shared) in shared.iter().enumerate() {
+        s.use_set(set);
+        let run = s.evaluate_outputs(&maps, 64, 64).unwrap();
+        assert!(run.evaluated().iter().any(|n| n.starts_with("w#")));
+        assert!(bits(&run) == *shared, "set {set}");
+    }
+}

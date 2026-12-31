@@ -1,4 +1,4 @@
-//! Scoped row workers. Results never depend on worker count or scheduling.
+//! Row workers. Results never depend on worker count or scheduling.
 use crate::Error;
 use std::{
     cell::Cell,
@@ -8,7 +8,9 @@ use std::{
 };
 
 /// Default upper bound on worker threads, including the calling thread.
-pub const DEFAULT_MAX_THREADS: usize = 8;
+pub const DEFAULT_MAX_THREADS: usize = 32;
+
+mod pool;
 
 static DEFAULT_WORKERS: LazyLock<usize> = LazyLock::new(|| {
     thread::available_parallelism().map_or(1, |n| n.get().min(DEFAULT_MAX_THREADS))
@@ -19,7 +21,7 @@ thread_local! {
 }
 
 /// Settings for pure CPU kernels. The default uses available parallelism, capped
-/// at eight threads; results never depend on the worker count.
+/// at 32 threads; results never depend on the worker count.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct EngineConfig {
     /// Upper bound on worker threads, including the calling thread; zero behaves
@@ -112,36 +114,28 @@ fn split<T: Send>(
     team(workers, work)
 }
 
-/// Run `work` on this thread and on `workers - 1` others.
+/// Run `work` on this thread and on up to `workers - 1` others.
 fn team(workers: usize, work: impl Fn() -> Result<(), Error> + Sync) -> Result<(), Error> {
     let work = || guarded(&work);
     if workers < 2 {
         return work();
     }
     let inherited = configured_workers();
-    thread::scope(|scope| {
-        // The caller also drains the queue, so a refused thread only costs speed.
-        let helpers: Vec<_> = (1..workers)
-            .map_while(|_| {
-                thread::Builder::new()
-                    .spawn_scoped(scope, || {
-                        if let Some(limit) = inherited {
-                            WORKER_LIMIT.with(|cell| cell.set(Some(limit)));
-                        }
-                        work()
-                    })
-                    .ok()
-            })
-            .collect();
-        let mut result = work();
-        for helper in helpers {
-            let joined = helper.join().unwrap_or(Err(Error::WorkerPanic));
+    let caller = thread::current().id();
+    let result = Mutex::new(Ok(()));
+    pool::share(workers - 1, &|| {
+        let done = match inherited {
+            Some(limit) if thread::current().id() != caller => EngineConfig::new(limit).run(work),
+            _ => work(),
+        };
+        if done.is_err() {
+            let mut result = result.lock().unwrap_or_else(|e| e.into_inner());
             if result.is_ok() {
-                result = joined;
+                *result = done;
             }
         }
-        result
-    })
+    });
+    result.into_inner().unwrap_or_else(|e| e.into_inner())
 }
 
 /// Whether the processor has the instructions that the wide copies of kernels use. With

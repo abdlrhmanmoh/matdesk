@@ -1,7 +1,8 @@
 //! A tree of boxes around the triangles, to ask quickly what a ray meets.
 use super::{
+    four::Four,
     mesh::Mesh,
-    vector::{V, cross, dot, sub},
+    vector::{V, sub},
 };
 
 struct Branch {
@@ -13,10 +14,25 @@ struct Branch {
     count: u32,
 }
 
+/// The boxes of up to four children side by side, to try all of them at once.
+#[derive(Clone, Copy)]
+struct Fork {
+    /// By axis, then by child.
+    low: [[f32; 4]; 3],
+    high: [[f32; 4]; 3],
+    /// The leaf with `LEAF_BIT`, or the fork there.
+    at: [u32; 4],
+    children: u32,
+}
+
+/// Up to four triangles: a corner and the two sides that leave it, by axis, then by triangle.
+/// Places without one hold a triangle of no size, which nothing meets.
+type Leaf = [[[f32; 4]; 3]; 3];
+
 pub(crate) struct Tree {
-    branches: Vec<Branch>,
-    /// A corner and the two sides that leave it.
-    faces: Vec<[V; 3]>,
+    forks: Vec<Fork>,
+    whole: Branch,
+    leaves: Vec<Leaf>,
 }
 
 const LEAF: usize = 4;
@@ -131,70 +147,85 @@ impl Tree {
             open.push((half, end, Some(me), depth + 1));
             open.push((start, half, None, depth + 1));
         }
-        let faces = order
-            .iter()
-            .map(|f| {
+        let mut leaves = Vec::new();
+        for branch in branches.iter_mut().filter(|b| b.count > 0) {
+            let mut leaf: Leaf = Default::default();
+            let start = branch.at as usize;
+            for (k, f) in order[start..start + branch.count as usize]
+                .iter()
+                .enumerate()
+            {
                 let [a, b, c] = mesh.corners(*f as usize);
-                [a, sub(b, a), sub(c, a)]
-            })
-            .collect();
-        Self { branches, faces }
+                for (part, v) in leaf.iter_mut().zip([a, sub(b, a), sub(c, a)]) {
+                    for (part, x) in part.iter_mut().zip(v) {
+                        part[k] = x;
+                    }
+                }
+            }
+            branch.at = leaves.len() as u32;
+            leaves.push(leaf);
+        }
+        let forks = widen(&branches);
+        let whole = branches.swap_remove(0);
+        Self {
+            forks,
+            whole,
+            leaves,
+        }
     }
     /// Distance to the nearest triangle within `far`, from either side. With `any`, some
     /// triangle will do.
     pub fn hit(&self, from: V, way: V, far: f32, any: bool) -> Option<f32> {
-        let over = way.map(|x| 1. / x);
-        let enter = |b: &Branch, far: f32| {
-            let (mut near, mut end) = (0_f32, far);
-            for a in 0..3 {
-                let s = (b.low[a] - from[a]) * over[a];
-                let t = (b.high[a] - from[a]) * over[a];
-                near = near.max(s.min(t));
-                end = end.min(s.max(t));
-            }
-            (near <= end * 1.000_001).then_some(near)
+        let ray = Ray {
+            from: from.map(Four::all),
+            way: way.map(Four::all),
+            over: way.map(|x| Four::all(1. / x)),
         };
+        let whole = Fork::of(&[&self.whole]);
+        if whole.enter(&ray, far).1 & 1 == 0 {
+            return None;
+        }
         let mut found = None;
         let mut far = far;
-        let mut open = [0u32; 64];
+        // What is left to look at, with the distance where it begins: three places for each
+        // level of the deepest tree. Leaves have the highest bit.
+        let mut open = [(0_f32, 0_u32); 192];
+        open[0].1 = if self.whole.count > 0 { LEAF_BIT } else { 0 };
         let mut left = 1;
-        enter(&self.branches[0], far)?;
         while left > 0 {
             left -= 1;
-            let mut i = open[left] as usize;
-            loop {
-                let branch = &self.branches[i];
-                if branch.count > 0 {
-                    let start = branch.at as usize;
-                    for face in &self.faces[start..start + branch.count as usize] {
-                        if let Some(t) = meet(face, from, way)
-                            && t < far
-                        {
-                            if any {
-                                return Some(t);
-                            }
-                            far = t;
-                            found = Some(t);
+            let (near, at) = open[left];
+            if near > far * SLACK {
+                continue;
+            }
+            if at & LEAF_BIT != 0 {
+                let (t, met) = meet(&self.leaves[(at & !LEAF_BIT) as usize], &ray);
+                for (k, t) in t.into_iter().enumerate() {
+                    if met >> k & 1 == 1 && t < far {
+                        if any {
+                            return Some(t);
                         }
+                        far = t;
+                        found = Some(t);
                     }
-                    break;
                 }
-                let (one, two) = (i + 1, branch.at as usize);
-                match (
-                    enter(&self.branches[one], far),
-                    enter(&self.branches[two], far),
-                ) {
-                    (Some(a), Some(b)) => {
-                        let (near, later) = if a <= b { (one, two) } else { (two, one) };
-                        if left < open.len() {
-                            open[left] = later as u32;
-                            left += 1;
-                        }
-                        i = near;
+                continue;
+            }
+            let fork = &self.forks[at as usize];
+            let (near, mut into) = fork.enter(&ray, far);
+            let first = left;
+            while into != 0 {
+                let k = into.trailing_zeros() as usize;
+                into &= into - 1;
+                if left < open.len() {
+                    // The nearest one last, because the last one is next.
+                    let mut i = left;
+                    while i > first && open[i - 1].0 < near[k] {
+                        open[i] = open[i - 1];
+                        i -= 1;
                     }
-                    (Some(_), None) => i = one,
-                    (None, Some(_)) => i = two,
-                    (None, None) => break,
+                    open[i] = (near[k], fork.at[k]);
+                    left += 1;
                 }
             }
         }
@@ -202,23 +233,161 @@ impl Tree {
     }
 }
 
-/// Möller and Trumbore, 1997.
-fn meet([a, ab, ac]: &[V; 3], from: V, way: V) -> Option<f32> {
-    let p = cross(way, *ac);
-    let det = dot(*ab, p);
-    if det == 0. {
-        return None;
+const LEAF_BIT: u32 = 1 << 31;
+/// Room for rounding where a ray enters and leaves a box.
+const SLACK: f32 = 1.000_001;
+
+/// Take the children of children up to four at a time.
+fn widen(branches: &[Branch]) -> Vec<Fork> {
+    let mut forks = Vec::new();
+    if branches[0].count > 0 {
+        return forks;
     }
-    let s = sub(from, *a);
-    let u = dot(s, p) / det;
-    if !(0. ..=1.).contains(&u) {
-        return None;
+    // The branch behind each fork, and which place of which fork waits for its number.
+    let mut open = vec![(0, None)];
+    while let Some((branch, waits)) = open.pop() {
+        let me = forks.len();
+        if let Some((fork, place)) = waits {
+            let fork: &mut Fork = &mut forks[fork];
+            fork.at[place] = me as u32;
+        }
+        let children = |i: usize| [i + 1, branches[i].at as usize];
+        let mut parts = children(branch).to_vec();
+        while parts.len() < 4 {
+            let size = |i: usize| {
+                let Branch { low, high, .. } = branches[i];
+                Bounds { low, high }.area()
+            };
+            let largest = (0..parts.len())
+                .filter(|k| branches[parts[*k]].count == 0)
+                .max_by(|a, b| size(parts[*a]).total_cmp(&size(parts[*b])));
+            let Some(k) = largest else { break };
+            let [one, two] = children(parts[k]);
+            parts[k] = one;
+            parts.insert(k + 1, two);
+        }
+        let list: Vec<&Branch> = parts.iter().map(|i| &branches[*i]).collect();
+        forks.push(Fork::of(&list));
+        for (k, i) in parts.iter().enumerate() {
+            if branches[*i].count == 0 {
+                open.push((*i, Some((me, k))));
+            }
+        }
     }
-    let q = cross(s, *ab);
-    let v = dot(way, q) / det;
-    if v < 0. || u + v > 1. {
-        return None;
+    // The first one popped is the root, so it is number 0.
+    forks
+}
+
+impl Fork {
+    #[inline(always)]
+    fn of(list: &[&Branch]) -> Self {
+        let mut fork = Self {
+            low: [[f32::MAX; 4]; 3],
+            high: [[f32::MIN; 4]; 3],
+            at: [0; 4],
+            children: list.len() as u32,
+        };
+        for (k, branch) in list.iter().enumerate() {
+            for a in 0..3 {
+                fork.low[a][k] = branch.low[a];
+                fork.high[a][k] = branch.high[a];
+            }
+            fork.at[k] = branch.at | if branch.count > 0 { LEAF_BIT } else { 0 };
+        }
+        fork
     }
-    let t = dot(*ac, q) / det;
-    (t > 0.).then_some(t)
+    /// Where a ray enters each box, and one bit for each that it meets.
+    #[inline(always)]
+    fn enter(&self, ray: &Ray, far: f32) -> ([f32; 4], u32) {
+        let (mut near, mut end) = (Four::all(0.), Four::all(far));
+        for a in 0..3 {
+            let s = (Four::of(self.low[a]) - ray.from[a]) * ray.over[a];
+            let t = (Four::of(self.high[a]) - ray.from[a]) * ray.over[a];
+            // Nothing times infinity, on the plane of a side, takes no part.
+            let (s, t) = (s.or(t), t.or(s));
+            near = s.low(t).high(near);
+            end = s.high(t).low(end);
+        }
+        let used = (1 << self.children) - 1;
+        (near.list(), near.within(end * Four::all(SLACK)) & used)
+    }
+}
+
+struct Ray {
+    from: [Four; 3],
+    way: [Four; 3],
+    /// One divided by the way.
+    over: [Four; 3],
+}
+
+type W = [Four; 3];
+#[inline(always)]
+fn dot4(a: W, b: W) -> Four {
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+#[inline(always)]
+fn cross4([x, y, z]: W, [a, b, c]: W) -> W {
+    [y * c - z * b, z * a - x * c, x * b - y * a]
+}
+
+/// Möller and Trumbore, 1997. Distances and one bit for each triangle that the ray meets.
+#[inline(always)]
+fn meet(leaf: &Leaf, ray: &Ray) -> ([f32; 4], u32) {
+    let [a, ab, ac] = leaf.map(|v| v.map(Four::of));
+    let (zero, one) = (Four::all(0.), Four::all(1.));
+    let p = cross4(ray.way, ac);
+    // A zero here makes `u` infinite or no number, which is outside.
+    let det = dot4(ab, p);
+    let s = [ray.from[0] - a[0], ray.from[1] - a[1], ray.from[2] - a[2]];
+    let u = dot4(s, p) / det;
+    let met = zero.within(u) & u.within(one);
+    if met == 0 {
+        return ([0.; 4], 0);
+    }
+    let q = cross4(s, ab);
+    let v = dot4(ray.way, q) / det;
+    let t = dot4(ac, q) / det;
+    let met = met & zero.within(v) & (u + v).within(one) & zero.below(t);
+    (t.list(), met)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::field::random;
+
+    #[test]
+    fn the_tree_finds_what_trying_every_triangle_finds() {
+        let mesh = Mesh::block();
+        let tree = Tree::new(&mesh);
+        assert!(tree.forks.len() > 4);
+        let number = |i: u64| 2. * random(5, i) - 1.;
+        let mut met = 0;
+        for i in 0..4000 {
+            let from = [0, 1, 2].map(|a| number(6 * i + a));
+            let mut way = [3, 4, 5].map(|a| number(6 * i + a));
+            // Along an axis some sides of boxes are never crossed.
+            if i % 5 == 0 {
+                way[(i % 3) as usize] = 0.;
+            }
+            let ray = Ray {
+                from: from.map(Four::all),
+                way: way.map(Four::all),
+                over: way.map(|x| Four::all(1. / x)),
+            };
+            let mut nearest: Option<f32> = None;
+            for leaf in &tree.leaves {
+                let (t, bits) = meet(leaf, &ray);
+                for (k, t) in t.into_iter().enumerate() {
+                    if bits >> k & 1 == 1 && t < 3. && nearest.is_none_or(|n| t < n) {
+                        nearest = Some(t);
+                    }
+                }
+            }
+            met += usize::from(nearest.is_some());
+            assert_eq!(tree.hit(from, way, 3., false), nearest, "{from:?} {way:?}");
+            assert_eq!(tree.hit(from, way, 3., true).is_some(), nearest.is_some());
+        }
+        assert!((500..3500).contains(&met), "{met}");
+    }
 }

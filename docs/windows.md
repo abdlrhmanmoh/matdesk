@@ -12,6 +12,8 @@ sh scripts/release-windows.sh
 
 The program uses only libraries that are part of Windows 10 and 11.
 
+The one supported Windows build is `x86_64-pc-windows-gnu`, made this way. A build with Microsoft's compiler (`msvc`) may work and is not checked.
+
 ## Same maps
 
 A graph gives the same files on Windows as on Linux, byte for byte. The engine brings its own sine, powers and the like and never asks the system for them: see [decisions](decisions.md#the-same-result-everywhere).

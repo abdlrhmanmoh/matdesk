@@ -57,6 +57,7 @@ mod steps;
 mod stone;
 mod studio;
 mod surface;
+pub mod timings;
 mod tint;
 mod transform;
 mod vector;

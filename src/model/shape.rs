@@ -1,12 +1,16 @@
 //! Fields that come from the shape alone.
 use super::{
     Atlas, ModelBend, ModelColor, ModelNumber,
-    layout::Place,
+    four::Four,
+    layout::{BENDS_KEPT, Place},
     vector::{V, add, beside, cross, dot, length, mix, mul, sub, unit},
 };
 use crate::mathlib::Math as _;
 use crate::{Error, Field, RgbField, field::random, parallel};
-use std::f32::consts::{PI, TAU};
+use std::{
+    f32::consts::{PI, TAU},
+    sync::Arc,
+};
 
 /// Well-spread points in a square (Roberts, 2018).
 fn spread(i: u32) -> [f32; 2] {
@@ -19,10 +23,17 @@ struct Dots {
     low: V,
     cell: f32,
     counts: [u32; 3],
-    /// Sorted cell keys, where each starts, and the points in that order.
+    /// Sorted cell keys, where each starts, and the points in that order, four together.
+    /// A cell that ends within four fills them up with points that are too far to count.
     keys: Vec<u64>,
     starts: Vec<u32>,
-    dots: Vec<(V, V)>,
+    dots: Vec<[[Four; 3]; 2]>,
+}
+/// Points of the cells around a place. Neighbors ask for the same ones.
+#[derive(Default)]
+struct Around {
+    at: Option<[i64; 3]>,
+    ranges: Vec<std::ops::Range<usize>>,
 }
 
 impl Atlas {
@@ -228,17 +239,39 @@ impl Atlas {
         } else {
             0.015 * self.model.mesh.size()
         };
-        let width = width * scale;
-        let dots = self.dots(width);
+        let bends = self.bends(width * scale)?;
         Field::parallel(w, h, |i| {
-            let at = self.place(i);
-            let bend = dots.bend(at.point, at.normal, width);
+            let bend = bends[i];
             match show {
                 ModelBend::Edges => bend.clamp(0., 1.),
                 ModelBend::Hollows => (-bend).clamp(0., 1.),
                 ModelBend::Both => (0.5 + 0.5 * bend).clamp(0., 1.),
             }
         })
+    }
+    /// What `bend` shows, before the choice of a side. Graphs often ask for both sides of
+    /// one width, so the last few stay with the atlas while that lives.
+    fn bends(&self, width: f32) -> Result<Arc<Vec<f32>>, Error> {
+        let kept = || self.bends.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some((_, bends)) = kept().iter().find(|(w, _)| w.to_bits() == width.to_bits()) {
+            return Ok(Arc::clone(bends));
+        }
+        let dots = self.dots(width);
+        let bends = Arc::new(parallel::pixels_with(
+            self.spots.len(),
+            |x: &f32| x.is_finite(),
+            Around::default,
+            |around, i| {
+                let at = self.place(i);
+                dots.bend(around, at.point, at.normal, width)
+            },
+        )?);
+        let mut kept = kept();
+        if kept.len() == BENDS_KEPT {
+            kept.remove(0);
+        }
+        kept.push((width, Arc::clone(&bends)));
+        Ok(bends)
     }
     fn dots(&self, width: f32) -> Dots {
         /// About forty in reach of every place, as long as the memory allows.
@@ -283,21 +316,27 @@ impl Atlas {
             }
         }
         found.sort_by_key(|(key, _)| *key);
-        let (mut keys, mut starts) = (Vec::new(), Vec::new());
-        for (i, (key, _)) in found.iter().enumerate() {
-            if keys.last() != Some(key) {
-                keys.push(*key);
-                starts.push(i as u32);
+        let (mut keys, mut starts, mut dots) = (Vec::new(), Vec::new(), Vec::new());
+        for cell in found.chunk_by(|a, b| a.0 == b.0) {
+            keys.push(cell[0].0);
+            starts.push(dots.len() as u32);
+            for four in cell.chunks(4) {
+                const NOWHERE: (u64, (V, V)) = (0, ([f32::INFINITY; 3], [0.; 3]));
+                let dot = |k: usize| four.get(k).unwrap_or(&NOWHERE).1;
+                let part = |pick: fn((V, V)) -> V| {
+                    [0, 1, 2].map(|a| Four::of([0, 1, 2, 3].map(|k| pick(dot(k))[a])))
+                };
+                dots.push([part(|d| d.0), part(|d| d.1)]);
             }
         }
-        starts.push(found.len() as u32);
+        starts.push(dots.len() as u32);
         Dots {
             low,
             cell,
             counts,
             keys,
             starts,
-            dots: found.into_iter().map(|(_, dot)| dot).collect(),
+            dots,
         }
     }
 }
@@ -309,41 +348,61 @@ fn key(counts: [u32; 3], at: [i64; 3]) -> Option<u64> {
 }
 
 impl Dots {
-    /// 1 on a right-angled edge, -1 in such a corner, 0 on flat ground.
-    fn bend(&self, p: V, n: V, width: f32) -> f32 {
-        let at = [0, 1, 2].map(|a| ((p[a] - self.low[a]) / self.cell) as i64);
-        let (mut sum, mut total) = (0_f32, 0_f32);
+    /// The points of a cell and the 26 around it.
+    fn gather(&self, ranges: &mut Vec<std::ops::Range<usize>>, at: [i64; 3]) {
+        ranges.clear();
         for z in -1..=1 {
             for y in -1..=1 {
                 for x in -1..=1 {
                     let Some(key) = key(self.counts, [at[0] + x, at[1] + y, at[2] + z]) else {
                         continue;
                     };
-                    let Ok(k) = self.keys.binary_search(&key) else {
-                        continue;
-                    };
-                    let range = self.starts[k] as usize..self.starts[k + 1] as usize;
-                    for (q, m) in &self.dots[range] {
-                        let gap = sub(*q, p);
-                        let far = dot(gap, gap) / (width * width);
-                        // The back of a thin board is not its edge.
-                        let alike = dot(*m, n);
-                        if far >= 1. || alike < -0.7 {
-                            continue;
-                        }
-                        // Neither is a layer that runs along below, such as the floor of a
-                        // groove or a second shell: a surface that falls away turns as well.
-                        let down = -dot(gap, n);
-                        if down > 0. && alike > 0. {
-                            let turned = (1. - alike * alike).max(0.).sqrt();
-                            if down * down > dot(gap, gap) * (turned + 0.25).m_powi(2) {
-                                continue;
-                            }
-                        }
-                        let weight = 1. - far;
-                        sum += weight * dot(gap, n);
-                        total += weight;
+                    if let Ok(k) = self.keys.binary_search(&key) {
+                        ranges.push(self.starts[k] as usize..self.starts[k + 1] as usize);
                     }
+                }
+            }
+        }
+    }
+    /// 1 on a right-angled edge, -1 in such a corner, 0 on flat ground.
+    fn bend(&self, around: &mut Around, p: V, n: V, width: f32) -> f32 {
+        let at = [0, 1, 2].map(|a| ((p[a] - self.low[a]) / self.cell) as i64);
+        if around.at != Some(at) {
+            around.at = Some(at);
+            self.gather(&mut around.ranges, at);
+        }
+        let (mut sum, mut total) = (0_f32, 0_f32);
+        let (here, up) = (p.map(Four::all), n.map(Four::all));
+        let (zero, one) = (Four::all(0.), Four::all(1.));
+        let square = Four::all(width * width);
+        let along = |a: [Four; 3], b: [Four; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+        for range in &around.ranges {
+            for [q, m] in &self.dots[range.clone()] {
+                let gap = [q[0] - here[0], q[1] - here[1], q[2] - here[2]];
+                let long = along(gap, gap);
+                let far = long / square;
+                // The back of a thin board is not its edge.
+                let alike = along(*m, up);
+                let mut used = far.below(one) & !alike.below(Four::all(-0.7));
+                if used == 0 {
+                    continue;
+                }
+                // Neither is a layer that runs along below, such as the floor of a
+                // groove or a second shell: a surface that falls away turns as well.
+                let rise = along(gap, up);
+                let under = rise.below(zero) & zero.below(alike);
+                if used & under != 0 {
+                    let turned = (one - alike * alike).high(zero).root() + Four::all(0.25);
+                    let layer = (long * (turned * turned)).below(rise * rise);
+                    used &= !(under & layer);
+                }
+                let weight = one - far;
+                let (part, weight) = ((weight * rise).list(), weight.list());
+                while used != 0 {
+                    let k = used.trailing_zeros() as usize;
+                    used &= used - 1;
+                    sum += part[k];
+                    total += weight[k];
                 }
             }
         }

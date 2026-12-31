@@ -7,7 +7,7 @@ use super::{
 };
 use crate::mathlib::Math as _;
 use crate::{Error, parallel};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 /// A place on a triangle. Texels between the pieces of the layout hold the nearest one, so
 /// everything read from a model goes on beyond its seams.
@@ -57,7 +57,7 @@ fn cover(corners: [[f64; 2]; 3], dims: [u32; 2], mut each: impl FnMut(i64, i64, 
         let low = a[k].min(b[k]).min(c[k]);
         let high = a[k].max(b[k]).max(c[k]);
         let first = (low - 0.5).ceil() as i64;
-        first..=((high - 0.5).floor() as i64).min(first + i64::from(dims[k]) - 1)
+        first..=((high - 0.5).floor() as i64).min(first.saturating_add(i64::from(dims[k]) - 1))
     };
     for y in range(1) {
         for x in range(0) {
@@ -151,7 +151,7 @@ impl Uses {
                 })
         });
         let mut tiles: Vec<[i32; 2]> = used().map(|(_, t)| *t).collect();
-        tiles.sort_unstable_by_key(|[u, v]| (-v, *u));
+        tiles.sort_unstable_by_key(|[u, v]| (std::cmp::Reverse(*v), *u));
         tiles.dedup();
         if !within {
             tiles.clear();
@@ -322,11 +322,16 @@ impl Model {
     }
 }
 
+/// Maps that an atlas keeps for `Atlas::bends`.
+pub(super) const BENDS_KEPT: usize = 2;
+
 /// The surface behind every texel of one set of maps.
 pub(crate) struct Atlas {
     pub model: Arc<Model>,
     pub dims: [u32; 2],
     pub spots: Vec<Spot>,
+    /// See `Atlas::bends`.
+    pub(super) bends: Mutex<Vec<(f32, Arc<Vec<f32>>)>>,
 }
 impl std::fmt::Debug for Atlas {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -336,7 +341,8 @@ impl std::fmt::Debug for Atlas {
 
 impl Atlas {
     pub fn buffer_bytes(&self) -> usize {
-        self.spots.capacity() * size_of::<Spot>()
+        // With room for what `bends` will keep, so that this never changes.
+        self.spots.capacity() * (size_of::<Spot>() + BENDS_KEPT * size_of::<f32>())
     }
     pub fn new(model: &Arc<Model>, set: usize, dims: [u32; 2]) -> Result<Self, Error> {
         let [w, h] = dims.map(|n| n as usize);
@@ -370,6 +376,7 @@ impl Atlas {
             model: Arc::clone(model),
             dims,
             spots,
+            bends: Mutex::default(),
         };
         if !any {
             // Too small a picture for this layout: any place is better than none.
