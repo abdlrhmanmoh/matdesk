@@ -61,12 +61,15 @@ pub struct Model {
     unwrap: Arc<unwrap::Unwrap>,
     /// A dense model whose shape is read in place of this one.
     detail: Option<Arc<detail::Detail>>,
+    /// Names that a graph uses, and what they are here.
+    names: Vec<(String, Vec<Part>)>,
 }
 impl PartialEq for Model {
     fn eq(&self, other: &Self) -> bool {
         (self.map, self.sets) == (other.map, other.sets)
             && (Arc::ptr_eq(&self.mesh, &other.mesh) || self.mesh == other.mesh)
             && self.detail == other.detail
+            && self.names == other.names
     }
 }
 impl fmt::Debug for Model {
@@ -74,6 +77,9 @@ impl fmt::Debug for Model {
         write!(f, "Model({:?}, {}, {:?}", self.mesh, self.map, self.sets)?;
         if let Some(detail) = &self.detail {
             write!(f, ", {detail:?}")?;
+        }
+        if !self.names.is_empty() {
+            write!(f, ", {:?}", self.names)?;
         }
         f.write_str(")")
     }
@@ -124,6 +130,7 @@ impl Model {
             sets,
             unwrap,
             detail: None,
+            names: vec![],
         };
         let load = model.uses().load;
         if load > MOST_REPEATS {
@@ -160,15 +167,65 @@ impl Model {
         let used = part.faces.iter().flat_map(|f| f.corners);
         Ok(used.map(|c| part.points[c as usize]).collect())
     }
-    fn find(&self, name: &str) -> Result<Part, Error> {
-        find(&self.mesh, name).map_err(Error::Composite)
+    /// With names for its parts that a graph made for another model uses:
+    /// `Metal=Steel+Bolts,Rope=`, where nothing after the sign means that it has none.
+    pub fn with_names(mut self, names: &str) -> Result<Self, String> {
+        for pair in names.split(',').map(str::trim).filter(|n| !n.is_empty()) {
+            let (name, own) = pair
+                .split_once('=')
+                .ok_or_else(|| format!("{pair}: names are written as Metal=Steel"))?;
+            let name = name.trim();
+            if name.is_empty() || self.names.iter().any(|(known, _)| same(known, name)) {
+                return Err(format!("{pair}: name each part of the graph once"));
+            }
+            // A plus can belong to a name.
+            let parts = match find(&self.mesh, own) {
+                Ok(part) => vec![part],
+                Err(_) => own
+                    .split('+')
+                    .filter(|n| !n.trim().is_empty())
+                    .map(|n| find(&self.mesh, n))
+                    .collect::<Result<_, _>>()?,
+            };
+            self.names.push((name.into(), parts));
+        }
+        Ok(self)
     }
+    pub(crate) fn renames(&self, name: &str) -> bool {
+        self.names.iter().any(|(known, _)| same(known, name))
+    }
+    fn find(&self, name: &str) -> Result<Vec<Part>, String> {
+        match self.names.iter().find(|(known, _)| same(known, name)) {
+            Some((_, parts)) => Ok(parts.clone()),
+            None => find(&self.mesh, name).map(|part| vec![part]),
+        }
+    }
+    /// What is wrong when a graph asks for these parts: every one that is not there.
+    pub(crate) fn lacks(&self, asked: &[&str]) -> Option<String> {
+        let mut missing: Vec<&str> = vec![];
+        for name in asked {
+            if self.find(name).is_err() && !missing.contains(name) {
+                missing.push(name);
+            }
+        }
+        let first = *missing.first()?;
+        let list: Vec<_> = missing.iter().map(|n| format!("{n:?}")).collect();
+        let part = self.mesh.slots.first().map_or("", String::as_str);
+        Some(format!(
+            "no part {}. {}. If one of them is meant, say so behind the file, as in model=FILE.glb,{first}={part} from outside or names=\"{first}={part}\" in model(); {first}= says that there is none",
+            list.join(", "),
+            parts(&self.mesh)
+        ))
+    }
+}
+fn same(a: &str, b: &str) -> bool {
+    a.trim().to_lowercase() == b.trim().to_lowercase()
 }
 /// The number of a slot or object, by its name in any case.
 fn find(mesh: &Mesh, name: &str) -> Result<Part, String> {
     let slots = &mesh.slots;
     let objects = &mesh.objects;
-    let same = |n: &str| n.to_lowercase() == name.trim().to_lowercase();
+    let same = |n: &str| same(n, name);
     let slot = slots.iter().position(|s| s == name);
     if let Some(i) = slot.or_else(|| slots.iter().position(|s| same(s))) {
         return Ok(Part::Slot(i as u32));
@@ -177,15 +234,19 @@ fn find(mesh: &Mesh, name: &str) -> Result<Part, String> {
     if let Some(i) = object.or_else(|| objects.iter().position(|o| same(&o.name))) {
         return Ok(Part::Object(i as u32));
     }
+    Err(format!("no part {name:?}. {}", parts(mesh)))
+}
+/// The names that a model has.
+fn parts(mesh: &Mesh) -> String {
     let list = |names: &mut dyn Iterator<Item = &str>| -> String {
         let names: Vec<_> = names.take(24).collect();
         names.join(", ")
     };
-    Err(format!(
-        "no part {name:?}. Slots: {}. Objects: {}",
-        list(&mut slots.iter().map(String::as_str)),
-        list(&mut objects.iter().map(|o| o.name.as_str()))
-    ))
+    format!(
+        "Slots: {}. Objects: {}",
+        list(&mut mesh.slots.iter().map(String::as_str)),
+        list(&mut mesh.objects.iter().map(|o| o.name.as_str()))
+    )
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -330,6 +391,8 @@ pub enum ModelRead {
         depth: f32,
         /// Adds a part of the longest side of the model.
         share: f32,
+        /// Which part of this many meters, or 0 for the longest side of the model.
+        of: f32,
     },
 }
 impl ModelRead {
@@ -350,7 +413,7 @@ impl ModelRead {
                 NONNEGATIVE.contains(f64::from(*range))
                     && TEXEL_SAMPLES.contains(f64::from(*samples))
             }
-            Self::Relief { depth, share } => [depth, share]
+            Self::Relief { depth, share, of } => [depth, share, of]
                 .iter()
                 .all(|x| NONNEGATIVE.contains(f64::from(**x))),
             Self::Lay(l) => {
@@ -365,7 +428,7 @@ impl ModelRead {
             Self::Bend { .. } => "model_edges width is 0 or more, scale above 0",
             Self::Detail { .. } => "model_detail samples are 1..=64",
             Self::Rise { .. } => "model_relief range is 0 or more, samples 1..=64",
-            Self::Relief { .. } => "model_normal depth and share are 0 or more",
+            Self::Relief { .. } => "model_normal depth, share and of are 0 or more",
             _ => "on_model width and height are 0 or more, blend 0..=1, degrees -360..=360",
         })
     }
@@ -374,7 +437,7 @@ impl ModelRead {
             Self::Occlusion { reach, .. } => vec![*reach],
             Self::Bend { width, scale, .. } => vec![*width, *scale],
             Self::Lay(l) => vec![l.size[0], l.size[1], l.blend, l.degrees],
-            Self::Relief { depth, share } => vec![*depth, *share],
+            Self::Relief { depth, share, of } => vec![*depth, *share, *of],
             Self::Rise { range, .. } => vec![*range],
             _ => vec![],
         }
@@ -422,13 +485,13 @@ pub(crate) fn evaluate(node: &Node, w: u32, h: u32, run: &Run, set: usize) -> Re
             samples,
         } => atlas.relief_of(*show, *range, *samples).map(Value::Gray),
         ModelRead::Part(name) => {
-            let part = model.find(name)?;
+            let parts = model.find(name).map_err(Error::Composite)?;
             Field::parallel(w, h, |i| {
                 let face = model.mesh.faces[atlas.spots[i].face()];
-                f32::from(u8::from(match part {
-                    Part::Slot(slot) => face.slot == slot,
-                    Part::Object(object) => face.object == object,
-                }))
+                f32::from(u8::from(parts.iter().any(|part| match part {
+                    Part::Slot(slot) => face.slot == *slot,
+                    Part::Object(object) => face.object == *object,
+                })))
             })
             .map(Value::Gray)
         }
@@ -449,12 +512,16 @@ pub(crate) fn evaluate(node: &Node, w: u32, h: u32, run: &Run, set: usize) -> Re
                 _ => unreachable!("checked on insert"),
             }
         }
-        ModelRead::Relief { depth, share } => {
+        ModelRead::Relief { depth, share, of } => {
+            let whole = match *of > 0. {
+                true => *of,
+                false => atlas.model.mesh.longest(),
+            };
             let height = run
                 .get(input.as_deref().expect("checked on insert"))
                 .unwrap();
             atlas
-                .relief(height, depth + share * atlas.model.mesh.longest())
+                .relief(height, depth + share * whole)
                 .map(Value::Normal)
         }
     }

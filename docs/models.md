@@ -33,6 +33,30 @@ glTF is an open format that Blender, Maya, 3ds Max, Houdini and the engines writ
 - **Sets of maps.** Slots that lie over each other in the layout, by more than 2% of the smaller one, get a set each. So do UV tiles from 1001 on. `sets=one` and `sets=slots` decide it by hand.
 - **Problems** in the UVs are named with the object and slot they are in: none at all, collapsed to a point, lying over each other inside a slot, outside the square, too close together. Nothing unwraps a model here.
 
+## One graph, many models
+
+A graph that takes its model from outside is set up once and run on anything with UVs, as [any_prop](../examples/models/any_prop.matdesk) is:
+
+```text
+graph WorkshopPaint(m: model, wear: number 0..1 = .6)
+wood = model_part(m,"Wood")
+```
+
+```sh
+matdesk any_prop.matdesk --pbr 2048 2048 maps --on models/*.glb            # a folder in maps for each
+matdesk any_prop.matdesk --view model 300 300 all.png 30 18 1 --on models/*.glb   # one picture of all
+matdesk any_prop.matdesk --set m=drum.glb --view model 640 drum.png        # one of them, for any command
+```
+
+- **Agents** put `{"m":"drum.glb"}` into `set`, a list into `variants` to see several side by side, and `models` into `export_maps` for a numbered directory each. Paths count from the folder of the server there, and nothing outside is read. On the command line they are paths like any other.
+- **A graph that names its model** runs on another one as well: `--on` works on it, and so does `model` as the name in `--set` and `set`. The new model takes the place of the whole call, settings such as `parts` and `high` included, because those belong to the old one.
+- **Names of parts.** `model_part(m,"Metal")` on a model without that part names every part that is missing and those that the model has. `crate.glb,Metal=Steel+Bolts,Rubber=` says that Steel and Bolts are the Metal of the graph, and that there is no Rubber. In a file the same is `model("crate.glb",names="Metal=Steel+Bolts,Rubber=")`.
+- **Settings of `model`** go behind the file in the same way: `low.glb,high=high.glb`, `scene.glb,parts=Cup+Lid`, `cup.glb,uv=2`.
+- **One that fails** does not stop the others. It is named when it happens and again at the end, and the command then reports a failure.
+- **Size.** Ready wear, dirt and paint fit the size of each model, so the same paint has larger flakes on a larger one. `size` in meters keeps flakes, chipped edges and relief the same everywhere. The pattern repeats after that length, which soft clouds on a large flat face show first; on a model more than three times as long, choose a larger size.
+
+The graph, the file of the model and the settings decide the result, never the order of the models or what else is made in the same run. `material.json` keeps the choice as `chosen`.
+
 ## High poly
 
 ```text

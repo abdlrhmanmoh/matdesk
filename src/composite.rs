@@ -1,5 +1,6 @@
 //! File-local graph definitions lowered to ordinary session nodes, not runtime kernels.
 use crate::asset::{self, Asset, AssetKind, Files, Quotes};
+use crate::choice::Chosen;
 use crate::files::{rooted, shown};
 use crate::graph::{Origin, Stage};
 use crate::surface::{Declaration, Surface};
@@ -63,8 +64,16 @@ pub(crate) struct Definition {
     pub imports: BTreeMap<String, Arc<Definition>>,
     /// Pictures, drawings and fonts that the text names.
     pub files: Files,
+    /// Stands in for the model of the text, or for one that the header asks for.
+    pub chosen: Option<Chosen>,
     body: Vec<(usize, String)>,
     outputs: Vec<String>,
+}
+/// What the statements of one document share while they become steps.
+pub(crate) struct Expansion {
+    /// Statements that may still follow.
+    left: usize,
+    pub model: Option<Arc<crate::Model>>,
 }
 /// Header arguments. Commas inside a quoted description or a color do not separate.
 fn arguments(text: &str) -> impl Iterator<Item = &str> {
@@ -80,7 +89,7 @@ fn arguments(text: &str) -> impl Iterator<Item = &str> {
         c == ',' && !quoted && depth == 0
     })
 }
-struct Loader<'a> {
+pub(crate) struct Loader<'a> {
     observe: &'a mut dyn FnMut(&Path),
     /// Canonical directory that every file must lie in.
     root: Option<PathBuf>,
@@ -90,7 +99,27 @@ struct Loader<'a> {
     loaded: HashMap<PathBuf, Arc<Definition>>,
     assets: HashMap<PathBuf, Result<Asset, String>>,
 }
-impl Loader<'_> {
+impl<'a> Loader<'a> {
+    pub fn new(root: Option<PathBuf>, observe: &'a mut dyn FnMut(&Path)) -> Self {
+        Self {
+            observe,
+            root,
+            draft: None,
+            active: Vec::new(),
+            loaded: HashMap::new(),
+            assets: HashMap::new(),
+        }
+    }
+    /// The files that were read so far, and those that a model needed besides.
+    pub fn read(self) -> Vec<PathBuf> {
+        let further = self.assets.values().filter_map(|asset| match asset {
+            Ok(Asset::Model(mesh)) => Some(mesh.files.clone()),
+            _ => None,
+        });
+        let further: Vec<PathBuf> = further.flatten().collect();
+        let assets = self.assets.into_keys().chain(further);
+        self.loaded.into_keys().chain(assets).collect()
+    }
     fn file(&mut self, path: &Path) -> Result<Arc<Definition>, Error> {
         (self.observe)(path);
         let io = |e| err(format!("{}: {e}", shown(path)));
@@ -138,7 +167,7 @@ impl Loader<'_> {
         Ok(def)
     }
     /// A picture, drawing or font next to a graph, under the same limits as an import.
-    fn asset(&mut self, dir: &Path, name: &str, kind: AssetKind) -> Result<Asset, String> {
+    pub fn asset(&mut self, dir: &Path, name: &str, kind: AssetKind) -> Result<Asset, String> {
         if rooted(Path::new(name)) || name.contains(':') {
             return Err(
                 "copy the file into its folder and use a path relative to the graph".into(),
@@ -238,15 +267,7 @@ fn statements(source: &str) -> Vec<(usize, String)> {
 
 impl Definition {
     pub fn load(path: &Path, observe: &mut dyn FnMut(&Path)) -> Result<Arc<Self>, Error> {
-        Loader {
-            observe,
-            root: None,
-            draft: None,
-            active: Vec::new(),
-            loaded: HashMap::new(),
-            assets: HashMap::new(),
-        }
-        .file(path)
+        Loader::new(None, observe).file(path)
     }
     /// Load `path` below the canonical `root`, refusing files outside it. `draft` replaces
     /// the text of the file, which need not exist yet.
@@ -270,23 +291,11 @@ impl Definition {
             _ => None,
         };
         let path = draft.as_ref().map_or(path, |(key, _)| key.clone());
-        let mut loader = Loader {
-            observe: &mut |_| {},
-            root: Some(root.into()),
-            draft,
-            active: Vec::new(),
-            loaded: HashMap::new(),
-            assets: HashMap::new(),
-        };
+        let mut ignore = |_: &Path| {};
+        let mut loader = Loader::new(Some(root.into()), &mut ignore);
+        loader.draft = draft;
         let definition = loader.file(&path)?;
-        // A model can need files of its own.
-        let further = loader.assets.values().filter_map(|asset| match asset {
-            Ok(Asset::Model(mesh)) => Some(mesh.files.clone()),
-            _ => None,
-        });
-        let further: Vec<PathBuf> = further.flatten().collect();
-        let assets = loader.assets.into_keys().chain(further);
-        let mut files: Vec<_> = loader.loaded.into_keys().chain(assets).collect();
+        let mut files = loader.read();
         files.sort_unstable();
         files.dedup();
         Ok((definition, files))
@@ -325,7 +334,7 @@ impl Definition {
         patch.imports = self.imports.clone();
         patch.files = self.files.clone();
         patch.name = self.name.clone();
-        patch.expand("", &self.defaults, &mut 65536)
+        patch.expand("", &self.defaults, &mut self.expansion())
     }
     fn header(&mut self, header: &str) -> Result<(), Error> {
         let (name, args) = header
@@ -520,14 +529,28 @@ impl Definition {
         Ok(())
     }
     pub fn compile(&self) -> Result<Batch, Error> {
-        let mut batch = self.expand("", &self.defaults, &mut 65536)?;
+        let mut batch = self.expand("", &self.defaults, &mut self.expansion())?;
         for (key, kind) in &self.inputs {
-            let node = self.fallback(key).unwrap_or(Node::Input(*kind));
+            let node = match &self.chosen {
+                Some(chosen) if *kind == Kind::Model => Node::Model(Arc::clone(&chosen.model)),
+                _ => self.fallback(key).unwrap_or(Node::Input(*kind)),
+            };
             batch.push((key.clone(), vec![Stage::new(key, node)]));
         }
         Ok(batch)
     }
-    pub fn expand(&self, scope: &str, params: &Params, budget: &mut usize) -> Result<Batch, Error> {
+    fn expansion(&self) -> Expansion {
+        Expansion {
+            left: 65536,
+            model: self.chosen.as_ref().map(|c| Arc::clone(&c.model)),
+        }
+    }
+    pub fn expand(
+        &self,
+        scope: &str,
+        params: &Params,
+        budget: &mut Expansion,
+    ) -> Result<Batch, Error> {
         let mut batch = Batch::new();
         let sized = self
             .surface
@@ -543,7 +566,8 @@ impl Definition {
             .map(|(k, _)| format!("{scope}{k}"))
             .collect();
         for (line, s) in &self.body {
-            *budget = budget
+            budget.left = budget
+                .left
                 .checked_sub(1)
                 .ok_or_else(|| err("expanded statement limit"))?;
             let mut sizes = Vec::new();
@@ -584,6 +608,15 @@ impl Definition {
     pub fn fallback(&self, key: &str) -> Option<Node> {
         let parameter = self.parameters.iter().find(|p| p.name == key)?;
         parameter::constant(parameter.kind?, &parameter.default)
+    }
+    /// Whether a setting of this name chooses the model: one that the header asks for, or
+    /// `model` for whichever one the graph reads.
+    pub fn takes_model(&self, key: &str) -> bool {
+        let asked = |(name, kind): &(String, Kind)| name == key && *kind == Kind::Model;
+        self.inputs.iter().any(asked)
+            || key == "model"
+                && !self.defaults.contains_key(key)
+                && self.inputs.iter().all(|(name, _)| name != key)
     }
     /// The declared tile size with the document's own parameter values.
     pub fn sized(&self) -> Option<Surface> {

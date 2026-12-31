@@ -553,6 +553,10 @@ impl Session {
             json::array(&mut out, model.slots_of(set), |out, slot| {
                 json::string(out, slot)
             });
+            if let Some(chosen) = self.chosen_model() {
+                out.push_str(",\"chosen\":");
+                json::string(&mut out, chosen);
+            }
             out.push_str(",\"tangents\":\"mikktspace\"}");
         }
         if clear {

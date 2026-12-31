@@ -1,3 +1,4 @@
+use crate::choice::Chosen;
 use crate::composite::Definition;
 use crate::{
     Error, Graph, Node, Run,
@@ -20,6 +21,8 @@ pub enum Edit {
 #[derive(Default, Debug)]
 pub struct Session {
     definition: Arc<Definition>,
+    /// The only folder that the document may read, if it is held to one.
+    folder: Option<std::path::PathBuf>,
     instances: HashSet<String>,
     graph: Graph,
     /// Content of each graph node, in order; aliases share the id of their source.
@@ -119,11 +122,12 @@ impl Session {
     ) -> Result<(), Error> {
         let path = path.as_ref();
         let definition = Definition::load(path, &mut observe)?;
-        self.replace_with_parameters(definition, edits)
+        self.replace_with_parameters(definition, edits, None, &mut observe)
             .map_err(|e| Error::File {
                 path: path.into(),
                 cause: Box::new(e),
-            })
+            })?;
+        Ok(())
     }
     /// Load a graph that may only read files inside `folder`, imports and links included.
     /// `draft` stands in for the text of the file, to check an edit before saving it.
@@ -139,12 +143,16 @@ impl Session {
         let root = folder
             .canonicalize()
             .map_err(|e| Error::Composite(format!("{}: {e}", crate::shown(folder))))?;
-        let (definition, files) = Definition::load_within(&root, path, draft)?;
-        self.replace_with_parameters(definition, edits)
+        let (definition, mut files) = Definition::load_within(&root, path, draft)?;
+        let further = self
+            .replace_with_parameters(definition, edits, Some(root), &mut |_| {})
             .map_err(|e| Error::File {
                 path: path.into(),
                 cause: Box::new(e),
             })?;
+        files.extend(further);
+        files.sort_unstable();
+        files.dedup();
         Ok(files)
     }
     /// Replace a complete inline graph with numeric root overrides.
@@ -153,25 +161,46 @@ impl Session {
         source: &str,
         edits: &[(String, String)],
     ) -> Result<(), Error> {
-        self.replace_with_parameters(Arc::new(Definition::inline(source)?), edits)
+        let definition = Arc::new(Definition::inline(source)?);
+        self.replace_with_parameters(definition, edits, None, &mut |_| {})?;
+        Ok(())
     }
     /// Change parameters of the loaded document, keeping what does not depend on them.
     pub fn set_parameters(&mut self, edits: &[(String, String)]) -> Result<(), Error> {
-        self.replace_with_parameters(Arc::clone(&self.definition), edits)
+        let folder = self.folder.clone();
+        let definition = Arc::clone(&self.definition);
+        self.replace_with_parameters(definition, edits, folder, &mut |_| {})?;
+        Ok(())
     }
     fn replace_with_parameters(
         &mut self,
         mut definition: Arc<Definition>,
         edits: &[(String, String)],
-    ) -> Result<(), Error> {
+        folder: Option<std::path::PathBuf>,
+        observe: &mut dyn FnMut(&std::path::Path),
+    ) -> Result<Vec<std::path::PathBuf>, Error> {
         let mut extreme = false;
+        let mut files = vec![];
         for (key, value) in edits {
+            if definition.takes_model(key) {
+                let (chosen, read) = Chosen::open(value, folder.as_deref(), observe)?;
+                Arc::make_mut(&mut definition).chosen = Some(chosen);
+                files.extend(read);
+                continue;
+            }
             extreme |= definition.is_end(key, value);
             Arc::make_mut(&mut definition).set(key, value)?;
         }
-        self.replace(definition)?;
+        let batch = definition.compile()?;
+        let mut nodes = batch.iter().flat_map(|(_, stages)| stages);
+        if definition.chosen.is_some() && !nodes.any(|s| matches!(*s.node, Node::Model(_))) {
+            return Err(Error::Composite("this graph makes a tile and reads no model. A graph for models has m: model in its header and lays tiles on it with on_model(tile,m,1)".into()));
+        }
+        self.commit(batch, true)?;
+        self.definition = definition;
+        self.folder = folder;
         self.graph.extreme = extreme;
-        Ok(())
+        Ok(files)
     }
     fn replace(&mut self, definition: Arc<Definition>) -> Result<(), Error> {
         self.commit(definition.compile()?, true)?;

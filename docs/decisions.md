@@ -199,6 +199,9 @@ Placement uses an editable multi-output generator and ordinary gray coordinates.
 - The preview in an export shows the exported maps themselves while those of all sets stay under 256 MB, and maps made for it at 1280² otherwise.
 - glTF and OBJ are read by code of this project, without new dependencies. FBX is closed and undocumented. Unwrapping stays with the 3D program.
 - A high poly is an option of `model`, not a model beside it. Every step that reads the shape then follows it without a change to the graph, and without the option not a bit differs.
+- One graph serves many models through one setting, `model`, that every root graph takes, and not through a second way of loading or a tool of its own (`src/choice.rs`). It replaces the whole `model` call of a text, because its other settings speak of the old file. The choice is written as one word, `drum.glb,Metal=Caps`, which is the same on the command line, in `set` and in `material.json`, and becomes an ordinary `model` call.
+- Parts with other names are told by whoever chooses the model. Guessing from similar names would give a wrong material without a word; a part that is missing stops the graph before it renders, with the names that there are.
+- Sizes of ready wear stay relative to the model by default, since saved graphs rely on it; `size` in meters is the option for sets of props.
 - Rays towards a high poly leave along the plain normal of the face and turn to the shading normal within a band beside folds, whose width comes from the gap between the two models there. Rays along the shading normal everywhere, the usual way, lean every bolt on a flat face with soft edges.
 - A ray that misses takes the nearest place and is counted, since a hole in a map is worse than a slightly wrong place. The count comes with every check as `high_poly`.
 - With a high poly the 3D view takes its shadows from it. Those of the coarse faces would cut the soft shading that the normal map restores.

@@ -58,3 +58,7 @@ out Palette = palette.color
 s = @SurfaceWear(bend=a,visibility=b,variation=noise(3,9),edge_gain=2)
 out SurfaceWear_abrasion = s.abrasion
 out SurfaceWear_deposits = s.deposits
+# A control that came later than its graph.
+sized = @ModelPaint(m=model(block),size=.4)
+out sized_paint_color = sized.base_color
+out sized_paint_normal = sized.normal

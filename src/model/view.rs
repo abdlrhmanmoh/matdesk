@@ -71,6 +71,18 @@ impl Session {
                 _ => None,
             })
     }
+    /// The model that was chosen from outside, as it was written.
+    pub fn chosen_model(&self) -> Option<&str> {
+        (self.definition().chosen.as_ref()).map(|c| c.text.as_str())
+    }
+    /// The name of a model that the header asks for, while none is chosen.
+    pub fn wants_model(&self) -> Option<&str> {
+        let definition = self.definition();
+        let mut inputs = definition.inputs.iter();
+        let open = inputs.find(|(_, kind)| *kind == crate::Kind::Model);
+        open.filter(|_| definition.chosen.is_none())
+            .map(|(name, _)| name.as_str())
+    }
     /// Evaluate the maps for every set and keep them with the model.
     pub fn dress(&mut self, size: [u32; 2]) -> Result<Dressed, Error> {
         let maps = self.maps();

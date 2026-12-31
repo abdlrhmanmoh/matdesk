@@ -420,6 +420,27 @@ impl Server {
         Ok((session, files))
     }
 
+    /// Refuse a graph that waits for a model, and say what there is.
+    fn has_model(&self, session: &matdesk::Session) -> Result<()> {
+        let Some(name) = session.wants_model() else {
+            return Ok(());
+        };
+        let files = self.folder.list();
+        let mut models: Vec<_> = files
+            .into_iter()
+            .filter(|f| matdesk::Model::knows(f))
+            .collect();
+        models.truncate(12);
+        Err(match models.as_slice() {
+            [] => format!("{name} is a model that has to be given, and the folder holds none. Put a .glb, .gltf or .obj file there"),
+            [first, ..] => format!(
+                "{name} is a model that has to be given: set {{\"{name}\":\"{first}\"}}. The folder has {}",
+                models.join(", ")
+            ),
+        }
+        .into())
+    }
+
     fn write_graph(&self, args: &Arguments) -> Result<Answer> {
         let path = args.required("path")?;
         let exists = self.folder.exists(path)?;
@@ -457,6 +478,12 @@ impl Server {
             .map_err(|e| format!("Not saved. {}", self.explain(e.into(), Some(&text))))?;
         self.folder.write(path, &text)?;
         let mut answer = format!("Saved {path}.\n{}\n", session.interface());
+        if let Some(name) = session.wants_model().map(str::to_owned) {
+            session.set_parameters(&[(name.clone(), "block".into())])?;
+            answer += &format!(
+                "It works on any model: {{\"{name}\":\"drum.glb\"}} in set chooses one for look and export_maps, models in export_maps takes many. The check below is on a plain block.\n"
+            );
+        }
         if !added.is_empty() {
             answer += &format!("Added {}, which it reads.\n", added.join(", "));
         }
@@ -524,14 +551,23 @@ impl Server {
         if view == Some("source") {
             return Ok(self.folder.read(path)?.into());
         }
+        let mut set = args.set()?;
+        let variants = match args.get("variants") {
+            Some(names) => Some(variants::Variants::parse(names)?),
+            None => None,
+        };
+        if let Some(first) = variants.as_ref().and_then(|v| v.first_model()) {
+            set.push(first);
+        }
         let mut session = match self.folder.file(path) {
             Err(_) if ready().any(|(m, _)| *m == library(path)) => {
                 let mut session = self.kept.session();
-                kept::show_ready(&mut session, library(path), &args.set()?)?;
+                kept::show_ready(&mut session, library(path), &set)?;
                 session
             }
-            _ => self.load(path, &args.set()?)?,
+            _ => self.load(path, &set)?,
         };
+        self.has_model(&session)?;
         let shaped = session.model().is_some();
         if view == Some("final") || (view.is_none() && args.get("final").is_some()) {
             if step.is_some() {
@@ -619,11 +655,10 @@ impl Server {
             affordable,
         };
         let mut subject = None;
-        let image = if let Some(names) = args.get("variants") {
+        let image = if let Some(variants) = variants {
             if view == "steps" {
                 return Err("variants work with step or with a view of the material".into());
             }
-            let variants = variants::Variants::parse(names)?;
             let (image, notes) = variants.sheet(&mut session, shot, size)?;
             text += &notes;
             return self.finish(args, image, None, text, &[]);
@@ -737,16 +772,59 @@ impl Server {
         })
     }
 
+    /// One export, or one for each of several models. One that fails does not stop the rest.
     fn export_maps(&self, args: &Arguments) -> Result<Answer> {
+        let models = args.models()?;
+        if models.is_empty() {
+            let text = self.export(args, None)?;
+            self.kept.exported.replace(Some(text.clone()));
+            return Ok(text.into());
+        }
+        let (mut text, mut failed) = (String::new(), vec![]);
+        let mut said = std::collections::HashSet::new();
+        for model in &models {
+            match self.export(args, Some(model)) {
+                Ok(one) => {
+                    text += &format!("{model}\n");
+                    // What holds for all of them is said once.
+                    for line in one.lines().filter(|line| said.insert((*line).to_owned())) {
+                        text += &format!("{line}\n");
+                    }
+                }
+                Err(e) => failed.push(format!("{model}: {e}")),
+            }
+        }
+        if failed.len() == models.len() {
+            failed.dedup_by_key(|f| f.split_once(": ").map(|(_, why)| why.to_owned()));
+            return Err(failed.join("\n").into());
+        }
+        if !failed.is_empty() {
+            text += &format!(
+                "{} of {} models failed:\n{}\n",
+                failed.len(),
+                models.len(),
+                failed.join("\n")
+            );
+        }
+        self.kept.exported.replace(Some(text.clone()));
+        Ok(text.into())
+    }
+    fn export(&self, args: &Arguments, on: Option<&str>) -> Result<String> {
         let path = args.required("path")?;
         if args.text("target")? == Some("final") {
-            return self.export_finished(args, path);
+            return self.export_finished(args, path, on);
         }
         if args.get("final").is_some() {
             return Err("final works with target=final".into());
         }
         let source = self.folder.read(path)?;
-        let (mut session, sources) = self.load_files(path, &args.set()?)?;
+        let mut set = args.set()?;
+        let on_name = on.map(matdesk::choice_name);
+        if let Some(model) = on {
+            set.push(("model".into(), model.into()));
+        }
+        let (mut session, sources) = self.load_files(path, &set)?;
+        self.has_model(&session)?;
         let steps = session.steps(CHECK_SIZE, CHECK_SIZE)?;
         let extra = args.steps(&steps)?;
         let missing = missing(&steps);
@@ -853,7 +931,7 @@ impl Server {
                     false => Some(export::Material::new(&run)?.with_ior(ior)),
                 };
                 if set == 0 {
-                    (dir, name) = self.folder.export(path)?;
+                    (dir, name) = self.folder.export(path, on_name.as_deref())?;
                 }
                 let place = match sets[set].as_str() {
                     "" => String::new(),
@@ -999,8 +1077,7 @@ impl Server {
                 text += &format!("warning: {warning}\n");
             }
         }
-        self.kept.exported.replace(Some(text.clone()));
-        Ok(text.into())
+        Ok(text)
     }
 }
 
@@ -1262,6 +1339,18 @@ impl<'a> Arguments<'a> {
             Some(_) => return Err("map_bits is an object such as {\"roughness\": 16}".into()),
         }
         Ok(depths)
+    }
+    fn models(&self) -> Result<Vec<&'a str>> {
+        let expected = "models is a list such as [\"drum.glb\", \"crate.glb,Metal=Steel\"]";
+        match self.get("models") {
+            None => Ok(vec![]),
+            Some(Value::Array(list)) if !list.is_empty() => {
+                let read = |v: &'a Value| v.as_str().filter(|s| matdesk::chooses_model(s));
+                let list: Option<Vec<_>> = list.iter().map(read).collect();
+                list.ok_or_else(|| expected.into())
+            }
+            Some(_) => Err(expected.into()),
+        }
     }
     fn set(&self) -> Result<Vec<(String, String)>> {
         match self.get("set") {

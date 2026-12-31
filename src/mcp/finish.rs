@@ -1,5 +1,5 @@
 //! The finished picture for agents: a small one to look at, a large one as a file.
-use super::{Answer, Arguments, CHECK_SIZE, Server, Value, missing, open, small_enough, write};
+use super::{Answer, Arguments, CHECK_SIZE, Server, Value, missing, open, write};
 use crate::{
     Result,
     final_cli::{Source, studio, usual},
@@ -145,11 +145,20 @@ impl Server {
         self.finish(args, image, None, text, &steps.warnings)
     }
 
-    pub(super) fn export_finished(&self, args: &Arguments, path: &str) -> Result<Answer> {
-        const USED: [&str; 6] = ["path", "target", "final", "size", "height", "set"];
+    /// The picture as a file, `on` a model that the call names.
+    pub(super) fn export_finished(
+        &self,
+        args: &Arguments,
+        path: &str,
+        on: Option<&str>,
+    ) -> Result<String> {
+        const USED: [&str; 7] = ["path", "target", "final", "size", "height", "set", "models"];
         args.only(&USED, "the maps; target=final takes")?;
         let source = self.folder.read(path)?;
-        let mut session = self.load(path, &args.set()?)?;
+        let mut set = args.set()?;
+        set.extend(on.map(|model| ("model".into(), model.into())));
+        let mut session = self.load(path, &set)?;
+        self.has_model(&session)?;
         let missing = missing(&session.steps(CHECK_SIZE, CHECK_SIZE)?);
         if !missing.is_empty() {
             return Err(format!("the material still misses {missing}").into());
@@ -163,8 +172,9 @@ impl Server {
         let maps = asked.maps.as_ref().unwrap_or(&made);
         let (image, used) = session.aside(|session| self.finished(session, &asked, maps, size))?;
         // Nothing is written before the picture is there.
-        let (dir, name) = self.folder.export(path)?;
-        let (png, _) = small_enough(&image)?;
+        let (dir, name) = self
+            .folder
+            .export(path, on.map(matdesk::choice_name).as_deref())?;
         let saved = write(&dir.join("final.png"), image)
             .and_then(|()| Ok(fs::write(dir.join("source.matdesk"), &source)?))
             .and_then(|()| Ok(fs::write(dir.join("final.txt"), format!("{used}\n"))?));
@@ -175,16 +185,11 @@ impl Server {
             let _ = fs::remove_dir(&dir);
             return Err(format!("export failed, nothing was kept: {e}").into());
         }
-        let text = format!(
+        Ok(format!(
             "Saved the finished picture, {}x{}, as {name}/final.png\nFull path: {}\nSettings, also in final.txt: {used}\n",
             size[0],
             size[1],
             matdesk::shown(&dir.join("final.png")),
-        );
-        self.kept.exported.replace(Some(text.clone()));
-        Ok(Answer {
-            text,
-            picture: Some(png),
-        })
+        ))
     }
 }

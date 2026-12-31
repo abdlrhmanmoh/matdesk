@@ -66,11 +66,16 @@ fn socket(kind: &str) -> &'static str {
     }
 }
 
+/// Controls that came after the rows of their graph. Those rows keep them at the default, and
+/// `SHARED` shows them at another setting.
+const LATER: [&str; 1] = ["ModelPaint.size"];
+
 /// Another setting within the limits of each parameter, so that every one takes part.
 fn varied(entry: &Entry) -> String {
     let args: Vec<_> = entry
         .inputs
         .iter()
+        .filter(|i| !LATER.contains(&format!("{}.{}", entry.name, i.name).as_str()))
         .map(|i| {
             let Some(default) = i.default else {
                 return format!("{}={}", i.name, socket(i.kind));
