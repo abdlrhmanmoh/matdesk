@@ -332,6 +332,12 @@ impl Regions {
         ranks
     }
 
+    /// Width and height of the box of every region, in shares of the tile.
+    pub(crate) fn sizes(&self) -> Vec<[f64; 2]> {
+        let places = self.places();
+        let share = |p: &Piece| [0, 1].map(|a| p.size[a] as f64 / f64::from(self.dims[a]));
+        places.pieces.iter().map(share).collect()
+    }
     pub(crate) fn number(&self, what: RegionNumber) -> Result<Field, Error> {
         use RegionNumber::*;
         let values: Vec<f64> = match what {

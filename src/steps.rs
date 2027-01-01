@@ -62,6 +62,33 @@ pub struct Step {
     pub values: Option<[f32; 3]>,
     /// Set by the graph. `None` is the usual 32-bit float.
     pub depth: Option<Depth>,
+    /// What a region step cut the tile into.
+    pub pieces: Option<Pieces>,
+}
+/// How many regions there are and how large: width and height of their boxes, in
+/// millimeters where the document has `surface(width=,height=)`, else in shares of the tile.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Pieces {
+    pub count: usize,
+    pub millimeters: bool,
+    /// Smallest, middle and largest width, then the same for the height.
+    pub sizes: [[f64; 3]; 2],
+}
+impl Pieces {
+    fn of(regions: &crate::Regions, surface: Option<crate::Surface>) -> Option<Self> {
+        let sizes = regions.sizes();
+        let unit = surface.map_or([1.; 2], |s| [1e3 * s.width, 1e3 * s.height]);
+        let of = |axis: usize| {
+            let mut all: Vec<f64> = sizes.iter().map(|s| s[axis] * unit[axis]).collect();
+            all.sort_by(f64::total_cmp);
+            Some([*all.first()?, all[all.len() / 2], *all.last()?])
+        };
+        Some(Self {
+            count: sizes.len(),
+            millimeters: surface.is_some(),
+            sizes: [of(0)?, of(1)?],
+        })
+    }
 }
 
 #[derive(Debug)]
@@ -217,6 +244,7 @@ impl Session {
                 kind: self.graph().kind(&s.name),
                 values: None,
                 depth: self.graph().depth(&s.name),
+                pieces: None,
             })
             .collect();
         steps.sort_by_key(|s| s.line);
@@ -244,10 +272,12 @@ impl Session {
         }
         let ior = self.volume().ior;
         let model = self.model().filter(|_| has_maps);
+        let surface = self.surface();
         let run = self.evaluate_outputs(&targets, width, height)?;
         warnings.extend(run.warnings().iter().cloned());
         let mut pictures = Vec::new();
         for step in &mut steps {
+            step.pieces = run.region(&step.name).and_then(|r| Pieces::of(r, surface));
             let Some(stats) = Stats::of(&run, &step.name) else {
                 continue;
             };
@@ -448,6 +478,14 @@ impl Steps {
                 }
                 None => out.push_str(",\"low\":null,\"mean\":null,\"high\":null"),
             }
+            if let Some(p) = &s.pieces {
+                let [[w0, w, w1], [h0, h, h1]] = p.sizes;
+                let unit = if p.millimeters { "mm" } else { "tile" };
+                out.push_str(&format!(
+                    ",\"pieces\":{{\"count\":{},\"unit\":\"{unit}\",\"width\":[{w0},{w},{w1}],\"height\":[{h0},{h},{h1}]}}",
+                    p.count
+                ));
+            }
             let bits = s.depth.map(|d| d.bits() as usize);
             out.push_str(&format!(",\"bits\":{}}}", number(bits)));
         });
@@ -473,6 +511,15 @@ impl fmt::Display for Steps {
                     writeln!(f, " {}..{}, mean {}", short(low), short(high), short(mean))?
                 }
                 None => writeln!(f)?,
+            }
+            if let Some(p) = &s.pieces {
+                let [[w0, w, w1], [h0, h, h1]] = p.sizes.map(|all| all.map(|x| short(x as f32)));
+                let unit = if p.millimeters { "mm" } else { "of the tile" };
+                let count = p.count;
+                writeln!(
+                    f,
+                    "  {count} pieces, {w} x {h} {unit} in the middle, {w0} to {w1} wide, {h0} to {h1} high"
+                )?;
             }
         }
         for warning in &self.warnings {
