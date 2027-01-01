@@ -32,6 +32,7 @@ impl Node {
             | Self::Unary { .. }
             | Self::Binary { .. }
             | Self::Smoothstep { .. }
+            | Self::SmoothstepBy { .. }
             | Self::Remap { .. }
             | Self::Quantize { .. }
             | Self::HistogramRange { .. }
@@ -533,6 +534,8 @@ fn kernel<'b>(
                 UnaryOp::Floor => one(a, out, f32::floor),
                 UnaryOp::Ceil => one(a, out, f32::ceil),
                 UnaryOp::Round => one(a, out, f32::round),
+                UnaryOp::Sin => one(a, out, |a| f64::from(a).m_sin() as f32),
+                UnaryOp::Cos => one(a, out, |a| f64::from(a).m_cos() as f32),
             }
         }
         Node::Binary { op, .. } => {
@@ -550,6 +553,11 @@ fn kernel<'b>(
                     let v = x - y * (x / y).floor();
                     (if y == 0. { 0. } else { v }) as f32
                 }),
+                BinaryOp::Atan2 => two(a, b, out, |a, b| {
+                    // Both zeros, whatever their sign, have no direction.
+                    let (y, x) = (f64::from(a) + 0., f64::from(b) + 0.);
+                    y.m_atan2(x) as f32
+                }),
             }
         }
         Node::Smoothstep { low, high, .. } => {
@@ -562,6 +570,17 @@ fn kernel<'b>(
                     (t * t * (3. - 2. * t)) as f32
                 });
             }
+        }
+        Node::SmoothstepBy { .. } => {
+            three(read(0), read(1), read(2), out, |a, low, high| {
+                let (a, lo, hi) = (f64::from(a), f64::from(low), f64::from(high));
+                // Edges that meet or cross leave a step at the lower one.
+                if lo >= hi {
+                    return if a < lo { 0. } else { 1. };
+                }
+                let t = ((a - lo) / (hi - lo)).clamp(0., 1.);
+                (t * t * (3. - 2. * t)) as f32
+            });
         }
         Node::Remap {
             from_min,

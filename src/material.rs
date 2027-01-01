@@ -228,6 +228,8 @@ impl Node {
             | NearestSource { .. }
             | EdgeDetect { .. }
             | FloodFill { .. }
+            | IdRegions { .. }
+            | SmoothstepBy { .. }
             | RegionArea { .. }
             | RegionStat { .. }
             | RegionMap { .. }

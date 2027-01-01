@@ -17,6 +17,8 @@ pub enum UnaryOp {
     Floor,
     Ceil,
     Round,
+    Sin,
+    Cos,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -26,6 +28,8 @@ pub enum BinaryOp {
     Min,
     Max,
     Modulo,
+    /// Angle of the way to (b, a) in radians.
+    Atan2,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -617,6 +621,10 @@ pub enum Node {
         input: String,
         diagonal: bool,
     },
+    /// One region for each whole number of a field.
+    IdRegions {
+        input: String,
+    },
     RegionArea {
         input: String,
     },
@@ -809,6 +817,12 @@ pub enum Node {
         input: String,
         low: f32,
         high: f32,
+    },
+    /// `Smoothstep` with edges that differ from place to place.
+    SmoothstepBy {
+        input: String,
+        low: String,
+        high: String,
     },
     Remap {
         input: String,
@@ -1161,6 +1175,11 @@ macro_rules! visit_inputs {
                 green: b,
                 blue: c,
             }
+            | Node::SmoothstepBy {
+                input: a,
+                low: b,
+                high: c,
+            }
             | Node::HeightMask { a, b, mask: c, .. }
             | Node::NormalMix { a, b, mask: c }
             | Node::Blend { a, b, mask: c }
@@ -1253,6 +1272,7 @@ macro_rules! visit_inputs {
             | Node::AxialEdges { input, .. }
             | Node::HistogramScan { input, .. }
             | Node::FloodFill { input, .. }
+            | Node::IdRegions { input }
             | Node::RegionValue { input, .. }
             | Node::RegionArea { input }
             | Node::RegionGradient { input, .. }
@@ -2272,6 +2292,9 @@ fn scalar(node: &Node, width: u32, height: u32, run: &Run) -> Result<Value, Erro
         } => crate::pbr::relief(gray(input), *scale, *aspect, *ao)?,
         Node::FloodFill { input, diagonal } => {
             return Ok(Value::Region(Regions::fill(gray(input), *diagonal)?));
+        }
+        Node::IdRegions { input } => {
+            return Ok(Value::Region(Regions::by_number(gray(input))?));
         }
         Node::GradientNoise {
             seed,

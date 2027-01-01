@@ -32,6 +32,11 @@ pub enum VoronoiOutput {
     Shade,
     /// A randomly tilted plane per cell, for crystals and hammered faces.
     Facet,
+    /// Whole number of the cell: row times columns plus column, the same at every size.
+    Id,
+    /// Place beside the point of the cell.
+    X,
+    Y,
 }
 
 impl crate::Node {
@@ -610,6 +615,13 @@ impl Voronoi {
                 (0.5 + 0.5 * (gx * offset[0] + gy * offset[1]) + 0.3 * (shade() - 0.5))
                     .clamp(0., 1.)
             }
+            VoronoiOutput::Id => {
+                let [nx, ny] = self.points.periods.map(i64::from);
+                let [column, row] = sites.at[owner];
+                (crate::wrap(row, ny) * nx + crate::wrap(column, nx)) as f64
+            }
+            VoronoiOutput::X => offset[0],
+            VoronoiOutput::Y => offset[1],
         }
     }
 }

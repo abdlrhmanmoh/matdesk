@@ -13,6 +13,8 @@ pub use crate::constraints::NumberRange;
 pub enum ArgKind {
     Field,
     Number,
+    /// A number, or a gray field where the value differs from place to place.
+    Level,
     Integer,
     /// Words in quotes, or a parameter of type text.
     Text,
@@ -55,7 +57,8 @@ impl NodeInfo {
             "min" | "max" => "2..=66 fields",
             "bits" => "to is 8, 16 or 32",
             "clamp" => "min <= max",
-            "smoothstep" | "histogram_compress" | "histogram_band" => "low <= high",
+            "histogram_compress" | "histogram_band" => "low <= high",
+            "smoothstep" => "low <= high for numbers",
             "remap" => "from_min != from_max",
             "histogram_range" => "low < high",
             "curve" => "x1 <= x2",
@@ -291,6 +294,11 @@ const fn info(
 const BINARY: &[ArgInfo] = &[field("a"), field("b")];
 const ONE_FIELD: &[ArgInfo] = &[field("input")];
 const EDGES: &[ArgInfo] = &[field("input"), number("low"), number("high")];
+const LEVELS: &[ArgInfo] = &[
+    field("input"),
+    arg("low", ArgKind::Level, "number|gray"),
+    arg("high", ArgKind::Level, "number|gray"),
+];
 const STOPS: &[ArgInfo] = &[
     with_range(number("position"), UNIT_INTERVAL),
     typed("color", "color"),
@@ -444,6 +452,49 @@ pub(crate) static OPS: &[Op] = &[
         },
     ),
     info(
+        "sin",
+        "math",
+        "sine of an angle in radians; one turn is 6.2831853, so sin(u()*6.2831853*3) is three whole waves over the tile",
+        "gray",
+        ONE_FIELD,
+        "gradient()*6.2831853",
+        |a| {
+            Ok(Node::Unary {
+                op: UnaryOp::Sin,
+                input: a.field(0)?,
+            })
+        },
+    ),
+    info(
+        "cos",
+        "math",
+        "cosine of an angle in radians; one turn is 6.2831853, a degree .01745329",
+        "gray",
+        ONE_FIELD,
+        "gradient()*6.2831853",
+        |a| {
+            Ok(Node::Unary {
+                op: UnaryOp::Cos,
+                input: a.field(0)?,
+            })
+        },
+    ),
+    info(
+        "atan2",
+        "math",
+        "angle in radians from -3.1415927 to 3.1415927 of the way x to the right and y down, clockwise from right as all degrees here; 0 where both are 0. atan2(y,x)*.15915494 counts in turns, and sin or cos of whole multiples hide its jump",
+        "gray",
+        &[field("y"), field("x")],
+        "v()-.5,u()-.5",
+        |a| {
+            Ok(Node::Binary {
+                op: BinaryOp::Atan2,
+                a: a.field(0)?,
+                b: a.field(1)?,
+            })
+        },
+    ),
+    info(
         "modulo",
         "math",
         "Euclidean-style floor modulo; zero denominator returns 0",
@@ -517,11 +568,18 @@ pub(crate) static OPS: &[Op] = &[
     info(
         "smoothstep",
         "math",
-        "smooth Hermite ramp from low to high; equal edges are a step",
+        "smooth Hermite ramp from low to high; equal edges are a step. low and high are numbers, or fields where the edge differs from place to place: smoothstep(near,size-.01,size+.01) with a size of its own for each cell. Where fields meet or cross it is a step at low",
         "gray",
-        EDGES,
+        LEVELS,
         "gradient(),.2,.8",
         |a| {
+            if let (Some(low), Some(high)) = (a.optional_field(1), a.optional_field(2)) {
+                return Ok(Node::SmoothstepBy {
+                    input: a.field(0)?,
+                    low,
+                    high,
+                });
+            }
             Ok(Node::Smoothstep {
                 input: a.field(0)?,
                 low: a.number(1)?,

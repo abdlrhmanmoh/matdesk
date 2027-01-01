@@ -79,19 +79,36 @@ pub struct Cube {
 /// Points per side of a texel that an edge crosses.
 const FINE: usize = 8;
 
+/// What is known of a texel from its middle alone.
+enum Sure {
+    /// An edge may cross it.
+    No,
+    /// No edge does, so that its middle stands for it.
+    Whole,
+    /// It has this value everywhere.
+    Even(f64),
+}
+
 /// Read a picture whose edges are sharp. `at` gives a value and which part of it a point
-/// belongs to; texels where the parts differ are averaged.
+/// belongs to; texels where the parts differ are averaged. `sure` saves asking all around
+/// a texel, and may always say no.
 fn render(
     [w, h]: [u32; 2],
     blend: bool,
     at: impl Fn([f64; 2]) -> (f64, u32) + Sync,
+    sure: impl Fn([f64; 2]) -> Sure + Sync,
 ) -> Result<Field, Error> {
     let size = [f64::from(w), f64::from(h)];
     Field::parallel(w, h, |i| {
         let texel = [(i % w as usize) as f64, (i / w as usize) as f64];
         let point = |dx: f64, dy: f64| at([(texel[0] + dx) / size[0], (texel[1] + dy) / size[1]]);
+        let middle = [(texel[0] + 0.5) / size[0], (texel[1] + 0.5) / size[1]];
+        let sure = if blend { sure(middle) } else { Sure::No };
+        if let Sure::Even(value) = sure {
+            return value as f32;
+        }
         let (value, part) = point(0.5, 0.5);
-        if !blend {
+        if !blend || matches!(sure, Sure::Whole) {
             return value as f32;
         }
         let edges = [0., 0.5, 1.];
@@ -124,11 +141,43 @@ fn copies(point: [f64; 2], center: [f32; 2], reach: f64) -> impl Iterator<Item =
 
 impl Shape {
     pub(crate) fn render(&self, w: u32, h: u32) -> Result<Field, Error> {
+        self.draw([w, h], true)
+    }
+    /// `quick` skips texels that no edge can cross and gives the same picture.
+    fn draw(&self, [w, h]: [u32; 2], quick: bool) -> Result<Field, Error> {
         let (sin, cos) = crate::scatter::turn(f64::from(self.degrees));
         let radius = f64::from(self.size) / 2.;
         let stretch = self.stretch.map(f64::from);
         let reach = radius * stretch[0].max(stretch[1]) * std::f64::consts::SQRT_2;
-        render([w, h], true, |point| {
+        // How much the gauge can differ between the middle of a texel and its corners.
+        let corner = (0.5 / f64::from(w)).m_hypot(0.5 / f64::from(h));
+        let steep = self.steepness();
+        let slack = steep * corner / (radius * stretch[0].min(stretch[1])) + 1e-9;
+        let edge = [0.5 - 0.51 / f64::from(w), 0.5 - 0.51 / f64::from(h)];
+        let sure = |point: [f64; 2]| {
+            if !quick {
+                return Sure::No;
+            }
+            let mut whole = None;
+            for [x, y] in copies(point, self.center, reach) {
+                // Beyond the middle between two copies the corners may belong to the next.
+                if reach <= 0.5 && (x.abs() > edge[0] || y.abs() > edge[1]) {
+                    return Sure::No;
+                }
+                let p = [
+                    (cos * x + sin * y) / radius / stretch[0],
+                    (cos * y - sin * x) / radius / stretch[1],
+                ];
+                match self.place(p, steep, slack) {
+                    Place::Out => {}
+                    Place::Edge => return Sure::No,
+                    Place::In => whole = whole.or(Some(Sure::Whole)),
+                    Place::Full => whole = Some(Sure::Even(1.)),
+                }
+            }
+            whole.unwrap_or(Sure::Even(0.))
+        };
+        let at = |point| {
             let mut best = (0., 0);
             for [x, y] in copies(point, self.center, reach) {
                 // Turning the shape clockwise reads it counterclockwise.
@@ -144,7 +193,56 @@ impl Shape {
                 }
             }
             best
-        })
+        };
+        render([w, h], true, at, sure)
+    }
+
+    /// The most that `gauge` changes over a distance.
+    fn steepness(&self) -> f64 {
+        let inner = f64::from(self.inner);
+        let sides = |other| if self.sides == 0 { other } else { self.sides };
+        match self.outline {
+            Outline::Disc | Outline::Square => 1.,
+            Outline::Capsule | Outline::Cross => 1. / inner,
+            Outline::Polygon | Outline::Star if self.sides == 1 || self.sides == 2 => f64::INFINITY,
+            Outline::Polygon => 1. / (PI / f64::from(sides(6))).m_cos(),
+            Outline::Star => {
+                let (s, c) = (PI / f64::from(sides(5))).m_sin_cos();
+                1_f64.m_hypot((1. - inner * c) / (inner * s))
+            }
+            Outline::Crescent => 2. / (1.4 * inner),
+            Outline::Drop => 1. / 0.6,
+        }
+    }
+    /// Where everything within `slack` of a point lies.
+    fn place(&self, p: [f64; 2], steep: f64, slack: f64) -> Place {
+        let hollow = f64::from(self.hollow);
+        let mut gauge = [0.; 2];
+        if matches!(self.outline, Outline::Polygon | Outline::Star) {
+            // Between the circles through the corners and the waist, which spares an angle.
+            let r = (p[0] * p[0] + p[1] * p[1]).sqrt();
+            gauge = [r, r * steep];
+        }
+        let clear = |[low, high]: [f64; 2]| {
+            if low > 1. + slack || high < hollow - slack {
+                return Some(Place::Out);
+            }
+            let under = hollow == 0. || low > hollow + slack;
+            if high >= 1. - slack || !under {
+                return None;
+            }
+            // With a flat top everything behind the soft edge has the same height.
+            let flat = self.top == Top::Flat && hollow == 0.;
+            let full = self.mask || flat && 1. - high > f64::from(self.soft) + slack;
+            Some(if full { Place::Full } else { Place::In })
+        };
+        if gauge[1] > 0.
+            && let Some(place @ (Place::Out | Place::Full)) = clear(gauge)
+        {
+            return place;
+        }
+        let exact = self.gauge(p);
+        clear([exact, exact]).unwrap_or(Place::Edge)
     }
 
     /// 0 in the middle and 1 on the outline, straight in between.
@@ -233,6 +331,15 @@ impl Shape {
     }
 }
 
+/// Where a texel lies on a shape.
+enum Place {
+    Out,
+    Edge,
+    In,
+    /// Where the height is 1.
+    Full,
+}
+
 /// Where a line of sight meets the cube: face, place on it, distance and what each face
 /// adds to the shade.
 struct Hit {
@@ -254,7 +361,7 @@ impl Cube {
             self.output,
             CubeOutput::Face | CubeOutput::U | CubeOutput::V
         );
-        render([w, h], !exact, |point| {
+        let at = |point| {
             let mut best: (f64, u32) = (0., 0);
             for [x, y] in copies(point, self.center, half * 3_f64.sqrt()) {
                 let p = [roll_cos * x + roll_sin * y, roll_cos * y - roll_sin * x];
@@ -277,7 +384,8 @@ impl Cube {
                 best = (value, hit.face);
             }
             best
-        })
+        };
+        render([w, h], !exact, at, |_| Sure::No)
     }
 }
 
@@ -379,5 +487,43 @@ impl View {
             parts,
             down,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// What is known from the middle of a texel never changes what is drawn.
+    #[test]
+    fn skipping_whole_texels_changes_no_bit() {
+        use Outline::*;
+        let mut draws = 0_u64;
+        let mut draw = |low: f64, high: f64| {
+            draws += 1;
+            (low + (high - low) * f64::from(crate::field::random(7, draws))) as f32
+        };
+        for outline in [Disc, Square, Capsule, Polygon, Star, Cross, Crescent, Drop] {
+            for k in 0..30 {
+                let top = [Top::Flat, Top::Dome, Top::Wedge, Top::Flat][k % 4];
+                let shape = Shape {
+                    outline,
+                    top,
+                    size: draw(0.02, 1.6),
+                    stretch: [draw(0.3, 1.5), draw(0.3, 1.5)],
+                    degrees: [0., draw(-180., 180.)][k % 2],
+                    center: [draw(-0.5, 1.5), [0.5, draw(0., 1.)][k % 2]],
+                    sides: [0, 3, 4, 5, 7, 64, 1, 2][(k / 2) % 8],
+                    inner: draw(0.03, 1.),
+                    hollow: [0., 0., draw(0., 0.99)][k % 3],
+                    soft: [0., draw(0., 1.)][(k / 3) % 2],
+                    mask: k % 5 == 0,
+                };
+                for dims in [[41, 64], [7, 5]] {
+                    let all = shape.draw(dims, false).unwrap();
+                    assert_eq!(shape.draw(dims, true).unwrap(), all, "{shape:?}");
+                }
+            }
+        }
     }
 }

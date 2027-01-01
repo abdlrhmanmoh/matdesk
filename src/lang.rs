@@ -718,6 +718,17 @@ impl<'a> Parser<'a> {
             }
             self.rest = tail;
         }
+        // One level that is a field makes fields of the others.
+        let level = |i: usize| fixed.get(i).is_some_and(|a| a.kind == ArgKind::Level);
+        let varied = |(i, v): (usize, &Option<Value>)| level(i) && matches!(v, Some(Value::Field(_)));
+        if args.values.iter().enumerate().any(varied) {
+            for (i, value) in args.values.iter_mut().enumerate() {
+                if let (true, Some(Value::Number(n))) = (level(i), &value) {
+                    let constant = self.emit(Node::Constant(*n), name, None);
+                    *value = Some(Value::Field(constant));
+                }
+            }
+        }
         let mut node = (op.build)(&args)?;
         // Fold additional extrema inputs into ordinary two-input nodes.
         if let Node::Binary { op: binary, .. } = node {
@@ -758,6 +769,16 @@ impl<'a> Parser<'a> {
         Ok(match arg.kind {
             ArgKind::Field => Value::Field(self.expr(0, depth)?),
             ArgKind::Number => Value::Number(self.quantity()?),
+            ArgKind::Level => {
+                let source = self.rest;
+                match self.quantity() {
+                    Ok(number) if self.rest.trim().is_empty() => Value::Number(number),
+                    _ => {
+                        self.rest = source;
+                        Value::Field(self.expr(0, depth)?)
+                    }
+                }
+            }
             ArgKind::Integer => Value::Integer(self.choice(name, arg)?),
             ArgKind::Text => Value::Text(self.literal()?),
             ArgKind::File => Value::File(self.file(arg)?),

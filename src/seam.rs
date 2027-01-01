@@ -143,6 +143,7 @@ impl Node {
             | Node::Levels { .. }
             | Node::Clamp { .. }
             | Node::Smoothstep { .. }
+            | Node::SmoothstepBy { .. }
             | Node::Curve { .. }
             | Node::Quantize { .. }
             | Node::PixelProcessor { .. }

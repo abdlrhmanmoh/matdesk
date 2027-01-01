@@ -78,7 +78,7 @@ impl Node {
             Self::Noise(_) => (Scalar, Never, 4),
             Self::GradientNoise { octaves, .. } => (Scalar, Never, 12 * u64::from(*octaves)),
             Self::PixelProcessor { program, .. } => (Scalar, Never, 8 + 4 * program.len() as u64),
-            Self::FloodFill { .. } => (Scalar, Never, 8),
+            Self::FloodFill { .. } | Self::IdRegions { .. } => (Scalar, Never, 8),
             Self::Ao { .. } | Self::AspectRelief { ao: true, .. } => (Scalar, Inputs, 4),
             Self::AspectRelief { ao: false, .. }
             | Self::Curvature { .. }
@@ -179,6 +179,7 @@ impl Node {
             Self::Binary { .. }
             | Self::Unary { .. }
             | Self::Smoothstep { .. }
+            | Self::SmoothstepBy { .. }
             | Self::Remap { .. }
             | Self::Quantize { .. }
             | Self::AutoLevels { .. }

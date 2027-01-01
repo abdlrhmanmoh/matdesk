@@ -160,14 +160,14 @@ builtins! {
             roughness: a.number(4)?,
             style: [FractalStyle::Smooth, FractalStyle::Billow, FractalStyle::Ridged][a.integer(5)? as usize],
         };
-    voronoi(seed:"integer",x:"integer"@(CELL_PERIODS),y:"integer"="x"@(CELL_PERIODS),jitter:"number"="1"@(UNIT_INTERVAL),output:[near|second|gap|smooth|shade|facet|border]="near") -> "gray", "noise", "Random cells: distance to the nearest or second point or to the border in cell units, one shade per cell, or tilted facets", "47,7,5,output=shade"
+    voronoi(seed:"integer",x:"integer"@(CELL_PERIODS),y:"integer"="x"@(CELL_PERIODS),jitter:"number"="1"@(UNIT_INTERVAL),output:[near|second|gap|smooth|shade|facet|border|id|x|y]="near") -> "gray", "noise", "Random cells: distance to the nearest or second point or to the border in cell units, one shade per cell, or tilted facets. id is the whole number of each cell, the same at every size, and x and y the place beside its point in cell units; id_regions(id) makes the cells regions without gaps", "47,7,5,output=shade"
         => |a| {
             use VoronoiOutput::*;
             Node::Voronoi {
                 seed: a.integer(0)?,
                 periods: a.pair(1)?,
                 jitter: a.number(3)?,
-                output: [Near, Second, Gap, Smooth, Shade, Facet, Border][a.integer(4)? as usize],
+                output: [Near, Second, Gap, Smooth, Shade, Facet, Border, Id, X, Y][a.integer(4)? as usize],
             }
         };
     shape(kind:[disc|square|capsule|polygon|star|cross|crescent|drop],size:"number"=".9"@(SHAPE_SIZE),top:[flat|slope|dome|parabola|bell|wedge]="flat",width:"number"="1"@(SHAPE_SIZE),height:"number"="1"@(SHAPE_SIZE),degrees:"number"="0"@(SIGNED_DEGREES),sides:"integer"="0"@(SHAPE_SIDES),inner:"number"=".5"@(SHAPE_INNER),hollow:"number"="0"@(SHAPE_HOLLOW),soft:"number"="0"@(UNIT_INTERVAL),x:"number"=".5",y:"number"=".5",output:[relief|mask]="relief") -> "gray", "shape", "White shape on black with a clean edge, ready as a stamp, and with relief: top=dome makes a disc a ball or hemisphere, slope a cone, and a square a pyramid; parabola, bell (gaussian) and wedge (a ramp from left to right) work on every outline. sides counts the corners of a polygon (6) or star (5), inner is the waist of a star, the arms of a cross or the thickness of a capsule or crescent, hollow cuts out the middle and leaves a ring or frame, whose top then runs over its rim, soft fades the edge inwards. size, width and height are shares of the tile", "star,.8,slope,sides=6"
@@ -393,6 +393,8 @@ builtins! {
         };
     flood_fill(input:"gray" / diagonal:[off|on]="off") -> "region", "region", "Label connected foreground (> .5), one region per piece, also across the edges of the tile; diagonal=on joins pieces that touch at a corner. Gray inputs read a random preview shade per region", "noise(7,4)"
         => |a| Node::FloodFill { input: a.field(0)?, diagonal: a.option(0)? == 1 };
+    id_regions(id:"gray") -> "region", "region", "One region for each whole number of a field, such as the id of voronoi, Tiles, Scales or any formula. They touch without a gap, and each keeps its random values at every size, because its number names it; below -.5 is background. Parts with the same number are one region", "voronoi(7,6,output=id)"
+        => |a| Node::IdRegions { input: a.field(0)? };
     region_area(input:"region") -> "gray", "region", "Component area as a fraction of the whole tile; background zero", "flood_fill(noise(7,4))"
         => |a| Node::RegionArea { input:a.field(0)? };
     region_stat(input:"region",source:"gray|color",mode:[mean|min|max|middle]="mean") -> "gray|color", "region", "One value of a picture per region: its mean, least or most there, or what it shows at the middle of the region; background zero. Colors take mean and middle", "flood_fill(noise(7,4)),gradient(),mode=max"

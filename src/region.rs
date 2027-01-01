@@ -154,6 +154,27 @@ impl Regions {
         }
     }
 
+    /// One region for each whole number from 0 on. The number is the identity, so neither
+    /// the size of the picture nor a neighbor changes what a region gets by chance.
+    pub(crate) fn by_number(ids: &Field) -> Result<Self, Error> {
+        // A field holds every whole number up to here.
+        const MOST: f32 = 16_777_216.;
+        let pixels = ids.pixels();
+        let mut labels = Vec::with_capacity(pixels.len());
+        for id in pixels.iter() {
+            let id = id.round();
+            if id > MOST {
+                return Err(Error::InvalidParameter(
+                    "id_regions takes whole numbers up to 16777216",
+                ));
+            }
+            labels.push(if id < 0. { 0 } else { id as u32 + 1 });
+        }
+        Ok(Self::label(ids.dimensions(), labels, |label| {
+            u64::from(label - 1)
+        }))
+    }
+
     pub(crate) fn fill(mask: &Field, diagonal: bool) -> Result<Self, Error> {
         let dims = mask.dimensions();
         let [w, h] = dims.map(|n| n as usize);

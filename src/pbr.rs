@@ -418,7 +418,9 @@ impl Node {
             Self::NearestSource { .. } => Err(Error::InvalidParameter(
                 "nearest_source expects a gray mask and gray or color source",
             )),
-            Self::FloodFill { input, .. } if k(input) == Gray => Ok(Region),
+            Self::FloodFill { input, .. } | Self::IdRegions { input } if k(input) == Gray => {
+                Ok(Region)
+            }
             Self::RegionArea { input }
             | Self::RegionGradient { input, .. }
             | Self::RegionValue { input, .. }
@@ -665,6 +667,7 @@ impl Node {
             Self::Unary { .. }
             | Self::Binary { .. }
             | Self::Smoothstep { .. }
+            | Self::SmoothstepBy { .. }
             | Self::Remap { .. }
             | Self::Quantize { .. }
             | Self::AutoLevels { .. }
@@ -681,6 +684,7 @@ impl Node {
             Self::Unary { .. }
             | Self::Binary { .. }
             | Self::Smoothstep { .. }
+            | Self::SmoothstepBy { .. }
             | Self::Remap { .. }
             | Self::Quantize { .. }
             | Self::AutoLevels { .. }
@@ -828,6 +832,7 @@ impl Node {
                 Ok(Gray)
             }
             Self::FloodFill { .. }
+            | Self::IdRegions { .. }
             | Self::Blend { .. }
             | Self::HeightMask { .. }
             | Self::SmoothExtremum { .. }
