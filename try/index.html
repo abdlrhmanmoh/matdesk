@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Try matdesk</title>
+<meta name="claude:search" content="A page to try matdesk: pick one of eight ready materials such as zellige, brick, painted steel, oak or lava, see it on a ball, and change the settings its text file offers. Everything is made in the browser. Dark grey page with a strip of round thumbnails, one large picture and sliders.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Pick a ready material and change its settings. Your browser makes it, with nothing to install.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+<header>
+<h1>Try matdesk</h1>
+<p>matdesk makes materials from text. Pick one and change its settings; your browser does the work, with nothing to install.</p>
+</header>
+<nav id="materials" aria-label="Materials"></nav>
+<section class="look" aria-label="Picture">
+<div id="stage"><img id="poster" src="posters/zellige.jpg" alt="Zellige on a ball"><canvas id="picture" width="512" height="512" tabindex="0" role="img" aria-label="The material. Drag or use the arrow keys to turn it."></canvas></div>
+<div class="bar"><span id="note" role="status">Getting ready…</span>
+<div class="views"><button type="button" data-view="ball" aria-pressed="true">Ball</button><button type="button" data-view="cube" aria-pressed="false">Cube</button><button type="button" data-view="flat" aria-pressed="false">Flat</button></div></div>
+</section>
+<section id="controls" aria-label="Settings"></section>
+<footer>
+<p>This page runs the same engine as the program and gives the same maps. The program is faster, goes up to 8K and saves the maps for your renderer or game engine. <a href="https://github.com/abdlrhmanmoh/matdesk">Get it on GitHub</a>.</p>
+<details><summary>The text behind <span id="name">Zellige</span></summary><pre id="graph"></pre></details>
+</footer>
+</main>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,72 @@
+matdesk 1
+graph NasridZellige(
+  seed: int = 73 "Hand-cut tessera variation",
+  wear: number 0..1 = .39 "Chipped and eroded glaze",
+  patina: number 0..1 = .34 "Accumulated desert dust and staining",
+  crazing: number 0..1 = .6 "Fine glaze fissures",
+  cobalt: color = srgb(23,64,104) "Dark cobalt",
+  turquoise: color = srgb(43,125,119) "Copper glaze",
+  ivory: color = srgb(203,190,154) "Warm ivory",
+  amber: color = srgb(174,121,41) "Ochre glaze"
+)
+surface(width=1.2,height=1.2,depth=.009)
+# 5x5 rosettes, each a geometric mosaic: eight-point star, nested star and corner diamond.
+# The perturbation is continuous in the source UV, applied before the periodic fold.
+wrx = (fractal($seed,29,octaves=4)-.5)*.020
+wry = (fractal($seed+1,29,octaves=4)-.5)*.020
+x = abs(fract(u()*5+wrx)-.5)
+y = abs(fract(v()*5+wry)-.5)
+hi = max(x,y)
+lo = min(x,y)
+diag = (x+y)*.70710678
+dstar = min(hi-.320,diag-.320)
+dinner = min(hi-.181,diag-.181)
+dcenter = diag-.076
+dcorner = (1-x-y)*.70710678-.166
+# split the annulus into separate cut glazed kites, along axes and diagonals
+sector = min(lo,abs(x-y)*.70710678)
+ringline = max(sector,max(dstar,0-dinner))
+cornerline = abs(dcorner)
+cellline = .5-hi
+joint_distance = min(min(abs(dstar),abs(dinner)),min(abs(dcenter),min(cornerline,min(cellline,ringline))))
+joint = .009+(fractal($seed+2,77,octaves=3)-.5)*.004
+ceramic = smoothstep(joint_distance-joint,-.002,.002)
+pieces = flood_fill(ceramic)
+own = region_random(pieces,$seed+3)
+tilt = region_gradient(pieces,random=360,fit=even,seed=$seed+4)-.5
+round_edge = smoothstep(joint_distance-joint,0,.025)
+# colored tesserae; structural grout remains a separate height and color.
+star = 1-smoothstep(dstar,-.002,.002)
+inside = 1-smoothstep(dinner,-.002,.002)
+heart = 1-smoothstep(dcenter,-.002,.002)
+corner = 1-smoothstep(dcorner,-.002,.002)
+alt = smoothstep(abs(x-y)-lo*.65,-.01,.01)
+outer = blend(cobalt,turquoise,alt*.92)
+middle = blend(amber,ivory,heart)
+col = blend(blend(ivory,turquoise,corner),blend(outer,middle,inside),star)
+fine = fractal($seed+5,220,octaves=3,roughness=.75)-.5
+glaze_wave = fractal($seed+6,39,octaves=4)-.5
+broad = fractal($seed+7,7,octaves=5)
+edge_erosion = 1-smoothstep(joint_distance-joint,.004,.040)
+damage_field = fractal($seed+8,37,octaves=4,roughness=.65)
+chip = ceramic*edge_erosion*smoothstep(damage_field+($wear-.5)*.45,.66,.76)*smoothstep($wear,0,.08)
+network = @Crazing(id=own,seed=$seed+9,cells=73,amount=$crazing,width=.00045,uneven=.8,curved=.55)
+finecrack = network.mask*ceramic*(1-chip)
+long_network = @Cracks(seed=$seed+10,scale=12,width=.018,branches=.55,wobble=.65)
+long_crack = long_network.mask*ceramic*smoothstep(broad+($wear-.5)*.35,.59,.72)*smoothstep($wear,0,.08)
+base_h = .80+(own-.5)*.115+tilt*.045+glaze_wave*.027-(1-round_edge)*.09
+clay_h = .46+fine*.13+damage_field*.06
+mortar_h = .16+fine*.14+(broad-.5)*.12
+out height = clamp(blend(mortar_h,blend(base_h,clay_h,chip)-finecrack*.012-long_crack*.15,ceramic),0,1)
+out normal = normal(height,$surface.scale,filter=sobel,aspect=$surface.aspect)
+out ao = occlusion(height,.012,$surface.scale,aspect=$surface.aspect)
+dust = clamp((edge_erosion*.6+broad*.7+fine*.4)*$patina*.85,0,1)
+salt = smoothstep(fractal($seed+11,54,12,octaves=4)+broad*.2,.7,.84)*$patina
+fired = color_adjust(col,lightness=(own-.5)*.065+glaze_wave*.075+fine*.025,saturation=.90+own*.12)
+glaze = blend(blend(fired,srgb(177,153,110),dust*.32),srgb(218,204,165),salt*.40)
+glaze_damage = blend(glaze,srgb(52,42,32),max(finecrack*.24,long_crack*.9))
+clay = blend(srgb(118,65,38),srgb(195,140,89),clamp(.55+fine*.9+damage_field*.3,0,1))
+grout = blend(srgb(79,68,51),srgb(155,140,113),clamp(.5+fine*.9+broad*.35-$patina*.2,0,1))
+out base_color = blend(grout,blend(glaze_damage,clay,chip),ceramic)
+out roughness = clamp(blend(.91,blend(.21+own*.10+dust*.34+salt*.15+fine*.04+finecrack*.12+long_crack*.22,.87,chip),ceramic),.16,.96)
+out metallic = 0
