@@ -8,7 +8,8 @@ graph Cloth(
   step: int 1..8 = 1 "Shift from one thread to the next",
   slub: number 0..1 = .4 "Thick and thin yarn",
   fuzz: number 0..1 = .4 "Loose fibers",
-  turn: int 0..256 = 0 "Threads after which a twill runs back the other way, for herringbone; 0 never. Twice as many must fit the threads of the tile a whole number of times"
+  turn: int 0..256 = 0 "Threads after which a twill runs back the other way, for herringbone; 0 never. Twice as many must fit the threads of the tile a whole number of times",
+  crowd: number 0..1 = 0 "Lengthwise threads packed until they touch and hide the thinner ones across, as in denim"
 )
 # Herringbone: the count of threads goes back and forth, and a clean break parts the two ways.
 local Way(i:gray, turn=0, over=2)
@@ -39,8 +40,8 @@ long_i = random(modulo(i,n),0,$seed)
 long_j = random(modulo(j,n),1,$seed)
 swell_i = sample(fractal($seed,31,9,octaves=4),long_i,v())-.5
 swell_j = sample(fractal($seed,9,31,octaves=4),u(),long_j)-.5
-wide_i = .44+swell_i*.42*$slub
-wide_j = .44+swell_j*.42*$slub
+wide_i = .44+swell_i*.42*$slub+$crowd*.13
+wide_j = .44+swell_j*.42*$slub-$crowd*.07
 # Each thread climbs halfway to its neighbor crossing.
 ease_y = fy*fy*4
 ease_x = fx*fx*4
@@ -49,7 +50,7 @@ lift_j = 1-blend(here,(here+next_x)*.5,ease_x)
 round_i = sqrt(clamp(1-fx*fx/(wide_i*wide_i),0,1))
 round_j = sqrt(clamp(1-fy*fy/(wide_j*wide_j),0,1))
 rise_i = round_i*(.45+lift_i*.55)*smoothstep(round_i,0,.05)
-rise_j = round_j*(.45+lift_j*.55)*smoothstep(round_j,0,.05)
+rise_j = round_j*(.45+lift_j*.55)*smoothstep(round_j,0,.05)*(1-$crowd*.22)
 out warp = smoothstep(rise_i-rise_j,-.02,.02)
 # Fibers are twisted into the yarn at a slant.
 twist_i = abs(fract(fy*1.5+fx*1.3+long_i)-.5)*2

@@ -12,7 +12,8 @@ graph QuarterSawn(
   rays: number 0..1 = .4 "Share of the surface that shows ray flecks",
   ray_width: int 4..200 = 70 "Flecks along the grain; more makes them narrower",
   ray_length: int 1..200 = 17 "Flecks across the grain; more makes them shorter",
-  fibers: int 16..1024 = 520 "Fibers across the tile"
+  fibers: int 16..1024 = 520 "Fibers across the tile",
+  weathered: number 0..1 = 0 "Years of sun and rain: soft early wood wears away, late wood stands up in ridges, and the surface splits along the grain"
 )
 # Years: the position across the grain, bent by slow sways and stretched by good years.
 sway = (fractal($seed,1,2,octaves=4,roughness=.42)-.5)*$wander*.11+(fractal($seed+1,3,9,octaves=4)-.5)*$wander*.016
@@ -51,8 +52,8 @@ where_ray = fractal($seed+13,3,5,octaves=4,roughness=.55)
 level = .8-$rays*.36-(where_ray-.5)*.5
 # Thin where the cut only grazes it, so some are bright and most are faint. Broad ones split.
 fleck = smoothstep(sheet+ragged,level,level+.17)
-split = smoothstep(abs(fract(sheet*9+.3)-.5),.02,.16)*.65+.35
-out ray = clamp(fleck*split*(.75+(fine_fray+.1)*1.1),0,1)*smoothstep($rays,0,.02)
+bundle = smoothstep(abs(fract(sheet*9+.3)-.5),.02,.16)*.65+.35
+out ray = clamp(fleck*bundle*(.75+(fine_fray+.1)*1.1),0,1)*smoothstep($rays,0,.02)
 
 # Fibers between, finer than anything else.
 strand = fractal($seed+14,7,$fibers,octaves=3,roughness=.72)
@@ -61,4 +62,11 @@ out fiber = clamp((strand-.5)*1.15+(long_strand-.5)*.7+.5,0,1)
 # Chemistry of the log in broad streaks.
 streak = fractal($seed+16,1,9,octaves=4,roughness=.5)
 out tone = clamp(.52-late*.34+(fiber-.5)*.42+(streak-.5)*.5-vessel*.3*(1-ray*.7)+ray*.24,0,1)
-out height = clamp(.68+late*.07+(fiber-.5)*.13-vessel*.42*(1-ray*.5)+ray*.035,0,1)
+# Rain takes the soft wood first. Splits run along the grain and close at both ends.
+checks = scatter_layout($seed+17,190,.34,.34,0)
+check_size = stamp_size(stamp_size(checks,random_x=.85,seed=$seed+18),y=.018,random_y=.7,seed=$seed+19)
+open_up = splatter(stamp_turn(check_size,random=3,seed=$seed+20),0,1,lens,resample=fine)
+# They follow the sway of the grain.
+out split = clamp(sample(open_up,u(),v()+sway+years),0,1)*$weathered
+worn = (late*.34-early*.2+(fiber-.5)*.16-split*.6)*$weathered
+out height = clamp(.68-$weathered*.12+worn+late*.07+(fiber-.5)*.13-vessel*.42*(1-ray*.5)+ray*.035,0,1)

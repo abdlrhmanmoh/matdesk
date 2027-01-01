@@ -1,0 +1,76 @@
+# Papery bark of a pine: thin flakes like pieces of a jigsaw that lie over each other, come loose on one side and leave their print where they fell off. tone and kind are random values per flake, age runs from fresh flakes deep down to weathered ones on top, lift is the loose edge, rim the thin broken border. The trunk stands upright along v.
+matdesk 1
+graph BarkFlakes(
+  seed: int = 52 "Another trunk",
+  count: int 16..4096 = 420 "Flakes of each of the three layers",
+  size: number .02...5 = .15 "Largest flake, as a share of the tile",
+  tall: number .5..4 = 1.5 "Height of a flake in widths",
+  loose: number 0..1 = .55 "How far flakes come off on one side",
+  ragged: number 0..1 = .6 "Crooked outlines",
+  cracks: number 0..1 = .45 "Upright furrows that part the bark",
+  grain: number 0..1 = .5 "Scaly surface of each flake"
+)
+# A flake is a rounded tongue with bays, its lower end often pointed.
+local Flake(seed=1, ragged=.6, lean=.1)
+    x = u()-.5
+    y = v()-.5
+    bays = fractal($seed,2,octaves=5,roughness=.5)-.5
+    fine = fractal($seed+1,9,octaves=4,roughness=.6)-.5
+    long = sqrt(x*x*1.25+y*y)
+    box = max(abs(x+y*$lean)*1.12,abs(y))
+    r = blend(long,box,.45)+bays*.34*$ragged+fine*.05*$ragged
+    out inside = clamp(.37-r,0,1)
+    out mask = smoothstep(inside,0,.012)
+    out hard = smoothstep(inside,.006,.006)
+end
+a = @Flake(seed=$seed+1,ragged=$ragged,lean=.25)
+b = @Flake(seed=$seed+4,ragged=$ragged,lean=-.3)
+c = @Flake(seed=$seed+7,ragged=$ragged,lean=.05)
+d = @Flake(seed=$seed+10,ragged=$ragged,lean=-.1)
+
+# One layer of flakes: where it is, how thick it stands there and which flake it is.
+local Layer(am:gray, bm:gray, cm:gray, dm:gray, ai:gray, bi:gray, ci:gray, di:gray, ah:gray, bh:gray, ch:gray, dh:gray, seed=1, count=100, size=.1, tall=1.5, where:gray=1)
+    all = scatter_layout($seed,$count,$size*.5,$size,0,where)
+    slim = stamp_size(all,x=1/$tall,random_x=.35,random_y=.3,seed=$seed+1)
+    turned = stamp_turn(slim,random=22,seed=$seed+2)
+    piece = stamp_regions(turned,ah,bh,ch,dh,resample=nearest)
+    out cover = splatter(turned,0,1,am,1,bm,1,cm,1,dm)
+    out deep = splatter(turned,0,ai,am,bi,bm,ci,cm,di,dm)
+    # Which side of the flake is loose, as a slope over it.
+    dir = region_random(piece,7)*6.2832
+    px = splatter(turned,.5,u(),ah,u(),bh,u(),ch,u(),dh,resample=nearest)-.5
+    py = splatter(turned,.5,v(),ah,v(),bh,v(),ch,v(),dh,resample=nearest)-.5
+    out side = clamp((px*cos(dir)+py*sin(dir))*1.6+.5,0,1)
+    out one = region_random(piece,5)
+    out two = region_random(piece,8)
+end
+# Furrows are the level lines of a field stretched up the trunk, so they run, fork and end.
+furrow_way = (fractal($seed+20,3,4,octaves=6,roughness=.55)-.5)*.09
+furrow = abs(sample(fractal($seed+21,5,1,octaves=3,roughness=.4),u()+furrow_way,v())-.5)
+furrow_wide = (fractal($seed+22,4,3,octaves=4)-.62+$cracks*.5)*.06
+out crack = (1-smoothstep(furrow,furrow_wide*.5,furrow_wide+.004))*smoothstep($cracks,0,.02)
+stay = 1-crack
+low = @Layer(am=a.mask,bm=b.mask,cm=c.mask,dm=d.mask,ai=a.inside,bi=b.inside,ci=c.inside,di=d.inside,ah=a.hard,bh=b.hard,ch=c.hard,dh=d.hard,seed=$seed+30,count=$count,size=$size*1.25,tall=$tall)
+mid = @Layer(am=b.mask,bm=c.mask,cm=d.mask,dm=a.mask,ai=b.inside,bi=c.inside,ci=d.inside,di=a.inside,ah=b.hard,bh=c.hard,ch=d.hard,dh=a.hard,seed=$seed+40,count=$count,size=$size,tall=$tall,where=stay*.7+.1)
+top = @Layer(am=c.mask,bm=d.mask,cm=a.mask,dm=b.mask,ai=c.inside,bi=d.inside,ci=a.inside,di=b.inside,ah=c.hard,bh=d.hard,ch=a.hard,dh=b.hard,seed=$seed+50,count=$count,size=$size*.85,tall=$tall,where=stay*.4)
+# Loose edges rise above what is below; flakes are as thin as paper.
+local Lay(below:gray, cover:gray, deep:gray, side:gray, loose=.5, thick=.1)
+    rim = 1-smoothstep(deep,0,.12)
+    out curl = rim*side*side*$loose
+    sheet = $thick*(.55+.45*smoothstep(deep,0,.03))
+    out height = below+cover*(sheet+curl*.16)
+end
+skin = fractal($seed+60,12,9,octaves=7,roughness=.6)-.5
+scaly = fractal($seed+61,70,46,octaves=4,roughness=.62)-.5
+bed = .3-crack*.22+skin*.14
+one = @Lay(below=bed,cover=low.cover,deep=low.deep,side=low.side,loose=$loose*.6,thick=.07)
+two = @Lay(below=blur(one.height,.004),cover=mid.cover,deep=mid.deep,side=mid.side,loose=$loose,thick=.09)
+all = @Lay(below=blur(two.height,.003)*.6+two.height*.4,cover=top.cover,deep=top.deep,side=top.side,loose=$loose,thick=.1)
+out tone = blend(blend(blend(.5,low.one,low.cover),mid.one,mid.cover),top.one,top.cover)
+out kind = blend(blend(blend(.5,low.two,low.cover),mid.two,mid.cover),top.two,top.cover)
+out age = clamp(low.cover*.3*(1-mid.cover)*(1-top.cover)+mid.cover*.62*(1-top.cover)+top.cover,0,1)
+deep = blend(blend(low.deep,mid.deep,mid.cover),top.deep,top.cover)
+out lift = blend(blend(one.curl,two.curl,mid.cover),all.curl,top.cover)
+out rim = (1-smoothstep(deep,.004,.03))*max(low.cover,max(mid.cover,top.cover))
+out grit = clamp(.5+skin*.9+scaly*.9,0,1)
+out height = clamp(all.height+(skin*.07+scaly*.035)*$grain,0,1)

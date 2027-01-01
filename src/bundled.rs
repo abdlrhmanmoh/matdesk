@@ -11,6 +11,34 @@ pub(crate) struct Generator {
 pub(crate) static GENERATORS: LazyLock<Vec<Generator>> = LazyLock::new(|| {
     [
         (
+            "generator/surface",
+            include_str!("../library/quarter_sawn.matdesk"),
+        ),
+        (
+            "generator/surface",
+            include_str!("../library/wood_strands.matdesk"),
+        ),
+        (
+            "generator/surface",
+            include_str!("../library/pressed_granules.matdesk"),
+        ),
+        (
+            "generator/surface",
+            include_str!("../library/hammered_glass.matdesk"),
+        ),
+        (
+            "generator/surface",
+            include_str!("../library/curled_mud.matdesk"),
+        ),
+        (
+            "generator/surface",
+            include_str!("../library/bark_flakes.matdesk"),
+        ),
+        (
+            "generator/textile",
+            include_str!("../library/spun_cloth.matdesk"),
+        ),
+        (
             "generator/placement",
             include_str!("../library/scales.matdesk"),
         ),

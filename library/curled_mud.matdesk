@@ -1,0 +1,56 @@
+# Silt that dried in the sun: plates of very different size that lift more on one side than on the other, with crumbling layered walls. crack is white in the gaps, tone a random value per plate, lifted how far the rim of a plate has come up, wall the broken sides.
+matdesk 1
+graph CurledMud(
+  seed: int = 31 "Crack layout",
+  scale: int 1..32 = 5 "Large plates per tile axis",
+  broken: number 0..1 = .55 "Share of plates that cracked again",
+  width: number .005...3 = .034 "Width of the gaps, in large plates",
+  curl: number 0..1 = .6 "How far rims come up",
+  skin: number 0..1 = .5 "Fine cracks and grain of the surface",
+  fallen: number 0..1 = .4 "Crumbs and dust in the gaps"
+)
+# Cracks are crooked in large and ragged in small.
+let slow = .1/$scale
+x = u()+(fractal($seed+1,$scale*2,octaves=7,roughness=.53)-.5)*$slow*2
+y = v()+(fractal($seed+2,$scale*2,octaves=7,roughness=.53)-.5)*$slow*2
+id = sample(voronoi($seed,$scale,output=id),x,y,resample=nearest)
+far = sample(voronoi($seed,$scale,output=border),x,y)
+# A second drying cracks some plates once more, with narrower gaps that start at the old ones.
+let n = round($scale*1.9)
+id2 = sample(voronoi($seed+3,$n,output=id),x,y,resample=nearest)
+far2 = sample(voronoi($seed+3,$n,output=border),x,y)*$scale/$n
+again = 1-smoothstep(random(id,1,$seed),$broken,$broken)
+plate = id+again*(id2+1)*.37
+out tone = random(plate,2,$seed)
+px = blend(sample(voronoi($seed,$scale,output=x),x,y,resample=nearest),sample(voronoi($seed+3,$n,output=x),x,y,resample=nearest),again)
+py = blend(sample(voronoi($seed,$scale,output=y),x,y,resample=nearest),sample(voronoi($seed+3,$n,output=y),x,y,resample=nearest),again)
+# Gaps widen and close along their way.
+vary = .35+fractal($seed+4,$scale*2,octaves=3)*1.3
+first = far-$width*vary
+second = far2-$width*vary*.55
+edge = blend(first,min(first,second),again)
+ragged = (fractal($seed+5,$scale*16,octaves=5,roughness=.68)-.5)
+inside = edge+ragged*.014
+out crack = 1-smoothstep(inside,-.006,.006)
+# The side that dried first curls up, the other stays down.
+turn = random(plate,3,$seed)*6.2832
+toward = clamp((px*cos(turn)+py*sin(turn))*1.5+.5,0,1)
+own = .25+random(plate,4,$seed)*.75
+rise = 1-smoothstep(edge,0,.3)
+out lifted = clamp(rise*rise*(.1+toward*toward*1.5)*own,0,1)*(1-crack)
+# Walls show thin layers and broken steps.
+out wall = (1-smoothstep(inside,.004,.03))*(1-crack)
+steps = quantize(clamp(inside/.03+ragged*.5,0,1),4,soft=.35)
+dish = smoothstep(edge,0,.45)
+skin = fractal($seed+6,$scale*9,octaves=7,roughness=.56)-.5
+grain = fractal($seed+7,$scale*40,octaves=4,roughness=.72)-.5
+# Hair cracks in some places only, never beside a gap.
+hair_at = voronoi($seed+8,$scale*4,output=border)
+hair_x = sample(hair_at,x+ragged*.004,y+ragged*.004)
+where = smoothstep(fractal($seed+9,$scale,octaves=4)+$skin*.35,.66,.8)
+out hair = (1-smoothstep(hair_x,.008,.03))*where*smoothstep(edge,.04,.1)
+top = .6+(tone-.5)*.07-dish*.05*$curl+lifted*$curl*.5+skin*.07*$skin+grain*.03*$skin-hair*.05
+crumb = voronoi($seed+10,$scale*26,output=smooth)
+bottom = .12+$fallen*.22+(1-crumb)*.16*$fallen+skin*.12+(fractal($seed+11,$scale*3,octaves=3)-.5)*.2
+side = bottom+(top-bottom)*(.35+.65*steps)
+out height = clamp(blend(blend(top,side,wall),bottom,crack),0,1)

@@ -1,0 +1,29 @@
+# The face of hammered cathedral glass: broad shallow hollows of mixed sizes that run into each other, with thin soft ridges between and no flat ground. Use height for the relief; ridge is white on the crests.
+matdesk 1
+graph HammeredGlass(
+  seed: int = 8 "Which sheet",
+  hollows: int 2..128 = 15 "Large hollows per tile axis",
+  mixed: number 0..1 = .55 "How many small hollows lie between the large ones",
+  even: number 0..1 = .25 "1 for rows as a roller leaves them, 0 for a free spread",
+  soft: number 0..1 = .35 "Width of the ridges between hollows",
+  waves: number 0..1 = .3 "Slow unevenness of the whole sheet",
+  ripple: number 0..1 = .15 "Fine ripple in the hollows"
+)
+# Hollows are not quite round.
+let bend = .16/$hollows
+x = u()+(fractal($seed+1,$hollows,octaves=2)-.5)*$bend
+y = v()+(fractal($seed+2,$hollows,octaves=2)-.5)*$bend
+# Every hollow is the bottom of a bowl; where bowls meet, the lower one counts. So small ones
+# cut into large ones, and the ridge between two is one thin line.
+big = sample(voronoi($seed,$hollows,jitter=1-$even,output=near),x,y)
+mid = sample(voronoi($seed+3,round($hollows*1.6),jitter=1-$even*.5,output=near),x,y)
+low = sample(voronoi($seed+3,round($hollows*1.6),jitter=1-$even*.5,output=shade),x,y,resample=nearest)
+bowl = big*big
+small = mid*mid*.75+.06+(1-$mixed)*.6+smoothstep(low,$mixed*.8,$mixed*.8)*2
+raw = smooth_min(bowl,small,.02+.1*$soft)
+# The glass was liquid: ridges are rounded, hollows keep their form.
+flow = blur(raw,(.02+.09*$soft)/$hollows)
+out ridge = smoothstep(flow,.28,.62)
+slow = fractal($seed+4,2,octaves=3,roughness=.4)-.5
+fine = fractal($seed+5,$hollows*4,octaves=2,roughness=.4)-.5
+out height = clamp(.12+flow*.9+slow*.3*$waves+fine*.07*$ripple,0,1)

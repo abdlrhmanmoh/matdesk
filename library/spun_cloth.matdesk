@@ -10,10 +10,11 @@ graph SpunCloth(
   slub: number 0..1 = .55 "Thick and thin yarn",
   loft: number 0..1 = .6 "How far the yarn swells and closes the gaps",
   nap: number 0..1 = .6 "Loose hairs over the cloth",
-  neps: number 0..1 = .3 "Lumps of another color"
+  neps: number 0..1 = .3 "Lumps of another color",
+  crowd: number 0..1 = 0 "Lengthwise threads packed until they touch and hide the thinner ones across, as in denim"
 )
 let n = ($over+$under)*$repeats
-c = @Cloth(seed=$seed,repeats=$repeats,over=$over,under=$under,step=$step,slub=$slub,fuzz=0,turn=$turn)
+c = @Cloth(seed=$seed,repeats=$repeats,over=$over,under=$under,step=$step,slub=$slub,fuzz=0,turn=$turn,crowd=$crowd)
 # The threads once more, as Cloth has them, for places on each.
 sway = (fractal($seed,5,octaves=5)-.5)*.5*$slub
 swing = (fractal($seed,6,octaves=5)-.5)*.5*$slub
