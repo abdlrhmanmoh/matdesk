@@ -1,0 +1,23 @@
+# The engine for web pages. Its own workspace, so that the program and its build know nothing
+# of it. See ../README.md.
+[workspace]
+
+[package]
+name = "matdesk-web"
+version = "0.0.0"
+edition = "2024"
+license = "MIT"
+rust-version = "1.100"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+matdesk = { path = "../.." }
+
+[profile.release]
+panic = "abort"
+lto = true
+codegen-units = 1
+strip = true
