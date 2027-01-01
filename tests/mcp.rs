@@ -418,7 +418,7 @@ fn a_material_is_written_changed_seen_and_exported() {
     assert_ne!(front, c.good("look", &look(r#","light":"behind""#)));
     assert!(
         c.bad("look", &look(r#","light":"above""#))
-            .contains("front, behind or even")
+            .contains("front, behind, even or chart")
     );
     // A photo gives its colors as graph text. This one is a picture that was exported.
     fs::copy(copy.join("base_color.png"), work.join("photo.png")).unwrap();

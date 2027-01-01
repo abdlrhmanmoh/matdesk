@@ -186,3 +186,34 @@ fn anisotropy_is_exported_and_zero_looks_like_none() {
     assert!(!dir.join("none/anisotropy.png").exists());
     fs::remove_dir_all(dir).unwrap();
 }
+
+/// Ribs run from pole to pole, so along them the shade may only change slowly.
+#[test]
+fn relief_keeps_its_shade_where_a_sphere_turns_from_the_light() {
+    use matdesk::inspect::{Material, View};
+    let mut s = matdesk::Session::default();
+    s.apply(
+        "graph Ribs()
+         surface(width=.128,height=.128,depth=.003)
+         out height=.075+wave(20,0)*.84
+         out normal=normal(height,$surface.scale,filter=sobel)
+         out base_color=srgb(176,135,86)
+         out roughness=.85
+         out metallic=0
+         out ao=1",
+    )
+    .unwrap();
+    let (relief, maps) = (s.relief(), s.maps());
+    let run = s.evaluate_outputs(&maps, 400, 400).unwrap();
+    let sphere = Material::new(&run).unwrap().with_relief(relief);
+    let pixels = sphere
+        .render(View::Sphere, 400, View::Sphere.camera())
+        .unwrap();
+    // The middle, where ribs are nearly upright. A broken shadow jumps by more than 50.
+    let red = |x: usize, y: usize| i32::from(pixels[3 * (y * 400 + x)]);
+    let worst = (190..260)
+        .flat_map(|x| (100..330).map(move |y| (x, y)))
+        .map(|(x, y)| (red(x, y) - red(x, y + 1)).abs())
+        .max();
+    assert!(worst.unwrap() < 35, "{worst:?}");
+}

@@ -79,8 +79,9 @@ Options:
   --premultiplied                  With --sprite: color already multiplied by alpha
   --displace N                     Relief in 3D views: 1 is the real depth, 0 none, up to 20
   --detail N                       Precision of that relief: 1 is quick, up to 4
-  --light front|behind|even        Behind shows glass against a bright sky, as in a window;
-                                   even is a gray dome, to compare colors and roughness
+  --light front|behind|even|chart  Behind shows glass against a bright sky, as in a window;
+                                   even is a gray dome, to compare colors and roughness;
+                                   chart puts things near and far behind glass
   --exposure STOPS                 Views brighter or darker: 1 is twice, -1 half the light
   --watch                          Re-render one PNG on dependency changes
   --threads N                      Worker count (1..256)

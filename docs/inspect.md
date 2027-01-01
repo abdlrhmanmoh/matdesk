@@ -30,7 +30,7 @@ for yaw in [10., 30., 50.] {
 }
 ```
 
-`--light even` is a gray dome with one soft box and no window that burns out: the same for every material, for colors and roughness beside each other. `--exposure -1` halves the light of any view, `1` doubles it. Neither touches the maps.
+`--light even` is a gray dome with one soft box and no window that burns out: the same for every material, for colors and roughness beside each other. `--light chart` is for frosted and patterned glass: behind it stand a red ball and bars that nearly touch it, and a blue ball and bars far behind it. Roughness blurs by distance, so satin glass still shows the near ones, while an opaque surface shows neither. Around a 3D view they stand uncovered, to compare. Thickness and refraction come from `surface(...,ior=,thickness=)`. `--exposure -1` halves the light of any view, `1` doubles it. Neither touches the maps.
 
 Only geometry and pixels are rebuilt. Quad borrows the same maps across panels; separate CLI invocations start fresh.
 

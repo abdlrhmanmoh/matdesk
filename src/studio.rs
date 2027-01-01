@@ -124,15 +124,19 @@ pub enum Light {
     /// From a wide gray dome with one soft box: no window to burn out, no tint, little shade.
     /// The same for every material, to compare colors and roughness.
     Even,
+    /// The studio, with a chart behind transparent things: a red ball and bars that nearly
+    /// touch the glass, a blue ball and bars far behind it.
+    Chart,
 }
 impl Light {
     /// Names that `parse` knows, for messages.
-    pub const NAMES: &str = "front, behind or even";
+    pub const NAMES: &str = "front, behind, even or chart";
     pub fn parse(name: &str) -> Option<Self> {
         match name {
             "front" => Some(Self::Front),
             "behind" => Some(Self::Behind),
             "even" => Some(Self::Even),
+            "chart" => Some(Self::Chart),
             _ => None,
         }
     }
@@ -141,6 +145,7 @@ impl Light {
         match self {
             Self::Front | Self::Even => 1.,
             Self::Behind => 0.22,
+            Self::Chart => 0.5,
         }
     }
     /// How much a matte surface gets from everywhere, from the key light and from the rim,
@@ -156,13 +161,14 @@ impl Light {
         match self {
             Self::Front | Self::Even => board(at, roughness),
             Self::Behind => sky(at, roughness),
+            Self::Chart => chart(at, roughness),
         }
     }
     /// Linear light as the picture shows it. Against a sky the bright end rolls off as on
     /// film, so that pale glass keeps its color.
     pub(crate) fn expose(self, x: f32) -> f32 {
         match self {
-            Self::Front | Self::Even => x,
+            Self::Front | Self::Even | Self::Chart => x,
             Self::Behind => 1. - (-x.max(0.)).m_exp(),
         }
     }
@@ -208,6 +214,29 @@ fn sky(at: [f32; 2], roughness: f32) -> V {
         + 0.5 * (5. * x + 2. * y).m_sin() * (4. * y - x).m_sin();
     let bright = 1.9 * (1. + clouds * shape);
     [bright, bright * 1.01, bright * 1.05]
+}
+
+/// Two balls and two sets of bars on a pale ground. Frosted glass blurs what lies behind it by
+/// the distance, so the near ones stay readable long after the far ones are gone; something
+/// opaque hides both. It repeats with the tile.
+fn chart(at: [f32; 2], roughness: f32) -> V {
+    use std::f32::consts::{PI, TAU};
+    const BARS: f32 = 14.;
+    let [x, y] = at.map(|t| (t + 0.5) - (t + 0.5).floor());
+    let far = x >= 0.5;
+    let blur = 0.003 + if far { 0.55 } else { 0.06 } * roughness * roughness;
+    let x = x - if far { 0.75 } else { 0.25 };
+    let ground = [0.78, 0.77, 0.74];
+    let ball = if far {
+        [0.05, 0.16, 0.5]
+    } else {
+        [0.6, 0.07, 0.04]
+    };
+    let light = mix(ground, ball, soft(0.14 - x.m_hypot(y - 0.72), blur));
+    let inside = soft(0.16 - x.abs(), blur) * soft(0.13 - (y - 0.3).abs(), blur);
+    let fade = (-2. * (PI * BARS * blur).m_powi(2) * 0.3).m_exp();
+    let wave = ((x * BARS * TAU).m_cos() / (0.08 + 12. * blur)).m_tanh();
+    mix(light, [0.02; 3], inside * (0.5 + 0.5 * fade * wave))
 }
 
 /// A checkered board behind transparent things, `at` in units of eight fields.

@@ -358,10 +358,12 @@ impl<'a> Material<'a> {
         // Length of a tile where the spot lies turns the depth into units of the scene.
         let depth = self.rise() / v.pace[1];
         let n = unit(v.n);
-        let climb = dot(KEY, n);
-        if depth <= 1e-4 || climb <= 0.02 {
+        if depth <= 1e-4 {
             return 1.;
         }
+        // Where the shape itself turns away from the window, relief still catches its light and
+        // still throws shade. So nothing may change abruptly along that line.
+        let climb = dot(KEY, n).max(0.02);
         let t = unit(add(v.t, mul(n, -dot(v.t, n))));
         let along = [dot(KEY, t) * v.pace[0], -dot(KEY, cross(n, t)) * v.pace[1]];
         // Above height 1 nothing is in the way.
