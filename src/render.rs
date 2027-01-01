@@ -551,7 +551,8 @@ impl World {
             }
             // Only glass is measured by its refractive index.
             let ior = if spot.clear > 0. { self.scene.ior } else { 1.5 };
-            let surface = Surface::new(at.normal, view, spot.base, rough, spot.metal, ior);
+            let kinds = [rough, spot.metal, ior];
+            let surface = Surface::brushed(at.normal, view, spot.base, kinds, at.grain);
             first.get_or_insert_with(|| First {
                 color: surface.color(),
                 normal: at.normal,

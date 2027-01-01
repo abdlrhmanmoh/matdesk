@@ -546,6 +546,30 @@ fn composite<T: Copy + Send + Sync, const N: usize>(
 /// How a stamp reads its variant: a prepared copy and tap offsets, or the plain source.
 type Reading = Option<([u32; 2], Vec<[f64; 2]>)>;
 
+/// Stamps smaller than a texel, grown to one a side, with the share of each that is left.
+fn seen([w, h]: [u32; 2], stamps: &[Stamp]) -> (Vec<Stamp>, Vec<f64>) {
+    /// Texels a side. A little more than one, so that a middle always lies inside.
+    const LEAST: f64 = 1.5;
+    let grown = |stamp: &Stamp| {
+        let [nx, ny] = stamp.cells.map(f64::from);
+        let along = [
+            (stamp.cos * f64::from(w) / nx).m_hypot(stamp.sin * f64::from(h) / ny),
+            (stamp.sin * f64::from(w) / nx).m_hypot(stamp.cos * f64::from(h) / ny),
+        ];
+        let mut out = stamp.clone();
+        let mut left = 1.;
+        for a in 0..2 {
+            let texels = along[a] * stamp.side * stamp.stretch[a];
+            if texels > 0. && texels < LEAST {
+                out.stretch[a] *= LEAST / texels;
+                left *= texels / LEAST;
+            }
+        }
+        (out, left)
+    };
+    stamps.iter().map(grown).unzip()
+}
+
 /// Catmull-Rom weights of the texels around a place in a finite patch, repeating its edge.
 fn sixteen(uv: [f64; 2], dims: [u32; 2]) -> [(usize, f64); 16] {
     let [(xs, wx), (ys, wy)] = [0, 1].map(|a: usize| {
@@ -575,6 +599,14 @@ fn raster<T: Copy + Send + Sync, O: Send, const N: usize>(
     /// Spawning workers costs more than stamping below this size.
     const GRAIN: usize = 64 * 1024;
     let stride = w as usize;
+    let (grown, left) = match filter {
+        StampFilter::Fine => seen([w, h], stamps),
+        _ => (Vec::new(), Vec::new()),
+    };
+    let stamps = match filter {
+        StampFilter::Fine => &grown,
+        _ => stamps,
+    };
     let variant = |stamp: &Stamp| {
         ((stamp.choice * sources.len() as f64) as usize).min(sources.len().saturating_sub(1))
     };
@@ -584,7 +616,7 @@ fn raster<T: Copy + Send + Sync, O: Send, const N: usize>(
         .collect();
     let mut readings: Vec<Reading> = Vec::new();
     for stamp in stamps {
-        if filter != StampFilter::Area {
+        if !matches!(filter, StampFilter::Area | StampFilter::Fine) {
             readings.push(None);
             continue;
         }
@@ -648,7 +680,12 @@ fn raster<T: Copy + Send + Sync, O: Send, const N: usize>(
                     if let Some((key, taps)) = reading {
                         let (color, alpha) = patches[variant].sample(*key, [u, v], taps);
                         if alpha > 0. {
-                            paint(out, index, color, alpha.min(1.));
+                            match left.get(index) {
+                                Some(&k) => {
+                                    paint(out, index, color.map(|x| x * k), (alpha * k).min(1.));
+                                }
+                                None => paint(out, index, color, alpha.min(1.)),
+                            }
                         }
                         continue;
                     }

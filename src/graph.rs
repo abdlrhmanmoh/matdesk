@@ -91,6 +91,9 @@ pub enum StampFilter {
     Nearest,
     /// Sixteen nearest source texels, sharper than bilinear. Can overshoot.
     Bicubic,
+    /// `Area`, and stamps smaller than a texel grow to one and get fainter by as much, so
+    /// that none falls between two texels.
+    Fine,
 }
 
 /// How a stamp meets what is already there.

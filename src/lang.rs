@@ -25,6 +25,7 @@ const RESAMPLE: &str = "resample";
 pub(crate) type Binding = (String, Vec<Stage>);
 pub(crate) type Batch = Vec<Binding>;
 
+/// Read one statement. `let name = ...` only adds to `sizes`.
 pub(crate) fn parse(
     (statement, line): (&str, usize),
     scope: &str,
@@ -33,7 +34,7 @@ pub(crate) fn parse(
     graph: Option<&Arc<str>>,
     budget: &mut Expansion,
     sizes: &mut Vec<(String, String)>,
-) -> Result<Binding, Error> {
+) -> Result<Option<Binding>, Error> {
     let mut p = Parser {
         statement,
         line,
@@ -48,7 +49,18 @@ pub(crate) fn parse(
         sizes,
         nodes: vec![],
     };
-    p.assignment().map_err(|message| {
+    let fixed = (statement.strip_prefix("let ")).filter(|rest| !rest.trim_start().starts_with('='));
+    let read = match fixed {
+        Some(rest) => {
+            p.rest = rest;
+            p.constant().map(|pair| {
+                p.sizes.push(pair);
+                None
+            })
+        }
+        None => p.assignment().map(Some),
+    };
+    read.map_err(|message| {
         p.failure.take().unwrap_or_else(|| Error::Syntax {
             // Even during reordered lowering, rest is a subslice of this statement.
             line: p.line(p.rest),
@@ -71,6 +83,21 @@ pub(crate) fn parse(
 /// Numbers that a graph can calculate with before it renders.
 trait Calculate: Copy {
     fn apply(self, op: char, other: Self) -> Parsed<Self>;
+    /// `round(...)` and the like, up to the closing parenthesis.
+    fn function(p: &mut Parser, name: &str) -> Parsed<Self>;
+}
+/// What `Calculate::function` knows.
+const FUNCTIONS: [&str; 7] = ["round", "floor", "ceil", "even", "min", "max", "sqrt"];
+/// To a whole number, for the functions that do so.
+fn whole(name: &str, x: f64) -> Option<f64> {
+    Some(match name {
+        "round" => x.round(),
+        "floor" => x.floor(),
+        "ceil" => x.ceil(),
+        // A count of rows that come in pairs.
+        "even" => ((x / 2.).round() * 2.).max(2.),
+        _ => return None,
+    })
 }
 impl Calculate for f64 {
     fn apply(self, op: char, other: Self) -> Parsed<Self> {
@@ -80,6 +107,26 @@ impl Calculate for f64 {
             '*' => self * other,
             _ => self / other,
         })
+    }
+    fn function(p: &mut Parser, name: &str) -> Parsed<Self> {
+        let number: &dyn Fn(&mut Parser) -> Parsed<f64> = &|p| p.number().map(f64::from);
+        let mut value = p.sum(number)?;
+        if let Some(whole) = whole(name, value) {
+            value = whole;
+        } else if name == "sqrt" {
+            value = value.max(0.).sqrt();
+        } else {
+            while p.eat(",") {
+                let next = p.sum(number)?;
+                value = if name == "min" {
+                    value.min(next)
+                } else {
+                    value.max(next)
+                };
+            }
+        }
+        p.expect(")")?;
+        Ok(value)
     }
 }
 impl Calculate for i128 {
@@ -91,6 +138,30 @@ impl Calculate for i128 {
             _ => return Err("whole numbers take + - and *, not /".into()),
         }
         .ok_or_else(|| "number out of range".into())
+    }
+    fn function(p: &mut Parser, name: &str) -> Parsed<Self> {
+        if ["round", "floor", "ceil", "even"].contains(&name) {
+            let value = f64::function(p, name)?;
+            return match value.abs() < 1e18 {
+                true => Ok(value as i128),
+                false => Err("number out of range".into()),
+            };
+        }
+        if name == "sqrt" {
+            return Err("a whole number is needed here: round(sqrt(...))".into());
+        }
+        let count: &dyn Fn(&mut Parser) -> Parsed<i128> = &|p| p.integer::<u64>().map(i128::from);
+        let mut value = p.sum(count)?;
+        while p.eat(",") {
+            let next = p.sum(count)?;
+            value = if name == "min" {
+                value.min(next)
+            } else {
+                value.max(next)
+            };
+        }
+        p.expect(")")?;
+        Ok(value)
     }
 }
 
@@ -249,7 +320,7 @@ impl<'a> Parser<'a> {
         let field = |c: char| c.is_ascii_alphabetic();
         let sum = self.sum(&|p| p.number().map(f64::from)).map_err(|e| {
             match self.rest.trim_start().starts_with(field) {
-                true => "expected number: no field can stand here, only numbers, $parameters and + - * / between them".into(),
+                true => "expected number: no field can stand here, only numbers, $parameters, + - * / between them and round, floor, ceil, even, min, max or sqrt of them".into(),
                 false => e,
             }
         })?;
@@ -302,7 +373,37 @@ impl<'a> Parser<'a> {
             self.expect(")")?;
             return Ok(value);
         }
+        let start = self.rest;
+        if let Ok(name) = self.name()
+            && FUNCTIONS.contains(&name)
+            && self.eat("(")
+        {
+            return T::function(self, name);
+        }
+        self.rest = start;
         term(self)
+    }
+    /// What `let name = ...` says, and its name.
+    fn constant(&mut self) -> Parsed<(String, String)> {
+        let name = self.name()?;
+        self.owner = name.into();
+        if name == "surface" || self.params.contains_key(name) {
+            return Err(format!("${name} is there already"));
+        }
+        self.expect("=")?;
+        let start = self.rest;
+        // A whole number stays exact and can be a count.
+        if let Ok(value) = self.sum(&|p| p.integer::<u64>().map(i128::from))
+            && self.rest.trim().is_empty()
+        {
+            return Ok((name.into(), value.to_string()));
+        }
+        self.rest = start;
+        let value = self.quantity()?;
+        if !self.rest.trim().is_empty() {
+            return Err("unexpected token".into());
+        }
+        Ok((name.into(), value.to_string()))
     }
     fn emit(&mut self, node: Node, at: &str, call: Option<&'static str>) -> String {
         let key = format!("{}#{}", self.owner, self.nodes.len());
@@ -720,7 +821,8 @@ impl<'a> Parser<'a> {
         }
         // One level that is a field makes fields of the others.
         let level = |i: usize| fixed.get(i).is_some_and(|a| a.kind == ArgKind::Level);
-        let varied = |(i, v): (usize, &Option<Value>)| level(i) && matches!(v, Some(Value::Field(_)));
+        let varied =
+            |(i, v): (usize, &Option<Value>)| level(i) && matches!(v, Some(Value::Field(_)));
         if args.values.iter().enumerate().any(varied) {
             for (i, value) in args.values.iter_mut().enumerate() {
                 if let (true, Some(Value::Number(n))) = (level(i), &value) {

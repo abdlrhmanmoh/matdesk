@@ -1,0 +1,38 @@
+# Tiny bits set in a surface: flecks in paper, mica, pepper, dust, fibers, paint mist. mask is the cover, tone and kind are random values per bit. Sizes are shares of the tile, so .0005/$surface.width is half a millimeter; bits smaller than a pixel get fainter and keep their share of the area.
+matdesk 1
+graph Specks(
+  seed: int = 23 "Placement",
+  count: int 1..65536 = 4000 "Bits per tile",
+  size: number .00005...1 = .006 "Largest bit",
+  small: number .02..1 = .25 "Smallest bit as a share of the largest",
+  few: number 0..1 = .7 "How much rarer large bits are than small ones",
+  long: number 0..1 = .2 "0 round, 1 thin fibers up to twelve times as long as wide",
+  ragged: number 0..1 = .5 "Torn outline",
+  soft: number 0..1 = .15 "Soft edge",
+  where: gray = 1 "Share of bits that stay, fewer where it is dark"
+)
+# Four outlines of their own.
+local Bit(seed=1, ragged=.5, soft=.1, cut=.1, long=.2)
+    x = u()-.5
+    y = v()-.5
+    # Fibers keep their width to the ends.
+    oval = sqrt(x*x+y*y)
+    slab = sqrt(sqrt(x*x*x*x+y*y*y*y))
+    lump = (fractal($seed,4,octaves=4)-.5)*$ragged*.34
+    r = blend(oval,slab,$long)+lump+max(x*.8+y*.6-.2,0)*$cut*2
+    out mask = 1-smoothstep(r,.34-$soft*.2,.36+$soft*.04)
+end
+a = @Bit(seed=1,ragged=$ragged,soft=$soft,long=$long,cut=0)
+b = @Bit(seed=2,ragged=$ragged,soft=$soft,long=$long,cut=1)
+c = @Bit(seed=3,ragged=$ragged,soft=$soft,long=$long,cut=.6)
+d = @Bit(seed=4,ragged=$ragged,soft=$soft,long=$long,cut=.3)
+all = scatter_layout($seed,$count,$size*1.4,$size*1.4,360,where)
+# Two draws for the size, so that large ones are rare.
+once = stamp_size(all,random=(1-$small)*$few,seed=$seed+1)
+sized = stamp_size(once,random=1-max($small,.02)/max(1-(1-$small)*$few,$small),seed=$seed+2)
+bits = stamp_size(sized,y=1-$long*.6,random_y=$long*.8,seed=$seed+3)
+out mask = splatter(bits,0,1,a.mask,1,b.mask,1,c.mask,1,d.mask,resample=fine)
+shade = splatter(stamp_level(bits,random=1,seed=$seed+4),0,1,a.mask,1,b.mask,1,c.mask,1,d.mask,resample=fine)
+sort = splatter(stamp_level(bits,random=1,seed=$seed+5),0,1,a.mask,1,b.mask,1,c.mask,1,d.mask,resample=fine)
+out tone = clamp(shade/max(mask,.0001),0,1)
+out kind = clamp(sort/max(mask,.0001),0,1)

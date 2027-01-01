@@ -5,7 +5,7 @@ use crate::model::{
     rays::Tree,
     vector::{V, add, cross, dot, length, mix, mul, sub, unit},
 };
-use crate::{Error, Mesh, Model, Run, inspect::Relief, model::Face, parallel};
+use crate::{Error, Mesh, Model, Run, inspect::Relief, model::Face, parallel, studio::Grain};
 use std::{
     f32::consts::{PI, TAU},
     sync::{Arc, LazyLock},
@@ -21,6 +21,8 @@ pub struct Maps {
     /// Roughness, metallic, transmission.
     kinds: Vec<[u8; 4]>,
     glow: Option<Vec<[u8; 4]>>,
+    /// Which way highlights are drawn out, as a direction of twice the angle, and how far.
+    grain: Option<Vec<[u8; 4]>>,
     /// Holes or thin glass anywhere.
     pub(super) open: bool,
 }
@@ -33,6 +35,7 @@ pub(super) struct Spot {
     pub clear: f32,
     pub cover: f32,
     pub glow: V,
+    pub grain: Option<Grain>,
 }
 static LINEAR: LazyLock<[f32; 256]> =
     LazyLock::new(|| std::array::from_fn(|i| crate::srgb_to_linear(i as f32 / 255.)));
@@ -58,7 +61,8 @@ impl Maps {
         let [rough, metal] = kinds;
         let (clear, cover) = (read("transmission")?, read("opacity")?);
         let glow = read("emissive")?;
-        let all = [&rough, &metal, &clear, &cover, &glow];
+        let (strength, turns) = (read("anisotropy")?, read("anisotropy_rotation")?);
+        let all = [&rough, &metal, &clear, &cover, &glow, &strength, &turns];
         if normal.size != size
             || all
                 .iter()
@@ -105,6 +109,12 @@ impl Maps {
                 };
                 (0..count).map(texel).collect()
             }),
+            grain: strength.is_some().then(|| {
+                let share =
+                    |f: &Option<File>, i| f.as_ref().map_or(0., |f| f32::from(f.at(i, 0)) / 65535.);
+                let texel = |i| packed(share(&strength, i), share(&turns, i));
+                (0..count).map(texel).collect()
+            }),
             open: false,
         };
         let open = maps.base.iter().any(|t| t[3] < 255);
@@ -120,6 +130,7 @@ impl Maps {
         let metal = gray("metallic").ok_or(missing("metallic"))?;
         let (cover, clear) = (gray("opacity"), gray("transmission"));
         let glow = run.color("emissive").map(|f| f.pixels());
+        let (strength, turns) = (gray("anisotropy"), gray("anisotropy_rotation"));
         let byte = |x: f32| (x.clamp(0., 1.) * 255.).round() as u8;
         let seen = |x: f32| byte(crate::linear_to_srgb(x.clamp(0., 1.)));
         let short = |x: f32| (x.clamp(-1., 1.) * 32767.).round() as i16;
@@ -139,6 +150,7 @@ impl Maps {
             normal: parallel::zeros(n)?,
             kinds: vec![],
             glow: None,
+            grain: None,
             open: false,
         };
         fill(&mut maps.base, &|i| {
@@ -156,6 +168,13 @@ impl Maps {
                 [r, g, b, 0]
             })?;
             maps.glow = Some(out);
+        }
+        if let Some(strength) = strength {
+            let mut out = vec![];
+            fill(&mut out, &|i| {
+                packed(strength[i], turns.map_or(0., |f| f[i]))
+            })?;
+            maps.grain = Some(out);
         }
         parallel::rows(&mut maps.normal, 1, 65536, |first, band| {
             for (i, x) in band.iter_mut().enumerate() {
@@ -176,6 +195,7 @@ impl Maps {
             normal: vec![[0; 2]],
             kinds: vec![[(255. * rough) as u8, 0, 0, 0]],
             glow: None,
+            grain: None,
             open: false,
         }
     }
@@ -239,8 +259,28 @@ impl Maps {
             clear: clear * (1. - metal),
             cover: self.cover(uv),
             glow: self.glow.as_ref().map_or([0.; 3], |g| color(g)),
+            grain: self.grain.as_ref().and_then(|list| {
+                let mut sum = [0.; 3];
+                for (i, w) in at.iter().zip(by) {
+                    sum = std::array::from_fn(|c| sum[c] + f32::from(list[*i][c]) / 255. * w);
+                }
+                let turns = (2. * sum[2] - 1.).m_atan2(2. * sum[1] - 1.) / (2. * TAU);
+                Grain::new(sum[0], turns)
+            }),
         }
     }
+}
+
+/// The strength and the direction of highlights in bytes.
+fn packed(strength: f32, turns: f32) -> [u8; 4] {
+    let byte = |x: f32| (x.clamp(0., 1.) * 255.).round() as u8;
+    let (sin, cos) = (2. * TAU * turns).m_sin_cos();
+    [
+        byte(strength),
+        byte(0.5 + 0.5 * cos),
+        byte(0.5 + 0.5 * sin),
+        0,
+    ]
 }
 
 /// A decoded PNG.
@@ -324,6 +364,8 @@ pub(super) struct Place {
     /// Where light leaves from, clear of the corners of a coarse shape.
     pub start: V,
     pub spot: Spot,
+    /// The way that highlights are drawn out, and how far.
+    pub grain: Option<(V, f32)>,
     /// Whether the ray came from outside.
     pub outside: bool,
 }
@@ -695,12 +737,15 @@ impl Scene {
             }
             _ => point,
         };
+        let normal = facing(normal, flat, mul(way, -1.));
+        let grain = spot.grain.filter(|_| own);
         Place {
             point,
             flat,
             round,
-            normal: facing(normal, flat, mul(way, -1.)),
+            normal,
             start,
+            grain: grain.map(|g| (g.along(normal, along, across), g.strength)),
             spot,
             outside,
         }

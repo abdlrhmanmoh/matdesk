@@ -8,8 +8,9 @@ use crate::constraints::{
     PILE_SAMPLES, POSITIVE, RAYS, RELIEF_RADIUS, REPEATS, RESAMPLE_CODES, RING_COUNT, ROD_SHOOTS,
     ROD_WIDTH, RUN_LENGTH, SCATTER_COUNT, SETTLE, SHAPE_HOLLOW, SHAPE_INNER, SHAPE_SIDES,
     SHAPE_SIZE, SIGNED_DEGREES, SLOPE_RADIUS, SLOPE_SAMPLES, SLOPE_WARP_AMOUNT, SOLID_FACES,
-    SOLID_SHIFT, STAMP_RESAMPLE_CODES, STAMP_SHIFT, STAMP_SIZE, STREAK_LENGTH, TEXEL_SAMPLES,
-    TEXT_LEADING, TEXT_SPACING, TWIST, UNIT_INTERVAL, UV_MAPS, VARIANT_COUNT, WAVE_CYCLES,
+    SOLID_SHIFT, SPLATTER_RESAMPLE_CODES, STAMP_RESAMPLE_CODES, STAMP_SHIFT, STAMP_SIZE,
+    STREAK_LENGTH, TEXEL_SAMPLES, TEXT_LEADING, TEXT_SPACING, TWIST, UNIT_INTERVAL, UV_MAPS,
+    VARIANT_COUNT, WAVE_CYCLES,
 };
 use crate::vector::{
     layout::{self, Align},
@@ -78,11 +79,11 @@ macro_rules! builtins {
 
 fn stamp_filter(a: &Args) -> Parsed<StampFilter> {
     use StampFilter::*;
-    let filters = [Bilinear, Nearest, Bicubic, Area];
+    let filters = [Bilinear, Nearest, Bicubic, Area, Fine];
     let filter = filters.get(a.option(0)? as usize);
     filter
         .copied()
-        .ok_or_else(|| "resample must be 0..=3".into())
+        .ok_or_else(|| "resample must be 0..=4".into())
 }
 /// The filter of an operation that takes it by name only, as its first setting.
 fn resample(a: &Args) -> Parsed<u8> {
@@ -741,7 +742,7 @@ builtins! {
                 what: [Order, Column, Row, X, Y, Size, Turn, Level, Variant][a.integer(2)? as usize],
             }
         };
-    splatter(layout:"layout",background:"gray|color"; pattern:"gray|color",mask:"gray"="1" / resample:[bilinear|nearest|bicubic|area]="bilinear"@(STAMP_RESAMPLE_CODES),blend:[over|max|add|min|subtract]="over",vary:"number"="0"@(UNIT_INTERVAL)) -> "gray|color", "scatter", "Stamp 1..16 matching variants; for multiple variants repeat pattern,mask with every mask required; resample=area keeps shrunken patterns clean, nearest keeps masks and IDs exact, blend=max piles heights, min and subtract cut dents, vary dims each stamp at random", "scatter_layout(7,20,.05,.2,360),0,1"
+    splatter(layout:"layout",background:"gray|color"; pattern:"gray|color",mask:"gray"="1" / resample:[bilinear|nearest|bicubic|area|fine]="bilinear"@(SPLATTER_RESAMPLE_CODES),blend:[over|max|add|min|subtract]="over",vary:"number"="0"@(UNIT_INTERVAL)) -> "gray|color", "scatter", "Stamp 1..16 matching variants; for multiple variants repeat pattern,mask with every mask required; resample=area keeps shrunken patterns clean, fine does so too and keeps stamps smaller than a pixel as fainter ones instead of losing them, nearest keeps masks and IDs exact, blend=max piles heights, min and subtract cut dents, vary dims each stamp at random", "scatter_layout(7,20,.05,.2,360),0,1"
         => |a| Node::Splatter {
             layout: a.field(0)?, background: a.field(1)?,
             patterns: a.repeat.iter().map(|p| Ok((p.field(0)?, p.optional_field(1)))).collect::<Parsed<_>>()?,

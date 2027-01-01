@@ -1,7 +1,11 @@
 //! Finished runs quantized for image files. Encoding and file access belong to the caller,
 //! so every front end writes the same samples.
 use crate::{Depth, Error, Pixels, RgbField, Run, Session, inspect::MAPS, linear_to_srgb};
-use crate::{Light, pbr::shade_glass, studio, studio::Glass};
+use crate::{
+    Light,
+    pbr::shade_glass,
+    studio::{self, Glass, Grain},
+};
 
 use std::collections::BTreeMap;
 
@@ -11,7 +15,18 @@ pub use layout::{File, Layout, Pack, Request, Target};
 pub use sprite::{Ground, Sprite};
 
 /// Maps a graph may add to the six in [`MAPS`] by declaring an `out` of that name.
-pub const OPTIONAL_MAPS: [&str; 4] = ["opacity", "emissive", "subsurface", "transmission"];
+///
+/// `anisotropy` is how far highlights are drawn out, from 0 to 1, and `anisotropy_rotation`
+/// which way: a share of a full turn from U towards the top of the tile. Both are what the
+/// Principled BSDF of Blender takes under those names.
+pub const OPTIONAL_MAPS: [&str; 6] = [
+    "opacity",
+    "emissive",
+    "subsurface",
+    "transmission",
+    "anisotropy",
+    "anisotropy_rotation",
+];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Format {
@@ -161,6 +176,8 @@ pub struct Material<'a> {
     emissive: Option<&'a RgbField>,
     subsurface: Option<Pixels<'a, f32>>,
     transmission: Option<Pixels<'a, f32>>,
+    anisotropy: Option<Pixels<'a, f32>>,
+    rotation: Option<Pixels<'a, f32>>,
     ior: f32,
     light: Light,
     /// Depths that the graph sets itself.
@@ -193,6 +210,8 @@ impl<'a> Material<'a> {
             opacity: optional("opacity", "expected scalar opacity")?,
             subsurface: optional("subsurface", "expected scalar subsurface")?,
             transmission: optional("transmission", "expected scalar transmission")?,
+            anisotropy: optional("anisotropy", "expected scalar anisotropy")?,
+            rotation: optional("anisotropy_rotation", "expected scalar anisotropy_rotation")?,
             ior: 1.5,
             light: Light::Front,
             emissive,
@@ -230,6 +249,8 @@ impl<'a> Material<'a> {
             self.emissive.is_some(),
             self.subsurface.is_some(),
             self.transmission.is_some(),
+            self.anisotropy.is_some(),
+            self.rotation.is_some(),
         ];
         let extra = OPTIONAL_MAPS.into_iter().zip(present);
         MAPS.into_iter()
@@ -256,6 +277,8 @@ impl<'a> Material<'a> {
             "emissive" => rgb(self.emissive.expect("listed map"), depth, linear_to_srgb),
             "subsurface" => gray(self.subsurface.expect("listed map")),
             "transmission" => gray(self.transmission.expect("listed map")),
+            "anisotropy" => gray(self.anisotropy.expect("listed map")),
+            "anisotropy_rotation" => gray(self.rotation.expect("listed map")),
             _ => unreachable!("not a map"),
         }
     }
@@ -287,7 +310,10 @@ impl<'a> Material<'a> {
                         light.backdrop([u, v], roughness.clamp(0., 1.))
                     },
                 });
-                let lit = shade_glass(c, n, self.ao[i], roughness, self.metallic[i], glass, light);
+                let kinds = [roughness, self.metallic[i]];
+                let turns = self.rotation.map_or(0., |f| f[i]);
+                let grain = self.anisotropy.and_then(|f| Grain::new(f[i], turns));
+                let lit = shade_glass(c, n, self.ao[i], kinds, grain, glass, light);
                 let glow = self.emissive.map_or([0.; 3], |f| f.pixels()[i]);
                 let cover = self.opacity.map_or(1., |o| o[i].clamp(0., 1.));
                 for (j, out) in out.iter_mut().enumerate() {

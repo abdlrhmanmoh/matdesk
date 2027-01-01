@@ -1,0 +1,47 @@
+# Fish-scale tiles that interlock: one round end, and two hollow sides where the next row fits in. They fill the surface without a straight row between them. edge is the distance to the joint and px, py the place from the widest point, in tile widths; the round end is at py < 0.
+matdesk 1
+graph Scales(
+  columns: int 1..256 = 6 "Tiles across; down where they point sideways",
+  rows: int 2..256 = 12 "Rows, an even count. Twice the columns makes the ends true half circles on a square surface",
+  joint: number 0...9 = .03 "Joint width in tile widths",
+  point: int 0..3 = 0 "Where the round end points: 0 up, 1 right, 2 down, 3 left",
+  aspect: number .01..100 = 1 "Surface width divided by height"
+)
+sideways = modulo($point,2)
+# Right and down go against the coordinates.
+back = smoothstep(modulo($point+3,4),1.5,1.5) | invert()
+run = blend(v(),u(),sideways)
+across = blend(u(),v(),sideways)*$columns
+down = blend(run,1-run,back)*$rows
+# From one row to the next, in tile widths.
+pitch = $columns/$rows*blend(1/$aspect,$aspect,sideways)
+line = floor(down)
+# Each row covers the one before it with its round ends.
+local Row(across:gray, line:gray, rows=12, columns=6)
+    out row = modulo(line,$rows)
+    shifted = across-modulo(row,2)*.5
+    piece = floor(shifted)
+    out column = modulo(piece,$columns)
+    out x = shifted-piece-.5
+end
+# How far inside a round end a place lies, in tile widths. Exact for half circles.
+local Inside(x:gray, y:gray, pitch:gray)
+    a = x*2
+    b = y/pitch
+    r = sqrt(a*a+b*b)
+    steep = sqrt(a*a*4+b*b/(pitch*pitch))/max(r,.0001)
+    out depth = (1-r)/max(steep,1/max(pitch,.5))
+end
+over = @Row(across=across,line=line+1,rows=$rows,columns=$columns)
+under = @Row(across=across,line=line,rows=$rows,columns=$columns)
+below = (down-line-1)*pitch
+top = smoothstep(@Inside(x=over.x,y=below,pitch=pitch),0,0)
+out row = blend(under.row,over.row,top)
+out column = blend(under.column,over.column,top)
+out id = row*$columns+column
+out px = blend(under.x,over.x,top)
+out py = below+pitch*(1-top)
+own = @Inside(x=px,y=py,pitch=pitch)
+left = @Inside(x=px+.5,y=py-pitch,pitch=pitch)
+right = @Inside(x=px-.5,y=py-pitch,pitch=pitch)
+out edge = min(own,-left,-right)-$joint*.5

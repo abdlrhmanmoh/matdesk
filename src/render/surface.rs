@@ -6,7 +6,7 @@
 //! is given back as in Turquin 2019, so a white metal of any roughness loses nothing.
 use super::random::Dice;
 use crate::mathlib::Math as _;
-use crate::model::vector::{V, add, beside, dot, mul, sub, unit};
+use crate::model::vector::{V, add, beside, cross, dot, mul, sub, unit};
 use std::{f32::consts::PI, sync::LazyLock};
 
 const STEPS: usize = 32;
@@ -55,6 +55,10 @@ fn alpha(rough: f32) -> f32 {
     (rough * rough).max(1e-3)
 }
 /// How many facets look along `half`.
+fn spread_along([x, y, z]: V, [a, b]: [f32; 2]) -> f32 {
+    let d = (x / a).m_powi(2) + (y / b).m_powi(2) + z * z;
+    1. / (PI * a * b * d * d).max(1e-20)
+}
 fn spread(z: f32, alpha: f32) -> f32 {
     let a = alpha * alpha;
     let d = z * z * (a - 1.) + 1.;
@@ -70,14 +74,22 @@ fn seen_one(z: f32, alpha: f32) -> f32 {
 fn seen(view: f32, way: f32, alpha: f32) -> f32 {
     1. / (1. + hidden(view, alpha) + hidden(way, alpha))
 }
+/// The same with a roughness of its own for each side.
+fn hidden_along([x, y, z]: V, [a, b]: [f32; 2]) -> f32 {
+    let t = ((a * x).m_powi(2) + (b * y).m_powi(2)) / (z * z).max(1e-12);
+    0.5 * ((1. + t).sqrt() - 1.)
+}
 /// One of the facets that the eye sees, in the frame of the surface.
-fn facet(view: V, alpha: f32, [a, b]: [f32; 2]) -> V {
-    let v = unit([alpha * view[0], alpha * view[1], view[2]]);
+fn facet(view: V, alpha: f32, pair: [f32; 2]) -> V {
+    facet_along(view, [alpha; 2], pair)
+}
+fn facet_along(view: V, [across, up]: [f32; 2], [a, b]: [f32; 2]) -> V {
+    let v = unit([across * view[0], up * view[1], view[2]]);
     let z = (1. - b) * (1. + v[2]) - v[2];
     let r = (1. - z * z).max(0.).sqrt();
     let (sin, cos) = (2. * PI * a).m_sin_cos();
     let h = add([r * cos, r * sin, z], v);
-    unit([alpha * h[0], alpha * h[1], h[2].max(1e-7)])
+    unit([across * h[0], up * h[1], h[2].max(1e-7)])
 }
 
 /// Share that glass mirrors, from outside or from within. 1 beyond the critical angle.
@@ -105,6 +117,8 @@ pub(super) struct Surface {
     /// Towards the eye, in the frame of the surface.
     view: V,
     alpha: f32,
+    /// Along and across a highlight that is drawn out, if it is.
+    grain: Option<[f32; 2]>,
     /// Color of the mirror straight on.
     straight: V,
     /// Scale that gives back what facets pass on.
@@ -127,13 +141,36 @@ pub(super) fn bright(c: V) -> f32 {
 
 impl Surface {
     pub fn new(normal: V, view: V, base: V, rough: f32, metal: f32, ior: f32) -> Self {
-        let sides = beside(normal);
+        Self::brushed(normal, view, base, [rough, metal, ior], None)
+    }
+    /// With highlights that are drawn out along a direction in the plane of the surface.
+    pub fn brushed(
+        normal: V,
+        view: V,
+        base: V,
+        [rough, metal, ior]: [f32; 3],
+        grain: Option<(V, f32)>,
+    ) -> Self {
+        let sides = match grain {
+            Some((along, _)) => [along, cross(normal, along)],
+            None => beside(normal),
+        };
+        let grain = grain.map(|(_, strength)| {
+            crate::studio::drawn_out(rough, strength).map(|alpha| alpha.max(1e-3))
+        });
         let view = [dot(view, sides[0]), dot(view, sides[1]), dot(view, normal)];
         let view = [view[0], view[1], view[2].max(1e-3)];
         let plain = ((ior - 1.) / (ior + 1.)).m_powi(2);
         let straight = base.map(|c| plain * (1. - metal) + c * metal);
         let alpha = alpha(rough);
-        let [a, b] = shares(rough, view[2]);
+        let [a, b] = match grain {
+            None => shares(rough, view[2]),
+            // What both roughnesses hide, half each.
+            Some(sides) => {
+                let [a, b] = sides.map(|alpha| shares(alpha.sqrt(), view[2]));
+                [0, 1].map(|k| 0.5 * (a[k] + b[k]))
+            }
+        };
         let lost = 1. / (a + b).max(0.05) - 1.;
         let once = |f: f32| f * a + b;
         let mirror = |f: f32| once(f) * (1. + f * lost);
@@ -148,6 +185,7 @@ impl Surface {
             sides,
             view,
             alpha,
+            grain,
             straight,
             returned,
             matte,
@@ -155,6 +193,25 @@ impl Surface {
                 true => chance.clamp(0.1, 0.95),
                 false => 1.,
             },
+        }
+    }
+    /// Facets that look along `half`, and what of them is in sight of the eye alone and of
+    /// both the eye and the light.
+    fn facets(&self, half: V, way: V) -> [f32; 3] {
+        match self.grain {
+            None => [
+                spread(half[2], self.alpha),
+                seen_one(self.view[2], self.alpha),
+                seen(self.view[2], way[2], self.alpha),
+            ],
+            Some(sides) => {
+                let [eye, light] = [self.view, way].map(|v| hidden_along(v, sides));
+                [
+                    spread_along(half, sides),
+                    1. / (1. + eye),
+                    1. / (1. + eye + light),
+                ]
+            }
         }
     }
     /// Colors that a picture of this place is made of, to clean noise around them.
@@ -180,21 +237,24 @@ impl Surface {
         }
         let half = unit(add(way, self.view));
         let edge = (1. - dot(self.view, half)).max(0.).m_powi(5);
-        let facets = spread(half[2], self.alpha) / (4. * self.view[2]);
-        let mirror = facets * seen(self.view[2], way[2], self.alpha);
+        let [facets, one, both] = self.facets(half, way);
+        let facets = facets / (4. * self.view[2]);
+        let mirror = facets * both;
         let share = std::array::from_fn(|i| {
             let f = self.straight[i];
             (f + (1. - f) * edge) * self.returned[i] * mirror + self.matte[i] * way[2] / PI
         });
-        let density = self.chance * facets * seen_one(self.view[2], self.alpha)
-            + (1. - self.chance) * way[2] / PI;
+        let density = self.chance * facets * one + (1. - self.chance) * way[2] / PI;
         (share, density)
     }
     pub fn bounce(&self, dice: &mut Dice) -> Option<Bounce> {
         let smooth = dice.one() < self.chance;
         let [a, b] = dice.pair();
         let way = if smooth {
-            let half = facet(self.view, self.alpha, [a, b]);
+            let half = match self.grain {
+                Some(sides) => facet_along(self.view, sides, [a, b]),
+                None => facet(self.view, self.alpha, [a, b]),
+            };
             sub(mul(half, 2. * dot(self.view, half)), self.view)
         } else {
             let (sin, cos) = (2. * PI * a).m_sin_cos();
@@ -210,7 +270,7 @@ impl Surface {
             way,
             share: share.map(|x| x / density),
             density,
-            smooth: smooth && self.alpha < 0.1,
+            smooth: smooth && self.grain.map_or(self.alpha, |[a, _]| a) < 0.1,
         })
     }
 }
@@ -254,6 +314,29 @@ mod tests {
                     let [r, ..] = all_light(&s);
                     assert!((r - 1.).abs() < 0.02, "{rough} {metal} {z}: {r}");
                 }
+            }
+        }
+    }
+    /// Drawn out highlights lose up to a tenth where facets shade each other.
+    #[test]
+    fn brushed_surfaces_keep_their_light_and_zero_changes_nothing() {
+        let up = [0., 0., 1.];
+        for rough in [0.2, 0.4, 0.7] {
+            for turn in [0., 0.7, 1.57_f32] {
+                let view = unit([0.5, 0.1, 0.8]);
+                let along = [turn.m_cos(), turn.m_sin(), 0.];
+                let new = |strength| {
+                    let grain = Some((along, strength));
+                    Surface::brushed(up, view, [1.; 3], [rough, 1., 1.5], grain)
+                };
+                for strength in [0.3, 0.8, 1.] {
+                    let [r, ..] = all_light(&new(strength));
+                    assert!((0.88..1.06).contains(&r), "{rough} {turn} {strength}: {r}");
+                }
+                let way = unit([-0.3, 0.2, 0.9]);
+                let (plain, none) = (Surface::new(up, view, [1.; 3], rough, 1., 1.5), new(0.));
+                let gap = plain.answer(way).0[0] - none.answer(way).0[0];
+                assert!(gap.abs() < 1e-3 * plain.answer(way).0[0], "{gap}");
             }
         }
     }

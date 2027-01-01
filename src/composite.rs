@@ -332,9 +332,29 @@ impl Definition {
         }
         patch.surface = self.surface.clone();
         patch.imports = self.imports.clone();
+        // Numbers that the document fixed are there for its patches as well.
+        let fixed = |(_, s): &&(usize, String)| {
+            s.strip_prefix("let ")
+                .is_some_and(|rest| !rest.trim_start().starts_with('='))
+        };
+        let fixed: Vec<_> = self.body.iter().filter(fixed).cloned().collect();
+        let mut known = self.surface.as_ref().map(|s| s.extend(&self.defaults));
+        let mut params = match known.take() {
+            Some(params) => params?,
+            None => self.defaults.clone(),
+        };
+        let mut budget = self.expansion();
+        for (line, s) in &fixed {
+            // One that reads the size of a called material has to wait for the whole text.
+            let mut found = Vec::new();
+            let read = lang::parse((s, *line), "", &params, self, None, &mut budget, &mut found);
+            if read.is_ok() {
+                params.extend(found);
+            }
+        }
         patch.files = self.files.clone();
         patch.name = self.name.clone();
-        patch.expand("", &self.defaults, &mut self.expansion())
+        patch.expand("", &params, &mut budget)
     }
     fn header(&mut self, header: &str) -> Result<(), Error> {
         let (name, args) = header
@@ -581,6 +601,7 @@ impl Definition {
                 &mut sizes,
             )?;
             params.extend(sizes);
+            let Some(binding) = binding else { continue };
             if !binding.1.iter().any(|s| *s.name == *binding.0)
                 && self
                     .outputs

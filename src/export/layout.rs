@@ -1,5 +1,6 @@
 //! Which files an export writes: the maps as they are, or what one engine reads.
 use super::{Depths, Format, Image, Material, OPTIONAL_MAPS, Sprite, encode};
+use crate::mathlib::Math as _;
 use crate::{Pixels, Run, Session, inspect::MAPS, json, linear_to_srgb};
 
 /// Programs differ in file names, in what shares a picture, in which way green points in a
@@ -49,6 +50,8 @@ impl Target {
             (Self::Unreal, "opacity") => "O",
             (Self::Unreal, "subsurface") => "SSS",
             (Self::Unreal, "transmission") => "Transmission",
+            (Self::Unreal, "anisotropy") => "Anisotropy",
+            (Self::Unreal, "anisotropy_rotation") => "AnisotropyRotation",
             (Self::Unity, "base_color") => "BaseMap",
             (Self::Unity, "normal") => "NormalMap",
             (Self::Unity, "mask") => "MaskMap",
@@ -166,6 +169,8 @@ enum Content {
     Glossiness,
     Diffuse,
     Specular,
+    /// Direction in red and green and strength in blue, as KHR_materials_anisotropy.
+    Anisotropy,
     Packed(Vec<Channel>),
     /// Color with opacity in alpha, from a graph that may be no material.
     Sprite {
@@ -207,6 +212,7 @@ impl File {
             }
             Content::NormalDown => "normal",
             Content::Glossiness => "roughness",
+            Content::Anisotropy => "anisotropy",
             Content::Packed(_) => "",
         }
     }
@@ -267,6 +273,8 @@ impl Layout {
         let mut contents: Vec<(&str, Content)> = Vec::new();
         for &map in maps {
             let content = match (map, target) {
+                ("anisotropy", Target::Gltf) => Content::Anisotropy,
+                ("anisotropy_rotation", Target::Gltf) if has("anisotropy") => continue,
                 ("normal", _) if normals_down => Content::NormalDown,
                 ("base_color", Target::SpecGloss) => Content::Diffuse,
                 // These read coverage from the alpha of the color.
@@ -410,6 +418,15 @@ impl File {
             Content::Glossiness => {
                 let samples = m.roughness.iter().map(|r| 1. - r.clamp(0., 1.));
                 encode(dimensions, 1, depth, samples)
+            }
+            Content::Anisotropy => {
+                let strength = m.anisotropy.expect("planned with anisotropy");
+                let samples = strength.iter().enumerate().flat_map(|(i, s)| {
+                    let turns = m.rotation.map_or(0., |f| f[i]);
+                    let (sin, cos) = (std::f32::consts::TAU * turns).m_sin_cos();
+                    [super::signed(cos), super::signed(sin), *s]
+                });
+                encode(dimensions, 3, depth, samples)
             }
             Content::Diffuse => colors(&|c, metal| c.map(|x| x * (1. - metal))),
             Content::Specular => {

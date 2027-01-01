@@ -208,6 +208,61 @@ pub(crate) fn reflection(
     })
 }
 
+/// Roughness along and across the way that a highlight is drawn out, as Blender has it.
+/// Both are squared, as facets count it.
+pub(crate) fn drawn_out(roughness: f32, strength: f32) -> [f32; 2] {
+    let aspect = (1. - 0.9 * strength.clamp(0., 1.)).sqrt();
+    let alpha = roughness * roughness;
+    [(alpha / aspect).min(1.), alpha * aspect]
+}
+/// Direction in which highlights are drawn out, and how much. `turns` counts from the
+/// tangent towards the bitangent, as the map has it.
+#[derive(Clone, Copy)]
+pub(crate) struct Grain {
+    pub strength: f32,
+    pub turns: f32,
+}
+impl Grain {
+    /// None where a surface mirrors the same every way.
+    pub fn new(strength: f32, turns: f32) -> Option<Self> {
+        (strength > 0.).then_some(Self { strength, turns })
+    }
+    /// In the plane of the normal.
+    pub fn along(self, normal: V, tangent: V, across: V) -> V {
+        let (sin, cos) = (std::f32::consts::TAU * self.turns).m_sin_cos();
+        let way: V = std::array::from_fn(|i| cos * tangent[i] + sin * across[i]);
+        let off = dot(way, normal);
+        let way: V = std::array::from_fn(|i| way[i] - off * normal[i]);
+        let long = dot(way, way).max(1e-12).sqrt();
+        way.map(|x| x / long)
+    }
+}
+/// `reflection` of a brushed surface: the narrow mirror across the highlight, seen in
+/// normals that lean along it as often as facets do.
+pub(crate) fn brushed(
+    normal: V,
+    view: V,
+    (along, strength): (V, f32),
+    base: V,
+    [roughness, metallic]: [f32; 2],
+    straight: f32,
+) -> V {
+    const LEANS: usize = 17;
+    let [wide, narrow] = drawn_out(roughness, strength);
+    let lean = (wide * wide - narrow * narrow).max(0.).sqrt();
+    let mut sum = [0.; 3];
+    for k in 0..LEANS {
+        let share = 2. * (k as f32 + 0.5) / LEANS as f32 - 1.;
+        let slope = lean * share / (1. - share * share).sqrt();
+        let n: V = std::array::from_fn(|i| normal[i] + slope * along[i]);
+        let long = dot(n, n).sqrt();
+        let n = n.map(|x| x / long);
+        let light = reflection(n, view, base, narrow.sqrt(), metallic, straight);
+        sum = std::array::from_fn(|i| sum[i] + light[i] / LEANS as f32);
+    }
+    sum
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

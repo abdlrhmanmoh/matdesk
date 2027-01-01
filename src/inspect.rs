@@ -130,6 +130,8 @@ pub struct Material<'a> {
     opacity: Option<Pixels<'a, f32>>,
     emissive: Option<Pixels<'a, V>>,
     transmission: Option<Pixels<'a, f32>>,
+    anisotropy: Option<Pixels<'a, f32>>,
+    rotation: Option<Pixels<'a, f32>>,
     ior: f32,
     light: Light,
     relief: Relief,
@@ -158,6 +160,8 @@ impl<'a> Material<'a> {
             opacity: run.get("opacity").map(|f| f.pixels()),
             emissive: run.color("emissive").map(|f| f.pixels()),
             transmission: run.get("transmission").map(|f| f.pixels()),
+            anisotropy: run.get("anisotropy").map(|f| f.pixels()),
+            rotation: run.get("anisotropy_rotation").map(|f| f.pixels()),
             ior: 1.5,
             light: Light::Front,
             relief: Relief::default(),
@@ -402,17 +406,35 @@ impl<'a> Material<'a> {
             &taps,
             unit(add(n, mul(corner.normal, z))),
             corner.lit,
+            [corner.tangent, corner.across],
         )
+    }
+    /// Mixed as directions without a sign, so that 0 and a full turn meet.
+    fn grain(&self, taps: &Taps) -> Option<studio::Grain> {
+        use std::f32::consts::TAU;
+        let strength = taps.scalar(self.anisotropy?);
+        let turns = self.rotation.map_or(0., |f| {
+            let mut way = [0.; 2];
+            for k in 0..4 {
+                let (sin, cos) = (2. * TAU * f[taps.indices[k]]).m_sin_cos();
+                way[0] += taps.weights[k] * cos;
+                way[1] += taps.weights[k] * sin;
+            }
+            way[1].m_atan2(way[0]) / (2. * TAU)
+        });
+        studio::Grain::new(strength, turns)
     }
     fn shade(&self, v: Vertex) -> [u8; 3] {
         let taps = Taps::new(self.dims, v.u, v.v);
         let n = v.mapped(taps.rgb(self.normal));
         let open = self.reached(&v, taps.scalar(self.height));
-        let shown = self.lit(&v, &taps, n, open);
+        let round = unit(v.n);
+        let t = unit(add(v.t, mul(round, -dot(v.t, round))));
+        let shown = self.lit(&v, &taps, n, open, [t, cross(round, t)]);
         shown.map(|c| (255. * linear_to_srgb(c.clamp(0., 1.))).round() as u8)
     }
     /// What leaves a spot towards the eye; `open` is the share of the window in sight.
-    fn lit(&self, v: &Vertex, taps: &Taps, n: V, open: f32) -> V {
+    fn lit(&self, v: &Vertex, taps: &Taps, n: V, open: f32, [t, up]: [V; 2]) -> V {
         let base = taps.rgb(self.base);
         let ao = taps.scalar(self.ao);
         let rough = taps.scalar(self.rough);
@@ -441,7 +463,15 @@ impl<'a> Material<'a> {
             Some(_) => studio::mirror(self.ior),
             None => 0.04,
         };
-        let mirrored = studio::reflection(facing, eye, tint, rough, metal, straight);
+        let mirrored = match self.grain(taps) {
+            Some(grain) => {
+                let along = grain.along(n, t, up);
+                let along = if v.lying { studio::lay(along) } else { along };
+                let drawn = (along, grain.strength);
+                studio::brushed(facing, eye, drawn, tint, [rough, metal], straight)
+            }
+            None => studio::reflection(facing, eye, tint, rough, metal, straight),
+        };
         std::array::from_fn(|i| {
             let c = base[i].clamp(0., 1.);
             let diffuse = c * (1. - metal) * (0.28 + 1.25 * key + [0.35, 0.46, 0.63][i] * rim);
