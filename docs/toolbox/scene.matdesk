@@ -1,0 +1,188 @@
+# An old steel toolbox with loose bolts on a workbench. Models made with sculta from scene.sculta.
+matdesk 1
+graph Toolbox(
+  seed: int = 21 "Placement of wear",
+  red: color = srgb(146,25,19) "Paint of the box"
+)
+import "barn_wood.matdesk"
+m = model("scene.glb")
+body = model_part(m,"Body")
+lid = model_part(m,"Lid")
+box_ = body+lid
+metal = model_part(m,"Metal")
+bolts = model_part(m,"Bolts")
+grip = model_part(m,"Grip")
+wood = model_part(m,"Bench")+model_part(m,"BenchBack")
+wall = model_part(m,"Wall")
+
+# Places in meters: x along the box, h above the bench, z towards the eye.
+x = model_map(m,x)*1.320-.850
+h = model_map(m,level)*.560-.040
+z = model_map(m,z)*0.6642-.24
+up = model_map(m,up)
+
+fine = on_model(fractal(8,90,octaves=5,roughness=.7) | auto_levels(),m,.25)
+mid = on_model(fractal(9,9,octaves=7,roughness=.55) | auto_levels(),m,.3)
+big = on_model(fractal(10,3,octaves=6) | auto_levels(),m,.5)
+crumb = on_model(voronoi(3,60,output=shade)*.5+voronoi(4,140,output=shade)*.5,m,.25)
+grime = @ModelGrime(m=m,reach=.03,ground=0,amount=.45,size=.4)
+# Dirt that a rag never gets out: round rivets, under pins, along the border of a plate.
+nook = 1-model_ao(m,.005,rays=48)
+packed = smoothstep(nook*(.55+fine*.5+mid*.35),.1,.42)
+dust = @ModelDust(m=m,amount=.42,size=.5)
+
+smears = on_model(@Smudges(seed=6),m,.35)
+# The box. Hands wear it at the latches and the handle, floors at the lower edge and the corners.
+lx = abs(x)-.133
+latch = 1-smoothstep(sqrt(lx*lx+(h-.075)*(h-.075)),.02,.05)
+foot = 1-smoothstep(h,.0,.05)
+ends = smoothstep(abs(x),.17,.222)
+under = (1-smoothstep(abs(x),.04,.1))*(1-smoothstep(abs(z-.03),.01,.045))*up
+rim = 1-smoothstep(abs(h-.1125),.002,.007)
+used = .34+latch*.3*body+foot*.2+ends*.12+under*.25+rim*.35
+wear = @ModelWear(m=m,seed=$seed,where=used,amount=.4,hits=.6,corners=.4,scratches=0,width=.003,size=.42)
+# Thin lines where tools were dragged over the lid and set down against the front.
+drag = on_model(fractal(71,3,octaves=5) | auto_levels(),m,.4)
+line = on_model(@Scratches(seed=72,count=150,length=.25,spread=50,deep=.35),m,.2)
+line2 = on_model(@Scratches(seed=73,count=60,length=.16,spread=360,deep=.9),m,.24)
+scratch = max(line*smoothstep(drag,.5,.72),line2*(1-smoothstep(drag,.35,.55)))*box_
+cutin = smoothstep(scratch*(.6+used),.62,.75)
+# Old rust: patches with hard, ragged borders that creep up from the lower edge and along the lid.
+damp = on_model(fractal(63,2,octaves=2) | auto_levels(),m,.6)
+# Water stands behind the latch plates, so the paint gives way along their borders.
+plate = smoothstep(nook,.08,.4)*latch
+creep = mid*.5+big*.3+damp*.2+(crumb-.5)*.09+smoothstep(x,-.1,.2)*foot*.05+plate*.36
+patch = smoothstep(creep+foot*.3*body+rim*lid*.2+ends*.04,.80,.812)
+bare = max(max(wear.bare,cutin),patch)*box_
+old = max(patch,wear.old)
+halo = smoothstep(creep+foot*.3*body+rim*lid*.2,.62,.81)*(1-patch)*box_
+faded = color_adjust(red,lightness=(big-.5)*.05+(fine-.5)*.02+wear.rub*.03,saturation=1-up*.12-big*.12)
+# Sun and rags took the color off the top first, in patches.
+chalk = clamp(smoothstep(up,.35,.95)*(.3+big*.55+smears*.25)+big*mid*.18,0,1)*box_
+faded2 = blend(faded,srgb(158,72,62),chalk*.55)
+# Splashes and hand grease, thickest along the foot.
+filth = clamp(smoothstep(foot*.55+mid*.35+fine*.2,.42,.95)*.8+smoothstep(smears*.5+mid*.5,.6,.85)*.18,0,1)*box_*(1-up*.8)
+scratched = blend(faded2,color_adjust(red,lightness=.13,saturation=.65),scratch*.5)
+stained = blend(scratched,srgb(88,40,22),halo*(.2+fine*.6)*.7)
+coat = blend(stained,srgb(120,104,96),wear.primer*.7)
+rust = gradient_stops(fine*.6+mid*.4,0,srgb(42,28,23),.35,srgb(70,43,31),.58,srgb(104,58,34),.8,srgb(140,78,40),1,srgb(166,102,54))
+steel = blend(srgb(120,117,112),srgb(170,167,160),fine)
+ground = blend(steel,rust,old*.95)
+painted = blend(coat,ground,bare)
+# Drops of cream wall paint that fell on it once.
+drops = smoothstep(on_model(@Spatter(seed=5,count=46,size=.04,mist=.3),m,.4)*smoothstep(big,.45,.6),.5,.6)*up*box_
+bend = (on_model(fractal(64,4,octaves=4),m,.2)-.5)*.006
+wob = (on_model(fractal(65,14,octaves=4),m,.2)-.5)*.0026
+# One spill: a run that swelled at its end, and a thin one beside it that dried halfway.
+runs = max((1-smoothstep(abs(x-.021+bend)-.0009+wob-(1-smoothstep(h,.052,.085))*.0004,0,.0005))*smoothstep(h,.0525,.054),1-smoothstep(sqrt((x-.021+bend)*(x-.021+bend)*1.3+(h-.0548)*(h-.0548)*.45)-.0021,0,.0005))
+run2 = (1-smoothstep(abs(x-.0305+bend*.6+wob)-.00045+wob*.5,0,.0004))*smoothstep(h+(fine-.5)*.012,.0855,.0875)
+front = smoothstep(z,.09,.0935)*(1-smoothstep(h,.1105,.112))*body
+drip = max(runs,run2)*front*smoothstep(fine*.5+mid*.5,.36,.42)*(1-patch)
+splash = max(drops,drip)
+speckled = blend(painted,blend(srgb(204,190,164),srgb(196,120,104),drip*.45),splash*.9)
+
+# Plated steel of latches, handle and hinge: zinc gone dull and blotchy, thin where fingers pull,
+# rust starting in the nooks.
+edge = model_edges(m,.0012)
+lever = (1-smoothstep(abs(lx),.009,.0135))*(1-smoothstep(h,.066,.078))*smoothstep(z,.1,.1015)*metal
+dull = on_model(fractal(81,16,octaves=6,roughness=.62) | auto_levels(),m,.16)
+haze = on_model(fractal(82,40,octaves=5,roughness=.7) | auto_levels(),m,.16)
+marks = on_model(@Scratches(seed=83,count=260,length=.12,spread=360,deep=.6),m,.07)*metal
+drag_ = on_model(@Scratches(seed=84,count=300,length=.2,spread=40,deep=.3),m,.05)*lever
+nicks = max(marks*smoothstep(dull,.3,.6),drag_)
+spot = smoothstep(mid*.3+haze*.34+nook*.75+fine*.1-lever*.25,.56,.68)
+tea = smoothstep(mid*.3+haze*.34+nook*.75+fine*.1-lever*.2,.38,.6)*(1-spot)
+rubbed = clamp(max(smoothstep(edge,.15,.6)*(.35+dull*.6),lever*(.5+dull*.5)),0,1)
+bloom = smoothstep(dull*.6+haze*.4,.5,.72)*(1-rubbed)
+zinc = blend(blend(srgb(112,109,102),srgb(150,147,139),haze),srgb(158,157,151),bloom*.55)
+handled = blend(blend(zinc,srgb(150,147,139),rubbed*.6),srgb(82,76,68),nicks*.45)
+plated = blend(blend(handled,srgb(104,76,50),tea*.6),rust,spot*.92)
+
+# Loose hardware: every piece has its own past.
+own = region_random(model_ids(m,piece),7)
+rusty = max(max(1-smoothstep(sqrt((x-.044)*(x-.044)+(z-.276)*(z-.276)),.0165,.018),1-smoothstep(sqrt((x+.104)*(x+.104)+(z-.205)*(z-.205)),.0125,.0135)),(1-smoothstep(sqrt((x-.181)*(x-.181)+(z-.150)*(z-.150)),.0115,.0125))*.62)
+along_ = clamp(((x+.062)*.883-(z-.236)*.469)/.056,0,1)
+gold_bolt = 1-smoothstep(sqrt((x+.062-along_*.0494)*(x+.062-along_*.0494)+(z-.236+along_*.0263)*(z-.236+along_*.0263)),.0125,.0135)
+gold = max(max(gold_bolt,1-smoothstep(sqrt((x-.118)*(x-.118)+(z-.214)*(z-.214)),.0125,.0135)),1-smoothstep(sqrt((x-.098)*(x-.098)+(z-.240)*(z-.240)),.0123,.0127))
+tired = clamp(smoothstep(mid*.4+fine*.3+rusty*.5+nook*.25,.66,.82)+smoothstep(mid*.5+nook*.6+haze*.3,.86,.98)*.7,0,1)
+clean_ = blend(srgb(150,150,147),srgb(192,191,186),fine*.6+haze*.4)
+brassy = blend(srgb(158,136,78),srgb(192,172,112),fine*.5+haze*.5)
+plain = blend(blend(clean_,brassy,gold*.85),srgb(118,114,106),smoothstep(dull,.5,.8)*.45)
+hard = blend(plain,color_adjust(rust,lightness=-.05,saturation=.7),tired*.92)
+
+# Black rubber, gray with age, polished where the hand goes round it.
+palm = 1-smoothstep(abs(x),.015,.045)
+rubber = blend(srgb(38,37,36),srgb(66,63,59),fine*.4+mid*.4*(1-palm))
+
+# The bench: sawn boards, each with its own rings, read in meters so that the grain follows the board.
+g1 = smoothstep(z,.3239,.3241)
+g2 = smoothstep(z,.1886,.1888)
+g3 = smoothstep(z,.0401,.0403)
+g4 = smoothstep(z,-.1026,-.1024)
+mid_z = .375*g1+.2562*(g2-g1)+.1145*(g3-g2)-.0312*(g4-g3)-.159*(1-g4)
+plank = g1*.13+g2*.21+g3*.17+g4*.23+.07
+b = @WoodGrain(id=g1+g2+g3+g4+1,px=x/.14+10,py=(z-mid_z)/.14+.5,seed=4,rings=15,arch=.7,knots=.45,ragged=.75,fibers=900,board=.14)
+c = @SplitWood(seed=8,splits=.42,knots=0,torn=.4,wander=.3)
+gap = sample(c.split,z*2.4+plank*.7,x*1.3+plank)
+torn = sample(c.fray,z*2.4+plank*.7,x*1.3+plank)
+wide = sample(fractal(6,5,14,octaves=6),x*.9+plank,z*.9+.5)-.5
+g = .43+(b.grain-.43)*1.25+wide*.3+(b.tone-.5)*.16
+grain = gradient_stops(g,.08,srgb(138,110,84),.3,srgb(110,85,64),.5,srgb(84,64,48),.72,srgb(60,45,35),.95,srgb(36,28,23))
+# Years of hands, oil and light: gray where it is bare, dark where it drank.
+aged = blend(grain,srgb(98,90,80),smoothstep(wide+.5+(b.fiber_tone-.5)*.25,.4,.7)*.55)
+cuts = on_model(@Scratches(seed=44,count=130,length=.2,spread=360,deep=.6),m,.24)*wood
+gouge = smoothstep(on_model(@Scratches(seed=48,count=24,length=.12,spread=300,deep=1),m,.33),.35,.8)*wood
+fresh = smoothstep(on_model(fractal(49,5,octaves=3),m,.4),.52,.6)
+knock = voronoi(46,9,output=near)
+pick = voronoi(46,9,output=shade)
+dents = on_model((1-smoothstep(knock+(fractal(47,24,octaves=3)-.5)*.1,.03,.11))*smoothstep(pick,.6,.65),m,.3)*wood
+can = abs(sqrt((x+.02)*(x+.02)+(z-.335)*(z-.335))-.034)
+ring = (1-smoothstep(can+(fine-.5)*.002,.0008,.0026))*smoothstep(mid,.35,.65)*up
+oil = smoothstep(on_model(fractal(41,5,octaves=7) | auto_levels(),m,.7),.6,.8)
+specks = smoothstep(on_model(@Spatter(seed=15,count=9,size=.03,mist=.15),m,.5),.5,.6)*up*wood
+marked = blend(blend(aged,srgb(62,46,35),cuts*(1-fresh)*.55),srgb(150,122,92),max(gouge*fresh*.4,torn*.18))
+# Decades of black dirt sit in the joints and creep over their rims.
+joint = 1-smoothstep(h+(mid-.5)*.0012+(fine-.5)*.0006,-.0013,-.0002)
+split_ = blend(marked,srgb(24,18,14),max(max(gap*.92,b.pores*.42),joint*.93))
+timber = blend(blend(split_,srgb(36,27,21),clamp(max(oil*.72+grime*.5+dents*.3,ring*.55),0,1)),srgb(188,180,160),specks*.7)
+
+# The wall: trowelled plaster, oil paint below a line at chest height, cream above, knocked in places.
+w = @Plaster(trowel=.8,pits=.3,waves=.5,sand=.25)
+tone = on_model(fractal(51,4,octaves=8) | auto_levels(),m,1.1)
+flake = on_model(fractal(57,20,octaves=8,roughness=.55) | auto_levels(),m,2.3)
+lost = smoothstep(flake,.825,.84)
+# Under the green sits an older pale coat, which shows as a ragged band round every knock.
+lip = smoothstep(flake+(fine-.5)*.05+(mid-.5)*.07,.785,.795)*(1-lost)
+line_ = smoothstep(h+(fine-.5)*.002+(tone-.5)*.006,.2595,.2605)
+coatw = blend(blend(srgb(64,78,75),srgb(80,93,88),tone),blend(srgb(146,138,120),srgb(163,156,138),tone),line_)
+soiled = blend(coatw,srgb(74,68,58),(1-smoothstep(h+tone*.05,.02,.09))*.4+smoothstep(tone,.7,1)*.12)
+plaster = blend(blend(soiled,blend(srgb(150,150,136),srgb(132,130,116),fine),lip*.85),blend(srgb(120,114,105),srgb(146,139,128),fine),lost)
+
+a1 = blend(speckled,plated,metal)
+a2 = blend(a1,hard,bolts)
+a3 = blend(a2,rubber,grip)
+dirty = blend(a3,srgb(36,29,24),max(max(grime*.75,filth*.5),packed*(metal+latch*body)*.8)*(1-wood-wall))
+a4 = blend(blend(dirty,timber,wood),plaster,wall)
+thin = dust*(.35*box_+.3*grip+.12*metal+.22*wood*(1-joint))
+out base_color = blend(a4,srgb(112,99,84),thin)
+
+r1 = blend(blend((.2+chalk*.22+filth*.25)+big*.1+smears*.12+fine*.04+up*box_*.3+scratch*.15,.42+fine*.2,wear.bare),.84+fine*.12,bare*old)
+r2 = blend(blend(r1,.4,splash),.42+haze*.14+bloom*.2+(fine-.5)*.1+lever*.06+nicks*.14+spot*.36+tea*.12,metal)
+r3 = blend(r2,.32+fine*.14+tired*.4,bolts)
+r4 = blend(r3,.72-palm*.2+fine*.1,grip)
+r5 = blend(max(r4,max(grime,packed*metal)*.85*(1-wood)),clamp(.62+(b.fiber_tone-.5)*.2+b.pores*.12-oil*.24+torn*.1+wide*.15-specks*.1+joint*.3,.2,1),wood)
+out roughness = blend(blend(r5,.5+tone*.15+lost*.4,wall),.9,thin) | clamp(.05,1)
+clean = 1-max(grime,packed*metal)*.8
+out metallic = (bare*(1-old*.95)+metal*(1-spot*.95)*(1-tea*.3)*(1-bloom*.25)+bolts*(1-tired*.85))*clean*(1-thin)
+
+# Relief: dents and the pull of the sheet first, then the edge of the paint.
+hitx = voronoi(61,5,output=near)
+dent = on_model((1-smoothstep(hitx,0,.2))*smoothstep(voronoi(61,5,output=shade),.55,1),m,.5)
+slack = on_model(fractal(62,2,octaves=2) | auto_levels(),m,.45)
+sheet_ = (.5+(slack-.5)*.42-dent*.12)*box_+(1-box_)*.5
+skin = box_*((1-bare)*.6+bare*old*fine*.5+splash*.6+fine*.03-scratch*.1)+metal*(.4-spot*.2+fine*.05+spot*fine*.35-nicks*.18)+bolts*(.4+fine*(.1+tired*.4))+grip*(fine*.3)
+out height = clamp(skin,0,1)
+shape = normal_combine(model_normal(sheet_,m,.0035),model_normal(skin,m,.00022))
+laid = normal_mix(shape,model_normal(clamp(.55+(b.height-.62)*.42-gap*.45-cuts*.07-gouge*.2-dents*.4+(torn-.3)*fine*.06,0,1),m,.0012),wood)
+out normal = normal_mix(laid,model_normal(on_model(w.height,m,.7)*.07+tone*.5+on_model(fractal(58,30,octaves=5) | auto_levels(),m,.6)*.05+(1-lost)*.05+(1-lip-lost)*.03,m,.004),wall)
+out ao = model_ao(m,.3,rays=48)

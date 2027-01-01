@@ -7,6 +7,7 @@
   <a href="#gallery">Gallery</a> ·
   <a href="#try-it">Try it</a> ·
   <a href="#models">Models</a> ·
+  <a href="#a-whole-scene">A whole scene</a> ·
   <a href="#connect-an-agent">Connect an agent</a> ·
   <a href="#what-is-in-it">What is in it</a> ·
   <a href="#limits">Limits</a> ·
@@ -40,6 +41,13 @@ Matdesk is a command-line tool, a Rust library and a small server for AI agents.
     <td align="center" colspan="3" width="25%"><a href="examples/cooling_lava.matdesk"><img src="docs/images/cooling_lava.jpg" alt="Cooling lava on a sphere"></a><br><sub>Cooling lava</sub></td>
     <td align="center" colspan="3" width="25%"><a href="examples/painted_parquet.matdesk"><img src="docs/images/painted_parquet.jpg" alt="Painted parquet on a sphere"></a><br><sub>Painted parquet</sub></td>
     <td align="center" colspan="3" width="25%"><a href="examples/marble_floor.matdesk"><img src="docs/images/marble_floor.jpg" alt="Marble floor on a sphere"></a><br><sub>Marble floor</sub></td>
+  </tr>
+  <tr><th colspan="12">Stylized, four of nine</th></tr>
+  <tr>
+    <td align="center" colspan="3" width="25%"><a href="examples/stylized_bricks.matdesk"><img src="docs/images/stylized_bricks.jpg" alt="Stylized bricks on a sphere"></a><br><sub>Stylized bricks</sub></td>
+    <td align="center" colspan="3" width="25%"><a href="examples/stylized_roof_tiles.matdesk"><img src="docs/images/stylized_roof_tiles.jpg" alt="Stylized roof tiles on a sphere"></a><br><sub>Stylized roof tiles</sub></td>
+    <td align="center" colspan="3" width="25%"><a href="examples/stylized_stone_blocks.matdesk"><img src="docs/images/stylized_stone_blocks.jpg" alt="Stylized stone blocks on a sphere"></a><br><sub>Stylized stone blocks</sub></td>
+    <td align="center" colspan="3" width="25%"><a href="examples/stylized_grass.matdesk"><img src="docs/images/stylized_grass.jpg" alt="Stylized grass on a sphere"></a><br><sub>Stylized grass</sub></td>
   </tr>
   <tr><th colspan="12">Made by an agent, one prompt each, like the tiles above</th></tr>
   <tr>
@@ -306,7 +314,73 @@ A graph can also be made for a model from Blender or another program. Its maps t
 ./matdesk examples/models/drum.matdesk --pbr 2048 2048 drum
 ```
 
-This needs version 0.5.0 or later. [More about models](docs/models.md)
+### One graph, many models
+
+<p align="center"><img src="docs/images/one_graph.jpg" alt="A fire extinguisher, an oil drum on a pallet, a junction box and a wooden crate, all in the same worn green paint, bare steel and old wood"></p>
+
+[`any_prop`](examples/models/any_prop.matdesk) takes its model from outside, so the same paint, metal and wood go on anything with UVs. Where a model has other names for its parts, they are matched on the command line:
+
+```sh
+./matdesk examples/models/any_prop.matdesk --pbr 2048 2048 props --on \
+  "examples/models/drum.glb,Wood=Pallet,Metal=Caps,Rubber=" \
+  "examples/models/crate.glb,Metal=Steel+Bolts,Rubber=Rope"
+```
+
+### High poly to low poly
+
+<p align="center"><a href="examples/models/junction_box.matdesk"><img src="docs/images/junction_box.jpg" width="440" alt="An orange junction box with bolts, grooves and vents, chipped and dirty around them"></a></p>
+
+<p align="center"><sub>This <a href="examples/models/junction_box.matdesk">junction box</a> has 100 triangles. The bolts, grooves and vents come from its high poly.</sub></p>
+
+`high=` bakes a dense model of the same thing onto the one with UVs, and wear, dirt and shadow follow its bolts and grooves.
+
+[More about models](docs/models.md)
+
+## A whole scene
+
+![An old red toolbox with chipped paint and rust along its lower edge, loose bolts and nuts in front of it on a worn bench, lit by a warm lamp](docs/images/toolbox.jpg)
+
+An AI agent built this from a short request. The models come from a [script](docs/toolbox/scene.sculta) for [Sculta](https://github.com/wrong-nebula/sculta), the materials are [one Matdesk graph](docs/toolbox/scene.matdesk) with eight sets of maps, and the picture was taken with `matdesk --final`. No other 3D program was used, and nothing was retouched.
+
+It took 189 minutes and 14 versions, in three rounds. More than half of that time was waiting for maps and pictures on four cores.
+
+<details>
+<summary>The request, translated from Arabic</summary>
+
+> Let's start with the box.
+>
+> No, look, I want an agent to make the models too. We will use only Sculta and our Matdesk, without Blender.
+>
+> We need something really realistic.
+>
+> So we can put it in the README, and then we have the whole loop: materials, shading, models.
+
+"The box" is an old steel toolbox with loose bolts, picked from three ideas. Two rounds of notes followed.
+</details>
+
+<details>
+<summary>What still gives it away</summary>
+
+- Chips and rust are in the shading only, so edges and outlines stay too clean up close.
+- The chips on the wall are alike in size and spread too evenly.
+- The wood goes soft very near.
+</details>
+
+`--final` is for the end of the work: light bounces between things, and there is a lens and lamps to place. It is a small path tracer on the CPU and much slower than the previews. This picture took about 7 minutes once the maps were there. [More about finished pictures](docs/final.md)
+
+```sh
+./matdesk examples/river_stones.matdesk --final 1500 1000 stones.png shape=ground pitch=30 fstop=4
+```
+
+## Sprites
+
+![A glowing orange spell circle with Arabic words for the four elements, a puff of smoke and an empty game panel with a gold border](docs/images/sprites.jpg)
+
+The same language makes pictures with alpha for effects and interfaces. The [spell circle](examples/spell_circle.matdesk), [smoke burst](examples/smoke_burst.matdesk) and [game panel](examples/game_panel.matdesk) are ready to change, and are laid on a dark ground here. They have not been tried in a game engine yet. [More about sprites](docs/sprites.md)
+
+```sh
+./matdesk examples/spell_circle.matdesk --sprite 1024 1024 circle.png
+```
 
 ## Connect an agent
 
@@ -342,10 +416,11 @@ It works only inside the folder you give it, never deletes anything and needs no
 
 - **152 base nodes:** noise, shapes, blending, warping, blur, distance, scattering, hair and fibers, piles of 3D pieces, water runoff, flood fill, wear, normal and ambient occlusion.
 - **97 [ready graphs](library/README.md):** bricks, planks, weaves, carpet, straw, wood grain, leather, rock, rust, peeling paint, scratches, leaks, water and more. Each is an editable text file.
-- **75 complete materials** an agent can fetch by name and change, by subject with the best of each first. Eight of them are wide versions for large surfaces, where the closer ones [show their repetition](docs/mcp.md#repetition).
+- **75 complete realistic materials** an agent can fetch by name and change, by subject with the best of each first. Eight of them are wide versions for large surfaces, where the closer ones [show their repetition](docs/mcp.md#repetition). Nine stylized ones have a list of their own.
 - **Graphs inside graphs:** a graph can expose numbers, colors, text and masks, and be used as one step of another. The broken plaster above is laid over a complete brick material that way, at its real depth.
 - **[Text, SVG and PNG](docs/drawing.md):** lettering in the graph, Arabic included, and shapes or pictures from files, all usable for scattering.
-- **[Models with UVs](#models):** one graph textures a whole model, slot by slot.
+- **[Models with UVs](#models):** one graph textures a whole model, slot by slot, or many models in one run. A high poly can be baked onto its low poly on the way.
+- **[Finished pictures](docs/final.md)** with bounced light, and **[sprites](docs/sprites.md)** with alpha.
 - **Color from a photo:** `--palette` lists the main colors of a picture, and `match_color` takes them over into a material.
 - **Glass and more:** optional transmission, opacity, emission and subsurface maps.
 - **Control per step:** 8, 16 or 32 [bits](docs/pbr.md#bit-depth), and nearest or smooth sampling where a step moves or stamps a picture.
@@ -358,12 +433,13 @@ The engine brings its own math instead of using that of the system, so the same 
 
 - It runs on the CPU only. On four cores of a 2.1 GHz server, most materials measured take 5 to 20 seconds for all maps at 2048 pixels and up to about 80 at 4096. 8192 pixels needs several gigabytes of memory.
 - The export presets follow the engines' public documentation. They have not been tried inside the engines yet.
-- The preview is for judging a material, not a production renderer. It has no cast shadows apart from relief on the sphere.
+- The quick preview is for judging a material and has no cast shadows apart from relief on the sphere. `--final` has them, but takes minutes, and knows no hair, fog or light inside a material.
+- A high poly is baked straight onto the low one, so tall, thin details such as long bolts look flat.
 - Your own fonts must be TrueType (`.ttf`). OpenType `.otf` files are not supported yet.
 - Models are read from glTF and OBJ, not from FBX or `.blend`, and must have UVs already. Nothing is unwrapped here.
 - On a model, relief is in the shading only, its outline does not change. A graph that makes several sets of maps is slow, the drum takes over a minute and a half at 2048 pixels on that server.
 - Maps are saved as PNG, up to 16 bits per channel.
-- Some materials are weaker than others. Moss and snow still look less natural than the ones shown here.
+- Some materials are weaker than others. Moss and snow still look less natural than the ones shown here. The stylized ones have light painted into their color, from the upper left.
 
 ## Learn more
 
@@ -376,13 +452,15 @@ The engine brings its own math instead of using that of the system, so the same 
 | Mix six channels with one height mask | [Material layers](docs/pbr.md#height-aware-material-mixing) | [Layered plates](examples/layers.matdesk) |
 | Set the real size, cut out shapes, glow | [Real-world size and extra maps](docs/pbr.md#real-world-size) | [Leaf card](examples/leaf_card.matdesk) |
 | Texture a model with UVs | [Models](docs/models.md) | [Crate](examples/models/crate.matdesk) · [Drum](examples/models/drum.matdesk) |
+| Take a finished picture with lamps and a lens | [Finished picture](docs/final.md) | |
+| Make a picture with alpha | [Sprites](docs/sprites.md) | [Spell circle](examples/spell_circle.matdesk) |
 | Bring words, logos and pictures | [Words, SVG files and pictures](docs/drawing.md) | [Marked crate](examples/marked_crate.matdesk) |
 | Read PNGs and pack data channels | [Raster inputs and outputs](docs/raster.md) | [Bitmap inputs](examples/bitmap.matdesk) |
 | Program pixel values and stamp sizes | [Scalar processors](docs/processors.md) | [Embossed dots](examples/processors.matdesk) |
 
 There is also a [cookbook](docs/cookbook.md), a description of the [graph language](docs/subgraphs.md) and a guide to the [3D views](docs/inspect.md).
 
-To use Matdesk from Rust, start with [`Graph`](examples/preview.rs) for one render or [`Session`](examples/incremental.rs) to edit a graph and reuse earlier results. `cargo doc --open --no-deps` builds the API reference. For scripts, `--error-format json` writes structured errors and `--threads N` limits the cores. See [incremental evaluation](docs/incremental.md) and the [CLI options](docs/cookbook.md#cli-options-and-errors).
+To use Matdesk from Rust, start with [`Graph`](examples/preview.rs) for one render or [`Session`](examples/incremental.rs) to edit a graph and reuse earlier results. `cargo doc --open --no-deps` builds the API reference. For scripts, `--error-format json` writes structured errors and `--threads N` limits the cores. The engine also runs inside a web page: [how those pages are built](web/README.md). See [incremental evaluation](docs/incremental.md) and the [CLI options](docs/cookbook.md#cli-options-and-errors).
 
 ## Contributing
 

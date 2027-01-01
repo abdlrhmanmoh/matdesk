@@ -14,6 +14,10 @@ sh scripts/web.sh /tmp/site
 
 That makes `/tmp/site/live` and `/tmp/site/try`, each complete by itself: put the folder on any host for plain files. The script then compares every map and picture of the ready materials with the program, sample by sample. To look at them here: `python3 -m http.server --directory /tmp/site`.
 
+## On GitHub Pages
+
+`sh scripts/pages.sh` builds the same and puts it on a local branch `pages`: `try/`, `live/` and a first page that leads to `try/`. It pushes nothing. After `git push origin pages`, choose that branch and `/ (root)` under Settings, Pages, "Deploy from a branch". No workflow file is needed. A public repository gets this for free; the addresses are then `https://OWNER.github.io/matdesk/try/` and `/live/`.
+
 ## Parts
 
 - `engine/` wraps the library in a few functions. It is a package of its own, so the program does not know of it, and nothing in `src/` was changed for it.

@@ -1,0 +1,133 @@
+# An old steel toolbox. x is its width, the front looks to -y, z is up.
+units("mm")
+W = 440.0
+D = 190.0
+t = 1.2
+Z = 135.0
+hw = W / 2
+hd = D / 2
+def dome(r, h) = revolve([(0,0),(r,0),(r*0.96,h*0.35),(r*0.8,h*0.7),(r*0.5,h*0.93),(0,h)], segs=20)
+
+# Body: one sheet bent into a U, a little uneven along its length, with a pressed bead front and back.
+_uo = fillet2d([(-hd,0,4.2),(hd,0,4.2),(hd,Z,0),(-hd,Z,0)], segs=5)
+def along(a, b, n) = [(a + (b-a)*i/(n-1), 0.55*sin(5.1*i/(n-1)+0.6)+0.25*sin(13*i/(n-1)), 0) for i in range(n)]
+# The inside of the box is never seen, so it is solid.
+# The end panels are folded into the sheet, which leaves a round seam along every end.
+_bs = fillet2d([(-hd+1.7,Z-1,0),(-hd+1.7,1.7,2.6),(hd-1.7,1.7,2.6),(hd-1.7,Z-1,0)], segs=5)
+def bseam(x, dy) = tube([(x, q[0]+dy, q[1]) for q in _bs], r=1.7)
+_U = union([sweep(_uo, along(-hw+1.5, hw-1.5, 28), up=(0,0,1)), bseam(hw-1.5,-0.2), bseam(-hw+1.5,0.31)])
+_bead = cyl(4.2, W-70, segs=20, axis=x) | scale(1, 0.5, 1)
+_beadend = sphere(4.2, segs=20, rings=12) | scale(1.6, 0.5, 1)
+def bead(z) = _bead | add(_beadend, at=[(-(W-70)/2,0,0),((W-70)/2,0,0)]) | move(0, -hd-0.1, z)
+_boss = extrude2d(rect2d(D-62, 62, r=9, segs=6), 0, 2.4, plane="yz") | bevel(outer_rim, 1.3, segs=3) | move(0,0,58)
+
+# Lid: a second sheet over the body, with a rolled lower edge.
+a = hd + 1.0
+b = a + t
+r = 50.0
+top = Z + 38
+sk = Z - 24
+_lo = fillet2d([(-b,sk,0),(b,sk,0),(b,Z+2,4.5),(r,top,5),(-r,top,5),(-b,Z+2,4.5)], segs=5)
+# Outline of the end seam: the lid's own profile, 1.7 further in.
+_ls = fillet2d([(-b+1.7,sk+1,0),(-b+1.7,Z+1.16,3.2),(-r+0.57,top-1.7,3.6),(r-0.57,top-1.7,3.6),(b-1.7,Z+1.16,3.2),(b-1.7,sk+1,0)], segs=5)
+def lseam(x, dy, dz) = tube([(x, q[0]+dy, q[1]+dz) for q in _ls], r=1.7)
+def bow(a, b, n) = [(a + (b-a)*i/(n-1), 0.7*sin(4.3*i/(n-1)+2)+0.2*sin(17*i/(n-1)), -1.3*sin(pi*i/(n-1))+0.35*sin(9*i/(n-1)+1)) for i in range(n)]
+_lu = [(-a,sk-9),(a,sk-9),(a,Z-6),(-a,Z-6)]
+_L = sweep(_lo, bow(-hw-1.2, hw+1.2, 30), up=(0,0,1)) | cut(extrude2d(_lu, -hw-0.4, hw+0.4, plane="yz"))
+_roll = tube([(p, -b-0.3+0.7*sin(4.3*(p+hw+2.6)/(W+5.2)+2), sk+0.4-1.3*sin(pi*(p+hw+2.6)/(W+5.2))+0.35*sin(9*(p+hw+2.6)/(W+5.2)+1)) for p in [-hw-2.4+(W+4.8)*i/29 for i in range(30)]], r=1.9)
+_rollb = tube([(p, b+0.3+0.7*sin(4.3*(p+hw+2.6)/(W+5.2)+2), sk+0.4-1.3*sin(pi*(p+hw+2.6)/(W+5.2))+0.35*sin(9*(p+hw+2.6)/(W+5.2)+1)) for p in [-hw-2.4+(W+4.8)*i/29 for i in range(30)]], r=1.9)
+_lroll = cyl(1.7, 2*a-3, segs=14, axis=y)
+_sh = [_L, _roll, _rollb, _lroll | move(hw+1.4,0,sk+1), _lroll | move(-hw-1.4,0,sk+1),
+  lseam(hw+1.2,0.04,-0.19), lseam(-hw-1.2,0.64,0.29),
+  sphere(2.1, segs=18, rings=12, at=(hw+1.5,-b+0.2,sk+0.5)), sphere(2.1, segs=18, rings=12, at=(hw+1.5,b-0.2,sk+0.5)),
+  sphere(2.1, segs=18, rings=12, at=(-hw-1.5,-b+0.7,sk+0.9)), sphere(2.1, segs=18, rings=12, at=(-hw-1.5,b+0.4,sk+0.9))]
+_LidP = union(_sh) | rot(0, 0.12, 0.25) | move(0.6, 0, 0.4)
+_BodyP = _U | add(_boss, at=[(hw-1.4,0,0)]) | add(_boss | mirror(x), at=[(-hw+1.4,0,0)])
+  | add(bead(98-62)) | add(bead(36) | mirror(y))
+ 
+
+# Latch: base plate, lever on a pin, wire loop, hook on the lid.
+y0 = -hd - 0.4
+_base = extrude2d(rect2d(44, 44, r=3, segs=5), 0, 1.5, plane="xz") | move(0, y0-1.5, 82)
+_ear = extrude2d(fillet2d([(y0-9.5,86,4),(y0+0.5,83,0),(y0+0.5,101,0),(y0-9.5,98,4)], segs=6), 0, 1.6, plane="yz")
+_pin = cyl(1.9, 33, segs=16, axis=x) | add(cyl(3.1,1.4,segs=16,axis=x), at=[(16.6,0,0),(-16.6,0,0)]) | move(0, y0-6, 92)
+_lev = extrude2d(fillet2d([(y0-4.6,99,1),(y0-4.6,66,3),(y0-9.5,57,3),(y0-13.5,57.5,0.5),(y0-13.3,59,0.5),(y0-10.6,58.8,2),(y0-6.4,67,3),(y0-6.4,99,1)], segs=5), -11, 11, plane="yz")
+_taper = extrude2d(fillet2d([(-11,100,2),(11,100,2),(11,72,8),(7.5,56,4),(-7.5,56,4),(-11,72,8)], segs=5), y0-20, y0, plane="xz")
+_lever = _lev | intersect(_taper)
+_side = extrude2d(fillet2d([(y0-9.8,96,2.5),(y0-9.8,85,3),(y0-5.6,70,0.3),(y0-4.8,70,0.3),(y0-4.8,96,0.5)], segs=5), 0, 1.4, plane="yz")
+_loop = tube([(q[0], y0-8.2+1.6*(q[1]-89)/33, q[1]) for q in fillet2d([(-8.7,89,3.5),(8.7,89,3.5),(8.7,121.8,4.5),(-8.7,121.8,4.5)], segs=6)], r=1.35, closed=true)
+_bpin = cyl(1.5, 25, segs=14, axis=x) | move(0, y0-8.2, 89)
+_hy = -b - 0.7
+_hook = extrude2d(rect2d(30, 17, r=2.5, segs=5), 0, 1.4, plane="xz") | move(0, _hy-1.4, 123.5)
+_jay = extrude2d(fillet2d([(_hy-1,119.2,0),(_hy-6.6,119.2,2.6),(_hy-6.9,127,1.2),(_hy-5.4,127.6,0.4),(_hy-5.2,120.6,1.4),(_hy-1,120.6,0)], segs=6), -6.2, 6.2, plane="yz")
+_riv = dome(2.9, 1.7) | rot(90, 0, 0)
+_latch = union([_base, _ear | move(12.6,0,0), _ear | move(-14.2,0,0), _pin, _lever, _side | move(9.7,0,0), _side | move(-11.1,0,0)])
+  | add(_riv, at=[(-18,y0-1.4,65),(18,y0-1.4,65),(-18,y0-1.4,99),(18,y0-1.4,99)])
+_catch = union([_hook, _jay]) | add(_riv, at=[(-11,_hy-1.3,125.5),(11,_hy-1.3,125.5)])
+
+# Carrying handle, fallen flat onto the lid: bent rod in two saddle clips, rubber grip.
+zr = top - 0.75
+_rod = tube([(q[0], q[1], zr + 5.3 + 3.6*clamp((8-q[1])/42,0,1)) for q in fillet2d([(58,8,0),(78,8,5),(76,-34,9),(-76,-34,9),(-78,8,5),(-58,8,0)], segs=7, closed=true)], r=3.3)
+_clip = extrude2d(rect2d(13, 46, r=2.5, segs=5), 0, 1.6) | move(0, 8, zr-0.2)
+_hump = cyl(5.2, 13, segs=28, axis=x) | move(0, 8, zr+4.6) | cut(box(40,40,20) | move(0,8,zr-10.2))
+_nail = dome(3.2, 1.9)
+_saddle = union([_clip, _hump]) | add(_nail, at=[(0,-6.5,zr+1.3),(0,22.5,zr+1.3)])
+_g = revolve([(0,-52),(7.6,-52),(9.6,-51),(10.0,-49.5),(9.4,-47.6),(8.2,-46.6),(8.3,-30),(8.7,0),(8.3,30),(8.2,46.6),(9.4,47.6),(10.0,49.5),(9.6,51),(7.6,52),(0,52)], segs=40)
+Grip = _g | rot(0, 90, 0) | move(1.5, -34, zr + 9.0) | unwrap(45,0.006) | mat("Grip", color=(0.05,0.05,0.05), roughness=0.7)
+
+# Hinge at the back.
+_kn = [cyl(3.1, 27, segs=16, axis=x, at=(-196+28*i, b+3.0, sk+4)) for i in range(15)]
+Metal = union([_latch | move(-132,0,0), _latch | rot(0,1.2,0) | move(133.6,0,-1.6), _catch | move(-132,0,0.4), _catch | move(132.5,0,0.6), _loop | move(-132,0,0), _loop | rot(0,1.2,0) | move(133.6,0,-1.6), _bpin | move(-132,0,0), _bpin | move(131.8,0,1.2), _rod, _saddle | move(66,0,0), _saddle | move(-66,0,0)])
+  | add(union(_kn))
+  | unwrap(45,0.004)
+  | mat("Metal", color=(0.5,0.5,0.5), metallic=1, roughness=0.35)
+
+Body = _BodyP | unwrap(45,0.004) | mat("Body", color=(0.6,0.08,0.06), roughness=0.4)
+Lid = _LidP | unwrap(45,0.004) | mat("Lid", color=(0.6,0.08,0.06), roughness=0.4)
+
+# Loose hardware on the bench, M12 and M10.
+def hexcone(af, h) = cyl(af/2/cos(pi/6), h, segs=6, z0=0) | intersect(revolve([(0,-0.01),(af/2*0.99,-0.01),(af/2*1.2,0.13*af/2),(af/2*1.2,h),(0,h)], segs=48))
+# unwrap lays a whole turn of a thread over itself, so it is cut lengthwise by a hair.
+def halves(m) = (m | cut(box(40, 0.012, 200))) | intersect(box(40, 40, 200))
+def bolt(af, hh, d, l) = hexcone(af, hh) | add(cyl(d/2-0.1, l*0.42+0.6, segs=32, z0=hh-0.3)) | add(halves(thread(d/2*0.86, d/2, d*0.145, floor(l*0.58/(d*0.145)), segs=28) | align_z0(hh+l*0.42))) | add(cone(d/2*0.86, d/2*0.72, 1.2, segs=28) | align_z0(hh+l*0.42+d*0.145*floor(l*0.58/(d*0.145))-0.2))
+def nut(af, h, d) = hexcone(af, h) | intersect(hexcone(af, h) | rot(180,0,0) | move(0,0,h)) | cut(cyl(d/2*0.88, h*3, segs=32)) | cut(cone(d/2*0.8, d/2*1.12, 1.6, segs=32, at=(0,0,h-0.6))) | cut(cone(d/2*1.12, d/2*0.8, 1.6, segs=32, at=(0,0,0.6)))
+def washer(ro, ri, h) = revolve([(ri,0),(ro-0.5,0),(ro,0.45),(ro,h-0.3),(ro-0.4,h),(ri,h),(ri,0)], segs=48)
+_b12 = bolt(18.6, 7.6, 12, 46)
+_b10 = bolt(16.6, 6.5, 10, 30)
+_n12 = nut(18.6, 10.4, 12)
+_n10 = nut(16.6, 8.2, 10)
+_w12 = washer(12, 6.6, 2.3)
+_w10 = washer(10.2, 5.4, 1.9)
+_t12 = asin(3.2/50)
+_t10 = asin(3.2/34)
+def d2(x) = x * 180 / pi
+
+def lie(m, a, yaw) = m | rot(0,0,30) | rot(0,90,0) | rot(0,a,0) | rot(0,0,yaw) | align_z0(0)
+_n12b = _n12 | rot(0,0,17) | move(0,0,38)
+_w12b = _w12 | move(0.5,0,35.5)
+_hw = [
+  lie(_b12, 3.6, -152) | move(92,-168,-0.3),
+  lie(union([_b12, _n12b]), 1.2, 28) | move(-62,-236,0),
+  lie(_b10, 5.0, 74) | move(158,-248,0),
+  lie(_b10, 5.0, -65) | move(14,-190,0),
+  _b10 | rot(0,0,11) | move(181,-150,-0.3),
+  _n12 | rot(0,0,8) | move(118,-214,0),
+  _n12 | rot(90,0,0) | rot(0,0,63) | align_z0(0) | move(44,-276,0),
+  _n10 | rot(0,0,41) | move(149,-176,-0.3),
+  _n10 | rot(0,0,20) | move(-8,-246,0),
+  _w12 | move(84,-229,0),
+  _w12 | rot(0,-7.6,0) | align_z0(0) | rot(0,0,141.8) | move(98,-240,0),
+  _w10 | move(203,-206,0),
+  _w10 | move(-104,-205,0)
+]
+Bolts = _hw[0] | add(union([_hw[i] for i in range(1,13)])) | unwrap(45,0.003) | mat("Bolts", color=(0.6,0.6,0.58), metallic=1, roughness=0.35)
+
+# Workbench of boards, only as long as the camera sees, so their maps stay sharp, and the wall behind it.
+def board(y0, y1, z, r1, k, x0, x1) = box(x1-x0, y1-y0, 24) | bevel(all, 2.2, segs=3) | rot(r1, 0, k) | move((x0+x1)/2, (y0+y1)/2, z-12)
+# Laths under the joints, so no light comes up between the boards.
+def lath(y, x0, x1) = box(x1-x0, 14, 10) | move((x0+x1)/2, y, -14)
+Bench = union([lath(-324,-205,415), board(-424,-326,0,0,-0.04,-210,420), board(-322,-190.5,0,0,0.03,-480,425)])
+  | unwrap(45,0.003) | mat("Bench", color=(0.4,0.3,0.2))
+BenchBack = union([lath(-188.7,-470,410), lath(-40.2,-630,410), lath(102.5,-810,420), board(-187,-42,-0.3,0,-0.05,-640,415), board(-38.5,101,0,0,0.02,-820,430), board(104,214,-0.5,0.1,0,-835,425)])
+  | unwrap(45,0.003) | mat("BenchBack", color=(0.4,0.3,0.2))
+Wall = box(1320, 24, 560) | move(-190, 228, 240) | unwrap(45,0.003) | mat("Wall", color=(0.5,0.5,0.5))

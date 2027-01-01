@@ -30,6 +30,8 @@ It checks format and lints, runs every test with overflow checks on and the main
 
 A published version is not replaced. A mistake gets a new PATCH version.
 
+The [web pages](../web/README.md) are built and put out apart from a release, with `scripts/pages.sh`.
+
 `scripts/package-linux.sh` is a separate way to build a folder, a `.tar.gz` and, when `appimagetool` is on `PATH` or `APPIMAGETOOL` names it, an `.AppImage` for the machine it runs on.
 
 The Windows zip has a script of its own, which does not publish: [Windows](windows.md).
