@@ -48,6 +48,11 @@ impl Item {
             None if kind == "pbr" => format!("pbr_{size}"),
             None => kind.into(),
         };
+        if name.contains(['/', '\\']) {
+            return Err(
+                format!("{text}: a name, not a path; everything goes into one folder").into(),
+            );
+        }
         if let Some(why) = matdesk::refused(&name) {
             return Err(format!("{text}: {name}: {why}").into());
         }

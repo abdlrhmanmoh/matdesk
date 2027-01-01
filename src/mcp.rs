@@ -1578,6 +1578,40 @@ const MATERIALS: &[(&str, &str)] = &[
         include_str!("../examples/models/extinguisher.matdesk"),
     ),
     (
+        "brushed_steel",
+        include_str!("../examples/brushed_steel.matdesk"),
+    ),
+    (
+        "hammered_window",
+        include_str!("../examples/hammered_window.matdesk"),
+    ),
+    (
+        "herringbone_tweed",
+        include_str!("../examples/herringbone_tweed.matdesk"),
+    ),
+    ("pine_bark", include_str!("../examples/pine_bark.matdesk")),
+    (
+        "pressed_cork",
+        include_str!("../examples/pressed_cork.matdesk"),
+    ),
+    (
+        "quartersawn_oak",
+        include_str!("../examples/quartersawn_oak.matdesk"),
+    ),
+    ("raw_denim", include_str!("../examples/raw_denim.matdesk")),
+    (
+        "strand_board",
+        include_str!("../examples/strand_board.matdesk"),
+    ),
+    (
+        "sunbaked_mud",
+        include_str!("../examples/sunbaked_mud.matdesk"),
+    ),
+    (
+        "weathered_board",
+        include_str!("../examples/weathered_board.matdesk"),
+    ),
+    (
         "river_stones",
         include_str!("../examples/river_stones.matdesk"),
     ),

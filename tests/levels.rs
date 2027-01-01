@@ -125,3 +125,54 @@ fn a_region_by_number_is_one_piece_across_the_edge() {
     s.apply("bad=region_random(id_regions(far),1)").unwrap();
     assert!(s.evaluate(&["bad"], 9, 9).is_err());
 }
+
+#[test]
+fn named_numbers_reach_counts_and_sizes() {
+    let mut s = session(
+        "graph Paving(pitch=.25, joint=.004)
+         surface(width=1.5,height=1,depth=.004)
+         let across = round($surface.width/$pitch)
+         let rows = even($across*.9)
+         let gap = min($joint/$pitch,.5)
+         a = @Tiles(columns=$across,rows=$rows,joint=$gap)
+         b = @Tiles(columns=6,rows=6,joint=.016)
+         out same = abs(a.edge-b.edge)
+         out height = a.edge",
+    );
+    let same = texels(&mut s, "same", [96, 64]);
+    assert!(same.iter().all(|x| x.abs() < 1e-6));
+    s.set_parameters(&[("pitch".into(), "0.5".into())]).unwrap();
+    assert!(texels(&mut s, "same", [96, 64]).iter().any(|x| *x > 0.1));
+    for wrong in [
+        "let n = noise(1,2)",
+        "let n = 1\nlet n = 2",
+        "graph G(n=1)\nlet n = 2\nout x = $n",
+        "x = noise(1,$later)\nlet later = 3",
+    ] {
+        let wrong = format!("{wrong}\nx2 = 1");
+        assert!(Session::default().apply(&wrong).is_err(), "{wrong}");
+    }
+}
+
+#[test]
+fn region_steps_say_how_large_their_pieces_are() {
+    let mut s = session(
+        "graph G()
+         surface(width=.4,height=.2,depth=.01)
+         across = .4-abs(fract(u()*4)-.5)
+         down = .3-abs(fract(v()*2)-.5)
+         p = flood_fill(smoothstep(min(across,down),0,.0001))
+         out height = region_random(p,1)",
+    );
+    let steps = s.steps(200, 200).unwrap();
+    let pieces = (steps.steps.iter().find(|s| s.name == "p"))
+        .and_then(|s| s.pieces.clone())
+        .unwrap();
+    assert_eq!((pieces.count, pieces.millimeters), (8, true));
+    let [[_, wide, _], [_, high, _]] = pieces.sizes;
+    assert!(
+        (wide - 80.).abs() < 4.1 && (high - 60.).abs() < 4.1,
+        "{pieces:?}"
+    );
+    assert!(steps.to_string().contains("8 pieces"));
+}

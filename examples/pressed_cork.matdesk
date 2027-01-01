@@ -1,0 +1,19 @@
+# Agglomerated cork sheet with granules of mixed sizes.
+matdesk 1
+graph PressedCork(
+  seed: int = 44 "Another piece"
+)
+surface(width=.12,height=.12,depth=.0007)
+g = @PressedGranules(seed=$seed)
+cell = voronoi(8,240,output=border)
+pore = 1-smoothstep(cell,.02,.2)
+grain = fractal(9,60,octaves=6,roughness=.65)
+shade = clamp(.15+g.tone*.55+(grain-.5)*.5-pore*.12,0,1)
+skin = gradient_stops(shade,0,srgb(96,58,32),.3,srgb(152,101,60),.6,srgb(188,136,88),1,srgb(214,168,118))
+bark = blend(skin,srgb(74,44,26),smoothstep(g.kind,.9,.9)*.7)
+out base_color = blend(bark,gradient_map(g.crumbs,srgb(70,42,25),srgb(150,102,62)),g.fines)
+out height = clamp(g.height-pore*g.mask*.05+(grain-.5)*.06,0,1)
+out roughness = clamp(.82+(grain-.5)*.15,0,1)
+out metallic = 0
+out normal = normal(height,$surface.scale,filter=sobel,aspect=$surface.aspect)
+out ao = ao(height,$surface.scale,aspect=$surface.aspect)

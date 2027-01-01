@@ -23,7 +23,7 @@ cargo run -- examples/sources.matdesk height 384 256 target/sources.png
 - `x`, `y` are base cycles per tile. Unequal counts stretch the pattern along the axis with fewer cycles: `fractal(1,3,60,style=ridged)` gives long horizontal fibers.
 - `roughness` is the strength of each octave relative to the one before. Use .35 for soft swells, .5 for natural surfaces and .7 for gritty ones.
 
-`voronoi(seed,x,y=x,jitter=1,output=near)` returns random cells. All outputs of one seed and count share the same cells, so call it once per output.
+`voronoi(seed,x,y=x,jitter=1,output=near)` returns random cells. All outputs of one seed and count share the same cells, so call it once per output. `id` is a whole number for each cell, `x` and `y` the place beside its point in cell units; none of them changes with the size of the picture. `id_regions(voronoi(9,14,output=id))` turns the cells into regions without the gap that `flood_fill` needs.
 
 | Output | Meaning |
 |---|---|

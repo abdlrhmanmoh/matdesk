@@ -35,6 +35,8 @@ mask = smoothstep(b.edge,-.01,.01)
 
 ## Expressions and local definitions
 
+`let across = round($surface.width/$pitch)` names a number that is fixed before anything is drawn. Read it as `$across`, also where a whole number is needed. Besides `+ - * /` a number may use `round`, `floor`, `ceil`, `even`, `min`, `max` and `sqrt`; `even` gives the nearest even number, for rows that alternate.
+
 `/` and `*` associate left to right; zero division returns zero. Unary minus binds more tightly. `min` and `max` accept 2–66 gray arguments. `srgb(180,105,75)` converts integer bytes to linear RGB; `rgb` still takes linear components.
 
 ```text

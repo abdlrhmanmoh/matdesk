@@ -1,0 +1,17 @@
+# Upper bark of a Scots pine, flaking in thin orange scales.
+matdesk 1
+graph PineBark(
+  seed: int = 52 "Another piece"
+)
+surface(width=.4,height=.4,depth=.012)
+g=@BarkFlakes(seed=$seed)
+fresh = gradient_stops(clamp(g.tone*.7+g.grit*.4-.05,0,1),0,srgb(112,58,30),.5,srgb(170,98,54),1,srgb(206,142,88))
+old = gradient_stops(clamp(g.tone*.6+g.grit*.5-.05,0,1),0,srgb(98,74,58),.5,srgb(146,118,96),1,srgb(182,158,134))
+skin = blend(fresh,old,clamp(g.age*.9+(g.kind-.5)*.7,0,1))
+pale = blend(skin,srgb(208,160,112),g.rim*.35)
+out base_color=blend(pale,srgb(58,34,22),g.crack*.75)
+out height=g.height
+out roughness=.85
+out metallic=0
+out normal=normal(height,$surface.scale,filter=sobel,aspect=$surface.aspect)
+out ao=ao(height,$surface.scale,aspect=$surface.aspect)

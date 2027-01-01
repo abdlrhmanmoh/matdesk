@@ -1,0 +1,15 @@
+# Pale green cathedral glass with a hammered face. Look at it with --light behind.
+matdesk 1
+graph HammeredWindow(
+  seed: int = 8 "Which sheet",
+  tint: color = srgb(196,222,204) "Color of the glass"
+)
+surface(width=.25,height=.25,depth=.003,ior=1.52,thickness=.004)
+g = @HammeredGlass(seed=$seed)
+out base_color = tint
+out height = g.height
+out normal = normal(height,$surface.scale,filter=sobel,aspect=$surface.aspect)
+out roughness = .03+g.ridge*.02
+out metallic = 0
+out ao = 1
+out transmission = .97

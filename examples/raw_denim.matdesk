@@ -1,0 +1,15 @@
+# Unwashed denim seen close, every thread drawn. The tile is taller than wide, since there are fewer threads across.
+matdesk 1
+graph RawDenim(
+  seed: int = 38 "Another piece"
+)
+surface(width=.0635,height=.0965,depth=.0005)
+w = @SpunCloth(seed=$seed,repeats=38,over=3,under=1,turn=0,slub=.25,loft=.3,nap=.12,neps=0,crowd=.8)
+indigo = gradient_stops(w.heather*.55+w.tone*.5,0,srgb(22,28,48),.5,srgb(38,50,82),1,srgb(72,88,124))
+weft = gradient_stops(w.heather*.6+w.tone*.4,0,srgb(150,146,136),1,srgb(204,200,190))
+out base_color = blend(weft,indigo,w.warp)
+out height = w.height
+out roughness = .85
+out metallic = 0
+out normal = normal(height,$surface.scale,filter=sobel,aspect=$surface.aspect)
+out ao = ao(height,$surface.scale,aspect=$surface.aspect)

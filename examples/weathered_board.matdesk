@@ -1,0 +1,13 @@
+# Softwood that stood in rain and sun for years.
+matdesk 1
+graph WeatheredBoard(
+  seed: int = 15 "Another piece"
+)
+surface(width=.15,height=.15,depth=.0007)
+w = @QuarterSawn(seed=$seed,rings=40,rays=0,porous=.3,vessels=1,weathered=1,fibers=420,wander=.5)
+out base_color = gradient_stops(w.tone*.7+w.height*.35,0,srgb(70,62,54),.5,srgb(138,126,112),1,srgb(190,178,160))
+out height = w.height
+out roughness = .85
+out metallic = 0
+out normal = normal(height,$surface.scale,filter=sobel,aspect=$surface.aspect)
+out ao = ao(height,$surface.scale,aspect=$surface.aspect)

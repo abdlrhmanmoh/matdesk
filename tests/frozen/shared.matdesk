@@ -62,3 +62,6 @@ out SurfaceWear_deposits = s.deposits
 sized = @ModelPaint(m=model(block),size=.4)
 out sized_paint_color = sized.base_color
 out sized_paint_normal = sized.normal
+turned = @Cloth(repeats=8,over=2,under=2,turn=8,crowd=.6)
+out turned_cloth_warp = turned.warp
+out turned_cloth_height = turned.height

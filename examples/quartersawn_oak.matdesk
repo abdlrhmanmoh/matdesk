@@ -1,0 +1,13 @@
+# One unbroken oak board sawn along the rays, oiled.
+matdesk 1
+graph QuartersawnOak(
+  seed: int = 15 "Another piece"
+)
+surface(width=.28,height=.28,depth=.0006)
+w = @QuarterSawn(seed=$seed)
+out base_color = gradient_stops(w.tone,0,srgb(92,64,40),.35,srgb(147,111,73),.6,srgb(178,142,99),1,srgb(206,174,132))
+out height = w.height
+out roughness = clamp(.62-w.ray*.16+w.vessel*.15+(w.fiber-.5)*.15,0,1)
+out metallic = 0
+out normal = normal(height,$surface.scale,filter=sobel,aspect=$surface.aspect)
+out ao = ao(height,$surface.scale,aspect=$surface.aspect)

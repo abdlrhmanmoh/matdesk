@@ -1,0 +1,17 @@
+# Hairy wool cloth in a herringbone weave, heathered and with flecks.
+matdesk 1
+graph HerringboneTweed(
+  seed: int = 38 "Another piece"
+)
+surface(width=.05,height=.05,depth=.0004)
+w = @SpunCloth(seed=$seed)
+dark = gradient_stops(w.heather*.8+w.tone*.25,0,srgb(34,33,35),.5,srgb(62,58,58),.85,srgb(96,86,78),1,srgb(122,100,78))
+light = gradient_stops(w.heather*.8+w.tone*.25,0,srgb(118,112,104),.45,srgb(168,160,148),.8,srgb(196,188,174),1,srgb(214,204,186))
+yarn = blend(light,dark,w.warp)
+spot = blend(yarn,srgb(148,92,48),w.nep*.8)
+out base_color = blend(spot,gradient_map(w.fuzz_tone,srgb(70,66,64),srgb(206,198,184)),w.hair*.45)
+out height = w.height
+out roughness = .9
+out metallic = 0
+out normal = normal(height,$surface.scale,filter=sobel,aspect=$surface.aspect)
+out ao = ao(height,$surface.scale,aspect=$surface.aspect)

@@ -30,7 +30,17 @@ for yaw in [10., 30., 50.] {
 }
 ```
 
+`--light even` is a gray dome with one soft box and no window that burns out: the same for every material, for colors and roughness beside each other. `--exposure -1` halves the light of any view, `1` doubles it. Neither touches the maps.
+
 Only geometry and pixels are rebuilt. Quad borrows the same maps across panels; separate CLI invocations start fresh.
+
+## Several pictures in one run
+
+```sh
+matdesk tiles.matdesk --batch out sphere=512 flat=1024 tiled=512 pbr=1024 pbr=2048 'low:final=1024x768 pitch=8 samples=64'
+```
+
+Every item is the same, byte for byte, as its own command would make it, but steps of the same size are made once, and what does not depend on the size, such as where the pieces of a pile lie, once for all. Kinds are sphere, cube, plane, tiled, quad, flat, sprite, pbr and final. `NAME:` in front names the file or folder; without it a view is `sphere.png` and maps go to `pbr_1024/`. `batch.json` lists the items in the order of the command with path, pixels and settings.
 
 ## Every step at once
 
@@ -54,7 +64,13 @@ An orange frame marks the step on the sheet. `flat` is also checked on every ord
 
 `seam` is checked on every render too, for the outputs of that render.
 
-In Rust, use `Session::steps`, `Session::seams`, `Steps::sheet` and `Run::warnings`.
+`FILE --seams SIZE [--json]` puts figures beside that answer: for every map how much it changes across the border, in steps of 8 bits, next to the mean and the largest change between lines inside. A joint that lies on the border changes as much as the joints inside do, and on a nearly even map any ratio is large, so the figures alone do not tell. `cut` comes from the neighboring tile and does.
+
+In Rust, use `Session::seam_report`, `Session::steps`, `Session::seams`, `Steps::sheet` and `Run::warnings`.
+
+### Pieces
+
+A region step also says how many regions it has and how large they are: the width and height of their boxes, the smallest, the middle and the largest, in millimeters where the document has `surface(width=,height=)`. It shows at once that a paving stone meant to be 250 mm wide came out 246 by 328.
 
 ### Seams
 

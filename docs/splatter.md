@@ -25,6 +25,7 @@ A pattern is rendered at the size of the whole tile, then drawn at the size of t
 
 - `resample=bilinear`, the default, reads only the four nearest of them. Thin veins and mask edges turn jagged or break up, and change with resolution.
 - `resample=area` averages all of them, so small stamps look like the large ones seen from further away. Use it whenever stamps are smaller than about half the tile. It costs little: averaged copies are made once per pass, only at the sizes needed.
+- `resample=fine` does the same and also keeps stamps smaller than a texel: they are drawn a texel and a half wide and as much fainter, so flecks and dust cover the same share of the tile at every size instead of breaking up.
 - `resample=nearest` copies one texel unmixed. Use it when the pattern is an ID or a hard mask that must not gain values in between. It breaks up fine detail like bilinear does.
 - `resample=bicubic` is a little sharper than bilinear for stamps near the full tile size.
 

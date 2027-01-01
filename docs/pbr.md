@@ -25,8 +25,12 @@ Three more maps are written when the graph declares them as outputs. A plain bin
 |`emissive`|RGB8, sRGB transfer from linear color; set the strength in the renderer|
 |`subsurface`|linear gray8, white lets the most light through|
 |`transmission`|linear gray8, white is as clear as glass|
+|`anisotropy`|linear gray8, how far the highlight is drawn out|
+|`anisotropy_rotation`|linear gray8, its direction as a share of a full turn|
 
 `preview.png` and the 3D views add the glow and show cutouts over a neutral gray. See the [leaf card](../examples/leaf_card.matdesk). A graph that is only a cut-out picture is a [sprite](sprites.md).
+
+`anisotropy` and `anisotropy_rotation` are for brushed metal, hair and satin. 0 mirrors the same every way. The direction is the one in which the highlight is stretched, counted from u towards the top of the tile, which is across the brushing: .25 for metal brushed along u, 0 along v. It is the way of the Anisotropic and Anisotropic Rotation inputs of Blender's Principled BSDF with a tangent from the UV map. Both the quick views and the finished picture show it. The `gltf` target packs both into one file, as `KHR_materials_anisotropy` has it. See the [brushed steel](../examples/brushed_steel.matdesk).
 
 Three maps deal with light that is not simply reflected. `opacity` cuts holes: where it is black there is nothing, as between the leaves of a card. `transmission` is glass, clear water, gems and clear plastic: the surface is there, mirrors the room and shows what lies behind it, tinted by `base_color` and blurred by `roughness`. `subsurface` is light that enters and leaves nearby, as in wax, skin, marble and leaves.
 

@@ -1,0 +1,14 @@
+# Dry silt whose plates curl on one side.
+matdesk 1
+graph SunbakedMud(
+  seed: int = 31 "Another piece"
+)
+surface(width=.5,height=.5,depth=.018)
+g=@CurledMud(seed=$seed)
+base = gradient_stops(clamp(g.tone*.5+g.height*.6-.05,0,1),0,srgb(104,88,70),.5,srgb(156,138,114),1,srgb(190,174,150))
+out base_color=blend(base,srgb(92,76,60),clamp(g.crack*.8+g.hair*.3,0,1))
+out height=g.height
+out roughness=.9
+out metallic=0
+out normal=normal(height,$surface.scale,filter=sobel,aspect=$surface.aspect)
+out ao=ao(height,$surface.scale,aspect=$surface.aspect)

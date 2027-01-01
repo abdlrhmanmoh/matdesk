@@ -110,6 +110,8 @@ Placement uses an editable multi-output generator and ordinary gray coordinates.
 
 ## Seam check
 
+- Figures beside the check never decide it. They exist because readers of the maps measure the border anyway and take a joint for a cut.
+
 - A seam is found by evaluating the graph for the neighboring tile, not by judging pixels. That needs no threshold for "a strong edge" and cannot mistake a joint for a cut. Steps that read their own place get `Run::origin`; every other step is shared with the tile itself, so graphs without ramps and turns cost nothing.
 - It is a warning. Pixels, exit codes and version 1 results do not change.
 

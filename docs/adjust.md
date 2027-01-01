@@ -32,6 +32,7 @@ Fields are row-major finite f32 grayscale. Arithmetic runs in f64 and casts back
 - `abs(input)` takes the absolute value. `sqrt(input)` returns `0` for negatives.
 - `modulo(a,b)` uses floor modulo `a - b*floor(a/b)` so the result follows the divisor's sign; an exact zero divisor returns `0`.
 - `fract(input)` is `input - floor(input)`, in `[0,1)`. `floor`, `ceil` and `round` round down, up, and to nearest; `round` sends midpoints away from zero.
+- Either edge of `smoothstep` may be a field. Where the two meet or cross it is a step at `low`.
 - `smoothstep(input,low,high)` clamps `(input-low)/(high-low)` to `[0,1]` and applies `t*t*(3-2*t)`. Validation requires `low <= high`; equal edges produce a hard step (`0` below, `1` at or above).
 - `remap(input,from_min,from_max,to_min,to_max)` clamps the normalized source coordinate to `[0,1]`, then interpolates the output range. Input and output ranges may be reversed; equal source endpoints are rejected.
 

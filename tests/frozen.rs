@@ -68,7 +68,7 @@ fn socket(kind: &str) -> &'static str {
 
 /// Controls that came after the rows of their graph. Those rows keep them at the default, and
 /// `SHARED` shows them at another setting.
-const LATER: [&str; 1] = ["ModelPaint.size"];
+const LATER: [&str; 3] = ["ModelPaint.size", "Cloth.turn", "Cloth.crowd"];
 
 /// Another setting within the limits of each parameter, so that every one takes part.
 fn varied(entry: &Entry) -> String {
