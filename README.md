@@ -386,7 +386,9 @@ The same language makes pictures with alpha for effects and interfaces. The [spe
 Let the agent do it. Paste this to one that can use your terminal, such as Claude Code or Codex:
 
 ```text
-Set up Matdesk for me. Get the steps with curl -fsSL https://raw.githubusercontent.com/abdlrhmanmoh/matdesk/main/docs/agent-setup.md and follow them to the last line.
+Set up Matdesk for me. Get the steps with
+curl -fsSL https://raw.githubusercontent.com/abdlrhmanmoh/matdesk/main/docs/agent-setup.md
+and follow them to the last line.
 ```
 
 It installs the program, connects itself and tries it. Then restart the agent and ask for a material, for example "make me an old blue tiled wall and show it on a sphere". The ready program is for 64-bit Intel or AMD Linux.
