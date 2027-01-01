@@ -1,6 +1,6 @@
 # Make a release
 
-A release is a tag and one file, `matdesk-linux-x86_64.zip`. The file name never changes, so the link to the latest one always works. `scripts/release.sh` does all of it.
+A release is a tag and two files, `matdesk-linux-x86_64.zip` and `matdesk-linux-x86_64.zip.sha256`. Their names never change, so the links to the latest ones always work, and `scripts/install.sh` gets both: a release without the second one cannot be installed by it. `scripts/release.sh` does all of it.
 
 Before a change goes into `main`, and again before a release:
 
@@ -19,7 +19,7 @@ It checks format and lints, runs every test with overflow checks on and the main
    sh scripts/release.sh
    ```
 
-   It needs `rustup target add x86_64-unknown-linux-musl` once. The program is static, so it runs on any distribution. The script unpacks the zip into an empty folder and checks the version, the four agent tools and one material.
+   It needs `rustup target add x86_64-unknown-linux-musl` once. The program is static, so it runs on any distribution. The script unpacks the zip into an empty folder and checks the version, the four agent tools and one material, then runs the installer on it in an empty home folder.
 3. Write a few plain lines on what is new and publish:
 
    ```sh

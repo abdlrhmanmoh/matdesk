@@ -71,6 +71,17 @@ fn open() -> MutexGuard<'static, BTreeMap<String, bool>> {
     OPEN.lock().unwrap_or_else(|e| e.into_inner())
 }
 
+/// The folder of someone who named none, so that connecting an agent needs one path less.
+pub fn serve_at_home(opts: &Options) -> Result<()> {
+    let home = std::env::home_dir()
+        .filter(|home| home.is_absolute())
+        .ok_or("no home folder found; name one: matdesk --mcp FOLDER")?;
+    let folder = home.join("matdesk-materials");
+    std::fs::create_dir_all(&folder)
+        .map_err(|e| format!("cannot make {}: {e}", matdesk::shown(&folder)))?;
+    serve(&folder, opts)
+}
+
 pub fn serve(folder: &Path, opts: &Options) -> Result<()> {
     if opts.watch
         || opts.compare.is_some()

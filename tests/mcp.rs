@@ -738,10 +738,42 @@ fn a_bad_folder_or_option_is_refused_at_the_start() {
     let dir = dir.to_str().unwrap();
     assert!(run(&["--mcp", dir]));
     assert!(run(&["--mcp", dir, "--threads", "2"]));
-    assert!(!run(&["--mcp"]));
     assert!(!run(&["--mcp", "/no/such/folder"]));
     assert!(!run(&["--mcp", dir, "--watch"]));
     assert!(!run(&["--mcp", dir, "--normal16"]));
+}
+
+/// Only where the home folder is a variable: Windows asks the system for it.
+#[cfg(unix)]
+#[test]
+fn a_server_without_a_folder_works_at_home() {
+    let home = folder("home");
+    let run = || {
+        Command::new(env!("CARGO_BIN_EXE_matdesk"))
+            .arg("--mcp")
+            .env("HOME", &home)
+            .stdin(Stdio::null())
+            .output()
+            .unwrap()
+    };
+    let materials = home.join("matdesk-materials");
+    assert!(run().status.success());
+    assert!(materials.is_dir());
+    // What is there already stays.
+    fs::write(
+        materials.join("mine.matdesk"),
+        "graph Mine()\nout height = .5",
+    )
+    .unwrap();
+    assert!(run().status.success());
+    assert!(materials.join("mine.matdesk").is_file());
+    // A file in its place is an error with its name.
+    fs::remove_dir_all(&materials).unwrap();
+    fs::write(&materials, "").unwrap();
+    let out = run();
+    assert!(!out.status.success());
+    assert!(String::from_utf8_lossy(&out.stderr).contains("matdesk-materials"));
+    fs::remove_dir_all(&home).unwrap();
 }
 
 /// Two squares in space. `side` sets the UVs of the second beside the first or on it.

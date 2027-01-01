@@ -44,7 +44,8 @@ const HELP: &str = "Usage: matdesk [OPTIONS] COMMAND
       shape=ground maps=2048, or maps=FOLDER of --pbr to spare making them again
     --final help lists them all
   MODEL.glb --model [OUTPUT.png]   What a model holds: size, slots, objects, UV problems
-  --mcp FOLDER                     Serve agents over stdio, inside one folder
+  --mcp [FOLDER]                   Serve agents over stdio, inside one folder; without a name
+                                   it is matdesk-materials in your home folder, made if missing
   --version                        Show the version
 
 Options:
@@ -1111,7 +1112,8 @@ fn main() -> ExitCode {
         None => {
             let run = || match args.as_slice() {
                 [flag, folder] if flag == "--mcp" => mcp::serve(Path::new(folder), &options),
-                [flag, ..] if flag == "--mcp" => Err("usage: matdesk --mcp FOLDER".into()),
+                [flag] if flag == "--mcp" => mcp::serve_at_home(&options),
+                [flag, ..] if flag == "--mcp" => Err("usage: matdesk --mcp [FOLDER]".into()),
                 _ if options.timings => timings(|| iteration::execute(&args, &options)),
                 _ => iteration::execute(&args, &options),
             };

@@ -250,12 +250,11 @@ out ao = occlusion(height,.02,$surface.scale)
 
 ## Try it
 
-Download `matdesk-linux-x86_64.zip` from the [latest release](https://github.com/abdlrhmanmoh/matdesk/releases/latest). It is one program for 64-bit Intel or AMD Linux and needs nothing else installed.
+Download `matdesk-linux-x86_64.zip` from the [latest release](https://github.com/abdlrhmanmoh/matdesk/releases/latest). It is one program for 64-bit Intel or AMD Linux and needs nothing else installed. To use it with an agent, go straight to [Connect an agent](#connect-an-agent).
 
 ```sh
-mkdir -p ~/apps
-unzip matdesk-linux-x86_64.zip -d ~/apps
-cd ~/apps/matdesk
+unzip matdesk-linux-x86_64.zip
+cd matdesk
 ./matdesk examples/weathered_steel.matdesk --pbr 1024 1024 steel
 ```
 
@@ -384,24 +383,43 @@ The same language makes pictures with alpha for effects and interfaces. The [spe
 
 ## Connect an agent
 
-With the [download](#try-it) unpacked in `~/apps`, make a folder for the agent's materials:
+Let the agent do it. Paste this to one that can use your terminal, such as Claude Code or Codex:
 
-```sh
-mkdir -p ~/matdesk-materials
+```text
+Set up Matdesk for me. Get the steps with curl -fsSL https://raw.githubusercontent.com/abdlrhmanmoh/matdesk/main/docs/agent-setup.md and follow them to the last line.
 ```
 
-Then add Matdesk to your agent's MCP servers, with absolute paths:
+It installs the program, connects itself and tries it. Then restart the agent and ask for a material, for example "make me an old blue tiled wall and show it on a sphere". The ready program is for 64-bit Intel or AMD Linux.
+
+<details>
+<summary>Or by hand</summary>
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/abdlrhmanmoh/matdesk/main/scripts/install.sh | sh
+```
+
+[The script](scripts/install.sh) puts the [latest release](https://github.com/abdlrhmanmoh/matdesk/releases/latest) in `~/apps/matdesk`, checks it and prints the lines for your agent. For Claude Code that is:
+
+```sh
+claude mcp add --scope user matdesk -- ~/apps/matdesk/matdesk --mcp
+```
+
+Most others read a JSON file with this in it, with your own full path:
 
 ```json
 {
   "mcpServers": {
     "matdesk": {
       "command": "/home/you/apps/matdesk/matdesk",
-      "args": ["--mcp", "/home/you/matdesk-materials"]
+      "args": ["--mcp"]
     }
   }
 }
 ```
+
+</details>
+
+Materials are kept in `~/matdesk-materials`. To use another folder, write its full path after `--mcp`.
 
 The agent gets four tools:
 
@@ -410,7 +428,7 @@ The agent gets four tools:
 - **`look`**: a picture of the material, of one step, of every step or of up to nine variants at once, next to a reference if there is one. It also gives figures for color, roughness and relief.
 - **`export_maps`**: writes the maps into a new folder each time.
 
-It works only inside the folder you give it, never deletes anything and needs no network. [Step by step, and how to update](docs/connect.md) · [More about the server](docs/mcp.md)
+It works only inside that folder, never deletes anything and needs no network. [Step by step, and how to update](docs/connect.md) · [More about the server](docs/mcp.md)
 
 ## What is in it
 

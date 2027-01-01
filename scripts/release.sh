@@ -81,6 +81,12 @@ try() {
     done
 }
 try "$out/$zip"
+# The installer compares the zip with this and runs here on what was just built.
+(cd "$out" && sha256sum "$zip" > "$zip.sha256")
+mkdir "$work/home"
+HOME=$work/home MATDESK_DIR= MATDESK_FROM=file://$out sh scripts/install.sh > "$work/installed" ||
+    stop "the installer fails on this zip"
+[ "$("$work/home/apps/matdesk/matdesk" --version)" = "matdesk $version" ] || stop "the installer put another version"
 say "built and tried $out/$zip"
 [ -n "$notes" ] || exit 0
 
@@ -88,8 +94,10 @@ say "built and tried $out/$zip"
 id=$(gh api "repos/$repo/releases" -f tag_name="$tag" -f target_commitish="$commit" \
     -f name="Matdesk $version" -F body=@"$notes" -F draft=true --jq .id)
 say "draft $id; if anything below fails, delete it before trying again"
-asset=$(gh api "https://uploads.github.com/repos/$repo/releases/$id/assets?name=$zip" \
-    -H 'Content-Type: application/zip' --input "$out/$zip" --jq .id)
-gh api "repos/$repo/releases/assets/$asset" -H 'Accept: application/octet-stream' > "$work/back.zip"
-cmp "$out/$zip" "$work/back.zip" || stop "the uploaded file is not the one that was built"
+for file in "$zip" "$zip.sha256"; do
+    asset=$(gh api "https://uploads.github.com/repos/$repo/releases/$id/assets?name=$file" \
+        -H 'Content-Type: application/octet-stream' --input "$out/$file" --jq .id)
+    gh api "repos/$repo/releases/assets/$asset" -H 'Accept: application/octet-stream' > "$work/back"
+    cmp "$out/$file" "$work/back" || stop "the uploaded $file is not the one that was built"
+done
 gh api -X PATCH "repos/$repo/releases/$id" -F draft=false --jq .html_url

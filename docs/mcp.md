@@ -1,10 +1,12 @@
 # Working with an agent
 
-`matdesk --mcp FOLDER` lets an AI agent make materials: it finds nodes, writes a graph, looks at the result and exports the maps. It speaks the [Model Context Protocol](https://modelcontextprotocol.io) over stdio, runs locally on the CPU and needs no network.
+`matdesk --mcp [FOLDER]` lets an AI agent make materials: it finds nodes, writes a graph, looks at the result and exports the maps. It speaks the [Model Context Protocol](https://modelcontextprotocol.io) over stdio, runs locally on the CPU and needs no network.
 
 ## Connect it
 
-The quickest way is the [ready program for Linux](connect.md), with the steps to connect and to update it. To use your own build instead, run `cargo build --release` once and create a folder for the agent's work.
+The quickest way is to let the agent do it, with the [setup file](agent-setup.md) that the README names. [By hand](connect.md) it takes two commands. To use your own build instead, run `cargo build --release` once.
+
+Without a folder the server uses `matdesk-materials` in the home folder and makes it if it is missing. A folder that is named has to exist.
 
 The agent's program starts the server itself. Most read a JSON file with this shape; use absolute paths:
 
@@ -13,7 +15,7 @@ The agent's program starts the server itself. Most read a JSON file with this sh
   "mcpServers": {
     "matdesk": {
       "command": "/path/to/matdesk/target/release/matdesk",
-      "args": ["--mcp", "/path/to/materials"]
+      "args": ["--mcp"]
     }
   }
 }
