@@ -702,7 +702,10 @@ fn steps(file: &str, args: &[String], opts: &Options, workspace: &mut Workspace)
 fn warn(run: &Run, seams: &[matdesk::Warning], opts: &Options) {
     for warning in run.warnings().iter().chain(seams) {
         if let Some(said) = &opts.said
-            && !said.lock().expect("no panic while held").insert(warning.to_json())
+            && !said
+                .lock()
+                .expect("no panic while held")
+                .insert(warning.to_json())
         {
             continue;
         }

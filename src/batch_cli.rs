@@ -205,12 +205,21 @@ pub fn run(
     for (i, (item, done)) in items.iter().zip(made).enumerate() {
         let (path, [width, height]) = done.expect("made or stopped");
         list += if i == 0 { "\n" } else { ",\n" };
-        let text = [item.name.as_str(), &item.kind, &path, &item.settings.join(" ")];
+        let text = [
+            item.name.as_str(),
+            &item.kind,
+            &path,
+            &item.settings.join(" "),
+        ];
         let [name, kind, path, settings] = text.map(matdesk::json_text);
         list += &format!(
             "{{\"name\":{name},\"kind\":{kind},\"path\":{path},\"pixels\":[{width},{height}],\"settings\":{settings}}}"
         );
-        println!("{} {width}x{height} -> {}", item.kind, matdesk::shown(&dir.join(&item.name)));
+        println!(
+            "{} {width}x{height} -> {}",
+            item.kind,
+            matdesk::shown(&dir.join(&item.name))
+        );
     }
     fs::write(dir.join("batch.json"), list + "\n]}\n")?;
     Ok(())

@@ -1,0 +1,57 @@
+# Granules of very mixed sizes pressed together until they nearly touch, as in cork, rubber floors, chipboard cores and pressed stone. Cuts of large and small fit into each other, and fines fill what is left. tone and kind are random values per granule, size is 1 for the large ones, px and py the place beside the middle in granule widths, edge the distance to the rim; fines is white in the filler.
+matdesk 1
+graph PressedGranules(
+  seed: int = 44 "Another piece",
+  scale: int 1..256 = 26 "Large granules per tile axis",
+  mixed: number 0..1 = .6 "Share of the surface broken into smaller granules",
+  smaller: int 2..6 = 2 "How many times smaller the next size is; the smallest is that much smaller again",
+  angular: number 0..1 = .7 "1 for broken pieces that fit flat against each other, 0 for round ones with more filler between",
+  gap: number 0..1 = .25 "Width of the filler between them",
+  ragged: number 0..1 = .45 "Crooked rims",
+  pressed: number 0..1 = .8 "1 for a level face, 0 for granules that stand out",
+  filler: number 0..1 = .5 "How far the filler stands up between them"
+)
+# Crooked rims: every size is read at the same bent place, so that borders stay shared.
+slow = .22/$scale*$ragged
+x = u()+(fractal($seed+1,even($scale*1.5)+1,octaves=6,roughness=.6)-.5)*slow*3
+y = v()+(fractal($seed+2,even($scale*1.5)+1,octaves=6,roughness=.6)-.5)*slow*3
+# One size of granule. Round ones end at a circle around their point.
+local Size(x:gray, y:gray, seed=1, n=8, angular=.5)
+    out id = sample(voronoi($seed,$n,output=id),x,y,resample=nearest)
+    border = sample(voronoi($seed,$n,output=border),x,y)
+    near = sample(voronoi($seed,$n,output=near),x,y)
+    round = (.5+$angular*.9-near)*.8
+    out edge = smooth_min(border,round,.12*(1-$angular)+.001)/$n
+    out px = sample(voronoi($seed,$n,output=x),x,y,resample=nearest)
+    out py = sample(voronoi($seed,$n,output=y),x,y,resample=nearest)
+end
+a = @Size(x=x,y=y,seed=$seed+3,n=$scale,angular=$angular)
+b = @Size(x=x,y=y,seed=$seed+4,n=$scale*$smaller,angular=$angular)
+c = @Size(x=x,y=y,seed=$seed+5,n=$scale*$smaller*$smaller,angular=$angular)
+# A large piece is whole or broken; so is each of its parts.
+broken = smoothstep(random(a.id,1,$seed),$mixed,$mixed) | invert()
+again = (1-smoothstep(random(b.id,a.id,$seed+1),$mixed*.6,$mixed*.6))*broken
+out size = 1-broken*.5-again*.5
+out tone = random(a.id+b.id*broken*.37,c.id*again+broken+again,$seed+2)
+out kind = random(a.id+b.id*broken*.37,c.id*again+broken+again,$seed+3)
+out px = blend(blend(a.px,b.px,broken),c.px,again)
+out py = blend(blend(a.py,b.py,broken),c.py,again)
+# In widths of a large granule.
+near = blend(a.edge,min(a.edge,b.edge),broken)
+all = blend(near,min(near,c.edge),again)*$scale
+width = $gap*.16*(.35+.65*fractal($seed+6,even($scale*1.2)+1,octaves=4)*2)
+out edge = clamp(all-width,0,1)
+soft = .012+.02*(1-$pressed)
+out mask = smoothstep(all-width,-.004,soft)
+out fines = 1-mask
+# Crumbs in the filler.
+crumb = voronoi($seed+7,$scale*$smaller*$smaller*3,output=shade)
+crumb_edge = voronoi($seed+7,$scale*$smaller*$smaller*3,output=border)
+out crumbs = crumb*fines
+# Each face lies a little lower or higher and leans; pressing takes most of it away.
+lean = px*(kind-.5)+py*(tone-.5)
+loose = 1-$pressed
+dome = smoothstep(edge,0,.05+.2*loose)
+face = .74+(random(tone*97,kind*89,4)-.5)*(.06+.4*loose)+lean*(.05+.3*loose)
+bed = .18+$filler*.5+(crumb-.5)*.14*smoothstep(crumb_edge,0,.12)
+out height = clamp(blend(bed,bed+(face-bed)*(.45+.55*dome),mask),0,1)

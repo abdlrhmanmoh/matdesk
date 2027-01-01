@@ -109,23 +109,50 @@ fn lookup(map: &[f32], p: [f64; 2]) -> f64 {
     f64::from(value)
 }
 
-/// Smooth noise in space from -1 to 1.
+/// The twelve edges of a cube, four of them twice, each in four ways of its signs.
+const EDGES: [V3; 32] = {
+    let mut all = [[0.; 3]; 32];
+    let mut k = 0;
+    while k < 32 {
+        let axis = (k & 7) % 3;
+        all[k][axis] = if k & 8 == 0 { 1. } else { -1. };
+        all[k][(axis + 1) % 3] = if k & 16 == 0 { 1. } else { -1. };
+        k += 1;
+    }
+    all
+};
+/// Smooth noise in space from -1 to 1. Most of the time that a pile takes goes here, so the
+/// corners of a cell share what they have in common and nothing branches.
 fn noise(seed: u64, p: V3) -> f64 {
+    const MIX: u64 = 0x9e37_79b9_7f4a_7c15;
     let cell = p.map(f64::floor);
     let f: V3 = std::array::from_fn(|c| p[c] - cell[c]);
     let t = f.map(|x| x * x * x * (x * (x * 6. - 15.) + 10.));
+    let whole = cell.map(|c| c as i64 as u64);
+    let key = |key: u64, c: usize, step: usize| {
+        (key ^ whole[c].wrapping_add(step as u64)).wrapping_mul(MIX) ^ key >> 29
+    };
+    let start = seed.wrapping_mul(MIX);
+    let mut edges = [0usize; 8];
+    for x in 0..2 {
+        let along = key(0, 0, x);
+        for y in 0..2 {
+            let flat = key(along, 1, y);
+            for z in 0..2 {
+                // As `random` has it, before it becomes a fraction.
+                let draw = key(flat, 2, z).wrapping_add(start);
+                let draw = (draw ^ (draw >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+                let draw = (draw ^ (draw >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+                let bits = (draw ^ (draw >> 31)) >> 40;
+                edges[x | y << 1 | z << 2] = (bits & 7 | bits >> 1 & 24) as usize;
+            }
+        }
+    }
+    let near = [f, f.map(|x| x - 1.)];
     let corner = |i: usize| {
-        let step = [i & 1, i >> 1 & 1, i >> 2 & 1].map(|k| k as f64);
-        let key = (0..3).fold(0u64, |key, c| {
-            (key ^ (cell[c] + step[c]) as i64 as u64).wrapping_mul(0x9e37_79b9_7f4a_7c15)
-                ^ key >> 29
-        });
-        let draw = (f64::from(random(seed, key)) * 16_777_216.) as u32;
-        // The twelve edges of a cube, four of them twice.
-        let away: V3 = std::array::from_fn(|c| f[c] - step[c]);
-        let axis = [0, 1, 2, 0, 1, 2, 0, 1][(draw & 7) as usize];
-        let sign = |bit: u32| if draw >> bit & 1 == 0 { 1. } else { -1. };
-        sign(4) * away[axis] + sign(5) * away[(axis + 1) % 3]
+        let edge = &EDGES[edges[i]];
+        let away = |c: usize| edge[c] * near[i >> c & 1][c];
+        away(0) + away(1) + away(2)
     };
     let mix = |a: f64, b: f64, t: f64| a + (b - a) * t;
     let side = |k: usize| {
@@ -330,10 +357,13 @@ fn stone(shape: SolidShape, draw: Draw, step: f64, out: &mut Vec<Mesh>) {
     let n = steps(0.95, step, 5);
     // Cells of the grain are a tenth of the box wide.
     let fine = 0.1 / (1.5 * step);
+    // Even angles keep the points of a cube face evenly apart on the ball.
+    let slopes: Vec<f64> = (0..=n)
+        .map(|i| ((i as f64 / n as f64 - 0.5) * PI / 2.).m_tan())
+        .collect();
     for face in 0..6 {
         out.push(grid([n, n], Clip::All, |s, t| {
-            // Even angles keep the points of a cube face evenly apart on the ball.
-            let [a, b] = [s, t].map(|x| ((x - 0.5) * PI / 2.).m_tan());
+            let [a, b] = [s, t].map(|x| slopes[(x * n as f64).round() as usize]);
             let axis = face / 2;
             let mut d = [0.; 3];
             d[axis] = if face % 2 == 0 { 1. } else { -1. };
@@ -671,4 +701,48 @@ fn distance(points: &[[f64; 2]], hole: f32) -> Vec<f32> {
         map.push(inside as f32);
     }
     map
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The same noise, one corner at a time.
+    fn plain(seed: u64, p: V3) -> f64 {
+        let cell = p.map(f64::floor);
+        let f: V3 = std::array::from_fn(|c| p[c] - cell[c]);
+        let t = f.map(|x| x * x * x * (x * (x * 6. - 15.) + 10.));
+        let corner = |i: usize| {
+            let step = [i & 1, i >> 1 & 1, i >> 2 & 1].map(|k| k as f64);
+            let key = (0..3).fold(0u64, |key, c| {
+                (key ^ (cell[c] + step[c]) as i64 as u64).wrapping_mul(0x9e37_79b9_7f4a_7c15)
+                    ^ key >> 29
+            });
+            let draw = (f64::from(random(seed, key)) * 16_777_216.) as u32;
+            // The twelve edges of a cube, four of them twice.
+            let away: V3 = std::array::from_fn(|c| f[c] - step[c]);
+            let axis = [0, 1, 2, 0, 1, 2, 0, 1][(draw & 7) as usize];
+            let sign = |bit: u32| if draw >> bit & 1 == 0 { 1. } else { -1. };
+            sign(4) * away[axis] + sign(5) * away[(axis + 1) % 3]
+        };
+        let mix = |a: f64, b: f64, t: f64| a + (b - a) * t;
+        let side = |k: usize| {
+            mix(
+                mix(corner(k), corner(k + 1), t[0]),
+                mix(corner(k + 2), corner(k + 3), t[0]),
+                t[1],
+            )
+        };
+        mix(side(0), side(4), t[2])
+    }
+    #[test]
+    fn quick_noise_keeps_every_bit() {
+        for k in 0..20_000 {
+            let at = |lane: u64| (f64::from(random(3, k * 4 + lane)) - 0.5) * 300.;
+            let p = [at(0), at(1), at(2)];
+            let seed = (k % 7) * 0x1234_5678_9abc;
+            assert_eq!(noise(seed, p), plain(seed, p), "{p:?}");
+        }
+        assert_eq!(noise(1, [2., 3., -4.]), plain(1, [2., 3., -4.]));
+    }
 }

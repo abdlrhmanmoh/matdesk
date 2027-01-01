@@ -1,0 +1,82 @@
+# Long thin strands of wood laid mostly one way and pressed flat into a board, as the face of OSB. Tone and kind are random values per strand, px runs along it from 0 to 1 and py across; gap is dark resin and fines where no strand lies, lip the lifted or torn edge of one over the next. Strand sizes are shares of the tile: 13 cm on a board of 60 cm is .22.
+matdesk 1
+graph WoodStrands(
+  seed: int = 27 "Placement and shapes",
+  count: int 8..8192 = 700 "Strands per tile; 700 of the usual size leave few gaps",
+  length: number .02...5 = .22 "Longest strand, as a share of the tile",
+  width: number .002...2 = .046 "Widest strand, as a share of the tile",
+  uneven: number 0..1 = .55 "How much shorter and narrower others are",
+  degrees: number -360..360 = 0 "Direction of the strands, clockwise from right",
+  spread: number 0..180 = 40 "How far they turn from it; 180 is every direction",
+  splits: number 0..1 = .5 "Torn ends, split corners and ragged sides",
+  fines: int 1..40000 = 5000 "Small splinters in and over the gaps",
+  pressed: number 0..1 = .75 "1 for a hard, level board, 0 for strands that lie on each other loosely"
+)
+# The outline of a strand breaks along its fibers, so ends are toothed and sides nearly straight.
+local Strand(seed=1, splits=.5, slant=0, cut=.3)
+    x = u()-.5
+    y = v()-.5
+    teeth = fractal($seed,1,11,octaves=4,roughness=.62)-.5
+    side = (fractal($seed+1,3,1,octaves=4,roughness=.45)-.5)*.22*$splits
+    far = .46-abs(x+y*$slant)+teeth*.17*$splits
+    wide = .43-abs(y+side)
+    # A corner that came off along the grain.
+    off = (.5-x)*.5+(.5-y)*.34-$cut*.3+teeth*.05
+    d = min(min(far*3,wide),off*2)
+    # Cracks that run in from one end.
+    line = abs(y+side*.7-$slant*.4)
+    crack = smoothstep(line,.008,.03)+smoothstep(x,.3-$splits*.42,.34-$splits*.3)
+    out inside = clamp(d,0,1)
+    out mask = smoothstep(d,0,.025)*clamp(crack,0,1)
+    # Without a soft rim, for numbers that must not mix.
+    out hard = smoothstep(mask,.5,.5)
+end
+a = @Strand(seed=$seed+11,splits=$splits,slant=.05,cut=.2)
+b = @Strand(seed=$seed+12,splits=$splits,slant=-.12,cut=.75)
+c = @Strand(seed=$seed+13,splits=$splits,slant=.2,cut=.5)
+d = @Strand(seed=$seed+14,splits=$splits,slant=-.03,cut=1)
+
+base = scatter_layout($seed,$count,$length,$length,0)
+sized = stamp_size(base,random_x=$uneven*.75,seed=$seed+1)
+slim = stamp_size(sized,y=$width/$length,random_y=$uneven,seed=$seed+2)
+# Most strands follow the direction and a few stray far from it.
+near = stamp_turn(slim,degrees=$degrees,random=$spread*.5,seed=$seed+3)
+all = stamp_turn(near,random=$spread*.5,seed=$seed+4)
+piece = stamp_regions(all,a.hard,b.hard,c.hard,d.hard,resample=nearest)
+out tone = region_random(piece,5)
+out kind = region_random(piece,8)
+# Heights keep their soft edges, which a region has not.
+level = splatter(stamp_level(all,random=1,seed=$seed+5),.5,1,a.mask,1,b.mask,1,c.mask,1,d.mask)
+cover = splatter(all,0,1,a.mask,1,b.mask,1,c.mask,1,d.mask)
+out px = splatter(all,0,u(),a.hard,u(),b.hard,u(),c.hard,u(),d.hard,resample=nearest)
+out py = splatter(all,0,v(),a.hard,v(),b.hard,v(),c.hard,v(),d.hard,resample=nearest)
+deep = splatter(all,0,a.inside,a.mask,b.inside,b.mask,c.inside,c.mask,d.inside,d.mask)
+
+# Fines: the same thing small, once under the strands and a few over them.
+dust = scatter_layout($seed+20,$fines,$length*.24,$length*.24,0)
+dust_size = stamp_size(stamp_size(dust,random_x=.8,seed=$seed+21),y=$width/$length*.9,random_y=.75,seed=$seed+22)
+dust_all = stamp_turn(dust_size,degrees=$degrees,random=min($spread*2,180),seed=$seed+23)
+loose = stamp_keep(dust_all,random=.93,seed=$seed+24)
+under = splatter(dust_all,0,1,b.mask,1,d.mask,resample=fine)
+bits = splatter(loose,0,1,b.mask,1,d.mask,resample=fine)
+under_tone = splatter(stamp_level(dust_all,random=1,seed=$seed+25),0,1,b.mask,1,d.mask,resample=fine)
+out gap = (1-cover)*(1-bits)
+out splinter = clamp(bits+under*(1-cover),0,1)
+
+# Fibers bent with the strand, each from another part of a tree.
+wave = (fractal($seed+30,5,2,octaves=3)-.5)*.3
+gx = px*.5+tone*7
+gy = py*.16+kind*5
+bow = sample(wave,gx,gy)*.05
+rings = sample(fractal($seed+31,1,44,octaves=3,roughness=.55),gx,gy+bow)
+fibers = sample(fractal($seed+32,9,260,octaves=3,roughness=.75),gx,gy+bow)
+wood = clamp((rings-.5)*1.1+(fibers-.5)*.7+.5,0,1)
+out grain = blend(under_tone*.6+.1,wood,cover)
+
+# Pressing levels the faces; what stays is the thin edge where one strand ends on another.
+slope = smoothstep(deep,0,.06+.2*(1-$pressed))
+out lip = (1-smoothstep(deep,.005,.05))*cover
+lifted = (fractal($seed+33,9,octaves=3)-.5)*(1-$pressed)*.35
+top = .6+(level-.5)*(.5-$pressed*.36)+lifted
+bed = .2+under*(.1+.2*under_tone)+(fractal($seed+34,90,octaves=4)-.5)*.1
+out height = clamp(blend(bed,bed+(top-bed)*(.62+.38*slope),cover)+(wood-.5)*.06*cover+bits*.05,0,1)

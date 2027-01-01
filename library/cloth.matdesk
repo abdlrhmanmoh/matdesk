@@ -7,8 +7,16 @@ graph Cloth(
   under: int 1..8 = 1 "Crossings it stays below",
   step: int 1..8 = 1 "Shift from one thread to the next",
   slub: number 0..1 = .4 "Thick and thin yarn",
-  fuzz: number 0..1 = .4 "Loose fibers"
+  fuzz: number 0..1 = .4 "Loose fibers",
+  turn: int 0..256 = 0 "Threads after which a twill runs back the other way, for herringbone; 0 never. Twice as many must fit the threads of the tile a whole number of times"
 )
+# Herringbone: the count of threads goes back and forth, and a clean break parts the two ways.
+local Way(i:gray, turn=0, over=2)
+    at = modulo(i,max($turn,1)*2)
+    back = smoothstep(at,$turn-.5,$turn-.5)
+    there = blend(at,$turn*2-1-at+$over,back)
+    out way = blend(i,there,min($turn,1))
+end
 n = ($over+$under)*$repeats
 sway = (fractal($seed,5,octaves=5)-.5)*.5*$slub
 swing = (fractal($seed,6,octaves=5)-.5)*.5*$slub
@@ -19,11 +27,13 @@ j = floor(y)
 fx = x-i-.5
 fy = y-j-.5
 period = $over+$under
-here = smoothstep(modulo(i+j*$step,period)-$over,-.5,-.4) | invert()
-sidey = smoothstep(fy,-.0001,.0001)*2-1
 sidex = smoothstep(fx,-.0001,.0001)*2-1
-next_y = smoothstep(modulo(i+(j+sidey)*$step,period)-$over,-.5,-.4) | invert()
-next_x = smoothstep(modulo(i+sidex+j*$step,period)-$over,-.5,-.4) | invert()
+way = @Way(i=i,turn=$turn,over=$over)
+beside = @Way(i=i+sidex,turn=$turn,over=$over)
+here = smoothstep(modulo(way+j*$step,period)-$over,-.5,-.4) | invert()
+sidey = smoothstep(fy,-.0001,.0001)*2-1
+next_y = smoothstep(modulo(way+(j+sidey)*$step,period)-$over,-.5,-.4) | invert()
+next_x = smoothstep(modulo(beside+j*$step,period)-$over,-.5,-.4) | invert()
 # Yarn swells and thins along its length, differently on each thread.
 long_i = random(modulo(i,n),0,$seed)
 long_j = random(modulo(j,n),1,$seed)

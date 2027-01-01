@@ -242,20 +242,22 @@ impl Pile {
         let mut poses = Vec::with_capacity(stamps.len());
         for group in stamps.chunks(GROUP) {
             // Shapes can be made side by side, but pieces fall one after the other.
-            let mut shapes: Vec<Vec<Mesh>> = Vec::new();
-            shapes.resize_with(group.len(), Vec::new);
+            let mut shapes: Vec<(Vec<Mesh>, Turn)> = Vec::new();
+            shapes.resize_with(group.len(), || (Vec::new(), Turn::default()));
             parallel::rows(&mut shapes, 1, 4, |start, chunk| {
                 for (stamp, out) in group[start..].iter().zip(chunk) {
                     let (_, size) = stamp.footprint();
                     let step = (REST / (size[0].max(size[1]) * SIDE as f64)).min(0.12);
                     let solid = still.solids[stamp.variant(solids.len())];
-                    *out = solid.meshes(piece(plan.seed, stamp.id()), step);
+                    let meshes = solid.meshes(piece(plan.seed, stamp.id()), step);
+                    let turn = leaning(stamp, &meshes, plan);
+                    *out = (meshes, turn);
                 }
                 Ok(())
             })?;
-            for (stamp, meshes) in group.iter().zip(shapes) {
+            for (stamp, (meshes, turn)) in group.iter().zip(shapes) {
                 let variant = stamp.variant(solids.len());
-                poses.push(rest(stamp, &mut pile.top, meshes, variant, plan));
+                poses.push(rest(stamp, &mut pile.top, meshes, turn, variant, plan));
             }
         }
         let first = pile.pieces.len() as u32 + 1;
@@ -381,11 +383,57 @@ fn coarse(field: &Field) -> Vec<f32> {
     out
 }
 
-/// Let a piece fall on the pile.
+/// How a piece lies on level ground: the turn in the tile, half of the pieces over, then a
+/// random tilt. It needs nothing of the pile, so pieces can do this side by side.
+fn leaning(stamp: &Stamp, meshes: &[Mesh], plan: &PilePlan) -> Turn {
+    let id = stamp.id();
+    let draw = |lane: u64| f64::from(random(plan.seed ^ 0x7265_7374, u64::from(id) * 16 + lane));
+    let mut turn = around([0., 0., 1.], stamp.angle());
+    if draw(3) < f64::from(plan.flip) {
+        turn = then(&around([1., 0., 0.], TAU / 2.), &turn);
+    }
+    // Of some random tilts it keeps the one whose middle lies lowest over its base.
+    let tries = 1 + (f64::from(plan.steady) * 23.).round() as u64;
+    let points = || meshes.iter().flat_map(|mesh| &mesh.points);
+    let thin = (points().count() / 400).max(1);
+    let mut best = (f64::INFINITY, turn);
+    for k in 0..tries {
+        let lane = |i: u64| {
+            f64::from(random(
+                plan.seed ^ 0x7469_6c74,
+                u64::from(id) * 64 + k * 2 + i,
+            ))
+        };
+        let way = lane(0) * TAU;
+        // Every side is as likely as any other when all are allowed.
+        let most = f64::from(plan.tilt).to_radians();
+        let tilt = (1. - lane(1) * (1. - most.m_cos())).m_acos();
+        let next = then(&turn, &around([way.m_cos(), way.m_sin(), 0.], tilt));
+        if tries == 1 {
+            best.1 = next;
+            break;
+        }
+        let (mut low, mut sum, mut count) = (f64::INFINITY, 0., 0.);
+        for point in points().step_by(thin) {
+            let z = dot(next[2], point.at);
+            low = low.min(z);
+            sum += z;
+            count += 1.;
+        }
+        let over = sum / count - low;
+        if over < best.0 {
+            best = (over, next);
+        }
+    }
+    best.1
+}
+
+/// Let a piece fall on the pile. `turn` is how it lies on level ground.
 fn rest(
     stamp: &Stamp,
     top: &mut [f32],
     mut meshes: Vec<Mesh>,
+    mut turn: Turn,
     variant: usize,
     plan: &PilePlan,
 ) -> Pose {
@@ -441,45 +489,6 @@ fn rest(
     }
     let lean = f64::from(plan.lean);
     let [gx, gy] = [0, 1].map(|c| (slope[c] / spread[c].max(1e-12) * lean).clamp(-2., 2.));
-    // The turn in the tile, half of the pieces over, the random tilt, then the slope.
-    let mut turn = around([0., 0., 1.], stamp.angle());
-    if draw(3) < f64::from(plan.flip) {
-        turn = then(&around([1., 0., 0.], TAU / 2.), &turn);
-    }
-    // Of some random tilts it keeps the one whose middle lies lowest over its base.
-    let tries = 1 + (f64::from(plan.steady) * 23.).round() as u64;
-    let points = || meshes.iter().flat_map(|mesh| &mesh.points);
-    let thin = (points().count() / 400).max(1);
-    let mut best = (f64::INFINITY, turn);
-    for k in 0..tries {
-        let lane = |i: u64| {
-            f64::from(random(
-                plan.seed ^ 0x7469_6c74,
-                u64::from(id) * 64 + k * 2 + i,
-            ))
-        };
-        let way = lane(0) * TAU;
-        // Every side is as likely as any other when all are allowed.
-        let most = f64::from(plan.tilt).to_radians();
-        let tilt = (1. - lane(1) * (1. - most.m_cos())).m_acos();
-        let next = then(&turn, &around([way.m_cos(), way.m_sin(), 0.], tilt));
-        if tries == 1 {
-            best.1 = next;
-            break;
-        }
-        let (mut low, mut sum, mut count) = (f64::INFINITY, 0., 0.);
-        for point in points().step_by(thin) {
-            let z = dot(next[2], point.at);
-            low = low.min(z);
-            sum += z;
-            count += 1.;
-        }
-        let over = sum / count - low;
-        if over < best.0 {
-            best = (over, next);
-        }
-    }
-    turn = best.1;
     let steep = gx.m_hypot(gy);
     if steep > 1e-6 {
         turn = then(

@@ -1,0 +1,64 @@
+# One unbroken wood surface sawn along the rays: straight growth rings, open vessels and ray flecks, without plank joints and seamless on all sides. The grain runs along u. Give sizes as shares of the tile: a ring 2.5 mm wide on a board 28 cm high makes 112 rings.
+matdesk 1
+graph QuarterSawn(
+  seed: int = 15 "Another piece of wood",
+  rings: int 2..512 = 90 "Growth rings from top to bottom",
+  uneven: number 0..1 = .5 "How much good and bad years differ in width",
+  wander: number 0..1 = .35 "How far the grain sways along its length",
+  porous: number 0..1 = .8 "1 for a row of large vessels at the start of each ring, as in oak and ash; 0 for even ones, as in maple",
+  vessels: int 1..60000 = 26000 "Open vessels per tile; 1 for pine, which has none",
+  vessel_length: number .002...1 = .022 "Longest vessel, as a share of the tile",
+  vessel_width: number .0001...01 = .0011 "Widest vessel, as a share of the tile",
+  rays: number 0..1 = .4 "Share of the surface that shows ray flecks",
+  ray_width: int 4..200 = 70 "Flecks along the grain; more makes them narrower",
+  ray_length: int 1..200 = 17 "Flecks across the grain; more makes them shorter",
+  fibers: int 16..1024 = 520 "Fibers across the tile"
+)
+# Years: the position across the grain, bent by slow sways and stretched by good years.
+sway = (fractal($seed,1,2,octaves=4,roughness=.42)-.5)*$wander*.11+(fractal($seed+1,3,9,octaves=4)-.5)*$wander*.016
+years = (fractal($seed+2,1,7,octaves=5,roughness=.62)-.5)*.16*$uneven
+fine_fray = fractal($seed+3,14,$fibers,octaves=2,roughness=.7)-.5
+place = (v()+sway+years)*$rings+fine_fray*.34
+line = floor(place)
+out ring = modulo(line,$rings)
+f = place-line
+# The late wood of a year is a dense band of its own width that ends sharply.
+share = .2+random(ring,1,$seed)*.34
+dark = .45+random(ring,2,$seed)*.55
+out late = smoothstep(f,1-share-.3,1-share*.35)*(1-smoothstep(f,.965,1))*dark
+early = (1-smoothstep(f,.14,.34))*smoothstep(f,0,.05)
+
+# Vessels are cut open along their length: thin, pointed at both ends, a little crooked.
+x = u()-.5
+y = v()-.5
+crook = (fractal($seed+4,3,1,octaves=2)-.5)*.5
+lens = 1-smoothstep(abs(y+crook*(1-x*x*4))-.3*sqrt(clamp(1-x*x*4.3,0,1)),-.12,.03)
+chance = blend(.3,early*.95+.05,$porous)
+open = scatter_layout($seed+5,$vessels,$vessel_length,$vessel_length,0,chance)
+long = stamp_size(open,random_x=.7,seed=$seed+6)
+thin = stamp_size(long,y=$vessel_width/$vessel_length*1.6,random_y=.5,axis=both,seed=$seed+7)
+turned = stamp_turn(thin,random=2.4,seed=$seed+8)
+out vessel = clamp(splatter(turned,0,1,lens,resample=fine),0,1)
+
+# A ray is a thin ribbon that stands across the rings. Where the cut runs nearly along it, it
+# shows as a broken fleck; where it does not, as nothing. So the flecks are level lines of a
+# slowly bent plane, not stamps.
+bend = (fractal($seed+9,4,6,octaves=3)-.5)*.05
+tilt_x = u()+bend+(fractal($seed+10,2,3,octaves=2)-.5)*.1
+sheet = sample(fractal($seed+11,$ray_width,$ray_length,octaves=3,roughness=.46),tilt_x,v())
+ragged = (fractal($seed+12,40,$fibers,octaves=2,roughness=.8)-.5)*.16
+where_ray = fractal($seed+13,3,5,octaves=4,roughness=.55)
+level = .8-$rays*.36-(where_ray-.5)*.5
+# Thin where the cut only grazes it, so some are bright and most are faint. Broad ones split.
+fleck = smoothstep(sheet+ragged,level,level+.17)
+split = smoothstep(abs(fract(sheet*9+.3)-.5),.02,.16)*.65+.35
+out ray = clamp(fleck*split*(.75+(fine_fray+.1)*1.1),0,1)*smoothstep($rays,0,.02)
+
+# Fibers between, finer than anything else.
+strand = fractal($seed+14,7,$fibers,octaves=3,roughness=.72)
+long_strand = fractal($seed+15,2,70,octaves=5,roughness=.6)
+out fiber = clamp((strand-.5)*1.15+(long_strand-.5)*.7+.5,0,1)
+# Chemistry of the log in broad streaks.
+streak = fractal($seed+16,1,9,octaves=4,roughness=.5)
+out tone = clamp(.52-late*.34+(fiber-.5)*.42+(streak-.5)*.5-vessel*.3*(1-ray*.7)+ray*.24,0,1)
+out height = clamp(.68+late*.07+(fiber-.5)*.13-vessel*.42*(1-ray*.5)+ray*.035,0,1)

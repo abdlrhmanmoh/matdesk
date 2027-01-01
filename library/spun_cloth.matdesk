@@ -1,0 +1,53 @@
+# Cloth of carded wool or another hairy yarn: soft threads of twisted fibers that nearly close the weave, a blend of dyed fibers in each, and a nap of loose hairs over all. warp is 1 on lengthwise threads, heather a random value per fiber to mix dyes by, nep the small lumps of another color, hair the loose hairs and tone a value per thread.
+matdesk 1
+graph SpunCloth(
+  seed: int = 38 "Another piece",
+  repeats: int 1..128 = 20 "Weave repeats per tile axis; threads = repeats * (over+under)",
+  over: int 1..8 = 2 "Crossings a lengthwise thread stays on top",
+  under: int 1..8 = 2 "Crossings it stays below",
+  step: int 1..8 = 1 "Shift from one thread to the next",
+  turn: int 0..256 = 8 "Threads after which the twill runs back, for herringbone; 0 never. Twice as many must fit the threads of the tile a whole number of times",
+  slub: number 0..1 = .55 "Thick and thin yarn",
+  loft: number 0..1 = .6 "How far the yarn swells and closes the gaps",
+  nap: number 0..1 = .6 "Loose hairs over the cloth",
+  neps: number 0..1 = .3 "Lumps of another color"
+)
+let n = ($over+$under)*$repeats
+c = @Cloth(seed=$seed,repeats=$repeats,over=$over,under=$under,step=$step,slub=$slub,fuzz=0,turn=$turn)
+# The threads once more, as Cloth has them, for places on each.
+sway = (fractal($seed,5,octaves=5)-.5)*.5*$slub
+swing = (fractal($seed,6,octaves=5)-.5)*.5*$slub
+x = u()*$n+sway
+y = v()*$n+swing
+i = floor(x)
+j = floor(y)
+fx = x-i-.5
+fy = y-j-.5
+long_i = random(modulo(i,$n),0,$seed)
+long_j = random(modulo(j,$n),1,$seed)
+# Fibers lie at a slant along the yarn, so a thread shows fine lines that wind around it.
+fibers = fractal($seed+1,9,15,octaves=5,roughness=.72)
+bent = (fractal($seed+6,even($n*.9)+2,octaves=4,roughness=.6)-.5)*.34
+dyes = fractal($seed+2,7,40,octaves=3,roughness=.75)
+let pace = round($n*.1+.5)
+warp_x = v()*$pace+long_i*7
+warp_y = fx*.42+bent+v()*round($n*.5)+long_i*3
+weft_x = u()*$pace+long_j*7
+weft_y = fy*.42+bent+u()*round($n*.5)+long_j*3
+# Hairs cross from thread to thread and fray the line between them.
+fray = (fractal($seed+3,even($n*1.6)+2,octaves=4,roughness=.65)-.5)*1.5*$loft
+out warp = smoothstep(c.warp-.5+fray*.7,-.25,.25)
+fiber = blend(sample(fibers,weft_x,weft_y),sample(fibers,warp_x,warp_y),warp)
+dye = blend(sample(dyes,weft_x,weft_y),sample(dyes,warp_x,warp_y),warp)
+out heather = smoothstep(dye,.3,.7)
+out tone = c.tone
+lump = voronoi($seed+4,even($n*.5)+1,output=near)
+lump_kind = voronoi($seed+4,even($n*.5)+1,output=shade)
+out nep = (1-smoothstep(lump+(fiber-.5)*.6,.12,.3))*smoothstep($neps*.35-lump_kind,0,.01)
+# Swollen yarn fills the holes of the weave with fiber.
+body = smooth_max(blur(c.height,.16/$n),.24+.22*$loft,.18)
+ground = clamp(body*.8+(fiber-.5)*.3+fray*.07+nep*.12+.05,0,1)
+hairs = @Fuzz(ground=ground,scale=.5/$n,seed=$seed+5,count=round($nap*50000)+10,length=min(3/$n,.5),width=max(.03/$n,.0001),lift=.45,curl=.85,kink=.5)
+out hair = hairs.mask*smoothstep($nap,0,.05)
+out height = blend(ground,hairs.height,smoothstep($nap,0,.05))
+out fuzz_tone = hairs.tone
