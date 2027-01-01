@@ -2,7 +2,7 @@
 matdesk 1
 graph WoodStrands(
   seed: int = 27 "Placement and shapes",
-  count: int 8..8192 = 700 "Strands per tile; 700 of the usual size leave few gaps",
+  count: int 8..5000 = 700 "Strands per tile; 700 of the usual size leave few gaps",
   length: number .02...5 = .22 "Longest strand, as a share of the tile",
   width: number .002...2 = .046 "Widest strand, as a share of the tile",
   uneven: number 0..1 = .55 "How much shorter and narrower others are",

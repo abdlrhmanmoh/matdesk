@@ -179,7 +179,7 @@ fn steps_that_move_nothing_refuse_it_and_say_where_it_belongs() {
     assert!(failure("splatter(spots,0,id,filter=area,resample=area)").contains("duplicate"));
     for wrong in [
         "warp(id,mx,my,.1,resample=3)",
-        "splatter(spots,0,id,resample=4)",
+        "splatter(spots,0,id,resample=5)",
     ] {
         assert!(failure(wrong).contains("resample must be 0..="));
     }

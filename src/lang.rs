@@ -875,6 +875,8 @@ impl<'a> Parser<'a> {
                 let source = self.rest;
                 match self.quantity() {
                     Ok(number) if self.rest.trim().is_empty() => Value::Number(number),
+                    // Numbers to the end, but wrong ones.
+                    Err(e) if self.rest.trim().is_empty() => return Err(e),
                     _ => {
                         self.rest = source;
                         Value::Field(self.expr(0, depth)?)

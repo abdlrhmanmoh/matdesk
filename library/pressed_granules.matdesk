@@ -27,7 +27,7 @@ local Size(x:gray, y:gray, seed=1, n=8, angular=.5)
 end
 a = @Size(x=x,y=y,seed=$seed+3,n=$scale,angular=$angular)
 b = @Size(x=x,y=y,seed=$seed+4,n=$scale*$smaller,angular=$angular)
-c = @Size(x=x,y=y,seed=$seed+5,n=$scale*$smaller*$smaller,angular=$angular)
+c = @Size(x=x,y=y,seed=$seed+5,n=min($scale*$smaller*$smaller,1024),angular=$angular)
 # A large piece is whole or broken; so is each of its parts.
 broken = smoothstep(random(a.id,1,$seed),$mixed,$mixed) | invert()
 again = (1-smoothstep(random(b.id,a.id,$seed+1),$mixed*.6,$mixed*.6))*broken
@@ -45,8 +45,8 @@ soft = .012+.02*(1-$pressed)
 out mask = smoothstep(all-width,-.004,soft)
 out fines = 1-mask
 # Crumbs in the filler.
-crumb = voronoi($seed+7,$scale*$smaller*$smaller*3,output=shade)
-crumb_edge = voronoi($seed+7,$scale*$smaller*$smaller*3,output=border)
+crumb = voronoi($seed+7,min($scale*$smaller*$smaller*3,1024),output=shade)
+crumb_edge = voronoi($seed+7,min($scale*$smaller*$smaller*3,1024),output=border)
 out crumbs = crumb*fines
 # Each face lies a little lower or higher and leans; pressing takes most of it away.
 lean = px*(kind-.5)+py*(tone-.5)

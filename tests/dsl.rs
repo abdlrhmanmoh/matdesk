@@ -133,7 +133,7 @@ fn numbers_can_be_calculated() {
     assert!(run.get("x").unwrap().pixels().iter().all(|x| *x < 1e-6));
     let mut s = Session::default();
     for (bad, why) in [
-        ("smoothstep(u(),v(),1)", "no field can stand here"),
+        ("blur(u(),v())", "no field can stand here"),
         ("fractal(1,2-3)", "negative"),
         ("fractal(1,4/2)", "not /"),
         ("smoothstep(u(),0,1/0)", "no finite result"),

@@ -448,7 +448,7 @@ Unpack it and open `CONNECT.md` in it: [how to connect an agent, and what Window
 
 - **156 base nodes:** noise, shapes, blending, warping, blur, distance, scattering, hair and fibers, piles of 3D pieces, water runoff, flood fill, wear, normal and ambient occlusion.
 - **106 [ready graphs](library/README.md):** bricks, planks, weaves, carpet, straw, wood grain, leather, rock, rust, peeling paint, scratches, leaks, water and more. Each is an editable text file.
-- **75 complete materials** an agent can fetch by name and change, by subject with the best of each first. Eight of them are wide versions for large surfaces, where the closer ones [show their repetition](docs/mcp.md#repetition). Nine stylized ones come on top, in a list of their own.
+- **85 complete materials** an agent can fetch by name and change, by subject with the best of each first. Eight of them are wide versions for large surfaces, where the closer ones [show their repetition](docs/mcp.md#repetition). Nine stylized ones come on top, in a list of their own.
 - **Graphs inside graphs:** a graph can expose numbers, colors, text and masks, and be used as one step of another. The broken plaster above is laid over a complete brick material that way, at its real depth.
 - **[Text, SVG and PNG](docs/drawing.md):** lettering in the graph, Arabic included, and shapes or pictures from files, all usable for scattering.
 - **[Models with UVs](#models):** one graph textures a whole model, slot by slot, or many models in one run. A high poly can be baked onto its low poly on the way.

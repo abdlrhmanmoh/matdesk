@@ -528,7 +528,7 @@
 @QuarterSawn.rings = integer 90 2..=512
 @QuarterSawn.seed = integer 15 any
 @QuarterSawn.uneven = number .5 0..=1
-@QuarterSawn.vessel_length = number .022 0.002..=0.1
+@QuarterSawn.vessel_length = number .022 0.002..=0.06
 @QuarterSawn.vessel_width = number .0011 0.0001..=0.01
 @QuarterSawn.vessels = integer 26000 1..=60000
 @QuarterSawn.wander = number .35 0..=1
@@ -776,7 +776,7 @@
 @WoodGrain.ragged = number .5 0..=1
 @WoodGrain.rings = number 17 1..=64
 @WoodGrain.seed = integer 11 any
-@WoodStrands.count = integer 700 8..=8192
+@WoodStrands.count = integer 700 8..=5000
 @WoodStrands.degrees = number 0 -360..=360
 @WoodStrands.fines = integer 5000 1..=40000
 @WoodStrands.length = number .22 0.02..=0.5

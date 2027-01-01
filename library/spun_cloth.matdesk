@@ -6,7 +6,7 @@ graph SpunCloth(
   over: int 1..8 = 2 "Crossings a lengthwise thread stays on top",
   under: int 1..8 = 2 "Crossings it stays below",
   step: int 1..8 = 1 "Shift from one thread to the next",
-  turn: int 0..256 = 8 "Threads after which the twill runs back, for herringbone; 0 never. Twice as many must fit the threads of the tile a whole number of times",
+  turn: int 0..256 = 8 "Threads after which the twill runs back, for herringbone; 0 never. Where twice as many do not fit the threads of the tile a whole number of times, the twill runs on",
   slub: number 0..1 = .55 "Thick and thin yarn",
   loft: number 0..1 = .6 "How far the yarn swells and closes the gaps",
   nap: number 0..1 = .6 "Loose hairs over the cloth",

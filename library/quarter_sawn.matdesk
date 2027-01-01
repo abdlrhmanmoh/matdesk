@@ -7,7 +7,7 @@ graph QuarterSawn(
   wander: number 0..1 = .35 "How far the grain sways along its length",
   porous: number 0..1 = .8 "1 for a row of large vessels at the start of each ring, as in oak and ash; 0 for even ones, as in maple",
   vessels: int 1..60000 = 26000 "Open vessels per tile; 1 for pine, which has none",
-  vessel_length: number .002...1 = .022 "Longest vessel, as a share of the tile",
+  vessel_length: number .002...06 = .022 "Longest vessel, as a share of the tile",
   vessel_width: number .0001...01 = .0011 "Widest vessel, as a share of the tile",
   rays: number 0..1 = .4 "Share of the surface that shows ray flecks",
   ray_width: int 4..200 = 70 "Flecks along the grain; more makes them narrower",
