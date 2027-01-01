@@ -1,6 +1,6 @@
 # Make a release
 
-A release is a tag and two files, `matdesk-linux-x86_64.zip` and `matdesk-linux-x86_64.zip.sha256`. Their names never change, so the links to the latest ones always work, and `scripts/install.sh` gets both: a release without the second one cannot be installed by it. `scripts/release.sh` does all of it.
+A release is a tag and two files, `matdesk-linux-x86_64.zip` and `matdesk-linux-x86_64.zip.sha256`, with [two more for Windows](#windows). Their names never change, so the links to the latest ones always work, and `scripts/install.sh` gets both: a release without the second one cannot be installed by it. `scripts/release.sh` does all of it.
 
 Before a change goes into `main`, and again before a release:
 
@@ -34,4 +34,11 @@ The [web pages](../web/README.md) are built and put out apart from a release, wi
 
 `scripts/package-linux.sh` is a separate way to build a folder, a `.tar.gz` and, when `appimagetool` is on `PATH` or `APPIMAGETOOL` names it, an `.AppImage` for the machine it runs on.
 
-The Windows zip has a script of its own, which does not publish: [Windows](windows.md).
+## Windows
+
+`scripts/release-windows.sh` builds `matdesk-windows-x86_64.zip` and its `.sha256`, and does not publish: [Windows](windows.md). Every release needs these two as well, because the links to the latest Windows files would otherwise lead nowhere. Right after the release, from the same commit:
+
+```sh
+sh scripts/release-windows.sh
+gh release upload vVERSION target/release-zip/matdesk-windows-x86_64.zip target/release-zip/matdesk-windows-x86_64.zip.sha256
+```

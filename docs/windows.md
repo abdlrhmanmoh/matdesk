@@ -1,6 +1,8 @@
 # Windows
 
-`scripts/release-windows.sh` builds `matdesk-windows-x86_64.zip` on Linux, and beside it `matdesk-windows-test.zip`, which tries that program on somebody's Windows computer. It publishes nothing.
+`scripts/release-windows.sh` builds `matdesk-windows-x86_64.zip` on Linux, and beside it `matdesk-windows-test.zip`, which tries that program on somebody's Windows computer. It publishes nothing. The first zip and its `.sha256` go into the release, the second never does.
+
+It may run on a later commit than the release, for better notes or a better test. When the tag of the version is there, the program, the library and the examples have to be the same as at the tag, and the zip names that commit.
 
 It needs the targets and a linker once, and tries the program with Wine where that is installed:
 

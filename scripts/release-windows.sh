@@ -14,6 +14,15 @@ zip=matdesk-windows-x86_64.zip
 test=matdesk-windows-test.zip
 [ -z "$(git status --porcelain)" ] || stop "commit or put away the changes first"
 
+# A version that is out keeps its program. Notes and the test may be newer.
+program=$(git rev-parse --short HEAD)
+if git rev-parse -q --verify "refs/tags/v$version" > /dev/null; then
+    git diff --quiet "v$version" HEAD -- src library fonts examples Cargo.toml Cargo.lock \
+        ':!examples/windows_check.rs' ||
+        stop "$version is out and the program has changed since; set a new version"
+    program=$(git rev-parse --short "v$version^{commit}")
+fi
+
 # Nothing goes out that has not passed every check at this commit.
 [ "$(cat "${CARGO_TARGET_DIR:-target}/checked-commit" 2>/dev/null)" = "$(git rev-parse HEAD)" ] ||
     sh scripts/check.sh >&2 || stop "the checks failed"
@@ -40,7 +49,7 @@ dir=$work/new/matdesk
 mkdir -p "$dir/docs/research" "$dir/fonts"
 install -m755 "$built/$target/release/matdesk.exe" "$dir/matdesk.exe"
 cp LICENSE THIRD_PARTY.md "$dir/"
-sed "s/^This is one program/Matdesk $version, commit $(git rev-parse --short HEAD). &/" docs/connect-windows.md > "$dir/CONNECT.md"
+sed "s/^This is one program/Matdesk $version, commit $program. &/" docs/connect-windows.md > "$dir/CONNECT.md"
 # Licenses of everything that is compiled in.
 cp docs/png-notices.md docs/libm-notices.md "$dir/docs/"
 cp docs/research/MaterialMaker-MIT.md "$dir/docs/research/"
@@ -77,5 +86,5 @@ fi
 out=${OUT:-$built/release-zip}
 mkdir -p "$out"
 mv -f "$work/$zip" "$work/$test" "$out/"
-(cd "$out" && sha256sum "$zip" "$test")
+(cd "$out" && sha256sum "$zip" > "$zip.sha256" && sha256sum "$zip" "$test")
 say "built $out/$zip and $out/$test"

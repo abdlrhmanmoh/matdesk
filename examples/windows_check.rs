@@ -42,6 +42,38 @@ const FINALS: [(&str, &str); 3] = [
     ("star_glass", "shape=wall"),
     ("river_stones", "shape=ground"),
 ];
+/// Other commands: a graph, its arguments up to the file, the name of that and what follows.
+type Other = (
+    &'static str,
+    &'static [&'static str],
+    &'static str,
+    &'static [&'static str],
+);
+const OTHERS: [Other; 3] = [
+    (
+        "spell_circle",
+        &["--sprite", "200", "200"],
+        "sprite.png",
+        &[],
+    ),
+    (
+        "smoke_burst",
+        &["--sprite", "200", "200"],
+        "sprite.png",
+        &["--premultiplied"],
+    ),
+    // One graph on two models, which are in the folder beside it.
+    (
+        "models/any_prop",
+        &["--pbr", "256", "256"],
+        "on",
+        &[
+            "--on",
+            "models/crate.glb,Metal=Steel,Rubber=",
+            "models/drum.glb,Metal=Drum,Wood=Pallet,Rubber=",
+        ],
+    ),
+];
 const SIZE: &str = "512";
 const PLAIN: &str = "graph Plain()\\nn = fractal(7,4)\\nout height = n\\nout normal = normal(n,.02)\\nout ao = occlusion(n,.03,.02)\\nout base_color = blend(srgb(90,60,40),srgb(200,180,150),n)\\nout roughness = .6+n*.2\\nout metallic = 0";
 
@@ -111,9 +143,29 @@ impl Kit {
         ])?;
         Ok(out)
     }
+    /// The folder with what one of OTHERS makes.
+    fn other(&self, (name, before, file, after): Other) -> Result<PathBuf> {
+        let dir = self.work.join(name.replace('/', "-"));
+        fs::create_dir_all(&dir).map_err(text)?;
+        let graph = self.examples.join(format!("{name}.matdesk"));
+        let mut args = vec![graph.to_string_lossy().into_owned()];
+        args.extend(before.iter().map(|a| a.to_string()));
+        args.push(dir.join(file).to_string_lossy().into_owned());
+        for arg in after {
+            args.push(match arg.starts_with("--") {
+                true => arg.to_string(),
+                false => self.examples.join(arg).to_string_lossy().into_owned(),
+            });
+        }
+        self.run(&args.iter().map(String::as_str).collect::<Vec<_>>())?;
+        Ok(dir)
+    }
     /// One line per file: material, file name and a hash of its bytes.
     fn maps(&self, name: &str) -> Result<Vec<String>> {
-        let dir = self.export(name, SIZE, &name.replace('/', "-"))?;
+        let dir = match OTHERS.into_iter().find(|o| o.0 == name) {
+            Some(other) => self.other(other)?,
+            None => self.export(name, SIZE, &name.replace('/', "-"))?,
+        };
         if let Some((_, setting)) = FINALS.iter().find(|(n, _)| *n == name) {
             let graph = self.examples.join(format!("{name}.matdesk"));
             let (graph, out) = (graph.to_string_lossy(), dir.join("final.png"));
@@ -129,11 +181,18 @@ impl Kit {
                 setting,
             ])?;
         }
-        let mut lines = vec![];
-        for entry in fs::read_dir(&dir).map_err(text)?.flatten() {
-            let file = entry.file_name().to_string_lossy().into_owned();
-            let data = fs::read(entry.path()).map_err(text)?;
-            lines.push(format!("{name} {file} {:016x}", hash(&data)));
+        let (mut lines, mut dirs) = (vec![], vec![dir.clone()]);
+        while let Some(next) = dirs.pop() {
+            for entry in fs::read_dir(&next).map_err(text)?.flatten() {
+                let path = entry.path();
+                if path.is_dir() {
+                    dirs.push(path);
+                    continue;
+                }
+                let file = matdesk::shown(path.strip_prefix(&dir).map_err(text)?);
+                let data = fs::read(&path).map_err(text)?;
+                lines.push(format!("{name} {file} {:016x}", hash(&data)));
+            }
         }
         lines.sort();
         Ok(lines)
@@ -147,11 +206,16 @@ struct Agent {
     output: BufReader<ChildStdout>,
 }
 impl Agent {
-    fn new(kit: &Kit, folder: &Path) -> Result<Self> {
+    /// Without a folder the server makes its own in the home folder, here one of this program.
+    fn new(kit: &Kit, folder: Option<&Path>) -> Result<Self> {
+        let home = kit.work.join("home");
+        fs::create_dir_all(&home).map_err(text)?;
         let mut child = kit
             .command()
+            .env("USERPROFILE", &home)
+            .env("HOME", &home)
             .arg("--mcp")
-            .arg(folder)
+            .args(folder)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
@@ -277,7 +341,7 @@ fn try_all(kit: &Kit, expected: &str, report: &mut Report) {
         kit.run(&["--version"]).map(|_| String::new())
     });
     let (mut files, mut others) = (0, vec![]);
-    for name in MATERIALS {
+    for name in MATERIALS.into_iter().chain(OTHERS.map(|o| o.0)) {
         report.check(&format!("makes {name}"), || {
             let lines = kit.maps(name)?;
             let wanted: Vec<_> = expected
@@ -363,7 +427,7 @@ fn agent(kit: &Kit, report: &mut Report) {
     }
     let mut server = None;
     report.check("the agent connects", || {
-        let mut agent = Agent::new(kit, &folder)?;
+        let mut agent = Agent::new(kit, Some(&folder))?;
         let tools = agent.ask(r#"{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}"#)?;
         for tool in ["find_nodes", "write_graph", "look", "export_maps"] {
             if !tools.contains(&format!("\"{tool}\"")) {
@@ -372,6 +436,18 @@ fn agent(kit: &Kit, report: &mut Report) {
         }
         server = Some(agent);
         Ok(String::new())
+    });
+    report.check("the agent connects without naming a folder", || {
+        let mut agent = Agent::new(kit, None)?;
+        agent.good(
+            "write_graph",
+            r#"{"path":"a.matdesk","source":"out height = .5"}"#,
+        )?;
+        let graph = kit.work.join("home/matdesk-materials/a.matdesk");
+        match graph.is_file() {
+            true => Ok(String::new()),
+            false => Err("the graph is not in matdesk-materials".into()),
+        }
     });
     let Some(mut agent) = server else { return };
     report.check("the agent makes a material", || {
@@ -589,7 +665,7 @@ fn main() -> std::process::ExitCode {
             work: env::temp_dir().join(format!("matdesk-expect-{}", std::process::id())),
         };
         fs::create_dir_all(kit.work.join("temp")).expect("a folder for the maps");
-        for name in MATERIALS {
+        for name in MATERIALS.into_iter().chain(OTHERS.map(|o| o.0)) {
             for line in kit.maps(name).expect("the maps") {
                 println!("{line}");
             }

@@ -256,7 +256,7 @@ out ao = occlusion(height,.02,$surface.scale)
 
 For a first look, [open it in your browser](https://abdlrhmanmoh.github.io/matdesk/try/): pick a ready material and change its settings. Writing your own materials, connecting an agent, working on models and saving the maps take the program itself.
 
-Download `matdesk-linux-x86_64.zip` from the [latest release](https://github.com/abdlrhmanmoh/matdesk/releases/latest). It is one program for 64-bit Intel or AMD Linux and needs nothing else installed. To use it with an agent, go straight to [Connect an agent](#connect-an-agent).
+Download `matdesk-linux-x86_64.zip` from the [latest release](https://github.com/abdlrhmanmoh/matdesk/releases/latest). It is one program for 64-bit Intel or AMD Linux and needs nothing else installed. For Windows there is a new one, [see below](#windows). To use it with an agent, go straight to [Connect an agent](#connect-an-agent).
 
 ```sh
 unzip matdesk-linux-x86_64.zip
@@ -284,7 +284,7 @@ cd matdesk
 
 ### Build it yourself
 
-For your own changes, or to try it on another system, you need Git and [stable Rust](https://rustup.rs/). Only Linux has been tested.
+For your own changes, or to try it on another system, you need Git and [stable Rust](https://rustup.rs/). It is developed and tested on Linux. The Windows program is [built on Linux](docs/windows.md).
 
 ```sh
 git clone https://github.com/abdlrhmanmoh/matdesk
@@ -397,7 +397,7 @@ curl -fsSL https://raw.githubusercontent.com/abdlrhmanmoh/matdesk/main/docs/agen
 and follow them to the last line.
 ```
 
-It installs the program, connects itself and tries it. Then restart the agent and ask for a material, for example "make me an old blue tiled wall and show it on a sphere". The ready program is for 64-bit Intel or AMD Linux.
+It installs the program, connects itself and tries it. Then restart the agent and ask for a material, for example "make me an old blue tiled wall and show it on a sphere". The ready programs are for 64-bit Intel or AMD computers with Linux or [Windows](#windows). PowerShell wants `curl.exe` in place of `curl`, which most agents know.
 
 <details>
 <summary>Or by hand</summary>
@@ -437,6 +437,12 @@ The agent gets four tools:
 - **`export_maps`**: writes the maps into a new folder each time.
 
 It works only inside that folder, never deletes anything and needs no network. [Step by step, and how to update](docs/connect.md) · [More about the server](docs/mcp.md)
+
+## Windows
+
+`matdesk-windows-x86_64.zip` in the [latest release](https://github.com/abdlrhmanmoh/matdesk/releases/latest) is for 64-bit Windows 10 and 11 on Intel or AMD. It is new and has run only under Wine so far, not on a real Windows computer. There it makes the same maps as the Linux program, byte for byte. If you try it, please write in [Issues](https://github.com/abdlrhmanmoh/matdesk/issues) what worked and what did not.
+
+Unpack it and open `CONNECT.md` in it: [how to connect an agent, and what Windows may say](docs/connect-windows.md) about a program that is not signed. An agent that gets the lines above sets it up by itself, which has not been tried on Windows yet either.
 
 ## What is in it
 
