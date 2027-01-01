@@ -21,6 +21,13 @@ pub(crate) fn string(out: &mut String, value: &str) {
     out.push('"');
 }
 
+/// A string as JSON has it, quotes included.
+pub fn text(value: &str) -> String {
+    let mut out = String::new();
+    string(&mut out, value);
+    out
+}
+
 pub(crate) fn optional(out: &mut String, value: Option<&str>) {
     match value {
         Some(value) => string(out, value),

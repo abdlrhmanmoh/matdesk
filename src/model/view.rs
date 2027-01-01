@@ -6,7 +6,7 @@ use super::{
 };
 use crate::mathlib::Math as _;
 use crate::{
-    Error, Light, Node, Run, Session,
+    Error, Light, Lighting, Node, Run, Session,
     field::random,
     inspect::{Corner, KEY, Material},
     parallel,
@@ -52,7 +52,7 @@ pub struct Dressed {
     /// Set of maps of every triangle.
     set: Vec<Option<u32>>,
     ior: f64,
-    light: Light,
+    light: Lighting,
 }
 
 impl Session {
@@ -111,7 +111,7 @@ impl Session {
             runs,
             set,
             ior: self.volume().ior,
-            light: Light::Front,
+            light: Light::Front.into(),
         })
     }
 }
@@ -133,8 +133,8 @@ impl Dressed {
         const TEXEL: u64 = 40;
         sets as u64 * u64::from(w) * u64::from(h) * TEXEL <= ROOM
     }
-    pub fn with_light(mut self, light: Light) -> Self {
-        self.light = light;
+    pub fn with_light(mut self, light: impl Into<Lighting>) -> Self {
+        self.light = light.into();
         self
     }
     /// The maps of the first set.
@@ -167,7 +167,7 @@ impl Model {
         let clays: Vec<Run> = (0..self.mesh.slots.len()).map(clay).collect();
         let clays = clays
             .iter()
-            .map(|run| Ok(Material::new(run)?.for_model(1.5, Light::Front)))
+            .map(|run| Ok(Material::new(run)?.for_model(1.5, Light::Front.into())))
             .collect::<Result<Vec<_>, Error>>()?;
         draw(self, size, shot, true, |f| {
             Some(&clays[self.mesh.faces[f].slot as usize])

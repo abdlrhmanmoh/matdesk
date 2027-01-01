@@ -1,6 +1,6 @@
 //! Orthographic CPU inspection of an evaluated PBR run.
 use crate::mathlib::Math as _;
-use crate::{Error, Light, Pixels, Run, linear_to_srgb, studio};
+use crate::{Error, Light, Lighting, Pixels, Run, linear_to_srgb, studio};
 
 pub const MAPS: [&str; 6] = [
     "base_color",
@@ -133,7 +133,7 @@ pub struct Material<'a> {
     anisotropy: Option<Pixels<'a, f32>>,
     rotation: Option<Pixels<'a, f32>>,
     ior: f32,
-    light: Light,
+    light: Lighting,
     relief: Relief,
 }
 impl<'a> Material<'a> {
@@ -163,7 +163,7 @@ impl<'a> Material<'a> {
             anisotropy: run.get("anisotropy").map(|f| f.pixels()),
             rotation: run.get("anisotropy_rotation").map(|f| f.pixels()),
             ior: 1.5,
-            light: Light::Front,
+            light: Light::Front.into(),
             relief: Relief::default(),
         })
     }
@@ -176,8 +176,8 @@ impl<'a> Material<'a> {
         (self.relief.depth * self.relief.scale).clamp(0., 0.3) as f32
     }
     /// Where the light comes from. `Light::Behind` shows glass as a window by day.
-    pub fn with_light(mut self, light: Light) -> Self {
-        self.light = light;
+    pub fn with_light(mut self, light: impl Into<Lighting>) -> Self {
+        self.light = light.into();
         self
     }
     /// Refractive index where `transmission` lets light through; 1.5 is window glass.
@@ -309,7 +309,7 @@ impl<'a> Material<'a> {
                 for (i, texel) in rgb.as_chunks_mut::<3>().0.iter_mut().enumerate() {
                     let x = (i % width) as f32 + 0.5 - w as f32 * 0.5;
                     let y = h as f32 * 0.5 - (top + i / width) as f32 - 0.5;
-                    let board = self.light.backdrop([x / half, y / half], 0.);
+                    let board = self.light.light.backdrop([x / half, y / half], 0.);
                     let board = board.map(|c| self.light.expose(c));
                     *texel = board.map(|c| (255. * linear_to_srgb(c)).round() as u8);
                 }
@@ -379,7 +379,7 @@ impl<'a> Material<'a> {
         1. - 0.85 * hidden.clamp(0., 1.)
     }
     /// Settings for a model: its own shape is there already, so nothing is displaced.
-    pub(crate) fn for_model(mut self, ior: f64, light: Light) -> Self {
+    pub(crate) fn for_model(mut self, ior: f64, light: Lighting) -> Self {
         self.relief.scale = 0.;
         self.with_ior(ior).with_light(light)
     }
@@ -455,6 +455,7 @@ impl<'a> Material<'a> {
             let eye = if v.lying { Z } else { eye };
             let shift = studio::bend(n, eye, self.ior);
             self.light
+                .light
                 .backdrop([0, 1].map(|a| v.at[a] + 0.45 * shift[a]), rough)
         } else {
             [0.; 3]
@@ -468,14 +469,25 @@ impl<'a> Material<'a> {
                 let along = grain.along(n, t, up);
                 let along = if v.lying { studio::lay(along) } else { along };
                 let drawn = (along, grain.strength);
-                studio::brushed(facing, eye, drawn, tint, [rough, metal], straight)
+                studio::brushed(
+                    facing,
+                    eye,
+                    drawn,
+                    tint,
+                    [rough, metal],
+                    straight,
+                    self.light.light,
+                )
             }
-            None => studio::reflection(facing, eye, tint, rough, metal, straight),
+            None => studio::reflection(facing, eye, tint, rough, metal, straight, self.light.light),
         };
+        let [all, strong, edge] = self.light.light.matte([0.28, 1.25, 1.]);
+        let glow = self.light.glow(glow);
         std::array::from_fn(|i| {
             let c = base[i].clamp(0., 1.);
-            let diffuse = c * (1. - metal) * (0.28 + 1.25 * key + [0.35, 0.46, 0.63][i] * rim);
-            let front = (diffuse * (1. - clear) + mirrored[i]) * ao * self.light.front();
+            let diffuse =
+                c * (1. - metal) * (all + strong * key + edge * [0.35, 0.46, 0.63][i] * rim);
+            let front = (diffuse * (1. - clear) + mirrored[i]) * ao * self.light.light.front();
             let lit = self.light.expose(front + clear * c * behind[i]);
             crate::export::show(lit, glow[i], cover)
         })

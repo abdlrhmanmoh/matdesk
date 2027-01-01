@@ -37,7 +37,7 @@ pub(super) fn camera(
 pub(super) fn dressed(
     session: &mut Session,
     shot: Option<matdesk::Shot>,
-    light: matdesk::Light,
+    light: matdesk::Lighting,
     size: u32,
     most: u32,
 ) -> Result<(matdesk::Dressed, Image, u32)> {

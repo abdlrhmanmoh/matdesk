@@ -45,6 +45,14 @@ const STRIP: Lamp = Lamp {
     bars: 0.,
 };
 
+/// The wide soft light of [`Light::Even`], with no color of its own.
+const BOX: Lamp = Lamp {
+    half: [0.55, 0.55],
+    color: [1.; 3],
+    bars: 0.,
+    ..WINDOW
+};
+
 impl Lamp {
     fn seen(&self, direction: V, blur: f32) -> f32 {
         let ahead = dot(direction, self.axis);
@@ -67,9 +75,13 @@ impl Lamp {
 }
 
 /// Light from one direction, averaged over the lobe of a surface with this roughness.
-fn surroundings(direction: V, roughness: f32) -> V {
+fn surroundings(direction: V, roughness: f32, light: Light) -> V {
     let blur = 0.012 + 1.1 * roughness * roughness;
     let height = direction[1];
+    if light == Light::Even {
+        let dome = 0.42 + 0.5 * soft(height, 0.9 + 0.6 * blur);
+        return [dome + 0.9 * BOX.seen(direction, 0.12 + blur); 3];
+    }
     let floor = mix(
         [0.3, 0.29, 0.28],
         [0.56, 0.54, 0.52],
@@ -109,26 +121,40 @@ pub enum Light {
     Front,
     /// From a bright sky behind, seen from a dim room, as a window by day.
     Behind,
+    /// From a wide gray dome with one soft box: no window to burn out, no tint, little shade.
+    /// The same for every material, to compare colors and roughness.
+    Even,
 }
 impl Light {
+    /// Names that `parse` knows, for messages.
+    pub const NAMES: &str = "front, behind or even";
     pub fn parse(name: &str) -> Option<Self> {
         match name {
             "front" => Some(Self::Front),
             "behind" => Some(Self::Behind),
+            "even" => Some(Self::Even),
             _ => None,
         }
     }
     /// Share of the studio light that reaches the front.
     pub(crate) fn front(self) -> f32 {
         match self {
-            Self::Front => 1.,
+            Self::Front | Self::Even => 1.,
             Self::Behind => 0.22,
+        }
+    }
+    /// How much a matte surface gets from everywhere, from the key light and from the rim,
+    /// given what the studio has there.
+    pub(crate) fn matte(self, studio: V) -> V {
+        match self {
+            Self::Even => [0.55, 0.55, 0.],
+            _ => studio,
         }
     }
     /// What lies behind transparent things, `at` in the units of [`board`].
     pub(crate) fn backdrop(self, at: [f32; 2], roughness: f32) -> V {
         match self {
-            Self::Front => board(at, roughness),
+            Self::Front | Self::Even => board(at, roughness),
             Self::Behind => sky(at, roughness),
         }
     }
@@ -136,9 +162,39 @@ impl Light {
     /// film, so that pale glass keeps its color.
     pub(crate) fn expose(self, x: f32) -> f32 {
         match self {
-            Self::Front => x,
+            Self::Front | Self::Even => x,
             Self::Behind => 1. - (-x.max(0.)).m_exp(),
         }
+    }
+}
+
+/// A light and how long the picture is exposed to it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Lighting {
+    pub light: Light,
+    /// Times as bright; 1 is the usual picture.
+    gain: f32,
+}
+impl From<Light> for Lighting {
+    fn from(light: Light) -> Self {
+        Self { light, gain: 1. }
+    }
+}
+impl Lighting {
+    /// Stops that [`Lighting::new`] takes.
+    pub const STOPS: std::ops::RangeInclusive<f64> = -6. ..=6.;
+    /// In stops: 1 is twice as bright, -1 half.
+    pub fn new(light: Light, stops: f64) -> Self {
+        let gain = 2_f32.m_powf(stops as f32);
+        Self { light, gain }
+    }
+    /// Linear light as the picture shows it.
+    pub(crate) fn expose(self, x: f32) -> f32 {
+        self.light.expose(self.gain * x)
+    }
+    /// What shines by itself gets brighter with the rest.
+    pub(crate) fn glow(self, glow: V) -> V {
+        glow.map(|x| x * self.gain)
     }
 }
 
@@ -196,10 +252,11 @@ pub(crate) fn reflection(
     roughness: f32,
     metallic: f32,
     straight: f32,
+    light: Light,
 ) -> V {
     let facing = dot(normal, view).clamp(0., 1.);
     let mirrored = std::array::from_fn(|i| 2. * dot(normal, view) * normal[i] - view[i]);
-    let light = surroundings(mirrored, roughness);
+    let light = surroundings(mirrored, roughness, light);
     let edge = (1. - facing).m_powi(5);
     std::array::from_fn(|i| {
         let straight = straight * (1. - metallic) + base[i] * metallic;
@@ -246,6 +303,7 @@ pub(crate) fn brushed(
     base: V,
     [roughness, metallic]: [f32; 2],
     straight: f32,
+    light: Light,
 ) -> V {
     const LEANS: usize = 17;
     let [wide, narrow] = drawn_out(roughness, strength);
@@ -257,8 +315,8 @@ pub(crate) fn brushed(
         let n: V = std::array::from_fn(|i| normal[i] + slope * along[i]);
         let long = dot(n, n).sqrt();
         let n = n.map(|x| x / long);
-        let light = reflection(n, view, base, narrow.sqrt(), metallic, straight);
-        sum = std::array::from_fn(|i| sum[i] + light[i] / LEANS as f32);
+        let seen = reflection(n, view, base, narrow.sqrt(), metallic, straight, light);
+        sum = std::array::from_fn(|i| sum[i] + seen[i] / LEANS as f32);
     }
     sum
 }
@@ -287,12 +345,12 @@ mod tests {
         // The middle of one pane, clear of the bars.
         let pane =
             std::array::from_fn(|i| WINDOW.axis[i] + 0.17 * WINDOW.right[i] + 0.2 * WINDOW.up[i]);
-        let window = |r| surroundings(pane, r)[1];
-        let beside = |r| surroundings([-0.95, 0.1, 0.3], r)[1];
+        let window = |r| surroundings(pane, r, Light::Front)[1];
+        let beside = |r| surroundings([-0.95, 0.1, 0.3], r, Light::Front)[1];
         assert!(window(0.1) > 2. * window(0.8) && window(0.1) > 5.);
         assert!(beside(0.8) > beside(0.1));
         for r in [0., 0.5, 1.] {
-            let all = surroundings([0., -1., 0.], r);
+            let all = surroundings([0., -1., 0.], r, Light::Front);
             assert!(all.iter().all(|x| x.is_finite() && *x > 0.05));
         }
     }
@@ -308,9 +366,11 @@ mod tests {
     }
     #[test]
     fn metals_tint_and_edges_shine() {
-        let gold = reflection([0., 0., 1.], [0., 0., 1.], [1., 0.7, 0.3], 0.2, 1., 0.04);
+        let gold = [1., 0.7, 0.3];
+        let front = Light::Front;
+        let gold = reflection([0., 0., 1.], [0., 0., 1.], gold, 0.2, 1., 0.04, front);
         assert!(gold[0] > 2. * gold[2]);
-        let at = |n: V| reflection(n, [0., 0., 1.], [0.5; 3], 0.05, 0., 0.04)[1];
+        let at = |n: V| reflection(n, [0., 0., 1.], [0.5; 3], 0.05, 0., 0.04, front)[1];
         assert!(at([0., 0.95, 0.312]) > 4. * at([0., 0.3, 0.954]));
     }
 }

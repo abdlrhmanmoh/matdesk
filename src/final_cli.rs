@@ -9,7 +9,7 @@ use std::{
     io::{IsTerminal as _, Write as _},
     path::PathBuf,
     sync::Mutex,
-    time::Instant,
+    time::{Duration, Instant},
 };
 
 pub const SETTINGS: &str = "Settings of --final, as NAME=VALUE:
@@ -38,11 +38,11 @@ pub const SETTINGS: &str = "Settings of --final, as NAME=VALUE:
   maps            Size of the maps in pixels, or the folder of an export with --pbr";
 
 /// The settings, and where the maps come from.
-struct Asked {
+pub struct Asked {
     settings: Settings,
     maps: Option<Source>,
 }
-fn read(pairs: &[String]) -> Result<Asked> {
+pub fn read(pairs: &[String]) -> Result<Asked> {
     let mut asked = Asked {
         settings: Settings::default(),
         maps: None,
@@ -71,14 +71,33 @@ pub fn shoot(args: &[String], opts: &Options, workspace: &mut iteration::Workspa
     if !size.iter().all(|n| (1..=8192).contains(n)) {
         return Err("a picture has 1..=8192 pixels to each side".into());
     }
-    if opts.displace.is_some() || opts.detail.is_some() || opts.light != matdesk::Light::Front {
-        return Err("--displace, --detail and --light belong to --view; see --final help".into());
+    if opts.displace.is_some() || opts.detail.is_some() || opts.lighting() != matdesk::Light::Front.into() {
+        return Err("--displace, --detail, --light and --exposure belong to --view; see --final help".into());
     }
     if opts.depths.every.is_some() || !opts.depths.named.is_empty() {
         return Err("--bits applies to --pbr or one node".into());
     }
-    let Asked { settings, maps } = read(pairs)?;
+    let asked = read(pairs)?;
     let session = load(file, opts, workspace, Some(path))?;
+    let (pixels, told) = picture(session, size, asked)?;
+    iteration::publish(path, opts, |p| {
+        crate::png(p, size, ColorType::Rgb, BitDepth::Eight, pixels)
+    })?;
+    println!("{}", told.used);
+    println!(
+        "final {}x{} -> {path} (maps {:.1?}, light {:.1?})",
+        size[0], size[1], told.maps, told.light
+    );
+    Ok(())
+}
+/// What a finished picture says about itself.
+pub struct Told {
+    pub used: String,
+    maps: Duration,
+    light: Duration,
+}
+pub fn picture(session: &mut Session, size: [u32; 2], asked: Asked) -> Result<(Vec<u8>, Told)> {
+    let Asked { settings, maps } = asked;
     let start = Instant::now();
     let maps = maps.unwrap_or(Source::Made(usual(size)));
     let studio = studio(session, &settings, &maps)?;
@@ -100,17 +119,12 @@ pub fn shoot(args: &[String], opts: &Options, workspace: &mut iteration::Workspa
     };
     let picture = studio.shoot(size, &settings, &watch)?;
     let picture = picture.expect("nobody stops it");
-    iteration::publish(path, opts, |p| {
-        crate::png(p, size, ColorType::Rgb, BitDepth::Eight, picture.pixels)
-    })?;
-    println!("{}", picture.used);
-    println!(
-        "final {}x{} -> {path} (maps {ready:.1?}, light {:.1?})",
-        size[0],
-        size[1],
-        start.elapsed() - ready
-    );
-    Ok(())
+    let told = Told {
+        used: picture.used.to_string(),
+        maps: ready,
+        light: start.elapsed() - ready,
+    };
+    Ok((picture.pixels, told))
 }
 
 /// Where maps come from: made now with so many pixels, or an export that is there.

@@ -2,7 +2,7 @@
 use super::{color, crop, figures, missing, model, on_grounds};
 use crate::Result;
 use matdesk::{
-    Light, Session, Steps,
+    Light, Lighting, Session, Steps,
     export::{self, Format, Image},
     inspect::{Material, View},
 };
@@ -11,7 +11,7 @@ pub(super) struct Shot<'a> {
     pub view: &'a str,
     pub step: Option<&'a str>,
     /// None when the call does not say.
-    pub light: Option<Light>,
+    pub light: Option<Lighting>,
     pub displacement: Option<f64>,
     pub detail: Option<f64>,
     pub zoom: f64,
@@ -123,7 +123,7 @@ impl Shot<'_> {
         if maps.contains(&"transmission") && self.light.is_none() {
             text += " Lit from the front, over a checkered board that is not in the maps. light=behind shows the glass against a bright sky.";
         }
-        let light = self.light.unwrap_or(Light::Front);
+        let light = self.light.unwrap_or(Light::Front.into());
         let ior = session.volume().ior;
         let mut relief = session.relief();
         relief.scale = self.displacement.unwrap_or(relief.scale);
@@ -187,7 +187,7 @@ impl Shot<'_> {
     }
 
     fn on_model(&self, session: &mut Session, size: u32) -> Result<Taken> {
-        let light = self.light.unwrap_or(Light::Front);
+        let light = self.light.unwrap_or(Light::Front.into());
         let sets = session.model().map_or(1, |m| m.sets().len());
         let most = (f64::from(self.affordable) / (sets as f64).sqrt()) as u32;
         let (dressed, image, maps) = model::dressed(session, self.camera, light, size, most)?;

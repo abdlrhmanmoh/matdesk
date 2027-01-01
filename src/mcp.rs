@@ -3,7 +3,7 @@
 //! steps that are still the same are kept, see `kept`.
 use crate::{Options, PictureJob, Result, encode, iteration::Image as Picture, save_all, write};
 use matdesk::{
-    Depth, ErrorReport, Light, NumberRange, discovery,
+    Depth, ErrorReport, Light, Lighting, NumberRange, discovery,
     export::{self, Depths, Format, Image, Layout, Pack, Request, Target},
     inspect::{MAPS, Relief},
 };
@@ -619,12 +619,20 @@ impl Server {
                 x => Ok(x),
             }
         };
-        let light = match args.text("light")? {
-            None => None,
-            Some(name) if step.is_none() && !matches!(view, "steps" | "sprite") => {
-                Some(Light::parse(name).ok_or("light is front or behind")?)
+        let light = match (args.text("light")?, args.number("exposure")?) {
+            (None, None) => None,
+            _ if step.is_some() || matches!(view, "steps" | "sprite") => {
+                return Err("light and exposure work with a view of the material".into());
             }
-            Some(_) => return Err("light works with a view of the material".into()),
+            (name, stops) => {
+                let light = Light::parse(name.unwrap_or("front"));
+                let light = light.ok_or_else(|| format!("light is {}", Light::NAMES))?;
+                let stops = stops.unwrap_or(0.);
+                if !Lighting::STOPS.contains(&stops) {
+                    return Err("exposure is -6 to 6 stops".into());
+                }
+                Some(Lighting::new(light, stops))
+            }
         };
         let displacement = relief("displacement", Relief::SCALE)?;
         let detail = relief("detail", Relief::DETAIL)?;
@@ -994,7 +1002,7 @@ impl Server {
                 Ok(())
             })?;
             if model.is_some() && !maps.is_empty() {
-                let front = matdesk::Light::Front;
+                let front = matdesk::Light::Front.into();
                 let image = match waits {
                     true => model::all_round(&session.dress_in(runs)?, 1280)?,
                     false => model::dressed(session, None, front, 1280, width.max(height))?.1,

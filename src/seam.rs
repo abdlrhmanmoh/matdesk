@@ -14,6 +14,9 @@ use std::{
 /// repeats at one size repeats at all of them.
 const SIZE: u32 = 127;
 
+/// Single texels can touch the border by chance.
+const SHARE: f64 = 0.03;
+
 /// Up to three channels of one texel.
 type Texel = [f32; 3];
 
@@ -312,12 +315,17 @@ impl<'a> Check<'a> {
 }
 
 impl Graph {
+    /// Which of these results are cut at the left and right edge, and at the top and bottom.
+    pub(crate) fn cuts(&self, names: &[&str]) -> Result<Vec<[bool; 2]>, Error> {
+        let at = names.iter().filter_map(|n| self.position(n));
+        let check = Check::new(self, &at.collect::<Vec<_>>())?;
+        let seen = check.seen.iter();
+        Ok(seen.map(|(_, s)| s.map(|share| share >= SHARE)).collect())
+    }
     /// Warn where the edges of these results do not meet, one warning for each step that
     /// causes it. Plain ramps are left alone unless `maps` is set. Pictures bound to a
     /// graph are taken as they are.
     pub(crate) fn seams(&self, names: &[&str], maps: bool) -> Vec<Warning> {
-        /// Single texels can touch the border by chance.
-        const SHARE: f64 = 0.03;
         let targets: Vec<_> = names.iter().filter_map(|n| self.position(n)).collect();
         // The render itself reports what is wrong with a graph.
         let Ok(check) = Check::new(self, &targets) else {

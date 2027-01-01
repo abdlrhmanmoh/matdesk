@@ -51,6 +51,7 @@ pub use region::{
 mod runoff;
 mod scatter;
 mod seam;
+mod seam_report;
 mod session;
 mod shape;
 mod sheet;
@@ -75,6 +76,7 @@ pub use graph::{
     Run, Smear, StampBlend, StampFilter, StampOrder, StampTest, StampValue, UnaryOp,
 };
 pub use jpeg::decode_jpeg;
+pub use json::text as json_text;
 pub use measure::{Measure, Repetition};
 pub use model::{
     Dressed, Laying, Mesh, Model, ModelAxes, ModelBend, ModelColor, ModelIds, ModelNumber,
@@ -85,12 +87,13 @@ pub use parallel::{DEFAULT_MAX_THREADS, EngineConfig};
 pub use parameter::{Parameter, ParameterKind};
 pub use picture::{Picture, PictureFit, PictureOutput, PictureUse};
 pub use runoff::Runoff;
+pub use seam_report::{SeamReport, Seams};
 pub use session::{Edit, Session};
 pub use shape::{Cube, CubeOutput, Outline, Shape, Top};
 pub use sheet::sheet;
 pub use solid::{Fibers, PilePlan, PileShow, SolidShape};
 pub use steps::{Step, Steps, Warning};
-pub use studio::Light;
+pub use studio::{Light, Lighting};
 pub use surface::{Surface, Volume};
 pub use tint::palette;
 pub use vector::{Drawing, DrawingOutput, Placement};

@@ -1000,7 +1000,7 @@ pub fn srgb_to_linear(x: f32) -> f32 {
 /// Linear preview of a plane, lit from the upper left. Reflections are those of a floor seen
 /// at an angle, the same for every texel, so that the picture of a tile still repeats.
 pub fn shade(base: [f32; 3], n: [f32; 3], ao: f32, roughness: f32, metallic: f32) -> [f32; 3] {
-    let light = studio::Light::Front;
+    let light = studio::Light::Front.into();
     shade_glass(base, n, ao, [roughness, metallic], None, None, light)
 }
 /// The same with a share of the diffuse light replaced by what lies behind.
@@ -1011,7 +1011,7 @@ pub(crate) fn shade_glass(
     [roughness, metallic]: [f32; 2],
     grain: Option<studio::Grain>,
     glass: Option<studio::Glass>,
-    light: studio::Light,
+    light: studio::Lighting,
 ) -> [f32; 3] {
     let dot = |v: [f32; 3]| (v[0] * n[0] + v[1] * n[1] + v[2] * n[2]).clamp(0., 1.);
     let nl = dot([-0.6, 0.48, 0.64]);
@@ -1023,16 +1023,23 @@ pub(crate) fn shade_glass(
     let [n, eye] = [n, studio::ABOVE].map(studio::lay);
     let straight = glass.map_or(0.04, |g| studio::mirror(g.ior));
     let mirrored = match (grain, along) {
-        (Some(g), Some(along)) => {
-            studio::brushed(n, eye, (along, g.strength), base, [r, m], straight)
-        }
-        _ => studio::reflection(n, eye, base, r, m, straight),
+        (Some(g), Some(along)) => studio::brushed(
+            n,
+            eye,
+            (along, g.strength),
+            base,
+            [r, m],
+            straight,
+            light.light,
+        ),
+        _ => studio::reflection(n, eye, base, r, m, straight, light.light),
     };
     let clear = glass.map_or(0., |g| g.clear);
+    let [all, key, _] = light.light.matte([0.23, 1.18, 0.]);
     std::array::from_fn(|i| {
         let body = base[i] * (1. - m);
         let through = glass.map_or(0., |g| clear * body * g.behind[i]);
-        let front = body * (1. - clear) * (0.23 + 1.18 * nl) + mirrored[i];
-        light.expose(light.front() * a * front + through)
+        let front = body * (1. - clear) * (all + key * nl) + mirrored[i];
+        light.expose(light.light.front() * a * front + through)
     })
 }

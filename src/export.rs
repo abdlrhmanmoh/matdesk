@@ -2,7 +2,7 @@
 //! so every front end writes the same samples.
 use crate::{Depth, Error, Pixels, RgbField, Run, Session, inspect::MAPS, linear_to_srgb};
 use crate::{
-    Light,
+    Light, Lighting,
     pbr::shade_glass,
     studio::{self, Glass, Grain},
 };
@@ -179,7 +179,7 @@ pub struct Material<'a> {
     anisotropy: Option<Pixels<'a, f32>>,
     rotation: Option<Pixels<'a, f32>>,
     ior: f32,
-    light: Light,
+    light: Lighting,
     /// Depths that the graph sets itself.
     own: BTreeMap<&'static str, Depth>,
     depths: Depths,
@@ -213,7 +213,7 @@ impl<'a> Material<'a> {
             anisotropy: optional("anisotropy", "expected scalar anisotropy")?,
             rotation: optional("anisotropy_rotation", "expected scalar anisotropy_rotation")?,
             ior: 1.5,
-            light: Light::Front,
+            light: Light::Front.into(),
             emissive,
             base,
             normal,
@@ -233,8 +233,8 @@ impl<'a> Material<'a> {
         self
     }
     /// Where the light comes from. `Light::Behind` shows glass as a window by day.
-    pub fn with_light(mut self, light: Light) -> Self {
-        self.light = light;
+    pub fn with_light(mut self, light: impl Into<Lighting>) -> Self {
+        self.light = light.into();
         self
     }
     /// Refractive index where `transmission` lets light through; 1.5 is window glass.
@@ -284,13 +284,13 @@ impl<'a> Material<'a> {
     }
     /// The preview with a bright sky behind, for glass.
     pub fn backlit(&self) -> Image {
-        self.lit(Light::Behind)
+        self.lit(Light::Behind.into())
     }
     /// The tile seen straight on under one light.
     pub fn preview(&self) -> Image {
         self.lit(self.light)
     }
-    fn lit(&self, light: Light) -> Image {
+    fn lit(&self, light: Lighting) -> Image {
         let (base, normals) = (self.base.pixels(), self.normal.pixels());
         let [w, h] = self.base.dimensions().map(|n| n as usize);
         Image {
@@ -307,14 +307,14 @@ impl<'a> Material<'a> {
                         let shift = studio::bend(n, [0., 0., 1.], self.ior);
                         let u = (at[0] as f32 + 0.5) / w as f32 + 0.2 * shift[0];
                         let v = (at[1] as f32 + 0.5) / h as f32 - 0.2 * shift[1];
-                        light.backdrop([u, v], roughness.clamp(0., 1.))
+                        light.light.backdrop([u, v], roughness.clamp(0., 1.))
                     },
                 });
                 let kinds = [roughness, self.metallic[i]];
                 let turns = self.rotation.map_or(0., |f| f[i]);
                 let grain = self.anisotropy.and_then(|f| Grain::new(f[i], turns));
                 let lit = shade_glass(c, n, self.ao[i], kinds, grain, glass, light);
-                let glow = self.emissive.map_or([0.; 3], |f| f.pixels()[i]);
+                let glow = light.glow(self.emissive.map_or([0.; 3], |f| f.pixels()[i]));
                 let cover = self.opacity.map_or(1., |o| o[i].clamp(0., 1.));
                 for (j, out) in out.iter_mut().enumerate() {
                     *out = byte(linear_to_srgb(show(lit[j], glow[j], cover)));

@@ -1,20 +1,22 @@
 use matdesk::{
-    Depth, EngineConfig, ErrorReport, Light, Model, Run, Session, Shot,
+    Depth, EngineConfig, ErrorReport, Light, Lighting, Model, Run, Session, Shot,
     export::{self, Depths, Format, Image},
 };
 use png::{BitDepth, ColorType};
 use std::{
+    collections::BTreeSet,
     env, fs,
     io::{self, BufWriter, Read, Write},
     path::Path,
     process::ExitCode,
-    sync::Arc,
+    sync::{Arc, Mutex},
 };
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 mod raster_cli;
 use raster_cli::Binding;
 
+mod batch_cli;
 mod choices;
 mod final_cli;
 mod iteration;
@@ -43,6 +45,15 @@ const HELP: &str = "Usage: matdesk [OPTIONS] COMMAND
       lamp=yaw:-50,pitch:45,strength:2,kelvin:5600 (repeatable) sky=studio backdrop=off
       shape=ground maps=2048, or maps=FOLDER of --pbr to spare making them again
     --final help lists them all
+  FILE --batch DIR ITEM...         Several pictures and exports in one run: sphere=512
+                                   flat=1024 tiled=512 pbr=1024 pbr=2048 final=1024x768
+                                   Each shares the work of the others and is the same as on
+                                   its own. NAME:KIND=SIZE names it, as side:plane=640x360;
+                                   settings go in quotes: 'low:final=1024 pitch=5 samples=64'
+                                   or 'near:sphere=512 yaw=30 pitch=10 zoom=2'. batch.json
+                                   lists what was made
+  FILE --seams SIZE [--json]       How every map meets itself at the border, next to how much
+                                   it changes inside, and whether anything is really cut
   MODEL.glb --model [OUTPUT.png]   What a model holds: size, slots, objects, UV problems
   --mcp [FOLDER]                   Serve agents over stdio, inside one folder; without a name
                                    it is matdesk-materials in your home folder, made if missing
@@ -68,7 +79,9 @@ Options:
   --premultiplied                  With --sprite: color already multiplied by alpha
   --displace N                     Relief in 3D views: 1 is the real depth, 0 none, up to 20
   --detail N                       Precision of that relief: 1 is quick, up to 4
-  --light front|behind             Behind shows glass against a bright sky, as in a window
+  --light front|behind|even        Behind shows glass against a bright sky, as in a window;
+                                   even is a gray dome, to compare colors and roughness
+  --exposure STOPS                 Views brighter or darker: 1 is twice, -1 half the light
   --watch                          Re-render one PNG on dependency changes
   --threads N                      Worker count (1..256)
   --timings                        Say on stderr which steps took the time
@@ -105,6 +118,15 @@ struct Options {
     displace: Option<f64>,
     detail: Option<f64>,
     light: Light,
+    /// In stops, for views.
+    exposure: f64,
+    /// Warnings that were given already, where one run makes several pictures.
+    said: Option<Arc<Mutex<BTreeSet<String>>>>,
+}
+impl Options {
+    fn lighting(&self) -> Lighting {
+        Lighting::new(self.light, self.exposure)
+    }
 }
 
 fn parse_threads(value: &str) -> std::result::Result<usize, String> {
@@ -145,6 +167,8 @@ fn parse_options(raw: Vec<String>) -> (Options, Vec<String>, Option<String>) {
         displace: None,
         detail: None,
         light: Light::Front,
+        exposure: 0.,
+        said: None,
     };
     let mut args = Vec::with_capacity(raw.len());
     let mut error = None;
@@ -259,7 +283,14 @@ fn parse_options(raw: Vec<String>) -> (Options, Vec<String>, Option<String>) {
             i += 1;
             match raw.get(i).and_then(|v| Light::parse(v)) {
                 Some(light) => options.light = light,
-                None => set_error(&mut error, "--light expects front or behind".into()),
+                None => set_error(&mut error, format!("--light expects {}", Light::NAMES)),
+            }
+        } else if arg == "--exposure" {
+            i += 1;
+            let stops = raw.get(i).and_then(|v| v.parse().ok());
+            match stops.filter(|x| Lighting::STOPS.contains(x)) {
+                Some(stops) => options.exposure = stops,
+                None => set_error(&mut error, "--exposure expects -6 to 6 stops".into()),
             }
         } else if arg == "--bitmap" {
             let [name, mode, filter, path, ..] = &raw[i + 1..] else {
@@ -418,14 +449,7 @@ fn inspect(file: &str, args: &[String], opts: &Options, workspace: &mut Workspac
         let dims = [width.parse()?, height.parse()?];
         return on_model(file, dims, path, options, opts, workspace);
     }
-    let view = match name.as_str() {
-        "sphere" => View::Sphere,
-        "cube" => View::Cube,
-        "plane" => View::Plane,
-        "tiled" => View::Tiled,
-        "quad" => View::Quad,
-        _ => return Err("expected flat|sprite|sphere|cube|plane|tiled|quad|model".into()),
-    };
+    let view = view_of(name).ok_or("expected flat|sprite|sphere|cube|plane|tiled|quad|model")?;
     let camera = match options {
         [] => view.camera(),
         [yaw, pitch, zoom] if view != View::Quad => Camera {
@@ -436,10 +460,34 @@ fn inspect(file: &str, args: &[String], opts: &Options, workspace: &mut Workspac
         _ => return Err("expected YAW PITCH ZOOM for single views only".into()),
     };
     let dims = [width.parse::<u32>()?, height.parse::<u32>()?];
+    let session = load(file, opts, workspace, Some(path))?;
+    let (image, elapsed) = viewed(session, view, dims, camera, opts)?;
+    let [w, h] = image.dimensions;
+    iteration::publish(path, opts, |p| write(p, image))?;
+    println!("{name} {w}x{h} -> {path} (render {elapsed:.2?})");
+    Ok(())
+}
+fn view_of(name: &str) -> Option<View> {
+    Some(match name {
+        "sphere" => View::Sphere,
+        "cube" => View::Cube,
+        "plane" => View::Plane,
+        "tiled" => View::Tiled,
+        "quad" => View::Quad,
+        _ => return None,
+    })
+}
+/// A tile on a shape, and how long drawing it took.
+fn viewed(
+    session: &mut Session,
+    view: View,
+    dims: [u32; 2],
+    camera: Camera,
+    opts: &Options,
+) -> Result<(Image, std::time::Duration)> {
     if !dims.iter().all(|n| (1..=4096).contains(n)) {
         return Err("panel dimensions must be 1..=4096".into());
     }
-    let session = load(file, opts, workspace, Some(path))?;
     let maps = session.maps();
     let seams = session.seams(&maps);
     let ior = session.volume().ior;
@@ -451,16 +499,15 @@ fn inspect(file: &str, args: &[String], opts: &Options, workspace: &mut Workspac
     let mat = Material::new(&run)?
         .with_ior(ior)
         .with_relief(relief)
-        .with_light(opts.light);
+        .with_light(opts.lighting());
     let start = std::time::Instant::now();
-    let pixels = mat.render_rect(view, dims, camera)?;
-    let elapsed = start.elapsed();
-    let [w, h] = dims.map(|n| if view == View::Quad { 2 * n } else { n });
-    iteration::publish(path, opts, |p| {
-        png(p, [w, h], ColorType::Rgb, BitDepth::Eight, pixels)
-    })?;
-    println!("{name} {w}x{h} -> {path} (render {elapsed:.2?})");
-    Ok(())
+    let bytes = mat.render_rect(view, dims, camera)?;
+    let image = Image {
+        dimensions: dims.map(|n| if view == View::Quad { 2 * n } else { n }),
+        format: Format::Rgb8,
+        bytes,
+    };
+    Ok((image, start.elapsed()))
 }
 /// Pixels that maps need to look sharp on a model in a picture of this size.
 fn texels(side: u32, zoom: f64) -> u32 {
@@ -494,7 +541,7 @@ fn on_model(
     }
     let bytes = |session: &mut Session| -> Result<Image> {
         let size = texels(dims[0].max(dims[1]), shot.map_or(1., |s| f64::from(s.zoom)));
-        let dressed = session.dress([size; 2])?.with_light(opts.light);
+        let dressed = session.dress([size; 2])?.with_light(opts.lighting());
         let (bytes, dimensions) = match shot {
             Some(shot) => (dressed.render(dims, shot)?, dims),
             None => (dressed.round(dims[0])?, dims.map(|n| 2 * n)),
@@ -571,6 +618,10 @@ fn sprite_run<'a>(session: &'a mut Session, [w, h]: [u32; 2], opts: &Options) ->
     warn(&run, &[], opts);
     Ok(run)
 }
+fn sprite_picture(session: &mut Session, size: [u32; 2], opts: &Options) -> Result<Image> {
+    let run = sprite_run(session, size, opts)?;
+    Ok(mcp::on_grounds(&usage(export::Sprite::new(&run))?, |i| i))
+}
 fn sprite_on_grounds(
     file: &str,
     size: [Option<&String>; 2],
@@ -583,8 +634,7 @@ fn sprite_on_grounds(
     }
     let session = load(file, opts, workspace, Some(path))?;
     let size = straight(session, size)?;
-    let run = sprite_run(session, size, opts)?;
-    let image = mcp::on_grounds(&usage(export::Sprite::new(&run))?, |image| image);
+    let image = sprite_picture(session, size, opts)?;
     let [w, h] = image.dimensions;
     iteration::publish(path, opts, |p| write(p, image))?;
     println!("sprite {w}x{h} -> {path}");
@@ -602,27 +652,24 @@ fn flat(
         return Err("--displace and --detail change 3D views, not flat".into());
     }
     let session = load(file, opts, workspace, Some(path))?;
-    let [width, height] = straight(session, size)?;
+    let size = straight(session, size)?;
+    let image = seen_straight(session, size, opts)?;
+    iteration::publish(path, opts, |p| write(p, image))?;
+    println!("flat {}x{} -> {path}", size[0], size[1]);
+    Ok(())
+}
+fn seen_straight(
+    session: &mut Session,
+    [width, height]: [u32; 2],
+    opts: &Options,
+) -> Result<Image> {
     let maps = session.maps();
     let seams = session.seams(&maps);
     let ior = session.volume().ior;
     let run = session.evaluate_outputs(&maps, width, height)?;
     warn(&run, &seams, opts);
-    let image = export::Material::new(&run)?
-        .with_ior(ior)
-        .with_light(opts.light)
-        .preview();
-    iteration::publish(path, opts, |p| {
-        png(
-            p,
-            image.dimensions,
-            ColorType::Rgb,
-            BitDepth::Eight,
-            image.bytes,
-        )
-    })?;
-    println!("flat {width}x{height} -> {path}");
-    Ok(())
+    let material = export::Material::new(&run)?.with_ior(ior);
+    Ok(material.with_light(opts.lighting()).preview())
 }
 fn steps(file: &str, args: &[String], opts: &Options, workspace: &mut Workspace) -> Result<()> {
     const USAGE: &str = "usage: matdesk FILE --steps SIZE [OUTPUT.png] [--json]";
@@ -654,6 +701,11 @@ fn steps(file: &str, args: &[String], opts: &Options, workspace: &mut Workspace)
 /// Successful renders that are probably not what was meant go to stderr.
 fn warn(run: &Run, seams: &[matdesk::Warning], opts: &Options) {
     for warning in run.warnings().iter().chain(seams) {
+        if let Some(said) = &opts.said
+            && !said.lock().expect("no panic while held").insert(warning.to_json())
+        {
+            continue;
+        }
         match opts.error_format {
             ErrorFormat::Text => eprintln!("matdesk: warning: {warning}"),
             ErrorFormat::Json => eprintln!("{{\"warning\":{}}}", warning.to_json()),
@@ -895,6 +947,16 @@ fn render(args: &[String], opts: &Options, workspace: &mut Workspace) -> Result<
     {
         return inspect(file, rest, opts, workspace);
     }
+    if let [file, flag, rest @ ..] = args
+        && flag == "--batch"
+    {
+        return batch_cli::run(file, rest, opts, workspace);
+    }
+    if let [file, flag, rest @ ..] = args
+        && flag == "--seams"
+    {
+        return batch_cli::seams(file, rest, opts, workspace);
+    }
     let (file, target, width, height, path, linear) = match args {
         [file, flag, target, width, height, path] if flag == "--data" => {
             (file, target, width, height, path, true)
@@ -939,54 +1001,7 @@ fn render(args: &[String], opts: &Options, workspace: &mut Workspace) -> Result<
         let (image, _) = layout.files[0].image(&run, None, [w, h], &opts.depths)?;
         iteration::publish(path, opts, |p| write(p, image))?;
     } else if target == "--pbr" {
-        let maps = session.maps();
-        let stem = Path::new(file).file_stem().and_then(|s| s.to_str());
-        let name = session.name().or(stem.filter(|s| *s != "-"));
-        let layout = export::Layout::new(&opts.request, name.unwrap_or("material"), &maps)?;
-        let roles: Vec<_> = layout.files.iter().map(|f| f.role.as_str()).collect();
-        let mut named = opts.depths.named.keys();
-        if let Some(name) = named.find(|n| !roles.contains(&n.as_str())) {
-            return Err(format!("--bits {name}: expected one of {}", roles.join(", ")).into());
-        }
-        let seams = session.seams(&maps);
-        let own = maps.clone();
-        let mut targets = maps;
-        for source in opts.request.packs.iter().flat_map(|p| p.sources()) {
-            if session.graph().contains(source) && !targets.contains(&source) {
-                targets.push(source);
-            }
-        }
-        let ior = session.volume().ior;
-        let sets = session.model().map_or(vec![], |model| model.sets());
-        one_folder_each(&sets.iter().map(|set| set.folder()).collect::<Vec<_>>())?;
-        let waits = !sets.is_empty() && matdesk::Dressed::waits(sets.len(), [w, h]);
-        let mut runs = vec![];
-        session.each_set(|session, i| {
-            let manifest = session.manifest(w, h, &opts.depths, &layout);
-            let run = session.evaluate_outputs(&targets, w, h)?;
-            warn(&run, &seams, opts);
-            if waits {
-                runs.push(run.only(&own));
-            }
-            // Each set has its own directory, named like its slot.
-            let folder = sets.get(i).map_or(String::new(), |set| set.folder());
-            if !folder.is_empty() {
-                println!("{folder}");
-            }
-            let dir = Path::new(path).join(folder);
-            let model = !sets.is_empty();
-            export(&run, &layout, [w, h], (&manifest, ior, model), &dir, opts)
-        })?;
-        if !sets.is_empty() {
-            const SIDE: u32 = 640;
-            let dressed = match waits {
-                true => session.dress_in(runs)?,
-                false => session.dress([texels(SIDE, 1.); 2])?,
-            };
-            let shown = dressed.round(SIDE)?;
-            let file = Path::new(path).join("preview.png");
-            png(&file, [2 * SIDE; 2], ColorType::Rgb, BitDepth::Eight, shown)?;
-        }
+        export_maps(session, file, [w, h], Path::new(path), opts)?;
     } else {
         let seams = session.seams(&[target]);
         let run = session.evaluate_outputs(&[target], w, h)?;
@@ -1009,6 +1024,64 @@ fn render(args: &[String], opts: &Options, workspace: &mut Workspace) -> Result<
         })?
     }
     println!("{target} {w}x{h} -> {path}");
+    Ok(())
+}
+/// The maps of a graph in a folder, or in one for each set of a model.
+fn export_maps(
+    session: &mut Session,
+    file: &str,
+    [w, h]: [u32; 2],
+    dir: &Path,
+    opts: &Options,
+) -> Result<()> {
+    let maps = session.maps();
+    let stem = Path::new(file).file_stem().and_then(|s| s.to_str());
+    let name = session.name().or(stem.filter(|s| *s != "-"));
+    let layout = export::Layout::new(&opts.request, name.unwrap_or("material"), &maps)?;
+    let roles: Vec<_> = layout.files.iter().map(|f| f.role.as_str()).collect();
+    let mut named = opts.depths.named.keys();
+    if let Some(name) = named.find(|n| !roles.contains(&n.as_str())) {
+        return Err(format!("--bits {name}: expected one of {}", roles.join(", ")).into());
+    }
+    let seams = session.seams(&maps);
+    let own = maps.clone();
+    let mut targets = maps;
+    for source in opts.request.packs.iter().flat_map(|p| p.sources()) {
+        if session.graph().contains(source) && !targets.contains(&source) {
+            targets.push(source);
+        }
+    }
+    let ior = session.volume().ior;
+    let sets = session.model().map_or(vec![], |model| model.sets());
+    one_folder_each(&sets.iter().map(|set| set.folder()).collect::<Vec<_>>())?;
+    let waits = !sets.is_empty() && matdesk::Dressed::waits(sets.len(), [w, h]);
+    let mut runs = vec![];
+    session.each_set(|session, i| {
+        let manifest = session.manifest(w, h, &opts.depths, &layout);
+        let run = session.evaluate_outputs(&targets, w, h)?;
+        warn(&run, &seams, opts);
+        if waits {
+            runs.push(run.only(&own));
+        }
+        // Each set has its own directory, named like its slot.
+        let folder = sets.get(i).map_or(String::new(), |set| set.folder());
+        if !folder.is_empty() {
+            println!("{folder}");
+        }
+        let dir = dir.join(folder);
+        let model = !sets.is_empty();
+        export(&run, &layout, [w, h], (&manifest, ior, model), &dir, opts)
+    })?;
+    if !sets.is_empty() {
+        const SIDE: u32 = 640;
+        let dressed = match waits {
+            true => session.dress_in(runs)?,
+            false => session.dress([texels(SIDE, 1.); 2])?,
+        };
+        let shown = dressed.round(SIDE)?;
+        let file = dir.join("preview.png");
+        png(&file, [2 * SIDE; 2], ColorType::Rgb, BitDepth::Eight, shown)?;
+    }
     Ok(())
 }
 fn load<'a>(
