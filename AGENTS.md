@@ -1,6 +1,6 @@
 # Working on Matdesk
 
-Public repository: write workflow comparisons in Matdesk’s own terminology. Keep local paths, private reference documents and competitor branding out of files and commit messages. Preserve upstream credits and license notices: the open-source projects that were studied or adapted are named in [THIRD_PARTY.md](THIRD_PARTY.md) and `docs/research/`, and only there.
+Public repository: write workflow comparisons in Matdesk’s own terminology. Keep local paths, private reference documents and competitor branding out of files and commit messages. Preserve upstream credits and license notices: the open-source projects that were studied or adapted are named in [THIRD_PARTY.md](THIRD_PARTY.md) and `docs/research/`, and only there, apart from Sculta, which the README names as the inspiration.
 
 Matdesk is a tool for AI agents, driven by text, the command line and MCP. It gets no graphical interface. Start with [what works now](docs/roadmap.md), then the [authoring guide](docs/authoring.md) and the [agent server](docs/mcp.md) (`src/mcp.rs`), which builds its node lists from `matdesk::discovery`. Keep `src/mcp/guide.md` in step with the language. Record settled choices in [decisions](docs/decisions.md). Before and after a change to a kernel, run the [visual checks](docs/visual-regression.md).
 

@@ -22,6 +22,8 @@
 
 Matdesk is a command-line tool, a Rust library and a small server for AI agents. A material is a text file: each line is one step, and steps feed each other like nodes in a graph. Matdesk runs it on the CPU and writes tiling texture maps, or the maps for a [model with UVs](#models). There is no editor window, and none is planned. The agent writes the graph, looks at the picture, fixes it and exports.
 
+Inspired by [Sculta](https://github.com/wrong-nebula/sculta), which does the same for 3D models.
+
 ## Gallery
 
 <table>
