@@ -49,6 +49,17 @@ pub(super) struct Point {
     pub at: V3,
     pub place: [f32; 3],
 }
+/// Largest whole number that is not above `x`. Where a processor may lack the instruction,
+/// the one of the standard library is a call.
+pub(super) fn floor(x: f64) -> i64 {
+    let whole = x as i64;
+    whole - i64::from(whole as f64 > x)
+}
+/// Smallest whole number that is not below `x`.
+pub(super) fn ceil(x: f64) -> i64 {
+    let whole = x as i64;
+    whole + i64::from((whole as f64) < x)
+}
 /// Rows of points with faces between neighbors.
 pub(super) struct Mesh<'a> {
     pub columns: usize,
@@ -121,61 +132,87 @@ const EDGES: [V3; 32] = {
     }
     all
 };
-/// Smooth noise in space from -1 to 1. Most of the time that a pile takes goes here, so the
-/// corners of a cell share what they have in common and nothing branches.
-fn noise(seed: u64, p: V3) -> f64 {
-    const MIX: u64 = 0x9e37_79b9_7f4a_7c15;
-    let cell = p.map(f64::floor);
-    let f: V3 = std::array::from_fn(|c| p[c] - cell[c]);
-    let t = f.map(|x| x * x * x * (x * (x * 6. - 15.) + 10.));
-    let whole = cell.map(|c| c as i64 as u64);
-    let key = |key: u64, c: usize, step: usize| {
-        (key ^ whole[c].wrapping_add(step as u64)).wrapping_mul(MIX) ^ key >> 29
-    };
-    let start = seed.wrapping_mul(MIX);
-    let mut edges = [0usize; 8];
-    for x in 0..2 {
-        let along = key(0, 0, x);
-        for y in 0..2 {
-            let flat = key(along, 1, y);
-            for z in 0..2 {
-                // As `random` has it, before it becomes a fraction.
-                let draw = key(flat, 2, z).wrapping_add(start);
-                let draw = (draw ^ (draw >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-                let draw = (draw ^ (draw >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-                let bits = (draw ^ (draw >> 31)) >> 40;
-                edges[x | y << 1 | z << 2] = (bits & 7 | bits >> 1 & 24) as usize;
-            }
+/// The cell that a layer of noise was asked about last, and the edges at its corners.
+/// Neighboring points mostly lie in the same one.
+#[derive(Clone, Copy)]
+struct Near {
+    seed: u64,
+    cell: V3,
+    edges: [u8; 8],
+}
+impl Default for Near {
+    fn default() -> Self {
+        Self {
+            seed: 0,
+            cell: [f64::NAN; 3],
+            edges: [0; 8],
         }
     }
-    let near = [f, f.map(|x| x - 1.)];
-    let corner = |i: usize| {
-        let edge = &EDGES[edges[i]];
-        let away = |c: usize| edge[c] * near[i >> c & 1][c];
-        away(0) + away(1) + away(2)
-    };
-    let mix = |a: f64, b: f64, t: f64| a + (b - a) * t;
-    let side = |k: usize| {
-        mix(
-            mix(corner(k), corner(k + 1), t[0]),
-            mix(corner(k + 2), corner(k + 3), t[0]),
-            t[1],
-        )
-    };
-    mix(side(0), side(4), t[2])
 }
+impl Near {
+    fn turn_to(&mut self, seed: u64, cell: V3) {
+        const MIX: u64 = 0x9e37_79b9_7f4a_7c15;
+        let whole = cell.map(|c| c as i64 as u64);
+        let key = |key: u64, c: usize, step: usize| {
+            (key ^ whole[c].wrapping_add(step as u64)).wrapping_mul(MIX) ^ key >> 29
+        };
+        let start = seed.wrapping_mul(MIX);
+        for x in 0..2 {
+            let along = key(0, 0, x);
+            for y in 0..2 {
+                let flat = key(along, 1, y);
+                for z in 0..2 {
+                    // As `random` has it, before it becomes a fraction.
+                    let draw = key(flat, 2, z).wrapping_add(start);
+                    let draw = (draw ^ (draw >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+                    let draw = (draw ^ (draw >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+                    let bits = (draw ^ (draw >> 31)) >> 40;
+                    self.edges[x | y << 1 | z << 2] = (bits & 7 | bits >> 1 & 24) as u8;
+                }
+            }
+        }
+        (self.seed, self.cell) = (seed, cell);
+    }
+    /// Smooth noise in space from -1 to 1. Most of the time that a pile takes goes here.
+    fn noise(&mut self, seed: u64, p: V3) -> f64 {
+        let cell = p.map(|x| floor(x) as f64);
+        if cell != self.cell || seed != self.seed {
+            self.turn_to(seed, cell);
+        }
+        let f: V3 = std::array::from_fn(|c| p[c] - cell[c]);
+        let t = f.map(|x| x * x * x * (x * (x * 6. - 15.) + 10.));
+        let near = [f, f.map(|x| x - 1.)];
+        let corner = |i: usize| {
+            let edge = &EDGES[usize::from(self.edges[i] & 31)];
+            let away = |c: usize| edge[c] * near[i >> c & 1][c];
+            away(0) + away(1) + away(2)
+        };
+        let mix = |a: f64, b: f64, t: f64| a + (b - a) * t;
+        let side = |k: usize| {
+            mix(
+                mix(corner(k), corner(k + 1), t[0]),
+                mix(corner(k + 2), corner(k + 3), t[0]),
+                t[1],
+            )
+        };
+        mix(side(0), side(4), t[2])
+    }
+}
+/// Noise at a place on its own.
+fn noise(seed: u64, p: V3) -> f64 {
+    Near::default().noise(seed, p)
+}
+/// Most layers that one surface asks for.
+const LAYERS: usize = 8;
+type Memory = [Near; LAYERS];
 /// Layers finer than `least` cycles of `p` are left out, since nothing could show them.
-fn layered(seed: u64, p: V3, octaves: u32, keep: f64, least: f64) -> f64 {
+fn layered(memory: &mut Memory, seed: u64, p: V3, octaves: usize, keep: f64, least: f64) -> f64 {
     let (mut sum, mut share, mut size) = (0., 1., 1.);
-    for octave in 0..octaves {
+    for (octave, near) in memory.iter_mut().enumerate().take(octaves) {
         if size > least {
             break;
         }
-        sum += share
-            * noise(
-                seed.wrapping_add(u64::from(octave) * 977),
-                p.map(|x| x * size),
-            );
+        sum += share * near.noise(seed.wrapping_add(octave as u64 * 977), p.map(|x| x * size));
         share *= keep;
         size *= 2.03;
     }
@@ -282,7 +319,7 @@ fn steps(length: f64, step: f64, least: usize) -> usize {
 fn grid<'a>(
     [columns, rows]: [usize; 2],
     clip: Clip<'a>,
-    at: impl Fn(f64, f64) -> Point,
+    mut at: impl FnMut(f64, f64) -> Point,
 ) -> Mesh<'a> {
     let mut points = Vec::with_capacity((columns + 1) * (rows + 1));
     for j in 0..=rows {
@@ -361,6 +398,7 @@ fn stone(shape: SolidShape, draw: Draw, step: f64, out: &mut Vec<Mesh>) {
     let slopes: Vec<f64> = (0..=n)
         .map(|i| ((i as f64 / n as f64 - 0.5) * PI / 2.).m_tan())
         .collect();
+    let (mut lumpy, mut grain) = (Memory::default(), Memory::default());
     for face in 0..6 {
         out.push(grid([n, n], Clip::All, |s, t| {
             let [a, b] = [s, t].map(|x| slopes[(x * n as f64).round() as usize]);
@@ -380,9 +418,10 @@ fn stone(shape: SolidShape, draw: Draw, step: f64, out: &mut Vec<Mesh>) {
             }
             let mut r = (-sum.m_ln() / sharp).min(1.);
             let q: V3 = std::array::from_fn(|c| d[c] * r + offset[c]);
-            r += lumps * 0.3 * layered(seed, q.map(|x| x * 1.6), 2, 0.4, 1e9);
+            r += lumps * 0.3 * layered(&mut lumpy, seed, q.map(|x| x * 1.6), 2, 0.4, 1e9);
             if rough > 0. {
-                r += rough * 0.085 * layered(seed ^ 5, q.map(|x| x * 5.), 7, 0.56, fine);
+                r +=
+                    rough * 0.085 * layered(&mut grain, seed ^ 5, q.map(|x| x * 5.), 7, 0.56, fine);
             }
             let at: V3 = std::array::from_fn(|c| d[c] * r * 0.5 * sides[c]);
             Point {
@@ -432,6 +471,7 @@ fn sheet<'a>(
     };
     let offset = [30, 31].map(|lane| draw.at(lane) * 64.);
     let n = steps(1.1, step, 6);
+    let mut waves = Memory::default();
     out.push(grid([n, n], Clip::Mask(mask), |s, t| {
         let place = [s as f32, t as f32, 0.5];
         let (x, y) = (s - 0.5, t - 0.5);
@@ -441,7 +481,10 @@ fn sheet<'a>(
         let mut up = rise + fold * (x * x + 0.0016).sqrt() * 0.8;
         if wave > 0. {
             let p = [x * 3.2 + offset[0], y * 3.2 + offset[1], 0.5];
-            up += wave * 0.22 * layered(draw.0, p, 3, 0.5, 1e9) * (0.35 + 2.6 * (x * x + y * y));
+            up += wave
+                * 0.22
+                * layered(&mut waves, draw.0, p, 3, 0.5, 1e9)
+                * (0.35 + 2.6 * (x * x + y * y));
         }
         if let Some(relief) = relief {
             up += thick * f64::from(clamped(relief, place));
@@ -493,6 +536,9 @@ impl Tube {
         let rows = steps(self.length, step, 8) + 2;
         let columns = steps(TAU * wide, step, 8);
         let [_, a, b] = self.frame;
+        let mut bumps = Memory::default();
+        // All points of a row share the place along the tube.
+        let mut ring = (f64::NAN, 0., [0.; 3]);
         grid([columns, rows], Clip::All, |t, row| {
             let row = (row * rows as f64).round();
             let s = ((row - 1.) / (rows - 2) as f64).clamp(0., 1.);
@@ -503,15 +549,24 @@ impl Tube {
                 1.
             };
             let (sin, cos) = (t * TAU).m_sin_cos();
-            let mut r = self.thickness(s);
+            if s != ring.0 {
+                ring = (s, self.thickness(s), self.middle(s));
+            }
+            let (_, mut r, m) = ring;
             if self.rough > 0. {
                 let bark = [cos * 2.2, sin * 2.2, s * self.length / wide * 0.35];
                 r *= 1.
                     + self.rough
                         * 0.5
-                        * layered(self.seed ^ 3, bark, 5, 0.55, wide * 0.45 / (1.5 * step));
+                        * layered(
+                            &mut bumps,
+                            self.seed ^ 3,
+                            bark,
+                            5,
+                            0.55,
+                            wide * 0.45 / (1.5 * step),
+                        );
             }
-            let m = self.middle(s);
             Point {
                 at: std::array::from_fn(|c| m[c] + open * r * (a[c] * cos + b[c] * sin)),
                 place: [s as f32, t as f32, open as f32],
@@ -737,12 +792,13 @@ mod tests {
     }
     #[test]
     fn quick_noise_keeps_every_bit() {
+        let mut near = Near::default();
         for k in 0..20_000 {
             let at = |lane: u64| (f64::from(random(3, k * 4 + lane)) - 0.5) * 300.;
             let p = [at(0), at(1), at(2)];
             let seed = (k % 7) * 0x1234_5678_9abc;
-            assert_eq!(noise(seed, p), plain(seed, p), "{p:?}");
+            assert_eq!(near.noise(seed, p), plain(seed, p), "{p:?}");
         }
-        assert_eq!(noise(1, [2., 3., -4.]), plain(1, [2., 3., -4.]));
+        assert_eq!(near.noise(1, [2., 3., -4.]), plain(1, [2., 3., -4.]));
     }
 }

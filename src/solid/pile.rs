@@ -1,7 +1,7 @@
 //! Drops pieces one after the other and draws the pile from above.
 use super::{
     PilePlan, Solid, Turn, V3, apply, around, dot,
-    form::{Clip, Mesh},
+    form::{Clip, Mesh, ceil, floor},
     parallel, then,
 };
 use crate::mathlib::Math as _;
@@ -67,10 +67,13 @@ pub(super) struct Sample<'a> {
     place: &'a mut [u16; 3],
 }
 impl Sample<'_> {
+    fn takes(&self, z: f64) -> bool {
+        // A flat sheet on flat ground is on top of it.
+        z as f32 + 1e-6 >= *self.height
+    }
     /// Show a piece that is not below what is there.
     pub(super) fn put(&mut self, z: f64, label: u32, place: [f64; 3]) {
-        // A flat sheet on flat ground is on top of it.
-        if z as f32 + 1e-6 >= *self.height {
+        if self.takes(z) {
             *self.height = z as f32;
             *self.label = label;
             *self.place = place.map(|c| (c.clamp(0., 1.) * 65535.).round() as u16);
@@ -327,14 +330,13 @@ impl Pile {
                         }
                         let seen = rows.start + shift..rows.end + shift;
                         for mesh in all {
-                            raster(mesh, Some(&seen), |x, y, z, place| {
-                                let x = crate::wrap(x, w as i64) as usize;
-                                band[(y - seen.start) as usize * w + x].put(
-                                    z,
-                                    label,
-                                    place.map(f64::from),
-                                );
-                            });
+                            let mut rows = Rows {
+                                band: &mut *band,
+                                width: w,
+                                first: seen.start,
+                                label,
+                            };
+                            raster(mesh, Some(&seen), &mut rows);
                         }
                     }
                 }
@@ -519,13 +521,15 @@ fn rest(
     }
     let [x0, x1, y0, y1] = range;
     let columns = (x1 - x0 + 1) as usize;
-    let mut cells = vec![[f32::INFINITY, f32::NEG_INFINITY]; columns * (y1 - y0 + 1) as usize];
+    let mut cells = Cells {
+        corner: [x0, y0],
+        columns,
+        range: vec![[f32::INFINITY, f32::NEG_INFINITY]; columns * (y1 - y0 + 1) as usize],
+    };
     for mesh in &meshes {
-        raster(mesh, None, |x, y, z, _| {
-            let cell = &mut cells[(y - y0) as usize * columns + (x - x0) as usize];
-            *cell = [cell[0].min(z as f32), cell[1].max(z as f32)];
-        });
+        raster(mesh, None, &mut cells);
     }
+    let cells = cells.range;
     let index = |i: usize| {
         let wrap = |v: i64| crate::wrap(v, SIDE as i64) as usize;
         wrap(y0 + (i / columns) as i64) * SIDE + wrap(x0 + (i % columns) as i64)
@@ -548,12 +552,54 @@ fn rest(
     pose
 }
 
+/// What a mesh is drawn on.
+trait Canvas {
+    /// Whether a point of this height would show. Asked first, because the place on the piece
+    /// takes longer to work out.
+    fn takes(&self, x: i64, y: i64, z: f64) -> bool;
+    fn paint(&mut self, x: i64, y: i64, z: f64, place: [f32; 3]);
+}
+/// Rows of a tile, `first` being the number of the top one.
+struct Rows<'a, 'b> {
+    band: &'a mut [Sample<'b>],
+    width: usize,
+    first: i64,
+    label: u32,
+}
+impl Rows<'_, '_> {
+    fn at(&self, x: i64, y: i64) -> usize {
+        let x = crate::wrap(x, self.width as i64) as usize;
+        (y - self.first) as usize * self.width + x
+    }
+}
+impl Canvas for Rows<'_, '_> {
+    fn takes(&self, x: i64, y: i64, z: f64) -> bool {
+        self.band[self.at(x, y)].takes(z)
+    }
+    fn paint(&mut self, x: i64, y: i64, z: f64, place: [f32; 3]) {
+        let at = self.at(x, y);
+        self.band[at].put(z, self.label, place.map(f64::from));
+    }
+}
+/// Lowest and highest place of a piece in each cell of a box.
+struct Cells {
+    corner: [i64; 2],
+    columns: usize,
+    range: Vec<[f32; 2]>,
+}
+impl Canvas for Cells {
+    fn takes(&self, _: i64, _: i64, _: f64) -> bool {
+        true
+    }
+    fn paint(&mut self, x: i64, y: i64, z: f64, _: [f32; 3]) {
+        let [x0, y0] = self.corner;
+        let cell = &mut self.range[(y - y0) as usize * self.columns + (x - x0) as usize];
+        *cell = [cell[0].min(z as f32), cell[1].max(z as f32)];
+    }
+}
+
 /// Every texel center that a mesh covers, with the height and the place on the piece.
-fn raster(
-    mesh: &Mesh,
-    rows: Option<&std::ops::Range<i64>>,
-    mut paint: impl FnMut(i64, i64, f64, [f32; 3]),
-) {
+fn raster(mesh: &Mesh, rows: Option<&std::ops::Range<i64>>, canvas: &mut impl Canvas) {
     let n = mesh.columns;
     let whole = matches!(mesh.clip, Clip::All);
     for j in 0..mesh.points.len() / n - 1 {
@@ -562,7 +608,7 @@ fn raster(
             let [a, b, c, d] = [at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)];
             for [p, q, r] in [[a, b, c], [a, c, d]] {
                 let [y0, y1] = [f64::min, f64::max].map(|f| f(f(p.at[1], q.at[1]), r.at[1]));
-                let mut lines = (y0 - 0.5).ceil() as i64..(y1 - 0.5).floor() as i64 + 1;
+                let mut lines = ceil(y0 - 0.5)..floor(y1 - 0.5) + 1;
                 if let Some(rows) = rows {
                     lines = lines.start.max(rows.start)..lines.end.min(rows.end);
                 }
@@ -570,7 +616,7 @@ fn raster(
                     continue;
                 }
                 let [x0, x1] = [f64::min, f64::max].map(|f| f(f(p.at[0], q.at[0]), r.at[0]));
-                let columns = (x0 - 0.5).ceil() as i64..(x1 - 0.5).floor() as i64 + 1;
+                let columns = ceil(x0 - 0.5)..floor(x1 - 0.5) + 1;
                 let [ux, uy] = [q.at[0] - p.at[0], q.at[1] - p.at[1]];
                 let [vx, vy] = [r.at[0] - p.at[0], r.at[1] - p.at[1]];
                 let area = ux * vy - uy * vx;
@@ -589,12 +635,15 @@ fn raster(
                         }
                         let weights = [1. - s - t, s, t];
                         let z = dot(weights, [p.at[2], q.at[2], r.at[2]]);
+                        if !canvas.takes(x, y, z) {
+                            continue;
+                        }
                         let place = std::array::from_fn(|c| {
                             let [a, b, d] = [p, q, r].map(|k| f64::from(k.place[c]));
                             dot(weights, [a, b, d]) as f32
                         });
                         if whole || mesh.clip.keeps(place) {
-                            paint(x, y, z, place);
+                            canvas.paint(x, y, z, place);
                         }
                     }
                 }
