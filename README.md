@@ -18,6 +18,8 @@
 
 <p align="center"><sub><a href="examples/agent/broken_tiles.matdesk">Broken tiles</a>, made by an AI agent from one prompt and a photo to compare with. The photo is not part of it, only the graph.</sub></p>
 
+<p align="center"><a href="https://abdlrhmanmoh.github.io/matdesk/try/"><strong>Try it in your browser</strong></a> · <a href="https://abdlrhmanmoh.github.io/matdesk/live/">Play with a live zellige</a><br><sub>Eight ready materials to change with sliders, made on your own device by the same engine. Nothing to install.</sub></p>
+
 Matdesk is a command-line tool, a Rust library and a small server for AI agents. A material is a text file: each line is one step, and steps feed each other like nodes in a graph. Matdesk runs it on the CPU and writes tiling texture maps, or the maps for a [model with UVs](#models). There is no editor window, and none is planned. The agent writes the graph, looks at the picture, fixes it and exports.
 
 ## Gallery
@@ -249,6 +251,8 @@ out ao = occlusion(height,.02,$surface.scale)
 `t.edge` is the distance to the joint. It shapes the relief, thins the glaze and decides where the surface is glossy, so all the maps agree. The colors in the header can be changed from outside without touching the file, for example with `--set "glaze=srgb(28,104,84)"`.
 
 ## Try it
+
+For a first look, [open it in your browser](https://abdlrhmanmoh.github.io/matdesk/try/): pick a ready material and change its settings. Writing your own materials, connecting an agent, working on models and saving the maps take the program itself.
 
 Download `matdesk-linux-x86_64.zip` from the [latest release](https://github.com/abdlrhmanmoh/matdesk/releases/latest). It is one program for 64-bit Intel or AMD Linux and needs nothing else installed. To use it with an agent, go straight to [Connect an agent](#connect-an-agent).
 
