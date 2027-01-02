@@ -1,0 +1,28 @@
+# Exposed aggregate concrete: the cement was rinsed off before it set, so flat gravel of mixed kinds stands a little out of it.
+matdesk 1
+graph ExposedAggregate(
+  seed: int = 24 "Placement",
+  large: number .02...2 = .062 "Largest stone, as a share of the tile",
+  proud: number 0..1 = .55 "How far the stones stand out",
+  cement: color = srgb(168,164,155) "Cement"
+)
+surface(width=.3,height=.3,depth=.006)
+s = @SetStones(seed=$seed,large=$large,small=.007,count=9000,angular=.42,long=.5,flat=.62,proud=$proud)
+# Each stone is cut from another place of three rocks: speckled, veined and plain.
+ax = s.px*s.size*.16+s.tone*9
+ay = s.py*s.size*.16+s.kind*7
+speck = sample(fractal($seed+1,90,octaves=3,roughness=.8),ax,ay)-.5
+vein = abs(sample(fractal($seed+2,14,26,octaves=5,roughness=.6),ax,ay)-.5)
+cloud = sample(fractal($seed+3,18,octaves=6,roughness=.6),ax,ay)-.5
+warm = gradient_stops(s.tone,0,srgb(74,72,70),.22,srgb(112,104,96),.45,srgb(156,136,112),.62,srgb(178,160,136),.8,srgb(138,128,122),1,srgb(206,196,178))
+speckled = blend(warm,rgb(.03,.03,.03),smoothstep(speck,.1,.24)*.6)
+veined = blend(speckled,srgb(222,214,200),(1-smoothstep(vein,.0,.035))*smoothstep(s.kind,.6,.61)*.55)
+stone = color_adjust(veined,lightness=cloud*.45+speck*.16)
+film = smoothstep(fractal($seed+4,26,octaves=6,roughness=.65)+(.25-s.edge)*.5,.58,.74)*s.mask
+sand = blend(blend(cement,srgb(110,104,96),.5),blend(cement,rgb(1,1,1),.1),s.bind)
+out height = clamp(s.height+(cloud*.02+speck*.016)*s.mask-film*.004,0,1)
+out base_color = blend(blend(sand,stone,s.mask),cement,film*.5)
+out normal = normal(height,$surface.scale,filter=sobel)
+out ao = occlusion(height,.014,$surface.scale)
+out roughness = clamp(.86-s.mask*.2+film*.15+speck*.15,0,1)
+out metallic = 0

@@ -123,15 +123,18 @@ impl Shot<'_> {
         if maps.contains(&"transmission") && self.light.is_none() {
             text += " Lit from the front, over a checkered board that is not in the maps. light=behind shows the glass against a bright sky.";
         }
+        if maps.contains(&"subsurface") && self.light.is_none() {
+            text += " light=behind shows how much light comes through the material.";
+        }
         let light = self.light.unwrap_or(Light::Front.into());
-        let ior = session.volume().ior;
+        let volume = session.volume();
         let mut relief = session.relief();
         relief.scale = self.displacement.unwrap_or(relief.scale);
         relief.detail = self.detail.unwrap_or(relief.detail);
         let run = session.evaluate_outputs(&maps, texels[0], texels[1])?;
         let image = if let Some((kind, panel)) = shape {
             let material = Material::new(&run)?
-                .with_ior(ior)
+                .with_volume(volume)
                 .with_relief(relief)
                 .with_light(light);
             let bytes = material.render_rect(kind, [panel; 2], kind.camera())?;
@@ -145,7 +148,7 @@ impl Shot<'_> {
             let part = texels.map(|n| (f64::from(n) / self.zoom).round() as u32);
             crop(
                 export::Material::new(&run)?
-                    .with_ior(ior)
+                    .with_volume(volume)
                     .with_light(light)
                     .preview(),
                 part,

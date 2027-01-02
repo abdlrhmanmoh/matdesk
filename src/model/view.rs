@@ -51,7 +51,7 @@ pub struct Dressed {
     runs: Vec<Run<'static>>,
     /// Set of maps of every triangle.
     set: Vec<Option<u32>>,
-    ior: f64,
+    volume: crate::Volume,
     light: Lighting,
 }
 
@@ -110,7 +110,7 @@ impl Session {
             model,
             runs,
             set,
-            ior: self.volume().ior,
+            volume: self.volume(),
             light: Light::Front.into(),
         })
     }
@@ -153,7 +153,7 @@ impl Dressed {
             return Err(Error::InvalidExtent);
         }
         let materials = (self.runs.iter())
-            .map(|run| Ok(Material::new(run)?.for_model(self.ior, self.light)))
+            .map(|run| Ok(Material::new(run)?.for_model(self.volume, self.light)))
             .collect::<Result<Vec<_>, Error>>()?;
         draw(&self.model, [w, h], shot, false, |f| {
             self.set[f].map(|set| &materials[set as usize])
@@ -167,7 +167,9 @@ impl Model {
         let clays: Vec<Run> = (0..self.mesh.slots.len()).map(clay).collect();
         let clays = clays
             .iter()
-            .map(|run| Ok(Material::new(run)?.for_model(1.5, Light::Front.into())))
+            .map(|run| {
+                Ok(Material::new(run)?.for_model(crate::Volume::default(), Light::Front.into()))
+            })
             .collect::<Result<Vec<_>, Error>>()?;
         draw(self, size, shot, true, |f| {
             Some(&clays[self.mesh.faces[f].slot as usize])

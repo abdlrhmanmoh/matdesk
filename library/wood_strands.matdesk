@@ -1,4 +1,4 @@
-# Long thin strands of wood laid mostly one way and pressed flat into a board, as the face of OSB. Tone and kind are random values per strand, px runs along it from 0 to 1 and py across; gap is dark resin and fines where no strand lies, lip the lifted or torn edge of one over the next. Strand sizes are shares of the tile: 13 cm on a board of 60 cm is .22.
+# Long thin strands of wood laid mostly one way and pressed flat into a board, as the face of OSB. Tone and kind are random values per strand, px runs along it from 0 to 1 and py across; gap is dark resin and fines where no strand lies, lip the lifted or torn edge of one over the next. The same numbers for whatever lies on top, strand or splinter, are top_tone, top_kind, top_px and top_py, with splinter_on white where that is a splinter. Strand sizes are shares of the tile: 13 cm on a board of 60 cm is .22.
 matdesk 1
 graph WoodStrands(
   seed: int = 27 "Placement and shapes",
@@ -80,3 +80,15 @@ lifted = (fractal($seed+33,9,octaves=3)-.5)*(1-$pressed)*.35
 top = .6+(level-.5)*(.5-$pressed*.36)+lifted
 bed = .2+under*(.1+.2*under_tone)+(fractal($seed+34,90,octaves=4)-.5)*.1
 out height = clamp(blend(bed,bed+(top-bed)*(.62+.38*slope),cover)+(wood-.5)*.06*cover+bits*.05,0,1)
+
+# Whose place it is: a splinter on top, then a strand, then a splinter in a gap. Edges are hard, so no number is a mixture.
+fine_top = stamp_regions(loose,b.hard,d.hard,resample=nearest)
+fine_low = stamp_regions(dust_all,b.hard,d.hard,resample=nearest)
+on_top = splatter(loose,0,1,b.hard,1,d.hard,resample=nearest)
+on_low = splatter(dust_all,0,1,b.hard,1,d.hard,resample=nearest)
+on_strand = splatter(all,0,1,a.hard,1,b.hard,1,c.hard,1,d.hard,resample=nearest)
+out splinter_on = max(on_top,on_low*(1-on_strand))
+out top_tone = blend(blend(region_random(fine_low,15)*on_low,tone,on_strand),region_random(fine_top,15),on_top)
+out top_kind = blend(blend(region_random(fine_low,18)*on_low,kind,on_strand),region_random(fine_top,18),on_top)
+out top_px = blend(blend(splatter(dust_all,0,u(),b.hard,u(),d.hard,resample=nearest),px,on_strand),splatter(loose,0,u(),b.hard,u(),d.hard,resample=nearest),on_top)
+out top_py = blend(blend(splatter(dust_all,0,v(),b.hard,v(),d.hard,resample=nearest),py,on_strand),splatter(loose,0,v(),b.hard,v(),d.hard,resample=nearest),on_top)

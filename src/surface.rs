@@ -76,19 +76,22 @@ impl Surface {
     }
 }
 
-/// What light passes through where a material has a `transmission` map.
+/// What light passes through where a material has a `transmission` or `subsurface` map.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Volume {
     /// Refractive index: 1.33 for water, 1.5 for window glass, 2.4 for diamond.
     pub ior: f64,
     /// Meters of material behind the surface. Zero is a thin sheet.
     pub thickness: f64,
+    /// Meters that light goes on average inside a `subsurface` material before it turns.
+    pub scatter: f64,
 }
 impl Default for Volume {
     fn default() -> Self {
         Self {
             ior: 1.5,
             thickness: 0.,
+            scatter: 0.002,
         }
     }
 }
@@ -98,11 +101,11 @@ impl Default for Volume {
 pub(crate) struct Declaration {
     pub line: usize,
     values: [String; 3],
-    /// `ior` and `thickness`, which can be left out.
-    volume: [Option<String>; 2],
+    /// `ior`, `thickness` and `scatter`, which can be left out.
+    volume: [Option<String>; 3],
 }
 
-const NAMES: [&str; 5] = ["width", "height", "depth", "ior", "thickness"];
+const NAMES: [&str; 6] = ["width", "height", "depth", "ior", "thickness", "scatter"];
 
 fn number(
     name: &str,
@@ -125,7 +128,7 @@ impl Declaration {
     /// Parse what stands between the parentheses.
     pub fn parse(line: usize, args: &str) -> Result<Self, String> {
         const EXPECTED: &str = "expected surface(width=1, height=1, depth=.01) in meters";
-        let mut values: [Option<String>; 5] = Default::default();
+        let mut values: [Option<String>; 6] = Default::default();
         for arg in args.split(',') {
             let (key, value) = arg.split_once('=').ok_or(EXPECTED)?;
             let i = NAMES
@@ -137,17 +140,17 @@ impl Declaration {
             }
         }
         match values {
-            [Some(w), Some(h), Some(d), ior, thickness] => Ok(Self {
+            [Some(w), Some(h), Some(d), ior, thickness, scatter] => Ok(Self {
                 line,
                 values: [w, h, d],
-                volume: [ior, thickness],
+                volume: [ior, thickness, scatter],
             }),
             _ => Err(EXPECTED.into()),
         }
     }
     pub fn volume(&self, params: &Params) -> Result<Volume, String> {
         let mut volume = Volume::default();
-        let [ior, thickness] = &self.volume;
+        let [ior, thickness, scatter] = &self.volume;
         if let Some(text) = ior {
             volume.ior = number(
                 "ior",
@@ -160,6 +163,10 @@ impl Declaration {
         if let Some(text) = thickness {
             let meters = "meters from 0 to 1000000";
             volume.thickness = number("thickness", text, params, 0. ..=1e6, meters)?;
+        }
+        if let Some(text) = scatter {
+            let meters = "meters from 0.000001 to 1000";
+            volume.scatter = number("scatter", text, params, 1e-6..=1e3, meters)?;
         }
         Ok(volume)
     }

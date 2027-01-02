@@ -11,6 +11,7 @@ use crate::{Error, Model, Run, inspect::Relief, parallel};
 use std::{f32::consts::PI, sync::Arc};
 
 mod clean;
+mod covered;
 mod film;
 mod light;
 mod random;
@@ -20,13 +21,14 @@ mod surface;
 #[cfg(test)]
 mod tests;
 
+use covered::Covered;
 pub use film::Tone;
 use film::{Film, First, Texel};
 use light::{Around, Panel};
 pub use light::{Lamp, Panorama, Sky};
 use random::Dice;
 pub use scene::Maps;
-use scene::{Place, Scene};
+use scene::{Place, Scene, facing};
 pub use settings::{Camera, Settings, Shape};
 use surface::{Surface, bent, bright, glass_facet, mirrored};
 
@@ -74,7 +76,7 @@ impl Studio {
         }
         let (ior, thick) = (volume.ior as f32, volume.thickness > 0.);
         Ok(Self {
-            scene: Scene::of_model(Arc::clone(&model), maps, ior, thick),
+            scene: Scene::of_model(Arc::clone(&model), maps, ior, thick).with_body(volume),
             model: Some(model),
         })
     }
@@ -84,7 +86,7 @@ impl Studio {
         run: &Run,
         relief: Relief,
         surface: Option<crate::Surface>,
-        ior: f64,
+        volume: crate::Volume,
         settings: &Settings,
     ) -> Result<Self, Error> {
         let height = run.get("height").ok_or(Error::InvalidParameter("height"))?;
@@ -92,7 +94,7 @@ impl Studio {
         if let Some(scale) = settings.displace {
             relief.scale = f64::from(scale);
         }
-        let ior = ior as f32;
+        let ior = volume.ior as f32;
         let scene = match settings.shape {
             Shape::Sphere => Scene::of_ball(maps, height, relief, BALL, BALL_CELLS, ior),
             shape => {
@@ -101,6 +103,7 @@ impl Studio {
                 Scene::of_field(maps, height, relief, size, standing, FIELD_CELLS, ior)
             }
         };
+        let scene = scene.with_body(volume);
         Ok(Self { scene, model: None })
     }
 
@@ -553,6 +556,13 @@ impl World {
             let ior = if spot.clear > 0. { self.scene.ior } else { 1.5 };
             let kinds = [rough, spot.metal, ior];
             let surface = Surface::brushed(at.normal, view, spot.base, kinds, at.grain);
+            let passed = (spot.subsurface > 0. && spot.metal < 1.)
+                .then(|| self.scene.body.passed(spot.subsurface, spot.base));
+            let normals = match spot.layers {
+                Some(_) => [at.normal, facing(at.round, at.flat, view), view],
+                None => [at.normal, at.normal, view],
+            };
+            let surface = Covered::new(surface, normals, spot.layers, blur, passed);
             first.get_or_insert_with(|| First {
                 color: surface.color(),
                 normal: at.normal,
@@ -566,7 +576,9 @@ impl World {
             let Some(next) = surface.bounce(dice) else {
                 break;
             };
-            if dot(next.way, at.flat) <= 0. {
+            let above = dot(next.way, at.flat) > 0.;
+            let wrong = above != (dot(next.way, at.normal) > 0.);
+            if !above && !surface.thin() || surface.thin() && wrong {
                 break;
             }
             share = times(share, next.share);
@@ -580,7 +592,10 @@ impl World {
             if !next.smooth {
                 blur = 0.35;
             }
-            from = add(at.start, mul(at.flat, self.scene.skin));
+            from = match above {
+                true => add(at.start, mul(at.flat, self.scene.skin)),
+                false => leave(next.way),
+            };
             way = next.way;
             sent = Some(next.density);
             straight = false;
@@ -606,7 +621,7 @@ impl World {
         if bounce <= 1 { 1. } else { self.odds[light] }
     }
     /// Light that comes to a surface straight from lamps and sky.
-    fn lit(&self, at: &Place, surface: &Surface, bounce: u32, dice: &mut Dice) -> V {
+    fn lit(&self, at: &Place, surface: &Covered, bounce: u32, dice: &mut Dice) -> V {
         let start = add(at.start, mul(at.flat, self.scene.skin));
         let ask = |light: usize, dice: &mut Dice, odds: f32| -> V {
             let pair = dice.pair();
@@ -626,7 +641,17 @@ impl World {
                     )
                 }
             };
-            if dot(way, at.flat) <= 0. || chance <= 0. {
+            let above = dot(way, at.flat) > 0.;
+            if chance <= 0. || !above && !surface.thin() {
+                return [0.; 3];
+            }
+            // Light from behind a thin body starts there.
+            let start = match above {
+                true => start,
+                false if dot(way, at.normal) < 0. => add(at.point, mul(at.flat, -self.scene.skin)),
+                false => return [0.; 3],
+            };
+            if surface.thin() && above && dot(way, at.normal) <= 0. {
                 return [0.; 3];
             }
             let (answer, sent) = surface.answer(way);

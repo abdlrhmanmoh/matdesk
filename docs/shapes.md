@@ -46,3 +46,9 @@ tiles = splatter(grid_layout(8,8),0,shape(polygon),resample=area)
 wood = fractal(3,3,24)
 boards = sample(wood,cube(output=u),cube(output=v)) * cube(output=mask)
 ```
+
+## Knitted yarn
+
+`knit_loops(x,y,purl=0)` draws yarn that runs in loops through the loops of the rows beside it, as it does in a real fabric. `x` counts stitches and `y` rows downward, so any warped or turned coordinates carry the stitches with them. `purl=0` shows the V of the front, `1` the ridges of the back, and a map changes between them, as in ribs.
+
+`gauge` is the height of a row, `yarn` the width of the yarn, `deep` how far it goes in and out, all in widths of a stitch; `bow` widens the head of a loop, `reach` is the height of a loop in rows, and `lean` lifts its foot over the row below. `output=` gives the `height`, the place `across` the yarn from -1 to 1 and `along` it in stitches, and the whole numbers `row` and `stitch`. All come from the same yarn, so twist, fibers and color follow it around every loop. `@YarnLoops` adds those, and `@AranKnit` lays it on cables.

@@ -491,14 +491,14 @@ fn viewed(
     }
     let maps = session.maps();
     let seams = session.seams(&maps);
-    let ior = session.volume().ior;
+    let volume = session.volume();
     let mut relief = session.relief();
     relief.scale = opts.displace.unwrap_or(relief.scale);
     relief.detail = opts.detail.unwrap_or(relief.detail);
     let run = session.evaluate_outputs(&maps, dims[0], dims[1])?;
     warn(&run, &seams, opts);
     let mat = Material::new(&run)?
-        .with_ior(ior)
+        .with_volume(volume)
         .with_relief(relief)
         .with_light(opts.lighting());
     let start = std::time::Instant::now();
@@ -666,10 +666,10 @@ fn seen_straight(
 ) -> Result<Image> {
     let maps = session.maps();
     let seams = session.seams(&maps);
-    let ior = session.volume().ior;
+    let volume = session.volume();
     let run = session.evaluate_outputs(&maps, width, height)?;
     warn(&run, &seams, opts);
-    let material = export::Material::new(&run)?.with_ior(ior);
+    let material = export::Material::new(&run)?.with_volume(volume);
     Ok(material.with_light(opts.lighting()).preview())
 }
 fn steps(file: &str, args: &[String], opts: &Options, workspace: &mut Workspace) -> Result<()> {
@@ -720,11 +720,11 @@ fn export(
     run: &Run,
     layout: &export::Layout,
     size: [u32; 2],
-    (manifest, ior, model): (&str, f64, bool),
+    (manifest, volume, model): (&str, matdesk::Volume, bool),
     dir: &Path,
     opts: &Options,
 ) -> Result<()> {
-    let material = usage(export::Material::new(run))?.with_ior(ior);
+    let material = usage(export::Material::new(run))?.with_volume(volume);
     fs::create_dir_all(dir)?;
     let mut pictures: Vec<PictureJob> = vec![];
     for file in &layout.files {
@@ -1055,7 +1055,7 @@ fn export_maps(
             targets.push(source);
         }
     }
-    let ior = session.volume().ior;
+    let volume = session.volume();
     let sets = session.model().map_or(vec![], |model| model.sets());
     one_folder_each(&sets.iter().map(|set| set.folder()).collect::<Vec<_>>())?;
     let waits = !sets.is_empty() && matdesk::Dressed::waits(sets.len(), [w, h]);
@@ -1074,7 +1074,14 @@ fn export_maps(
         }
         let dir = dir.join(folder);
         let model = !sets.is_empty();
-        export(&run, &layout, [w, h], (&manifest, ior, model), &dir, opts)
+        export(
+            &run,
+            &layout,
+            [w, h],
+            (&manifest, volume, model),
+            &dir,
+            opts,
+        )
     })?;
     if !sets.is_empty() {
         const SIDE: u32 = 640;

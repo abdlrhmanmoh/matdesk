@@ -1,0 +1,27 @@
+# Undyed Aran wool: rope cables and ribs on a purl ground, knitted from yarn that really runs in loops, with loose hairs and a soft sheen.
+matdesk 1
+graph AranSweater(
+  seed: int = 81 "Yarn variation",
+  cables: int 1..12 = 3 "Cables across the tile",
+  crossings: int 1..12 = 4 "Crossings down the tile",
+  braid: int 0..1 = 0 "0 for ropes of two strands, 1 for plaits of three",
+  wool: color = srgb(222,212,193) "Yarn",
+  hairs: number 0..1 = .5 "Loose hairs on top"
+)
+surface(width=.18,height=.19,depth=.0075)
+k = @AranKnit(seed=$seed,cables=$cables,crossings=$crossings,braid=$braid,loft=.6)
+f = @Fuzz(seed=$seed+40)
+loose = f.mask*$hairs
+heather = fractal($seed+41,60,octaves=5,roughness=.65)-.5
+out height = clamp(k.height+loose*.03,0,1)
+full = normal(height,$surface.scale,filter=sobel,aspect=$surface.aspect)
+# Light goes into wool, so its relief looks softer than that of a hard thing.
+out normal = normal_mix(normal(0,1),full,.8)
+out ao = occlusion(height,.03,$surface.scale,aspect=$surface.aspect)
+shade = clamp(.5+(k.fiber-.5)*.7+(k.tone-.5)*.6+heather*.5,0,1)
+dyed = blend(blend(wool,srgb(176,152,114),.3),blend(wool,rgb(1,1,1),.16),shade)
+out base_color = blend(blend(srgb(182,158,120),dyed,clamp(k.holes*.75+.25,0,1)),wool,loose*.5)
+out roughness = .88+(k.fiber-.5)*.1
+out metallic = 0
+out sheen_weight = .12+loose*.2
+out sheen_roughness = .5

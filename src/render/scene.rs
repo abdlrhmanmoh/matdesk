@@ -1,11 +1,14 @@
 //! What rays meet: a model with its maps, a ball or an endless ground of a tile, raised by
 //! its height, and the backdrop of a studio.
+use crate::layers::{Body, COAT_ROUGH, Layers, SHEEN_ROUGH};
 use crate::mathlib::Math as _;
 use crate::model::{
     rays::Tree,
     vector::{V, add, cross, dot, length, mix, mul, sub, unit},
 };
-use crate::{Error, Mesh, Model, Run, inspect::Relief, model::Face, parallel, studio::Grain};
+use crate::{
+    Error, Mesh, Model, Pixels, Run, inspect::Relief, model::Face, parallel, studio::Grain,
+};
 use std::{
     f32::consts::{PI, TAU},
     sync::{Arc, LazyLock},
@@ -18,11 +21,15 @@ pub struct Maps {
     base: Vec<[u8; 4]>,
     /// X and Y of the normal; Z follows.
     normal: Vec<[i16; 2]>,
-    /// Roughness, metallic, transmission.
+    /// Roughness, metallic, transmission, subsurface.
     kinds: Vec<[u8; 4]>,
     glow: Option<Vec<[u8; 4]>>,
     /// Which way highlights are drawn out, as a direction of twice the angle, and how far.
     grain: Option<Vec<[u8; 4]>>,
+    /// Weight and roughness of a coat, then of sheen.
+    over: Option<Vec<[u8; 4]>>,
+    /// Color of the sheen as in a file, where it is not white.
+    fiber: Option<Vec<[u8; 4]>>,
     /// Holes or thin glass anywhere.
     pub(super) open: bool,
 }
@@ -36,9 +43,17 @@ pub(super) struct Spot {
     pub cover: f32,
     pub glow: V,
     pub grain: Option<Grain>,
+    pub subsurface: f32,
+    pub layers: Option<Layers>,
 }
 static LINEAR: LazyLock<[f32; 256]> =
     LazyLock::new(|| std::array::from_fn(|i| crate::srgb_to_linear(i as f32 / 255.)));
+
+/// Roughness of a coat and of sheen where no map has it.
+const USUAL: [u8; 2] = [
+    (255. * COAT_ROUGH + 0.5) as u8,
+    (255. * SHEEN_ROUGH + 0.5) as u8,
+];
 
 impl Maps {
     /// The files of an export for `blender`, the usual one, instead of making the maps again.
@@ -62,7 +77,24 @@ impl Maps {
         let (clear, cover) = (read("transmission")?, read("opacity")?);
         let glow = read("emissive")?;
         let (strength, turns) = (read("anisotropy")?, read("anisotropy_rotation")?);
-        let all = [&rough, &metal, &clear, &cover, &glow, &strength, &turns];
+        let (coat, sheen) = (read("coat_weight")?, read("sheen_weight")?);
+        let (coat_rough, sheen_rough) = (read("coat_roughness")?, read("sheen_roughness")?);
+        let (fiber, under) = (read("sheen_color")?, read("subsurface")?);
+        let all = [
+            &rough,
+            &metal,
+            &clear,
+            &cover,
+            &glow,
+            &strength,
+            &turns,
+            &coat,
+            &coat_rough,
+            &sheen,
+            &sheen_rough,
+            &fiber,
+            &under,
+        ];
         if normal.size != size
             || all
                 .iter()
@@ -94,19 +126,28 @@ impl Maps {
                         byte(&rough, i, 0, 0),
                         byte(&metal, i, 0, 0),
                         byte(&clear, i, 0, 0),
-                        0,
+                        byte(&under, i, 0, 0),
                     ]
                 })
                 .collect(),
             glow: glow.is_some().then(|| {
+                let texel = |i| [0, 1, 2, 3].map(|c| if c < 3 { byte(&glow, i, c, 0) } else { 0 });
+                (0..count).map(texel).collect()
+            }),
+            over: (coat.is_some() || sheen.is_some()).then(|| {
+                let [smooth, soft] = USUAL;
                 let texel = |i| {
                     [
-                        byte(&glow, i, 0, 0),
-                        byte(&glow, i, 1, 0),
-                        byte(&glow, i, 2, 0),
-                        0,
+                        byte(&coat, i, 0, 0),
+                        byte(&coat_rough, i, 0, smooth),
+                        byte(&sheen, i, 0, 0),
+                        byte(&sheen_rough, i, 0, soft),
                     ]
                 };
+                (0..count).map(texel).collect()
+            }),
+            fiber: (sheen.is_some() && fiber.is_some()).then(|| {
+                let texel = |i| [0, 1, 2, 3].map(|c| if c < 3 { byte(&fiber, i, c, 0) } else { 0 });
                 (0..count).map(texel).collect()
             }),
             grain: strength.is_some().then(|| {
@@ -131,6 +172,10 @@ impl Maps {
         let (cover, clear) = (gray("opacity"), gray("transmission"));
         let glow = run.color("emissive").map(|f| f.pixels());
         let (strength, turns) = (gray("anisotropy"), gray("anisotropy_rotation"));
+        let (coat, coat_rough) = (gray("coat_weight"), gray("coat_roughness"));
+        let (sheen, sheen_rough) = (gray("sheen_weight"), gray("sheen_roughness"));
+        let fiber = run.color("sheen_color").map(|f| f.pixels());
+        let under = gray("subsurface");
         let byte = |x: f32| (x.clamp(0., 1.) * 255.).round() as u8;
         let seen = |x: f32| byte(crate::linear_to_srgb(x.clamp(0., 1.)));
         let short = |x: f32| (x.clamp(-1., 1.) * 32767.).round() as i16;
@@ -151,6 +196,8 @@ impl Maps {
             kinds: vec![],
             glow: None,
             grain: None,
+            over: None,
+            fiber: None,
             open: false,
         };
         fill(&mut maps.base, &|i| {
@@ -159,7 +206,8 @@ impl Maps {
         })?;
         fill(&mut maps.kinds, &|i| {
             let clear = clear.map_or(0, |c| byte(c[i]));
-            [byte(rough[i]), byte(metal[i]), clear, 0]
+            let under = under.map_or(0, |u| byte(u[i]));
+            [byte(rough[i]), byte(metal[i]), clear, under]
         })?;
         if let Some(glow) = glow {
             let mut out = vec![];
@@ -168,6 +216,28 @@ impl Maps {
                 [r, g, b, 0]
             })?;
             maps.glow = Some(out);
+        }
+        if coat.is_some() || sheen.is_some() {
+            let at = |f: Option<Pixels<f32>>, i, none| f.map_or(none, |f| byte(f[i]));
+            let [smooth, soft] = USUAL;
+            let mut out = vec![];
+            fill(&mut out, &|i| {
+                [
+                    at(coat, i, 0),
+                    at(coat_rough, i, smooth),
+                    at(sheen, i, 0),
+                    at(sheen_rough, i, soft),
+                ]
+            })?;
+            maps.over = Some(out);
+        }
+        if let Some(fiber) = fiber.filter(|_| sheen.is_some()) {
+            let mut out = vec![];
+            fill(&mut out, &|i| {
+                let [r, g, b] = fiber[i].map(seen);
+                [r, g, b, 0]
+            })?;
+            maps.fiber = Some(out);
         }
         if let Some(strength) = strength {
             let mut out = vec![];
@@ -196,6 +266,8 @@ impl Maps {
             kinds: vec![[(255. * rough) as u8, 0, 0, 0]],
             glow: None,
             grain: None,
+            over: None,
+            fiber: None,
             open: false,
         }
     }
@@ -242,14 +314,21 @@ impl Maps {
             }
             sum
         };
-        let mut kinds = [0.; 3];
+        let mixed = |list: &[[u8; 4]]| {
+            let mut sum = [0.; 4];
+            for (i, w) in at.iter().zip(by) {
+                sum = std::array::from_fn(|c| sum[c] + f32::from(list[*i][c]) / 255. * w);
+            }
+            sum
+        };
+        let mut kinds = [0.; 4];
         let mut slope = [0.; 2];
         for (i, w) in at.iter().zip(by) {
             let (k, n) = (self.kinds[*i], self.normal[*i]);
             kinds = std::array::from_fn(|c| kinds[c] + f32::from(k[c]) * w);
             slope = std::array::from_fn(|c| slope[c] + f32::from(n[c]) * w);
         }
-        let [rough, metal, clear] = kinds.map(|x| x / 255.);
+        let [rough, metal, clear, under] = kinds.map(|x| x / 255.);
         let [x, y] = slope.map(|x| x / 32767.);
         Spot {
             base: color(&self.base),
@@ -258,12 +337,19 @@ impl Maps {
             metal,
             clear: clear * (1. - metal),
             cover: self.cover(uv),
+            subsurface: under,
+            layers: self.over.as_ref().and_then(|list| {
+                let [a, b, c, d] = mixed(list);
+                let white = || [1.; 3];
+                Layers::new(
+                    [a, b],
+                    [c, d],
+                    self.fiber.as_ref().map_or_else(white, |f| color(f)),
+                )
+            }),
             glow: self.glow.as_ref().map_or([0.; 3], |g| color(g)),
             grain: self.grain.as_ref().and_then(|list| {
-                let mut sum = [0.; 3];
-                for (i, w) in at.iter().zip(by) {
-                    sum = std::array::from_fn(|c| sum[c] + f32::from(list[*i][c]) / 255. * w);
-                }
+                let sum = mixed(list);
                 let turns = (2. * sum[2] - 1.).m_atan2(2. * sum[1] - 1.) / (2. * TAU);
                 Grain::new(sum[0], turns)
             }),
@@ -348,6 +434,8 @@ pub(super) struct Scene {
     pub ior: f32,
     /// Glass is a body, not a thin sheet.
     pub thick: bool,
+    /// What of the light goes through where there is `subsurface`.
+    pub body: Body,
 }
 /// Where a ray ends.
 pub(super) struct Hit {
@@ -476,7 +564,12 @@ impl Scene {
             skin,
             ior,
             thick,
+            body: Body::new(crate::Volume::default()),
         }
+    }
+    pub fn with_body(mut self, volume: crate::Volume) -> Self {
+        self.body = Body::new(volume);
+        self
     }
     /// A floor that bends up into a wall, behind the thing as seen from `yaw`.
     pub fn with_backdrop(mut self, yaw: f32, color: V) -> Self {
@@ -753,7 +846,7 @@ impl Scene {
 }
 
 /// Turns a normal just so far that its mirror image of the eye stays above the surface.
-fn facing(normal: V, flat: V, view: V) -> V {
+pub(super) fn facing(normal: V, flat: V, view: V) -> V {
     let least = 0.05_f32.min(0.9 * dot(view, flat));
     let above = |n: V| {
         let mirrored = 2. * dot(n, view) * dot(n, flat) - dot(view, flat);

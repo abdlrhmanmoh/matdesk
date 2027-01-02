@@ -1,4 +1,5 @@
 //! Orthographic CPU inspection of an evaluated PBR run.
+use crate::layers::{self, Body, COAT_ROUGH, Layers, SHEEN_ROUGH};
 use crate::mathlib::Math as _;
 use crate::{Error, Light, Lighting, Pixels, Run, linear_to_srgb, studio};
 
@@ -84,6 +85,9 @@ const Y: V = [0., 1., 0.];
 const Z: V = [0., 0., 1.];
 /// Direction of the window, the main light.
 pub(crate) const KEY: V = [-0.6, 0.64, 0.48];
+/// Direction of the strip of light behind.
+const RIM: V = [0.85, 0.48, -0.21];
+const RIM_COLOR: V = [0.35, 0.46, 0.63];
 
 // Four wrapped taps, shared by all channels. UV zero is the tile boundary.
 struct Taps {
@@ -132,7 +136,13 @@ pub struct Material<'a> {
     transmission: Option<Pixels<'a, f32>>,
     anisotropy: Option<Pixels<'a, f32>>,
     rotation: Option<Pixels<'a, f32>>,
+    subsurface: Option<Pixels<'a, f32>>,
+    /// Weight and roughness.
+    coat: [Option<Pixels<'a, f32>>; 2],
+    sheen: [Option<Pixels<'a, f32>>; 2],
+    sheen_color: Option<Pixels<'a, V>>,
     ior: f32,
+    body: Body,
     light: Lighting,
     relief: Relief,
 }
@@ -162,7 +172,12 @@ impl<'a> Material<'a> {
             transmission: run.get("transmission").map(|f| f.pixels()),
             anisotropy: run.get("anisotropy").map(|f| f.pixels()),
             rotation: run.get("anisotropy_rotation").map(|f| f.pixels()),
+            subsurface: run.get("subsurface").map(|f| f.pixels()),
+            coat: ["coat_weight", "coat_roughness"].map(|n| run.get(n).map(|f| f.pixels())),
+            sheen: ["sheen_weight", "sheen_roughness"].map(|n| run.get(n).map(|f| f.pixels())),
+            sheen_color: run.color("sheen_color").map(|f| f.pixels()),
             ior: 1.5,
+            body: Body::new(crate::Volume::default()),
             light: Light::Front.into(),
             relief: Relief::default(),
         })
@@ -184,6 +199,11 @@ impl<'a> Material<'a> {
     pub fn with_ior(mut self, ior: f64) -> Self {
         self.ior = ior as f32;
         self
+    }
+    /// The refractive index, and how far light comes through where there is `subsurface`.
+    pub fn with_volume(mut self, volume: crate::Volume) -> Self {
+        self.body = Body::new(volume);
+        self.with_ior(volume.ior)
     }
     /// Row-major sRGB8. Quad uses four size-square panels with preset cameras.
     pub fn render(&self, view: View, size: u32, camera: Camera) -> Result<Vec<u8>, Error> {
@@ -305,7 +325,9 @@ impl<'a> Material<'a> {
         let mut rgb = vec![38; 3 * width * h as usize];
         let half = size as f32;
         crate::parallel::rows(&mut rgb, 3 * width, 3 * 8192, |top, rgb| {
-            if self.transmission.is_some() {
+            if self.transmission.is_some()
+                || self.subsurface.is_some() && self.light.light.rear().is_some()
+            {
                 for (i, texel) in rgb.as_chunks_mut::<3>().0.iter_mut().enumerate() {
                     let x = (i % width) as f32 + 0.5 - w as f32 * 0.5;
                     let y = h as f32 * 0.5 - (top + i / width) as f32 - 0.5;
@@ -381,9 +403,9 @@ impl<'a> Material<'a> {
         1. - 0.85 * hidden.clamp(0., 1.)
     }
     /// Settings for a model: its own shape is there already, so nothing is displaced.
-    pub(crate) fn for_model(mut self, ior: f64, light: Lighting) -> Self {
+    pub(crate) fn for_model(mut self, volume: crate::Volume, light: Lighting) -> Self {
         self.relief.scale = 0.;
-        self.with_ior(ior).with_light(light)
+        self.with_volume(volume).with_light(light)
     }
     /// Linear light from a place on a model.
     pub(crate) fn light(&self, corner: Corner) -> V {
@@ -426,6 +448,18 @@ impl<'a> Material<'a> {
         });
         studio::Grain::new(strength, turns)
     }
+    /// What lies on a spot, if anything does.
+    fn layers(&self, taps: &Taps) -> Option<Layers> {
+        if self.coat[0].is_none() && self.sheen[0].is_none() {
+            return None;
+        }
+        let at = |f: Option<Pixels<f32>>, none| f.map_or(none, |f| taps.scalar(f));
+        Layers::new(
+            [at(self.coat[0], 0.), at(self.coat[1], COAT_ROUGH)],
+            [at(self.sheen[0], 0.), at(self.sheen[1], SHEEN_ROUGH)],
+            self.sheen_color.map_or([1.; 3], |f| taps.rgb(f)),
+        )
+    }
     fn shade(&self, v: Vertex) -> [u8; 3] {
         let taps = Taps::new(self.dims, v.u, v.v);
         let n = v.mapped(taps.rgb(self.normal));
@@ -446,7 +480,7 @@ impl<'a> Material<'a> {
         // Soft light from the window and the strip of the studio, which shiny surfaces mirror.
         let key = dot(n, KEY).max(0.);
         let key = key * open;
-        let rim = dot(n, [0.85, 0.48, -0.21]).max(0.);
+        let rim = dot(n, RIM).max(0.);
         let [facing, eye] = match v.lying {
             true => [n, unit(v.eye)].map(studio::lay),
             false => [n, unit(v.eye)],
@@ -485,12 +519,38 @@ impl<'a> Material<'a> {
         };
         let [all, strong, edge] = self.light.light.matte([0.28, 1.25, 1.]);
         let glow = self.light.glow(glow);
+        let seen = self.layers(taps).map(|l| {
+            let smooth = unit(v.n);
+            let spot = layers::Spot {
+                smooth: if v.lying { studio::lay(smooth) } else { smooth },
+                eye,
+                normal: n,
+                view: if v.lying { Z } else { eye },
+            };
+            let lamps = [
+                (KEY, [strong * open; 3]),
+                (RIM, RIM_COLOR.map(|c| c * edge)),
+            ];
+            l.seen(&spot, all, lamps, self.light.light)
+        });
+        let rear = (self.subsurface)
+            .map(|f| self.body.passed(taps.scalar(f), tint))
+            .zip(self.light.light.rear());
         std::array::from_fn(|i| {
             let c = base[i].clamp(0., 1.);
-            let diffuse =
-                c * (1. - metal) * (all + strong * key + edge * [0.35, 0.46, 0.63][i] * rim);
-            let front = (diffuse * (1. - clear) + mirrored[i]) * ao * self.light.light.front();
-            let lit = self.light.expose(front + clear * c * behind[i]);
+            let mut diffuse = c * (1. - metal) * (all + strong * key + edge * RIM_COLOR[i] * rim);
+            let mut through = clear * c * behind[i];
+            if let Some(((share, color), rear)) = rear {
+                diffuse *= 1. - share;
+                through += share * color[i] * (1. - metal) * (1. - clear) * rear[i];
+            }
+            let mut front = (diffuse * (1. - clear) + mirrored[i]) * ao * self.light.light.front();
+            if let Some(seen) = &seen {
+                let over = seen.coat[i] + seen.fiber[i] * ao;
+                front = front * seen.under + over * self.light.light.front();
+                through *= seen.under;
+            }
+            let lit = self.light.expose(front + through);
             crate::export::show(lit, glow[i], cover)
         })
     }

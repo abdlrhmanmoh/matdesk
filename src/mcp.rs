@@ -921,7 +921,7 @@ impl Server {
         if targets.is_empty() {
             return Err("the graph has none of the steps to pack".into());
         }
-        let ior = session.volume().ior;
+        let volume = session.volume();
         // A model may need several sets of maps, each in a directory of its own.
         let model = session.model();
         let sets: Vec<String> = match &model {
@@ -947,7 +947,7 @@ impl Server {
                 // Every image is ready to compute before anything is written.
                 let material = match maps.is_empty() {
                     true => None,
-                    false => Some(export::Material::new(&run)?.with_ior(ior)),
+                    false => Some(export::Material::new(&run)?.with_volume(volume)),
                 };
                 if set == 0 {
                     (dir, name) = self.folder.export(path, on_name.as_deref())?;
@@ -1576,6 +1576,20 @@ const MATERIALS: &[(&str, &str)] = &[
     (
         "extinguisher",
         include_str!("../examples/models/extinguisher.matdesk"),
+    ),
+    (
+        "aran_sweater",
+        include_str!("../examples/aran_sweater.matdesk"),
+    ),
+    ("beeswax", include_str!("../examples/beeswax.matdesk")),
+    (
+        "carbon_fiber",
+        include_str!("../examples/carbon_fiber.matdesk"),
+    ),
+    ("suede", include_str!("../examples/suede.matdesk")),
+    (
+        "exposed_aggregate",
+        include_str!("../examples/exposed_aggregate.matdesk"),
     ),
     (
         "brushed_steel",

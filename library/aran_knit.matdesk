@@ -1,0 +1,87 @@
+# Aran knitting whose every row is a real yarn: cables of two or three strands that cross over each other, flat ribs between them and a purl ground beside them, all in loops that go through each other. Newer and closer to real wool than CableKnit, which keeps its look. Stitches per repeat: strands*strand + rib + 2*gutter. over is white on the strand in front, purl on the ground.
+matdesk 1
+graph AranKnit(
+  seed: int = 7 "Yarn variation",
+  cables: int 1..32 = 3 "Cables across the tile",
+  crossings: int 1..64 = 4 "Crossings down the tile",
+  courses: int 4..48 = 11 "Rows from one crossing to the next",
+  strand: int 1..8 = 3 "Stitches across one strand",
+  braid: int 0..1 = 0 "0 twists two strands into a rope, 1 plaits three",
+  rib: int 0..24 = 3 "Knit stitches between two cables",
+  gutter: int 1..12 = 2 "Purl stitches on each side of a cable",
+  smooth: number 0..1 = .6 "0 lets the strands run straight and cross at once, 1 curves them all the way",
+  lift: number 0..1 = .6 "How far the front strand rises over the back one",
+  round: number 0..1 = .6 "Roundness of strands and ribs",
+  mirror: int 0..1 = 0 "1 crosses every second cable the other way",
+  uneven: number 0..1 = .4 "Hand tension: stitches and rows that wander",
+  stitch: number 0..1 = .55 "Relief of the stitches against the strands",
+  yarn: number .2...7 = .46 "Width of the yarn in stitch widths",
+  twist: int 1..12 = 4 "Turns of the plies for every stitch",
+  plies: number 0..1 = .5 "Relief of the twisted plies",
+  loft: number 0..1 = .5 "Soft, hairy wool",
+  gauge: number .5..1.3 = .76 "Height of a row in stitch widths"
+)
+strands = 2+$braid
+wide = strands*$strand
+repeat = wide+$rib+2*$gutter
+rows = $crossings*$courses
+columns = repeat*$cables
+wx = fractal($seed,9,octaves=4,roughness=.55)-.5
+wy = fractal($seed,8,7,octaves=4,roughness=.55)-.5
+cell = u()*$cables
+way = cell*repeat+wx*$uneven*.5
+px = modulo(way,repeat)
+row = v()*rows+wy*$uneven*.9
+flip = 1-modulo(floor(way/repeat),2)*$mirror*2
+x = (px-$gutter-wide*.5)*flip
+y = row*$gauge
+# A plait needs three swings that follow each other, a rope two.
+q = row/$courses
+span = $courses*$gauge
+sweep = blend(fract(q),fract(q)*2/3,$braid)
+reach = blend($strand*.46+0*u(),$strand*.92,$braid)
+long = blend(span+0*u(),span*1.5,$braid)
+s0 = @CableStrand(x=x,y=y,q=sweep,span=long,reach=reach,smooth=$smooth,braid=$braid)
+s1 = @CableStrand(x=x,y=y,q=blend(sweep+1,sweep+2/3,$braid),span=long,reach=reach,smooth=$smooth,braid=$braid)
+s2 = @CableStrand(x=x,y=y,q=sweep+4/3,span=long,reach=reach,smooth=$smooth,braid=$braid)
+half = $strand*.5
+local Form(across:gray, rise:gray, half:gray, lift=.5, round=.5)
+    # The strand in front spreads, the one behind is squeezed.
+    r = across/(half*(1.03+rise*.14))
+    dome = clamp(1-r*r,0,1)
+    bow = blend(dome,sqrt(dome),.6)
+    out height = .1+bow*(.1+$round*.34)+rise*$lift*.34
+    out inside = smoothstep(1-abs(r),0,.07)
+end
+f0 = @Form(across=s0.across,rise=s0.rise,half=half,lift=$lift,round=$round)
+f1 = @Form(across=s1.across,rise=s1.rise,half=half,lift=$lift,round=$round)
+f2 = @Form(across=s2.across,rise=s2.rise,half=half,lift=$lift,round=$round)
+k0 = @YarnLoops(across=s0.across/(1+s0.rise*.14)+half,along=(y+s0.shift)/$gauge,columns=u()*0+columns,rows=u()*0+rows,seed=$seed,gauge=$gauge,yarn=$yarn,twist=$twist,plies=$plies,loft=$loft,uneven=$uneven)
+k1 = @YarnLoops(across=s1.across/(1+s1.rise*.14)+half,along=(y+s1.shift)/$gauge,columns=u()*0+columns,rows=u()*0+rows,seed=$seed+4,gauge=$gauge,yarn=$yarn,twist=$twist,plies=$plies,loft=$loft,uneven=$uneven)
+k2 = @YarnLoops(across=s2.across/(1+s2.rise*.14)+half,along=(y+s2.shift)/$gauge,columns=u()*0+columns,rows=u()*0+rows,seed=$seed+8,gauge=$gauge,yarn=$yarn,twist=$twist,plies=$plies,loft=$loft,uneven=$uneven)
+# One ground under all: purl beside the cables, knit in the ribs, where it swells.
+rx = px-2*$gutter-wide
+side = min(rx,$rib-rx)
+ribbed = smoothstep(side,-.14,.14)
+swell = sqrt(clamp(1-power(1-clamp(side/1.3,0,1),2),0,1))*ribbed
+kg = @YarnLoops(across=way,along=row,purl=1-ribbed,columns=u()*0+columns,rows=u()*0+rows,seed=$seed+12,gauge=$gauge,yarn=$yarn,twist=$twist,plies=$plies,loft=$loft,uneven=$uneven)
+amp = .08+$stitch*.3
+h0 = (f0.height+k0.height*amp)*f0.inside
+h1 = (f1.height+k1.height*amp)*f1.inside
+h2 = (f2.height+k2.height*amp)*f2.inside*$braid
+hg = .02+swell*(.04+$round*.12)+kg.height*amp
+ropes = max(h0,h1,h2)
+all = max(ropes,hg)
+t0 = smoothstep(h0-all,-.014,-.002)*smoothstep(h0,0,.02)
+t1 = smoothstep(h1-all,-.014,-.002)*smoothstep(h1,0,.02)
+t2 = smoothstep(h2-all,-.014,-.002)*smoothstep(h2,0,.02)*$braid
+tg = smoothstep(hg-all,-.014,-.002)
+# Where two meet at one height both count alike, so no strand has a rank.
+sum = max(t0+t1+t2+tg,.001)
+out over = max(t0*smoothstep(s0.rise,0,.25),t1*smoothstep(s1.rise,0,.25),t2*smoothstep(s2.rise,0,.25))
+out holes = (k0.holes*t0+k1.holes*t1+k2.holes*t2+kg.holes*tg)/sum
+out purl = tg*(1-ribbed)
+out tone = (k0.tone*t0+k1.tone*t1+k2.tone*t2+kg.tone*tg)/sum
+out fiber = (k0.fiber*t0+k1.fiber*t1+k2.fiber*t2+kg.fiber*tg)/sum
+out relief = max(f0.height*f0.inside,f1.height*f1.inside,f2.height*f2.inside*$braid,.06+swell*(.04+$round*.12))
+out height = clamp(blur(all,.0004+.0008*$loft),0,1)

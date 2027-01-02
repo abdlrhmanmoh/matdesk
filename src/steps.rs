@@ -270,7 +270,7 @@ impl Session {
         if has_maps {
             targets.extend(maps.iter().filter(|m| !names.iter().any(|n| n == *m)));
         }
-        let ior = self.volume().ior;
+        let volume = self.volume();
         let model = self.model().filter(|_| has_maps);
         let surface = self.surface();
         let run = self.evaluate_outputs(&targets, width, height)?;
@@ -302,7 +302,7 @@ impl Session {
         if has_maps && let Ok(material) = export::Material::new(&run) {
             pictures.extend(
                 material
-                    .with_ior(ior)
+                    .with_volume(volume)
                     .images()
                     .filter(|(name, _)| *name == "preview")
                     .map(|(name, image)| (name.into(), image)),

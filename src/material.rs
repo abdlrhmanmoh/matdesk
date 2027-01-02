@@ -100,6 +100,7 @@ impl Node {
             } => vec![*length, *degrees],
             HeightMask { contrast, .. } => vec![*contrast],
             SmoothExtremum { soft, .. } => vec![*soft],
+            KnitLoops { loops: l, .. } => vec![l.gauge, l.yarn, l.bow, l.reach, l.deep, l.lean],
             RegionGradient { degrees, .. } => vec![*degrees],
             Quantize { soft, .. } => vec![*soft],
             RegionTilt { steer: s, .. } => vec![s.degrees, s.random, s.map_degrees],
@@ -265,10 +266,11 @@ impl Node {
     pub(crate) fn validate_material(&self) -> Result<(), Error> {
         use crate::constraints::{
             AT_MOST_ONE, BLEND_MODES, BLUR_SIGMA, CELL_PERIODS, CURVE_LAYOUT_COUNT, DEGREES,
-            FBM_OCTAVES, GRADIENT_STOPS_COUNT, LAYOUT_BUDGET, MIRROR_AXES, NONNEGATIVE,
-            PATH_COORDS, PATH_POINTS_COUNT, POSITIVE, QUANTIZE_STEPS, RELIEF_RADIUS, REPEATS,
-            RESAMPLE_CODES, RING_COUNT, SCATTER_COUNT, SIGNED_DEGREES, SKEW_AXES, SLOPE_RADIUS,
-            SLOPE_SAMPLES, SLOPE_WARP_AMOUNT, STREAK_LENGTH, TWIST, UNIT_INTERVAL,
+            FBM_OCTAVES, GRADIENT_STOPS_COUNT, KNIT_BOW, KNIT_GAUGE, KNIT_REACH, KNIT_YARN,
+            LAYOUT_BUDGET, MIRROR_AXES, NONNEGATIVE, PATH_COORDS, PATH_POINTS_COUNT, POSITIVE,
+            QUANTIZE_STEPS, RELIEF_RADIUS, REPEATS, RESAMPLE_CODES, RING_COUNT, SCATTER_COUNT,
+            SIGNED_DEGREES, SKEW_AXES, SLOPE_RADIUS, SLOPE_SAMPLES, SLOPE_WARP_AMOUNT,
+            STREAK_LENGTH, TWIST, UNIT_INTERVAL,
         };
         use Node::*;
         if !self.parameters().into_iter().all(f32::is_finite) {
@@ -370,6 +372,16 @@ impl Node {
             Skew { axis, .. } if !SKEW_AXES.contains(axis as f64) => "skew axis 0 or 1",
             Crop { size, .. } if size.iter().any(|&s| !POSITIVE.contains(s as f64)) => {
                 "crop width and height must be positive"
+            }
+            KnitLoops { loops: l, .. }
+                if !KNIT_GAUGE.contains(l.gauge as f64)
+                    || !KNIT_YARN.contains(l.yarn as f64)
+                    || !KNIT_BOW.contains(l.bow as f64)
+                    || !KNIT_REACH.contains(l.reach as f64)
+                    || !UNIT_INTERVAL.contains(l.deep as f64)
+                    || !UNIT_INTERVAL.contains(l.lean as f64) =>
+            {
+                "knit_loops gauge .2..=3, yarn .05..=1, bow 0..=.35, reach 1..=3 and deep and lean 0..=1"
             }
             SmoothExtremum { soft, .. } if !POSITIVE.contains(soft as f64) => {
                 "smooth_min and smooth_max soft must be positive"

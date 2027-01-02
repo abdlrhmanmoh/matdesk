@@ -164,6 +164,11 @@ impl Light {
             Self::Chart => chart(at, roughness),
         }
     }
+    /// Light on the back of a body, as it lies on a matte surface. Only a sky behind the
+    /// material is bright enough to be seen through one that scatters.
+    pub(crate) fn rear(self) -> Option<V> {
+        (self == Self::Behind).then_some([1.9, 1.92, 2.])
+    }
     /// Linear light as the picture shows it. Against a sky the bright end rolls off as on
     /// film, so that pale glass keeps its color.
     pub(crate) fn expose(self, x: f32) -> f32 {

@@ -1,0 +1,62 @@
+# Stones set in a binder that never lie over each other, for exposed aggregate, washed concrete, terrazzo and asphalt. Every stone has one number, tone, kind and face of its own, without rings or edges of others inside it. Newer than Aggregate, whose stones overlap. mask is stone, edge the way in from its outline, px and py run over its face. Sizes in tile widths.
+matdesk 1
+graph SetStones(
+  seed: int = 17 "Placement",
+  count: int 8..16384 = 5000 "Stones to try; fewer fit when they are large",
+  large: number .004...3 = .06 "Largest stone",
+  small: number .002...1 = .009 "Smallest stone",
+  fines: number 0..1 = .7 "Share of small ones",
+  gap: number -.3...5 = -.04 "Binder between two of them, as a share of their size; below 0 they may touch",
+  angular: number 0..1 = .5 "0 for river pebbles, 1 for crushed stone",
+  long: number 0..1 = .45 "How much longer than wide some are",
+  flat: number 0..1 = .6 "0 for round tops, 1 for stones cut or ground level",
+  proud: number 0..1 = .5 "How far they stand out of the binder; 0 is flush",
+  uneven: number 0..1 = .5 "Some stand higher than others, and lie tilted"
+)
+local Outline(seed=1, angular=.5, long=.3, turn=0, flat=.6)
+    x = u()-.5
+    y = (v()-.5)/(1-$long)
+    lump = fractal($seed,3,octaves=5,roughness=.5)-.5
+    oval = sqrt(x*x+y*y)+lump*.12
+    # A polygon of uneven sides, with corners that are a little worn.
+    a = x*cos(.3+$turn)+y*sin(.3+$turn)
+    b = x*cos(1.5+$turn)+y*sin(1.5+$turn)
+    c = x*cos(2.5+$turn)+y*sin(2.5+$turn)
+    d = x*cos(3.6+$turn)+y*sin(3.6+$turn)
+    e = x*cos(4.9+$turn)+y*sin(4.9+$turn)
+    cut = smooth_max(smooth_max(smooth_max(a*1.04,b*1.18,.03),smooth_max(c*1.02,d*1.14,.03),.03),e*1.08,.03)+lump*.055
+    far = .44-blend(oval,cut*1.06,$angular)
+    out edge = clamp(far*2.3,0,1)
+    out mask = smoothstep(far,-.006,.014)
+    out hard = smoothstep(far,.004,.0041)
+    # Round stones are domes, cut ones level with a worn rim.
+    dome = sqrt(clamp(1-power(1-clamp(far/.44,0,1),2),0,1))
+    rim = sqrt(clamp(1-power(1-clamp(far/.09,0,1),2),0,1))
+    out top = blend(dome,rim,$flat)
+end
+a = @Outline(seed=$seed+31,angular=$angular,long=$long*.1,turn=0,flat=$flat)
+b = @Outline(seed=$seed+32,angular=$angular,long=$long*.45,turn=1.1,flat=$flat)
+c = @Outline(seed=$seed+33,angular=$angular,long=$long*.7,turn=2.3,flat=$flat)
+d = @Outline(seed=$seed+34,angular=$angular,long=$long,turn=.6,flat=$flat)
+lay = packed_layout($seed,$count,$small,$large,360,$gap,small=$fines,tight=.85)
+piece = stamp_regions(lay,a.hard,b.hard,c.hard,d.hard,resample=nearest)
+out id = piece
+out tone = region_random(piece,5)
+out kind = region_random(piece,8)
+out size = stamp_value(lay,piece,what=size)
+out mask = splatter(lay,0,1,a.mask,1,b.mask,1,c.mask,1,d.mask,resample=area)
+out edge = splatter(lay,0,a.edge,a.mask,b.edge,b.mask,c.edge,c.mask,d.edge,d.mask)
+out px = splatter(lay,0,u(),a.hard,u(),b.hard,u(),c.hard,u(),d.hard,resample=nearest)
+out py = splatter(lay,0,v(),a.hard,v(),b.hard,v(),c.hard,v(),d.hard,resample=nearest)
+# Heights keep the soft edge of the stone, so nothing of one shows inside another.
+top = splatter(lay,0,a.top,a.mask,b.top,b.mask,c.top,c.mask,d.top,d.mask)
+level = splatter(stamp_level(lay,random=1,seed=$seed+5),0,1,a.mask,1,b.mask,1,c.mask,1,d.mask)
+lean = region_gradient(piece,random=360,seed=$seed+6)-.5
+far = blend(.35+.65*sqrt(size),.5+0*size,$flat)
+rise = (.25+.75*level*$uneven+.75*(1-$uneven)*mask)*far
+# The binder draws up a little where it meets a stone.
+sand = fractal($seed+7,120,octaves=4,roughness=.7)-.5
+wash = fractal($seed+8,6,octaves=3)-.5
+bed = .3+sand*.05+wash*.05
+out bind = clamp(.5+sand+wash*.4,0,1)
+out height = clamp(blend(bed,bed+$proud*.6*rise*top+lean*$uneven*.12*$proud*top+.012,mask),0,1)

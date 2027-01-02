@@ -1,0 +1,25 @@
+# Suede: a dense short nap that was stroked one way and then the other, with a soft sheen where light grazes it.
+matdesk 1
+graph Suede(
+  seed: int = 9 "Which hide",
+  leather: color = srgb(138,92,58) "Dye",
+  strokes: number 0..1 = .6 "Marks of hands and brushes in the nap",
+  sheen: number 0..1 = .7 "Light in the fibers at the edge"
+)
+surface(width=.16,height=.16,depth=.0006)
+broad = fractal($seed,4,6,octaves=3)-.5
+marks = smoothstep(warp(fractal($seed+1,3,9,octaves=3,roughness=.5),broad,90,.05),.47,.56)
+nap = fractal($seed+3,260,420,octaves=3,roughness=.75)-.5
+clumps = fractal($seed+4,70,110,octaves=4,roughness=.65)-.5
+grain = fractal($seed+5,24,octaves=3)-.5
+lie = (marks-.5)*$strokes
+out height = clamp(.5+clumps*.5+nap*.45+grain*.12,0,1)
+tone = clamp(.5+lie*.55+clumps*.55+nap*.5+broad*.25,0,1)
+out base_color = blend(blend(leather,rgb(0,0,0),.34),blend(leather,rgb(1,.9,.8),.13),tone)
+out normal = normal(height,$surface.scale,filter=sobel)
+out ao = occlusion(height,.01,$surface.scale)
+out roughness = .93-.05*tone
+out metallic = 0
+out sheen_weight = $sheen*clamp(.75+lie*.5+nap*.5,0,1)
+out sheen_roughness = .42
+out sheen_color = blend(leather,rgb(1,1,1),.35)

@@ -152,6 +152,7 @@ impl Node {
 
             Self::Cells { .. } => (Stone, Never, 16),
             Self::LineDistance { .. } => (Stone, Inputs, 8),
+            Self::KnitLoops { .. } => (Stone, Inputs, 48),
             Self::EdgeDetect { .. } | Self::HistogramScan { .. } => (Stone, Inputs, 1),
             Self::SlopeWarp { .. } => (Stone, Inputs, 4),
             Self::AxialEdges { width, .. } => (Stone, Inputs, 4 * u64::from(*width)),

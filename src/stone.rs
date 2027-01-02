@@ -24,6 +24,13 @@ impl Node {
             } => cells(w, h, *seed, *periods, *jitter),
             Distance { input, cap } => distance(get(input), *cap, false),
             LineDistance { input, cap } => line_distance(get(input), *cap),
+            KnitLoops {
+                x,
+                y,
+                purl,
+                loops,
+                output,
+            } => crate::knit::loops(get(x), get(y), purl.as_deref().map(get), *loops, *output),
             Bevel { input, radius } => distance(get(input), *radius, true),
             AdvancedBevel {
                 input,

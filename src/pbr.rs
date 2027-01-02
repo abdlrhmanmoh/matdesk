@@ -2,6 +2,7 @@ use crate::mathlib::Math as _;
 use crate::{
     Error, Field, Node, Regions, Run,
     field::{Filter, Pixels, bicubic, nearest, pointwise},
+    layers::{Layers, Spot},
     studio,
 };
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -814,6 +815,7 @@ impl Node {
             | Self::Streak { .. }
             | Self::Distance { .. }
             | Self::LineDistance { .. }
+            | Self::KnitLoops { .. }
             | Self::Bevel { .. }
             | Self::AdvancedBevel { .. }
             | Self::EdgeDetect { .. }
@@ -851,6 +853,7 @@ impl Node {
             | Self::Streak { .. }
             | Self::Distance { .. }
             | Self::LineDistance { .. }
+            | Self::KnitLoops { .. }
             | Self::Bevel { .. }
             | Self::AdvancedBevel { .. }
             | Self::EdgeDetect { .. }
@@ -1001,7 +1004,16 @@ pub fn srgb_to_linear(x: f32) -> f32 {
 /// at an angle, the same for every texel, so that the picture of a tile still repeats.
 pub fn shade(base: [f32; 3], n: [f32; 3], ao: f32, roughness: f32, metallic: f32) -> [f32; 3] {
     let light = studio::Light::Front.into();
-    shade_glass(base, n, ao, [roughness, metallic], None, None, light)
+    shade_glass(base, n, ao, [roughness, metallic], More::default(), light)
+}
+/// What only some materials have at a texel.
+#[derive(Default)]
+pub(crate) struct More {
+    pub grain: Option<studio::Grain>,
+    pub glass: Option<studio::Glass>,
+    pub layers: Option<Layers>,
+    /// Share of the matte light that comes through the body, and its color.
+    pub passed: Option<(f32, [f32; 3])>,
 }
 /// The same with a share of the diffuse light replaced by what lies behind.
 pub(crate) fn shade_glass(
@@ -1009,12 +1021,19 @@ pub(crate) fn shade_glass(
     n: [f32; 3],
     ao: f32,
     [roughness, metallic]: [f32; 2],
-    grain: Option<studio::Grain>,
-    glass: Option<studio::Glass>,
+    more: More,
     light: studio::Lighting,
 ) -> [f32; 3] {
     let dot = |v: [f32; 3]| (v[0] * n[0] + v[1] * n[1] + v[2] * n[2]).clamp(0., 1.);
-    let nl = dot([-0.6, 0.48, 0.64]);
+    let More {
+        grain,
+        glass,
+        layers,
+        passed,
+    } = more;
+    const WINDOW: [f32; 3] = [-0.6, 0.48, 0.64];
+    let nl = dot(WINDOW);
+    let upright = n;
     let r = roughness.clamp(0., 1.);
     let m = metallic.clamp(0., 1.);
     let a = ao.clamp(0., 1.);
@@ -1036,10 +1055,31 @@ pub(crate) fn shade_glass(
     };
     let clear = glass.map_or(0., |g| g.clear);
     let [all, key, _] = light.light.matte([0.23, 1.18, 0.]);
+    let seen = layers.map(|l| {
+        let spot = Spot {
+            smooth: studio::lay([0., 0., 1.]),
+            eye,
+            normal: upright,
+            view: [0., 0., 1.],
+        };
+        let lamps = [(WINDOW, [key; 3]), (WINDOW, [0.; 3])];
+        l.seen(&spot, all, lamps, light.light)
+    });
+    let rear = passed.zip(light.light.rear());
     std::array::from_fn(|i| {
         let body = base[i] * (1. - m);
         let through = glass.map_or(0., |g| clear * body * g.behind[i]);
-        let front = body * (1. - clear) * (all + key * nl) + mirrored[i];
-        light.expose(light.light.front() * a * front + through)
+        let mut matte = body * (1. - clear) * (all + key * nl);
+        let mut through = through;
+        if let Some(((share, color), rear)) = rear {
+            matte *= 1. - share;
+            through += share * color[i] * (1. - m) * (1. - clear) * rear[i];
+        }
+        let front = matte + mirrored[i];
+        let Some(seen) = &seen else {
+            return light.expose(light.light.front() * a * front + through);
+        };
+        let front = a * front * seen.under + seen.coat[i] + a * seen.fiber[i];
+        light.expose(light.light.front() * front + through * seen.under)
     })
 }

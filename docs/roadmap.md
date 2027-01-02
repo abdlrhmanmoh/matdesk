@@ -34,7 +34,7 @@ Ideas, not promises. None is started, and none goes in without the owner's word.
 - A label or picture placed on a model by position, size and direction.
 - The maps connected for you: a textured glTF or a short Blender script beside the files.
 - A graphics card as an optional second engine. The processor stays the reference.
-- Growing patterns such as lichen and coral; clear coat and sheen.
+- Growing patterns such as lichen and coral.
 - Erosion of a height map. A first prototype failed.
 
 Better choice among what exists goes before more nodes.

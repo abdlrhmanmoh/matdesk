@@ -4,23 +4,23 @@ use crate::catalog::{ArgInfo, ArgKind, Args, NodeInfo, Op, Parsed};
 use crate::constraints::{
     AT_MOST_ONE, BLUR_SIGMA, BYTE, CELL_PERIODS, CLUMP_SIZE, CUBE_TILT, DEGREES, DROP_SIZE,
     EDGE_WIDTH, EXTEND_LENGTH, FBM_OCTAVES, FIBER_COUNT, FIBER_LENGTH, FIBER_TWIST, FIBER_WIDTH,
-    FLOW_STEPS, GRID_COUNT, HALF_TURN, LINE_RADIUS, LINE_SAMPLES, NONNEGATIVE, PACKED_GAP,
-    PILE_SAMPLES, POSITIVE, RAYS, RELIEF_RADIUS, REPEATS, RESAMPLE_CODES, RING_COUNT, ROD_SHOOTS,
-    ROD_WIDTH, RUN_LENGTH, SCATTER_COUNT, SETTLE, SHAPE_HOLLOW, SHAPE_INNER, SHAPE_SIDES,
-    SHAPE_SIZE, SIGNED_DEGREES, SLOPE_RADIUS, SLOPE_SAMPLES, SLOPE_WARP_AMOUNT, SOLID_FACES,
-    SOLID_SHIFT, SPLATTER_RESAMPLE_CODES, STAMP_RESAMPLE_CODES, STAMP_SHIFT, STAMP_SIZE,
-    STREAK_LENGTH, TEXEL_SAMPLES, TEXT_LEADING, TEXT_SPACING, TWIST, UNIT_INTERVAL, UV_MAPS,
-    VARIANT_COUNT, WAVE_CYCLES,
+    FLOW_STEPS, GRID_COUNT, HALF_TURN, KNIT_BOW, KNIT_GAUGE, KNIT_REACH, KNIT_YARN, LINE_RADIUS,
+    LINE_SAMPLES, NONNEGATIVE, PACKED_GAP, PILE_SAMPLES, POSITIVE, RAYS, RELIEF_RADIUS, REPEATS,
+    RESAMPLE_CODES, RING_COUNT, ROD_SHOOTS, ROD_WIDTH, RUN_LENGTH, SCATTER_COUNT, SETTLE,
+    SHAPE_HOLLOW, SHAPE_INNER, SHAPE_SIDES, SHAPE_SIZE, SIGNED_DEGREES, SLOPE_RADIUS,
+    SLOPE_SAMPLES, SLOPE_WARP_AMOUNT, SOLID_FACES, SOLID_SHIFT, SPLATTER_RESAMPLE_CODES,
+    STAMP_RESAMPLE_CODES, STAMP_SHIFT, STAMP_SIZE, STREAK_LENGTH, TEXEL_SAMPLES, TEXT_LEADING,
+    TEXT_SPACING, TWIST, UNIT_INTERVAL, UV_MAPS, VARIANT_COUNT, WAVE_CYCLES,
 };
 use crate::vector::{
     layout::{self, Align},
     svg::{self, Fit},
 };
 use crate::{
-    BevelProfile, BevelSide, Drawing, DrawingOutput, Extremum, FractalStyle, Laying, LayoutChange,
-    Model, ModelAxes, ModelBend, ModelColor, ModelIds, ModelNumber, ModelRead, ModelRelief, Node,
-    Noise, PictureFit, PictureOutput, PictureUse, PilePlan, PileShow, Placement, Sets, SolidShape,
-    StampBlend, StampFilter, StampOrder, StampTest, StampValue, VoronoiOutput,
+    BevelProfile, BevelSide, Drawing, DrawingOutput, Extremum, FractalStyle, KnitOutput, Laying,
+    LayoutChange, Loops, Model, ModelAxes, ModelBend, ModelColor, ModelIds, ModelNumber, ModelRead,
+    ModelRelief, Node, Noise, PictureFit, PictureOutput, PictureUse, PilePlan, PileShow, Placement,
+    Sets, SolidShape, StampBlend, StampFilter, StampOrder, StampTest, StampValue, VoronoiOutput,
 };
 use std::sync::Arc;
 
@@ -365,6 +365,14 @@ builtins! {
         => |a| Node::LineDistance {
             input: a.field(0)?,
             cap: a.number(1)?,
+        };
+    knit_loops(x:"gray",y:"gray" / purl:"gray"="0",gauge:"number"=".75"@(KNIT_GAUGE),yarn:"number"=".42"@(KNIT_YARN),bow:"number"=".2"@(KNIT_BOW),reach:"number"="1.9"@(KNIT_REACH),deep:"number"=".16"@(UNIT_INTERVAL),lean:"number"=".05"@(UNIT_INTERVAL),output:[height|across|along|row|stitch]="height") -> "gray", "shape", "The yarn of a knitted fabric as it runs in loops through each other. x counts stitches and y rows downward, so u()*40 and v()*52 make 40 by 52, and warped or turned coordinates a fabric that is pulled or a cable. purl 0 shows the V of the front, 1 the ridges of the back, and a map mixes them as ribs do. Sizes are in widths of a stitch: gauge is the height of a row, yarn its width, deep how far it goes in and out; bow makes the head of a loop wider than its foot, reach is the height of a loop in rows, lean lifts its foot over the row below. height is 0 where no yarn lies, across runs from -1 to 1 over the yarn and along counts stitches along it, for twist and fibers; row and stitch number it, for colors", "u()*8,v()*10"
+        => |a| Node::KnitLoops {
+            x: a.field(0)?,
+            y: a.field(1)?,
+            purl: a.option_field(0),
+            loops: Loops { gauge: a.option_number(1)?, yarn: a.option_number(2)?, bow: a.option_number(3)?, reach: a.option_number(4)?, deep: a.option_number(5)?, lean: a.option_number(6)? },
+            output: [KnitOutput::Height, KnitOutput::Across, KnitOutput::Along, KnitOutput::Row, KnitOutput::Stitch][a.option(7)? as usize],
         };
     smooth_min(a:"gray",b:"gray",soft:"number"@(POSITIVE)) -> "gray", "math", "The smaller of two fields, with a round join where they differ by less than soft. Joins two shapes given as distances, or the edges of a relief, without a crease", "u(),v(),.2"
         => |a| Node::SmoothExtremum { a: a.field(0)?, b: a.field(1)?, soft: a.number(2)?, larger: false };

@@ -1,5 +1,6 @@
 //! Which files an export writes: the maps as they are, or what one engine reads.
 use super::{Depths, Format, Image, Material, OPTIONAL_MAPS, Sprite, encode};
+use crate::layers::{COAT_ROUGH, SHEEN_ROUGH};
 use crate::mathlib::Math as _;
 use crate::{Pixels, Run, Session, inspect::MAPS, json, linear_to_srgb};
 
@@ -50,6 +51,11 @@ impl Target {
             (Self::Unreal, "opacity") => "O",
             (Self::Unreal, "subsurface") => "SSS",
             (Self::Unreal, "transmission") => "Transmission",
+            (Self::Unreal, "coat_weight") => "ClearCoat",
+            (Self::Unreal, "coat_roughness") => "ClearCoatRoughness",
+            (Self::Unreal, "sheen_weight") => "Sheen",
+            (Self::Unreal, "sheen_roughness") => "SheenRoughness",
+            (Self::Unreal, "sheen_color") => "SheenColor",
             (Self::Unreal, "anisotropy") => "Anisotropy",
             (Self::Unreal, "anisotropy_rotation") => "AnisotropyRotation",
             (Self::Unity, "base_color") => "BaseMap",
@@ -171,6 +177,8 @@ enum Content {
     Specular,
     /// Direction in red and green and strength in blue, as KHR_materials_anisotropy.
     Anisotropy,
+    /// Color times weight, and roughness in alpha, as KHR_materials_sheen.
+    Sheen,
     Packed(Vec<Channel>),
     /// Color with opacity in alpha, from a graph that may be no material.
     Sprite {
@@ -191,7 +199,8 @@ pub struct File {
 impl File {
     fn color(&self) -> &'static str {
         match self.content {
-            Content::Map("base_color" | "emissive")
+            Content::Map("base_color" | "emissive" | "sheen_color")
+            | Content::Sheen
             | Content::Cutout
             | Content::Diffuse
             | Content::Specular
@@ -213,6 +222,7 @@ impl File {
             Content::NormalDown => "normal",
             Content::Glossiness => "roughness",
             Content::Anisotropy => "anisotropy",
+            Content::Sheen => "sheen_color",
             Content::Packed(_) => "",
         }
     }
@@ -225,6 +235,9 @@ impl File {
                     .map(String::from)
                     .into()
             }
+            Content::Sheen => ["sheen", "sheen", "sheen", "sheen_roughness"]
+                .map(String::from)
+                .into(),
             _ => Vec::new(),
         }
     }
@@ -275,6 +288,20 @@ impl Layout {
             let content = match (map, target) {
                 ("anisotropy", Target::Gltf) => Content::Anisotropy,
                 ("anisotropy_rotation", Target::Gltf) if has("anisotropy") => continue,
+                ("coat_weight", Target::Gltf) => {
+                    // Red and green, as KHR_materials_clearcoat.
+                    let rough = match has("coat_roughness") {
+                        true => "coat_roughness".into(),
+                        false => COAT_ROUGH.to_string(),
+                    };
+                    let text = format!("clearcoat=coat_weight,{rough},0");
+                    Content::Packed(Pack::parse(&text)?.channels)
+                }
+                ("coat_roughness", Target::Gltf) if has("coat_weight") => continue,
+                ("sheen_weight", Target::Gltf) => Content::Sheen,
+                ("sheen_roughness" | "sheen_color", Target::Gltf) if has("sheen_weight") => {
+                    continue;
+                }
                 ("normal", _) if normals_down => Content::NormalDown,
                 ("base_color", Target::SpecGloss) => Content::Diffuse,
                 // These read coverage from the alpha of the color.
@@ -302,6 +329,8 @@ impl Layout {
                 (map, _) => Content::Map(map),
             };
             let role = match (&content, target) {
+                (Content::Packed(_), _) if map == "coat_weight" => "clearcoat",
+                (Content::Sheen, _) => "sheen",
                 (Content::Packed(_), Target::Unity) => "mask",
                 (Content::Packed(_), _) => "orm",
                 (Content::Diffuse, _) => "diffuse",
@@ -427,6 +456,15 @@ impl File {
                     [super::signed(cos), super::signed(sin), *s]
                 });
                 encode(dimensions, 3, depth, samples)
+            }
+            Content::Sheen => {
+                let weight = m.sheen[0].expect("planned with sheen");
+                let samples = weight.iter().enumerate().flat_map(|(i, w)| {
+                    let color = m.sheen_color.map_or([1.; 3], |f| f.pixels()[i]);
+                    let [r, g, b] = color.map(|c| linear_to_srgb(c * w.clamp(0., 1.)));
+                    [r, g, b, m.sheen[1].map_or(SHEEN_ROUGH, |f| f[i])]
+                });
+                encode(dimensions, 4, depth, samples)
             }
             Content::Diffuse => colors(&|c, metal| c.map(|x| x * (1. - metal))),
             Content::Specular => {
@@ -581,6 +619,13 @@ impl Session {
             out.push_str(&format!(
                 ",\"transmission\":{{\"ior\":{},\"thickness\":{},\"tint\":\"base_color\"}}",
                 glass.ior, glass.thickness
+            ));
+        }
+        let body = self.volume();
+        if layout.files.iter().any(|f| f.role == "subsurface") && body.thickness > 0. {
+            out.push_str(&format!(
+                ",\"subsurface\":{{\"thickness\":{},\"scatter\":{}}}",
+                body.thickness, body.scatter
             ));
         }
         out.push_str(",\"maps\":");

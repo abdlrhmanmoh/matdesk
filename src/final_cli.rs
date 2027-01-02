@@ -170,12 +170,14 @@ pub fn studio(session: &mut Session, settings: &Settings, maps: &Source) -> Resu
         };
         return Ok(Studio::model(model, maps, session.volume())?);
     }
-    let (relief, surface, ior) = (session.relief(), session.surface(), session.volume().ior);
+    let (relief, surface, volume) = (session.relief(), session.surface(), session.volume());
     let run = session.evaluate_outputs(&["height"], side, side)?;
     let height = run.only(&["height"]);
     let maps = match folder {
         Some(folder) => Maps::open(folder)?,
         None => session.packed([side; 2])?.remove(0),
     };
-    Ok(Studio::tile(maps, &height, relief, surface, ior, settings)?)
+    Ok(Studio::tile(
+        maps, &height, relief, surface, volume, settings,
+    )?)
 }

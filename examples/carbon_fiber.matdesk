@@ -1,0 +1,33 @@
+# Glossy carbon fiber: flat bundles of filaments in a 2/2 twill, which shine along their own direction, under a smooth clear coat of resin.
+matdesk 1
+graph CarbonFiber(
+  seed: int = 5 "Which piece",
+  bundles: int 4..64 = 24 "Bundles across the tile; an even number of pairs closes the twill",
+  coat: number 0..1 = 1 "Clear resin over the weave; 0 is dry fabric",
+  gloss: number 0..1 = .96 "1 for a polished coat, lower for satin"
+)
+surface(width=.048,height=.048,depth=.00022)
+x = u()*$bundles
+y = v()*$bundles
+# Over two, under two, one further in every row.
+warp = 1-smoothstep(modulo(floor(x)+floor(y),4),1.5,1.5001)
+across = blend(fract(y),fract(x),warp)-.5
+# Place along the visible float, from -1 to 1.
+step = blend(modulo(x+floor(y)-2,4)-1,modulo(y+floor(x),4)-1,warp)
+filaments = blend(fractal($seed,3,700,octaves=3,roughness=.75),fractal($seed+1,700,3,octaves=3,roughness=.75),warp)-.5
+wander = fractal($seed+2,20,octaves=2)-.5
+crown = 1-power(abs(across)*2,6)
+dive = 1-power(abs(step+wander*.06),4)
+gap = smoothstep(.5-abs(across+wander*.05),.0,.05)
+own = random(blend(floor(y),floor(x),warp),warp,$seed)
+out height = clamp(.1+(crown*.3+dive*.45)*gap+filaments*.12,0,1)
+out base_color = blend(rgb(.008,.008,.009),rgb(.13,.133,.14),clamp(gap*(.5+own*.2+filaments*.9),0,1))
+out normal = normal(height,$surface.scale,filter=sobel)
+out ao = .55+.45*gap
+out roughness = .36+filaments*.12+(1-gap)*.3
+out metallic = .9*gap
+# The bundles mirror light across their filaments.
+out anisotropy = .85*gap
+out anisotropy_rotation = (1-warp)*.25
+out coat_weight = $coat
+out coat_roughness = 1-$gloss

@@ -27,10 +27,17 @@ Three more maps are written when the graph declares them as outputs. A plain bin
 |`transmission`|linear gray8, white is as clear as glass|
 |`anisotropy`|linear gray8, how far the highlight is drawn out|
 |`anisotropy_rotation`|linear gray8, its direction as a share of a full turn|
+|`coat_weight`|linear gray8, white is fully under a clear coat|
+|`coat_roughness`|linear gray8, roughness of the coat; .03 without the map|
+|`sheen_weight`|linear gray8, how much light fibers catch|
+|`sheen_roughness`|linear gray8, how far it spreads from the edge; .5 without the map|
+|`sheen_color`|RGB8, sRGB transfer; white without the map|
 
 `preview.png` and the 3D views add the glow and show cutouts over a neutral gray. See the [leaf card](../examples/leaf_card.matdesk). A graph that is only a cut-out picture is a [sprite](sprites.md).
 
 `anisotropy` and `anisotropy_rotation` are for brushed metal, hair and satin. 0 mirrors the same every way. The direction is the one in which the highlight is stretched, counted from u towards the top of the tile, which is across the brushing: .25 for metal brushed along u, 0 along v. It is the way of the Anisotropic and Anisotropic Rotation inputs of Blender's Principled BSDF with a tangent from the UV map. Both the quick views and the finished picture show it. The `gltf` target packs both into one file, as `KHR_materials_anisotropy` has it. See the [brushed steel](../examples/brushed_steel.matdesk).
+
+`coat_weight` puts a clear layer over everything else: varnish on wood, resin over carbon fiber, car paint, glaze. It mirrors by itself, with its own roughness and an index of 1.5, and it is smooth: it fills the relief of the normal map, while the surface below keeps its own. It takes from the surface what it mirrors. `sheen_weight` is the light of fibers that stand up, in suede, velvet, felt and wool, seen most where the surface turns away. Nothing of either is in `base_color`. Names and meaning are those of the Coat and Sheen inputs of Blender's Principled BSDF. The `gltf` target packs them as `KHR_materials_clearcoat` and `KHR_materials_sheen` have them. 0, or no such map, leaves every picture as it was, to the byte. See the [carbon fiber](../examples/carbon_fiber.matdesk) and the [suede](../examples/suede.matdesk). Where a spot lets light through by `transmission`, the coat shows only on the rest.
 
 Three maps deal with light that is not simply reflected. `opacity` cuts holes: where it is black there is nothing, as between the leaves of a card. `transmission` is glass, clear water, gems and clear plastic: the surface is there, mirrors the room and shows what lies behind it, tinted by `base_color` and blurred by `roughness`. `subsurface` is light that enters and leaves nearby, as in wax, skin, marble and leaves.
 
@@ -39,7 +46,16 @@ surface(width=.5,height=.5,depth=.004,ior=1.5,thickness=.006)
 out transmission = 1-frame
 ```
 
-`ior` is the refractive index, 1.5 if left out: 1.33 for water, 1.5 for glass, 1.77 for sapphire, 2.42 for diamond. `thickness` in meters is what lies behind the surface; zero, the default, is a thin sheet. Both go into `material.json` under `transmission` when the material has that map. The preview shows such materials in front of a checkered board. See the [window with raindrops](../examples/wet_window.matdesk).
+`ior` is the refractive index, 1.5 if left out: 1.33 for water, 1.5 for glass, 1.77 for sapphire, 2.42 for diamond. `thickness` in meters is what lies behind the surface; zero, the default, is a thin sheet. Both go into `material.json` under `transmission` when the material has that map. The preview shows such materials in front of a checkered board.
+
+Light that goes into a `subsurface` material comes out on the other side too. `--light behind` shows that in the quick views, and a final picture with a lamp behind the thing does. In the other lights of the quick views nothing comes from behind, and they stay as they were. `thickness` says how thick the wall is, and `scatter`, .002 if left out, how far light goes inside before it turns, both in meters: a sheet passes half of the light, and a wall of many times `scatter` nearly none, and deeper in color. Wax and marble have some 1 to 5 mm.
+
+```text
+surface(width=.12,height=.12,depth=.0008,thickness=.003,scatter=.003)
+out subsurface = 1
+```
+
+See the [beeswax](../examples/beeswax.matdesk), and for glass the [window with raindrops](../examples/wet_window.matdesk).
 
 All channels clamp to [0,1] and round at output. Choose sRGB on import for base color and preview only; don't rely on PNG metadata. The preview uses the floating maps, not quantized files.
 

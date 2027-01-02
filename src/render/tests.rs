@@ -13,7 +13,15 @@ fn tile(color: f32, rough: f32, metal: f32, settings: &Settings) -> Studio {
     session.apply(&text).unwrap();
     let maps = session.packed([8; 2]).unwrap().remove(0);
     let run = session.evaluate(&["height"], 8, 8).unwrap();
-    Studio::tile(maps, &run, Relief::default(), None, 1.5, settings).unwrap()
+    Studio::tile(
+        maps,
+        &run,
+        Relief::default(),
+        None,
+        crate::Volume::default(),
+        settings,
+    )
+    .unwrap()
 }
 fn settings(pairs: &[(&str, &str)]) -> Settings {
     let mut out = Settings::default();
@@ -80,6 +88,7 @@ fn white_glass_cannot_be_seen_either() {
         let volume = crate::Volume {
             ior: 1.5,
             thickness,
+            ..Default::default()
         };
         let studio = Studio::model(Arc::clone(&model), maps, volume).unwrap();
         let picture = studio.shoot([24, 16], &settings, &go).unwrap().unwrap();

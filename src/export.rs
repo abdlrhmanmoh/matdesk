@@ -3,7 +3,8 @@
 use crate::{Depth, Error, Pixels, RgbField, Run, Session, inspect::MAPS, linear_to_srgb};
 use crate::{
     Light, Lighting,
-    pbr::shade_glass,
+    layers::{Body, COAT_ROUGH, Layers, SHEEN_ROUGH},
+    pbr::{More, shade_glass},
     studio::{self, Glass, Grain},
 };
 
@@ -19,13 +20,21 @@ pub use sprite::{Ground, Sprite};
 /// `anisotropy` is how far highlights are drawn out, from 0 to 1, and `anisotropy_rotation`
 /// which way: a share of a full turn from U towards the top of the tile. Both are what the
 /// Principled BSDF of Blender takes under those names.
-pub const OPTIONAL_MAPS: [&str; 6] = [
+///
+/// `coat_weight` and `coat_roughness` are a clear, smooth layer over everything else,
+/// `sheen_weight`, `sheen_roughness` and `sheen_color` the fibers of cloth and suede.
+pub const OPTIONAL_MAPS: [&str; 11] = [
     "opacity",
     "emissive",
     "subsurface",
     "transmission",
     "anisotropy",
     "anisotropy_rotation",
+    "coat_weight",
+    "coat_roughness",
+    "sheen_weight",
+    "sheen_roughness",
+    "sheen_color",
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -178,7 +187,12 @@ pub struct Material<'a> {
     transmission: Option<Pixels<'a, f32>>,
     anisotropy: Option<Pixels<'a, f32>>,
     rotation: Option<Pixels<'a, f32>>,
+    /// Weight and roughness.
+    coat: [Option<Pixels<'a, f32>>; 2],
+    sheen: [Option<Pixels<'a, f32>>; 2],
+    sheen_color: Option<&'a RgbField>,
     ior: f32,
+    body: Body,
     light: Lighting,
     /// Depths that the graph sets itself.
     own: BTreeMap<&'static str, Depth>,
@@ -206,13 +220,27 @@ impl<'a> Material<'a> {
         if run.contains("emissive") && emissive.is_none() {
             return Err(Error::InvalidParameter("expected RGB emissive"));
         }
+        let sheen_color = run.color("sheen_color");
+        if run.contains("sheen_color") && sheen_color.is_none() {
+            return Err(Error::InvalidParameter("expected RGB sheen_color"));
+        }
         Ok(Self {
             opacity: optional("opacity", "expected scalar opacity")?,
             subsurface: optional("subsurface", "expected scalar subsurface")?,
             transmission: optional("transmission", "expected scalar transmission")?,
             anisotropy: optional("anisotropy", "expected scalar anisotropy")?,
             rotation: optional("anisotropy_rotation", "expected scalar anisotropy_rotation")?,
+            coat: [
+                optional("coat_weight", "expected scalar coat_weight")?,
+                optional("coat_roughness", "expected scalar coat_roughness")?,
+            ],
+            sheen: [
+                optional("sheen_weight", "expected scalar sheen_weight")?,
+                optional("sheen_roughness", "expected scalar sheen_roughness")?,
+            ],
+            sheen_color,
             ior: 1.5,
+            body: Body::new(crate::Volume::default()),
             light: Light::Front.into(),
             emissive,
             base,
@@ -242,6 +270,11 @@ impl<'a> Material<'a> {
         self.ior = ior as f32;
         self
     }
+    /// The refractive index, and how far light comes through where there is `subsurface`.
+    pub fn with_volume(mut self, volume: crate::Volume) -> Self {
+        self.body = Body::new(volume);
+        self.with_ior(volume.ior)
+    }
     /// File stems and samples, quantized one at a time to bound memory.
     pub fn images(&self) -> impl Iterator<Item = (&'static str, Image)> + '_ {
         let present = [
@@ -251,12 +284,29 @@ impl<'a> Material<'a> {
             self.transmission.is_some(),
             self.anisotropy.is_some(),
             self.rotation.is_some(),
+            self.coat[0].is_some(),
+            self.coat[1].is_some(),
+            self.sheen[0].is_some(),
+            self.sheen[1].is_some(),
+            self.sheen_color.is_some(),
         ];
         let extra = OPTIONAL_MAPS.into_iter().zip(present);
         MAPS.into_iter()
             .chain(extra.filter(|(_, present)| *present).map(|(name, _)| name))
             .chain(["preview"])
             .map(|name| (name, self.image(name)))
+    }
+    /// What lies on a texel, if anything does.
+    fn layers(&self, i: usize) -> Option<Layers> {
+        if self.coat[0].is_none() && self.sheen[0].is_none() {
+            return None;
+        }
+        let at = |f: Option<Pixels<f32>>, none| f.map_or(none, |f| f[i]);
+        Layers::new(
+            [at(self.coat[0], 0.), at(self.coat[1], COAT_ROUGH)],
+            [at(self.sheen[0], 0.), at(self.sheen[1], SHEEN_ROUGH)],
+            self.sheen_color.map_or([1.; 3], |f| f.pixels()[i]),
+        )
     }
     fn image(&self, name: &str) -> Image {
         match name {
@@ -279,6 +329,11 @@ impl<'a> Material<'a> {
             "transmission" => gray(self.transmission.expect("listed map")),
             "anisotropy" => gray(self.anisotropy.expect("listed map")),
             "anisotropy_rotation" => gray(self.rotation.expect("listed map")),
+            "coat_weight" => gray(self.coat[0].expect("listed map")),
+            "coat_roughness" => gray(self.coat[1].expect("listed map")),
+            "sheen_weight" => gray(self.sheen[0].expect("listed map")),
+            "sheen_roughness" => gray(self.sheen[1].expect("listed map")),
+            "sheen_color" => rgb(self.sheen_color.expect("listed map"), depth, linear_to_srgb),
             _ => unreachable!("not a map"),
         }
     }
@@ -313,7 +368,13 @@ impl<'a> Material<'a> {
                 let kinds = [roughness, self.metallic[i]];
                 let turns = self.rotation.map_or(0., |f| f[i]);
                 let grain = self.anisotropy.and_then(|f| Grain::new(f[i], turns));
-                let lit = shade_glass(c, n, self.ao[i], kinds, grain, glass, light);
+                let more = More {
+                    grain,
+                    glass,
+                    layers: self.layers(i),
+                    passed: self.subsurface.map(|f| self.body.passed(f[i], c)),
+                };
+                let lit = shade_glass(c, n, self.ao[i], kinds, more, light);
                 let glow = light.glow(self.emissive.map_or([0.; 3], |f| f.pixels()[i]));
                 let cover = self.opacity.map_or(1., |o| o[i].clamp(0., 1.));
                 for (j, out) in out.iter_mut().enumerate() {

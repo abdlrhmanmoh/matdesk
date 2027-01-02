@@ -40,7 +40,7 @@ Nearly all of that memory is maps: twelve bytes for a texel. The picture takes s
 
 ## What it knows
 
-Base color, normal, roughness, metallic, opacity, emissive and transmission. `ao` is not used, since corners darken by themselves. Glass is a thin sheet that bends what is behind it by its relief, or a solid body where `surface` has a `thickness` and the model is closed.
+Base color, normal, roughness, metallic, opacity, emissive, transmission, anisotropy, subsurface, clear coat and sheen. `ao` is not used, since corners darken by themselves. Glass is a thin sheet that bends what is behind it by its relief, or a solid body where `surface` has a `thickness` and the model is closed.
 
 Checked beside a widely used path tracer with the same model, maps, camera and light: the mean brightness was within 2% in each channel, and 90% of all 16 pixel blocks within 6%. A white thing in even light cannot be seen, whatever its roughness.
 
@@ -50,7 +50,7 @@ The same graph and settings give the same bytes on every computer and with any n
 
 - On a model relief is in the shading only, as in the maps.
 - Light that glass gathers onto other things comes as noise first and is softened. There is no shadow through clear glass from a lamp, only the light that finds its way.
-- No clear coat, sheen, hair, fog, light inside a material or animation.
+- No hair, fog or animation. Light in a `subsurface` material goes through to the other side but does not spread sideways, so small relief in skin or marble looks a little too crisp.
 - `opacity` is a share of light that passes, without bending.
 - Up to 8192 pixels to a side, which needs about 5 GB for the picture alone.
 

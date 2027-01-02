@@ -574,6 +574,13 @@ pub enum Node {
         input: String,
         cap: f32,
     },
+    KnitLoops {
+        x: String,
+        y: String,
+        purl: Option<String>,
+        loops: crate::Loops,
+        output: crate::KnitOutput,
+    },
     Bevel {
         input: String,
         radius: f32,
@@ -1249,6 +1256,13 @@ macro_rules! visit_inputs {
             | Node::Binary { a, b, .. } => {
                 visit(a);
                 visit(b);
+            }
+            Node::KnitLoops { x, y, purl, .. } => {
+                visit(x);
+                visit(y);
+                if let Some(purl) = purl {
+                    visit(purl);
+                }
             }
             Node::PixelProcessor { input, .. }
             | Node::PatternProcessor { input, .. }

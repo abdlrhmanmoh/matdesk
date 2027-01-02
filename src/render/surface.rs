@@ -124,6 +124,10 @@ pub(super) struct Surface {
     /// Scale that gives back what facets pass on.
     returned: V,
     matte: V,
+    /// Share of even light that the mirror sends to the eye.
+    mirror: f32,
+    /// What the matte part would be of a white surface.
+    body: f32,
     /// How often the mirror is chosen.
     chance: f32,
 }
@@ -179,6 +183,7 @@ impl Surface {
         let whole = base.map(|c| metal * mirror(c) + (1. - metal) * mirror(plain));
         let returned = std::array::from_fn(|i| whole[i] / once(straight[i]).max(1e-6));
         let matte = base.map(|c| c * (1. - metal) * (1. - mirror(plain)).max(0.));
+        let body = (1. - metal) * (1. - mirror(plain)).max(0.);
         let mirror = bright(whole);
         let chance = mirror / (mirror + bright(matte)).max(1e-6);
         Self {
@@ -190,6 +195,8 @@ impl Surface {
             straight,
             returned,
             matte,
+            body,
+            mirror,
             chance: match bright(matte) > 0. {
                 true => chance.clamp(0.1, 0.95),
                 false => 1.,
@@ -214,6 +221,16 @@ impl Surface {
                 ]
             }
         }
+    }
+    /// Gives a share of the matte light to the other side, where it has a color of its own.
+    pub fn pass(&mut self, share: f32, color: V) -> V {
+        let given = std::array::from_fn(|i| self.body * share * color[i]);
+        self.matte = mul(self.matte, 1. - share);
+        given
+    }
+    /// Share of even light that the mirror alone sends to the eye.
+    pub fn mirrored(&self) -> f32 {
+        self.mirror
     }
     /// Colors that a picture of this place is made of, to clean noise around them.
     pub fn color(&self) -> V {

@@ -1,0 +1,21 @@
+# A cast sheet of beeswax, pale and a little cloudy. Light passes through it: look with --light behind, or put a lamp behind it in a final picture.
+matdesk 1
+graph Beeswax(
+  seed: int = 12 "Which sheet",
+  wax: color = srgb(232,182,92) "Color of the wax",
+  bloom: number 0..1 = .5 "Pale film that old wax gets",
+  glow: number 0..1 = 1 "How much light goes into the wax"
+)
+surface(width=.12,height=.12,depth=.0008,thickness=.003,scatter=.003)
+flow = fractal($seed,3,octaves=4)-.5
+clouds = fractal($seed+1,7,octaves=6,roughness=.6)
+pits = smoothstep(voronoi($seed+2,21,output=near),.03,.09)
+dull = smoothstep(fractal($seed+3,5,octaves=7,roughness=.68),.5,.62)*$bloom
+scrape = fractal($seed+4,4,90,octaves=3,roughness=.6)-.5
+out height = clamp(.55+flow*.7+scrape*.05+(pits-1)*.1,0,1)
+out base_color = blend(blend(blend(wax,rgb(.45,.2,.03),.2),wax,smoothstep(clouds,.3,.7)),srgb(244,214,150),dull*.3)
+out normal = normal(height,$surface.scale,filter=sobel)
+out ao = occlusion(height,.02,$surface.scale)
+out roughness = clamp(.34+dull*.25+scrape*.1,0,1)
+out metallic = 0
+out subsurface = $glow*clamp(.82+(clouds-.5)*.6-dull*.15,0,1)

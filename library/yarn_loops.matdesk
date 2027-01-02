@@ -1,0 +1,48 @@
+# Knitting with yarn that really runs in loops: each row is one yarn, drawn through the row below. Feed any coordinates, across in stitches and along in rows growing downward, so that it turns and packs with a strand. purl 0 is the V of the front and 1 the ridges of the back. height is the yarn with its twist and loose fibers, holes is black where it lies deep or no yarn lies, tone a random value that changes slowly along each yarn, fiber its combed hairs.
+matdesk 1
+graph YarnLoops(
+  across:gray,
+  along:gray,
+  purl: gray = 0 "0 for knit stitches, 1 for purl; a map makes ribs",
+  columns: gray = 48 "Stitches in the tile, so that the random values repeat with it",
+  rows: gray = 48 "Rows in the tile",
+  seed: int = 7 "Yarn variation",
+  gauge: number .4..1.5 = .76 "Height of a row in stitch widths",
+  yarn: number .2...7 = .44 "Width of the yarn in stitch widths; loose below .4, dense above",
+  bow: number 0...3 = .2 "How far the legs of a stitch lean",
+  twist: int 1..12 = 4 "Turns of the plies for every stitch",
+  plies: number 0..1 = .5 "Relief of the twisted plies",
+  loft: number 0..1 = .5 "Soft wool: thick and thin places and fibers that stand off",
+  uneven: number 0..1 = .4 "Hand tension: loops of different size"
+)
+# Tension pulls single loops aside, and never the coordinates of the caller.
+pull = fractal($seed,37,31,octaves=2)-.5
+drop = fractal($seed+1,29,41,octaves=2)-.5
+x = across+pull*$uneven*.4
+y = along+drop*$uneven*.45
+h = knit_loops(x,y,purl=purl,gauge=$gauge,yarn=$yarn,bow=$bow)
+c = knit_loops(x,y,purl=purl,gauge=$gauge,yarn=$yarn,bow=$bow,output=across)
+a = knit_loops(x,y,purl=purl,gauge=$gauge,yarn=$yarn,bow=$bow,output=along)
+r = knit_loops(x,y,purl=purl,gauge=$gauge,yarn=$yarn,bow=$bow,output=row)
+# Around the yarn, as a turn that its face shows half of.
+side = c*(1+c*c*.35)
+line = modulo(r,rows)
+lane = random(line,0,$seed)
+# Two slow waves along the yarn that come round with the tile.
+turns = 6.2831853/columns
+slow = sin(a*turns*5+lane*40)*.5+sin(a*turns*11+lane*90)*.5
+ply = abs(fract(a*$twist+side*.55+lane*3)-.5)*2
+groove = smoothstep(ply,0,.55)
+# Fibers run with the twist: one combed noise, cut from another place for each row.
+combed = fractal($seed+3,9,150,octaves=4,roughness=.68)
+# Whole turns of that noise in the width of the tile.
+ahead = a*floor(columns*.06+1)/columns
+round = a*floor(columns*$twist*.16+1)/columns
+out fiber = sample(combed,ahead+lane*7.3,side*.09-round+lane*3.1)
+hair = fiber-.5
+body = smoothstep(h,0,.25)
+out twist = groove
+out tone = clamp(.5+slow*.32+(lane-.5)*.25,0,1)
+out holes = smoothstep(h,.12,.6)
+out mask = smoothstep(h,0,.02)
+out height = clamp(h*(.88+slow*.05*$loft)+((groove-.8)*.13*$plies+hair*(.08+.2*$loft)*(.5+$plies*.5))*body,0,1)

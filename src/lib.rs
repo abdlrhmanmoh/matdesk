@@ -24,8 +24,10 @@ mod graph;
 pub mod inspect;
 mod jpeg;
 mod json;
+mod knit;
 mod label;
 mod lang;
+mod layers;
 mod material;
 mod mathlib;
 mod measure;
@@ -77,6 +79,7 @@ pub use graph::{
 };
 pub use jpeg::decode_jpeg;
 pub use json::text as json_text;
+pub use knit::{KnitOutput, Loops};
 pub use measure::{Measure, Repetition};
 pub use model::{
     Dressed, Laying, Mesh, Model, ModelAxes, ModelBend, ModelColor, ModelIds, ModelNumber,
