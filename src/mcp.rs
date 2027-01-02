@@ -1577,10 +1577,6 @@ const MATERIALS: &[(&str, &str)] = &[
         "extinguisher",
         include_str!("../examples/models/extinguisher.matdesk"),
     ),
-    (
-        "aran_sweater",
-        include_str!("../examples/aran_sweater.matdesk"),
-    ),
     ("beeswax", include_str!("../examples/beeswax.matdesk")),
     (
         "carbon_fiber",
@@ -1685,6 +1681,10 @@ const MATERIALS: &[(&str, &str)] = &[
     (
         "woolly_sweater",
         include_str!("../examples/woolly_sweater.matdesk"),
+    ),
+    (
+        "aran_sweater",
+        include_str!("../examples/aran_sweater.matdesk"),
     ),
     (
         "wool_blanket",
@@ -1842,6 +1842,9 @@ fn plain(name: &str) -> String {
     name.to_lowercase().replace(['_', '@'], "")
 }
 
+/// Where a search fits both alike, the first of these comes after the second.
+const SECOND: [(&str, &str); 2] = [("AranKnit", "CableKnit"), ("knit_loops", "KnitStitches")];
+
 fn find(query: &str) -> String {
     let line = |e: &discovery::Entry| {
         let first = e.summary.split_inclusive(". ").next().unwrap_or("");
@@ -1907,6 +1910,15 @@ fn find(query: &str) -> String {
         })
         .collect();
     hits.sort_by_key(|(score, _)| std::cmp::Reverse(*score));
+    for (second, first) in SECOND {
+        let at = |name| hits.iter().position(|(_, e)| plain(e.name) == plain(name));
+        if let (Some(from), Some(to)) = (at(second), at(first))
+            && from < to
+            && hits[from].0 == hits[to].0
+        {
+            hits[from..=to].rotate_left(1);
+        }
+    }
     let mut whole: Vec<_> = ready()
         .filter_map(|(name, source)| {
             let text = format!("{name} {}", source.to_lowercase());

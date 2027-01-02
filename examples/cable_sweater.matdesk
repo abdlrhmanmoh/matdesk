@@ -1,4 +1,4 @@
-# Cream wool sweater with cables: stitches that follow the crossing strands, flat ribs, purl gutters and loose hairs.
+# Cream wool sweater knitted with cables: stitches that follow the crossing strands, flat ribs, purl gutters and loose hairs.
 matdesk 1
 graph CableSweater(
   seed: int = 7 "Yarn variation",

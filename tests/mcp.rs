@@ -199,6 +199,18 @@ fn find_nodes_covers_everything_the_program_has() {
         assert!(text.contains(answer), "{query}: {text}");
     }
     // A material fetched by name can be saved as it came.
+    // The finer knitting comes before its alternative.
+    for (query, first, second) in [
+        ("knit", "@CableKnit(", "@AranKnit("),
+        ("cable knit", "@CableKnit(", "@AranKnit("),
+        ("sweater", " cable_sweater:", " aran_sweater:"),
+        ("knit", " cable_sweater:", " aran_sweater:"),
+        ("", " cable_sweater:", " aran_sweater:"),
+    ] {
+        let text = c.good("find_nodes", &format!(r#"{{"query":"{query}"}}"#));
+        let [first, second] = [first, second].map(|name| text.find(name).unwrap());
+        assert!(first < second, "{query}");
+    }
     let answer = c.good("find_nodes", r#"{"query":"blue_denim"}"#);
     let text = &answer[answer.find("# Even blue").unwrap()..];
     let source = &text[..text.find("metallic = 0").unwrap() + 12];

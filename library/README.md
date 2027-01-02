@@ -108,8 +108,8 @@ Single-output instances work like ordinary fields. To use an edited copy immedia
 | [Knit](knit.matdesk) | `tone`, `height` | Jersey stitches. |
 | [CableKnit](cable_knit.matdesk) | `over`, `purl`, `holes`, `tone`, `fiber`, `hairs`, `relief`, `height` | Aran cables: two strands that cross or three that are plaited (`braid=1`), with stitches that follow them, ribs and purl gutters. `smooth` goes from a straight run with a quick crossing to one continuous curve. |
 | [KnitCord](knit_cord.matdesk) | `mask`, `center`, `twist`, `fiber`, `tone`, `height` | A knitted strand along any path. Where a path crosses itself the nearer line shows; use two cords to pass one over the other. |
-| [YarnLoops](yarn_loops.matdesk) | `twist`, `fiber`, `tone`, `holes`, `mask`, `height` | Yarn that really runs in loops, on any two coordinates; `purl` turns to the back of the fabric. Closer to real knitting than KnitStitches. |
-| [AranKnit](aran_knit.matdesk) | `over`, `purl`, `holes`, `tone`, `fiber`, `relief`, `height` | Cables, ribs and a purl ground in such yarn. Use it instead of CableKnit for close views. |
+| [YarnLoops](yarn_loops.matdesk) | `twist`, `fiber`, `tone`, `holes`, `mask`, `height` | Yarn that really runs in loops, on any two coordinates; `purl` turns to the back of the fabric. Its yarn looks thicker and more even than that of KnitStitches. |
+| [AranKnit](aran_knit.matdesk) | `over`, `purl`, `holes`, `tone`, `fiber`, `relief`, `height` | Cables, ribs and a purl ground in such yarn. Thicker and more even than CableKnit, close to a braid; CableKnit has finer stitches with softer yarn. |
 | [KnitStitches](knit_stitches.matdesk) | `twist`, `fiber`, `tone`, `height` | V stitches on any two coordinates: `across` in stitches, `along` in courses. |
 | [CableStrand](cable_strand.matdesk) | `across`, `shift`, `rise` | Coordinates and height order of one strand of a rope or plait. |
 | [Perforated](perforated.matdesk), [WireMesh](wire_mesh.matdesk) | `hole` or `gap`, `height` | Punched sheet with round holes or slots, and woven wire. The masks also serve as opacity. |

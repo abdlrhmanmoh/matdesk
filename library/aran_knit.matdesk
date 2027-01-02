@@ -1,4 +1,4 @@
-# Aran knitting whose every row is a real yarn: cables of two or three strands that cross over each other, flat ribs between them and a purl ground beside them, all in loops that go through each other. Newer and closer to real wool than CableKnit, which keeps its look. Stitches per repeat: strands*strand + rib + 2*gutter. Stitches keep their shape on a surface as high as crossings*courses*gauge stitches are wide. over is white on the strand in front, purl on the ground.
+# Aran knitting whose every row is a real yarn: cables of two or three strands that cross over each other, flat ribs between them and a purl ground beside them, all in loops that go through each other. An alternative to CableKnit: here the yarn is thicker and the stitches are very even, close to a braid, while CableKnit has finer stitches with softer yarn. Stitches per repeat: strands*strand + rib + 2*gutter. Stitches keep their shape on a surface as high as crossings*courses*gauge stitches are wide. over is white on the strand in front, purl on the ground.
 matdesk 1
 graph AranKnit(
   seed: int = 7 "Yarn variation",
