@@ -1,24 +1,25 @@
-# Aran knitting whose every row is a real yarn: cables of two or three strands that cross over each other, flat ribs between them and a purl ground beside them, all in loops that go through each other. Newer and closer to real wool than CableKnit, which keeps its look. Stitches per repeat: strands*strand + rib + 2*gutter. over is white on the strand in front, purl on the ground.
+# Aran knitting whose every row is a real yarn: cables of two or three strands that cross over each other, flat ribs between them and a purl ground beside them, all in loops that go through each other. Newer and closer to real wool than CableKnit, which keeps its look. Stitches per repeat: strands*strand + rib + 2*gutter. Stitches keep their shape on a surface as high as crossings*courses*gauge stitches are wide. over is white on the strand in front, purl on the ground.
 matdesk 1
 graph AranKnit(
   seed: int = 7 "Yarn variation",
   cables: int 1..32 = 3 "Cables across the tile",
   crossings: int 1..64 = 4 "Crossings down the tile",
-  courses: int 4..48 = 11 "Rows from one crossing to the next",
+  courses: int 4..48 = 12 "Rows from one crossing to the next",
   strand: int 1..8 = 3 "Stitches across one strand",
   braid: int 0..1 = 0 "0 twists two strands into a rope, 1 plaits three",
-  rib: int 0..24 = 3 "Knit stitches between two cables",
-  gutter: int 1..12 = 2 "Purl stitches on each side of a cable",
+  rib: int 0..24 = 4 "Knit stitches between two cables",
+  gutter: int 1..12 = 1 "Purl stitches on each side of a cable",
   smooth: number 0..1 = .6 "0 lets the strands run straight and cross at once, 1 curves them all the way",
   lift: number 0..1 = .6 "How far the front strand rises over the back one",
   round: number 0..1 = .6 "Roundness of strands and ribs",
   mirror: int 0..1 = 0 "1 crosses every second cable the other way",
   uneven: number 0..1 = .4 "Hand tension: stitches and rows that wander",
-  stitch: number 0..1 = .55 "Relief of the stitches against the strands",
-  yarn: number .2...7 = .46 "Width of the yarn in stitch widths",
+  stitch: number 0..1 = .78 "Relief of the stitches against the strands",
+  yarn: number .2...7 = .48 "Width of the yarn in stitch widths",
+  bow: number 0...35 = .3 "How far the legs of a stitch lean: below .25 the V closes to a slit",
   twist: int 1..12 = 4 "Turns of the plies for every stitch",
-  plies: number 0..1 = .5 "Relief of the twisted plies",
-  loft: number 0..1 = .5 "Soft, hairy wool",
+  plies: number 0..1 = .25 "Relief of the twisted plies",
+  loft: number 0..1 = .15 "Soft, hairy wool",
   gauge: number .5..1.3 = .76 "Height of a row in stitch widths"
 )
 strands = 2+$braid
@@ -56,15 +57,20 @@ end
 f0 = @Form(across=s0.across,rise=s0.rise,half=half,lift=$lift,round=$round)
 f1 = @Form(across=s1.across,rise=s1.rise,half=half,lift=$lift,round=$round)
 f2 = @Form(across=s2.across,rise=s2.rise,half=half,lift=$lift,round=$round)
-k0 = @YarnLoops(across=s0.across/(1+s0.rise*.14)+half,along=(y+s0.shift)/$gauge,columns=u()*0+columns,rows=u()*0+rows,seed=$seed,gauge=$gauge,yarn=$yarn,twist=$twist,plies=$plies,loft=$loft,uneven=$uneven)
-k1 = @YarnLoops(across=s1.across/(1+s1.rise*.14)+half,along=(y+s1.shift)/$gauge,columns=u()*0+columns,rows=u()*0+rows,seed=$seed+4,gauge=$gauge,yarn=$yarn,twist=$twist,plies=$plies,loft=$loft,uneven=$uneven)
-k2 = @YarnLoops(across=s2.across/(1+s2.rise*.14)+half,along=(y+s2.shift)/$gauge,columns=u()*0+columns,rows=u()*0+rows,seed=$seed+8,gauge=$gauge,yarn=$yarn,twist=$twist,plies=$plies,loft=$loft,uneven=$uneven)
+# Each strand keeps its own yarn through all crossings, and each cable its own stitches. Where the
+# tile ends with the strands changed over, one yarn runs on into the other, so both are the same.
+turn = floor(q)
+apart = (1-clamp(modulo(u()*0+$crossings,strands),0,1))*7
+side0 = half+floor(way/repeat)*repeat
+k0 = @YarnLoops(across=s0.across/(1+s0.rise*.14)+side0,along=(y+s0.shift)/$gauge+modulo(turn,strands)*apart,columns=u()*0+columns,rows=u()*0+rows,seed=$seed,gauge=$gauge,yarn=$yarn,bow=$bow,twist=$twist,plies=$plies,loft=$loft,uneven=$uneven)
+k1 = @YarnLoops(across=s1.across/(1+s1.rise*.14)+side0,along=(y+s1.shift)/$gauge+modulo(turn+strands-1,strands)*apart,columns=u()*0+columns,rows=u()*0+rows,seed=$seed,gauge=$gauge,yarn=$yarn,bow=$bow,twist=$twist,plies=$plies,loft=$loft,uneven=$uneven)
+k2 = @YarnLoops(across=s2.across/(1+s2.rise*.14)+side0,along=(y+s2.shift)/$gauge+modulo(turn+strands-2,strands)*apart,columns=u()*0+columns,rows=u()*0+rows,seed=$seed,gauge=$gauge,yarn=$yarn,bow=$bow,twist=$twist,plies=$plies,loft=$loft,uneven=$uneven)
 # One ground under all: purl beside the cables, knit in the ribs, where it swells.
-rx = px-2*$gutter-wide
+rx = modulo(px-$gutter-wide,repeat)-$gutter
 side = min(rx,$rib-rx)
 ribbed = smoothstep(side,-.14,.14)
 swell = sqrt(clamp(1-power(1-clamp(side/1.3,0,1),2),0,1))*ribbed
-kg = @YarnLoops(across=way,along=row,purl=1-ribbed,columns=u()*0+columns,rows=u()*0+rows,seed=$seed+12,gauge=$gauge,yarn=$yarn,twist=$twist,plies=$plies,loft=$loft,uneven=$uneven)
+kg = @YarnLoops(across=way,along=row,purl=1-ribbed,columns=u()*0+columns,rows=u()*0+rows,seed=$seed+12,gauge=$gauge,yarn=$yarn,bow=$bow,twist=$twist,plies=$plies,loft=$loft,uneven=$uneven)
 amp = .08+$stitch*.3
 h0 = (f0.height+k0.height*amp)*f0.inside
 h1 = (f1.height+k1.height*amp)*f1.inside

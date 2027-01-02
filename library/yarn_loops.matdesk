@@ -8,11 +8,11 @@ graph YarnLoops(
   rows: gray = 48 "Rows in the tile",
   seed: int = 7 "Yarn variation",
   gauge: number .4..1.5 = .76 "Height of a row in stitch widths",
-  yarn: number .2...7 = .44 "Width of the yarn in stitch widths; loose below .4, dense above",
-  bow: number 0...3 = .2 "How far the legs of a stitch lean",
+  yarn: number .2...7 = .48 "Width of the yarn in stitch widths; loose below .4, dense above",
+  bow: number 0...35 = .3 "How far the legs of a stitch lean: below .25 the V closes to a slit",
   twist: int 1..12 = 4 "Turns of the plies for every stitch",
-  plies: number 0..1 = .5 "Relief of the twisted plies",
-  loft: number 0..1 = .5 "Soft wool: thick and thin places and fibers that stand off",
+  plies: number 0..1 = .25 "Relief of the twisted plies; much of it breaks up the stitches",
+  loft: number 0..1 = .15 "Soft wool: thick and thin places and fibers that stand off",
   uneven: number 0..1 = .4 "Hand tension: loops of different size"
 )
 # Tension pulls single loops aside, and never the coordinates of the caller.
