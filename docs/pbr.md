@@ -32,12 +32,17 @@ Three more maps are written when the graph declares them as outputs. A plain bin
 |`sheen_weight`|linear gray8, how much light fibers catch|
 |`sheen_roughness`|linear gray8, how far it spreads from the edge; .5 without the map|
 |`sheen_color`|RGB8, sRGB transfer; white without the map|
+|`film_weight`|linear gray8, share of the light that a thin film or inner plates send back|
+|`film_thickness`|linear gray8, white is 1 micrometer; .22 without the map|
+|`film_normal`|RGB8 tangent XYZ like `normal`, where the plates lie another way than the surface|
 
 `preview.png` and the 3D views add the glow and show cutouts over a neutral gray. See the [leaf card](../examples/leaf_card.matdesk). A graph that is only a cut-out picture is a [sprite](sprites.md).
 
 `anisotropy` and `anisotropy_rotation` are for brushed metal, hair and satin. 0 mirrors the same every way. The direction is the one in which the highlight is stretched, counted from u towards the top of the tile, which is across the brushing: .25 for metal brushed along u, 0 along v. It is the way of the Anisotropic and Anisotropic Rotation inputs of Blender's Principled BSDF with a tangent from the UV map. Both the quick views and the finished picture show it. The `gltf` target packs both into one file, as `KHR_materials_anisotropy` has it. See the [brushed steel](../examples/brushed_steel.matdesk).
 
 `coat_weight` puts a clear layer over everything else: varnish on wood, resin over carbon fiber, car paint, glaze. It mirrors by itself, with its own roughness and an index of 1.5, and it is smooth: it fills the relief of the normal map, while the surface below keeps its own. It takes from the surface what it mirrors. `sheen_weight` is the light of fibers that stand up, in suede, velvet, felt and wool, seen most where the surface turns away. Nothing of either is in `base_color`. Names and meaning are those of the Coat and Sheen inputs of Blender's Principled BSDF. The `gltf` target packs them as `KHR_materials_clearcoat` and `KHR_materials_sheen` have them. 0, or no such map, leaves every picture as it was, to the byte. See the [carbon fiber](../examples/carbon_fiber.matdesk) and the [suede](../examples/suede.matdesk). Where a spot lets light through by `transmission`, the coat shows only on the rest.
+
+`film_weight` is for colors that no pigment makes and that change with the angle: oil on water, tempered steel, anodized titanium, beetle shells, and the flash of labradorite and opal. Light from both faces of a film meets itself, and its color follows from `film_thickness`, in micrometers, and from the view: about .1 is white, .2 deep blue, .24 sea green, .28 gold, .32 copper, more repeats them paler. With `film_normal` the mirror is inside and leans by itself, so each crystal lights up and goes out on its own when the camera or a lamp moves. It is as rough as the surface. `film_thickness` times 1000 is the Thin Film Thickness in nanometers of Blender's Principled BSDF; the leaning plates have no input there. This is a model of three colors and not of the whole spectrum. See the [labradorite](../examples/labradorite.matdesk).
 
 Three maps deal with light that is not simply reflected. `opacity` cuts holes: where it is black there is nothing, as between the leaves of a card. `transmission` is glass, clear water, gems and clear plastic: the surface is there, mirrors the room and shows what lies behind it, tinted by `base_color` and blurred by `roughness`. `subsurface` is light that enters and leaves nearby, as in wax, skin, marble and leaves.
 

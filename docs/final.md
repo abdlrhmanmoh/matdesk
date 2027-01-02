@@ -40,7 +40,7 @@ Nearly all of that memory is maps: twelve bytes for a texel. The picture takes s
 
 ## What it knows
 
-Base color, normal, roughness, metallic, opacity, emissive, transmission, anisotropy, subsurface, clear coat and sheen. `ao` is not used, since corners darken by themselves. Glass is a thin sheet that bends what is behind it by its relief, or a solid body where `surface` has a `thickness` and the model is closed.
+Base color, normal, roughness, metallic, opacity, emissive, transmission, anisotropy, subsurface, clear coat, sheen and thin films. `ao` is not used, since corners darken by themselves. Glass is a thin sheet that bends what is behind it by its relief, or a solid body where `surface` has a `thickness` and the model is closed.
 
 Checked beside a widely used path tracer with the same model, maps, camera and light: the mean brightness was within 2% in each channel, and 90% of all 16 pixel blocks within 6%. A white thing in even light cannot be seen, whatever its roughness.
 

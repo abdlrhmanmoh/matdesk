@@ -559,10 +559,10 @@ impl World {
             let passed = (spot.subsurface > 0. && spot.metal < 1.)
                 .then(|| self.scene.body.passed(spot.subsurface, spot.base));
             let normals = match spot.layers {
-                Some(_) => [at.normal, facing(at.round, at.flat, view), view],
-                None => [at.normal, at.normal, view],
+                Some(_) => [at.normal, facing(at.round, at.flat, view), at.film, view],
+                None => [at.normal, at.normal, at.normal, view],
             };
-            let surface = Covered::new(surface, normals, spot.layers, blur, passed);
+            let surface = Covered::new(surface, normals, spot.layers, [rough, blur], passed);
             first.get_or_insert_with(|| First {
                 color: surface.color(),
                 normal: at.normal,

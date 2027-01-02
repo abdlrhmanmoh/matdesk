@@ -56,6 +56,9 @@ impl Target {
             (Self::Unreal, "sheen_weight") => "Sheen",
             (Self::Unreal, "sheen_roughness") => "SheenRoughness",
             (Self::Unreal, "sheen_color") => "SheenColor",
+            (Self::Unreal, "film_weight") => "Film",
+            (Self::Unreal, "film_thickness") => "FilmThickness",
+            (Self::Unreal, "film_normal") => "FilmNormal",
             (Self::Unreal, "anisotropy") => "Anisotropy",
             (Self::Unreal, "anisotropy_rotation") => "AnisotropyRotation",
             (Self::Unity, "base_color") => "BaseMap",
@@ -172,6 +175,7 @@ enum Content {
     Cutout,
     /// Normal with green pointing down.
     NormalDown,
+    FilmDown,
     Glossiness,
     Diffuse,
     Specular,
@@ -220,6 +224,7 @@ impl File {
                 "base_color"
             }
             Content::NormalDown => "normal",
+            Content::FilmDown => "film_normal",
             Content::Glossiness => "roughness",
             Content::Anisotropy => "anisotropy",
             Content::Sheen => "sheen_color",
@@ -288,6 +293,8 @@ impl Layout {
             let content = match (map, target) {
                 ("anisotropy", Target::Gltf) => Content::Anisotropy,
                 ("anisotropy_rotation", Target::Gltf) if has("anisotropy") => continue,
+                // Its green turns like that of the other normal map.
+                ("film_normal", _) if normals_down => Content::FilmDown,
                 ("coat_weight", Target::Gltf) => {
                     // Red and green, as KHR_materials_clearcoat.
                     let rough = match has("coat_roughness") {
@@ -440,8 +447,12 @@ impl File {
         };
         let image = match &self.content {
             Content::Map(name) => m.map(name, depth),
-            Content::NormalDown => {
-                let samples = m.normal.pixels().iter().flat_map(|[x, y, z]| [*x, -y, *z]);
+            Content::NormalDown | Content::FilmDown => {
+                let field = match self.content {
+                    Content::FilmDown => m.film_normal.expect("planned with its normal"),
+                    _ => m.normal,
+                };
+                let samples = field.pixels().iter().flat_map(|[x, y, z]| [*x, -y, *z]);
                 encode(dimensions, 3, depth, samples.map(super::signed))
             }
             Content::Glossiness => {

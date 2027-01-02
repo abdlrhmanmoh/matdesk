@@ -1,5 +1,5 @@
 //! Orthographic CPU inspection of an evaluated PBR run.
-use crate::layers::{self, Body, COAT_ROUGH, Layers, SHEEN_ROUGH};
+use crate::layers::{self, Body, COAT_ROUGH, FILM, Layers, SHEEN_ROUGH};
 use crate::mathlib::Math as _;
 use crate::{Error, Light, Lighting, Pixels, Run, linear_to_srgb, studio};
 
@@ -141,6 +141,8 @@ pub struct Material<'a> {
     coat: [Option<Pixels<'a, f32>>; 2],
     sheen: [Option<Pixels<'a, f32>>; 2],
     sheen_color: Option<Pixels<'a, V>>,
+    film: [Option<Pixels<'a, f32>>; 2],
+    film_normal: Option<Pixels<'a, V>>,
     ior: f32,
     body: Body,
     light: Lighting,
@@ -176,6 +178,8 @@ impl<'a> Material<'a> {
             coat: ["coat_weight", "coat_roughness"].map(|n| run.get(n).map(|f| f.pixels())),
             sheen: ["sheen_weight", "sheen_roughness"].map(|n| run.get(n).map(|f| f.pixels())),
             sheen_color: run.color("sheen_color").map(|f| f.pixels()),
+            film: ["film_weight", "film_thickness"].map(|n| run.get(n).map(|f| f.pixels())),
+            film_normal: run.normal("film_normal").map(|f| f.pixels()),
             ior: 1.5,
             body: Body::new(crate::Volume::default()),
             light: Light::Front.into(),
@@ -450,7 +454,7 @@ impl<'a> Material<'a> {
     }
     /// What lies on a spot, if anything does.
     fn layers(&self, taps: &Taps) -> Option<Layers> {
-        if self.coat[0].is_none() && self.sheen[0].is_none() {
+        if self.coat[0].is_none() && self.sheen[0].is_none() && self.film[0].is_none() {
             return None;
         }
         let at = |f: Option<Pixels<f32>>, none| f.map_or(none, |f| taps.scalar(f));
@@ -458,6 +462,7 @@ impl<'a> Material<'a> {
             [at(self.coat[0], 0.), at(self.coat[1], COAT_ROUGH)],
             [at(self.sheen[0], 0.), at(self.sheen[1], SHEEN_ROUGH)],
             self.sheen_color.map_or([1.; 3], |f| taps.rgb(f)),
+            [at(self.film[0], 0.), at(self.film[1], FILM)],
         )
     }
     fn shade(&self, v: Vertex) -> [u8; 3] {
@@ -526,6 +531,12 @@ impl<'a> Material<'a> {
                 eye,
                 normal: n,
                 view: if v.lying { Z } else { eye },
+                film: self.film_normal.map_or(facing, |f| {
+                    let [x, y, z] = taps.rgb(f);
+                    let lies = unit(add(add(mul(t, x), mul(up, y)), mul(smooth, z)));
+                    if v.lying { studio::lay(lies) } else { lies }
+                }),
+                rough,
             };
             let lamps = [
                 (KEY, [strong * open; 3]),
@@ -547,8 +558,8 @@ impl<'a> Material<'a> {
             let mut front = (diffuse * (1. - clear) + mirrored[i]) * ao * self.light.light.front();
             if let Some(seen) = &seen {
                 let over = seen.coat[i] + seen.fiber[i] * ao;
-                front = front * seen.under + over * self.light.light.front();
-                through *= seen.under;
+                front = front * seen.under[i] + over * self.light.light.front();
+                through *= seen.under[i];
             }
             let lit = self.light.expose(front + through);
             crate::export::show(lit, glow[i], cover)

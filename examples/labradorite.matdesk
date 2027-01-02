@@ -1,0 +1,37 @@
+# Polished labradorite: gray feldspar whose fine inner plates flash blue, green and gold, each crystal from its own side. Turn it, or move the light, to see domains light up and go out.
+matdesk 1
+graph Labradorite(
+  seed: int = 21 "Which slab",
+  flash: number 0..1 = .85 "Strength of the inner colors",
+  spacing: number .15...4 = .24 "Micrometers between the plates: .21 blue, .24 blue to sea green, .28 gold, .32 copper",
+  spread: number 0...1 = .022 "How much it differs from crystal to crystal",
+  tilt: number 0..1 = .3 "How far the plates of the crystals lean"
+)
+surface(width=.1,height=.1,depth=.0002)
+bend = fractal($seed,5,octaves=5,roughness=.55)
+cells = warp(voronoi($seed,7,5,output=id),bend,30,.05,resample=nearest)
+own = random(cells,0,$seed+1)
+# Plates inside one crystal wave a little, and twins cross it as straight bands.
+wave = fractal($seed+2,9,octaves=4)-.5
+twin = smoothstep(abs(fract(u()*9+v()*6+wave*.25)-.5),.2,.215)
+lean = own*6.2831853+twin*.9
+far = $tilt*(.25+random(cells,1,$seed+3)*.75)
+x = cos(lean)*far+wave*.12
+y = sin(lean)*far+(bend-.5)*.15
+out film_normal = normal_decode(rgb_channels(.5+x*.5,.5+y*.5,.5+.5*sqrt(clamp(1-x*x-y*y,.05,1))))
+grain = fractal($seed+4,60,24,octaves=4,roughness=.7)-.5
+lamellae = fractal($seed+5,8,420,octaves=2)-.5
+crack = smoothstep(fractal($seed+11,4,octaves=3),.52,.6)*(1-smoothstep(line_distance(voronoi($seed+6,5,7,output=border)+(bend-.5)*.16),.0003,.0012))
+vein = 1-smoothstep(abs(fractal($seed+7,6,octaves=7,roughness=.62)-.5),.004,.03)
+specks = @Specks(seed=$seed+8,count=900,size=.006,long=.5)
+dark = clamp(crack*.5+vein*.55+specks.mask*.8,0,1)
+out film_weight = clamp($flash*(.55+random(cells,2,$seed+9)*.45)*(1-dark*.9)*(.85+grain*.5+lamellae*.25),0,1)
+out film_thickness = clamp($spacing+(random(cells,3,$seed+10)-.5)*2*$spread+wave*.025+(bend-.5)*.03,.02,1)
+out base_color = blend(gradient_stops(clamp(.5+grain*1.1+(own-.5)*.35,0,1),0,srgb(44,46,48),.5,srgb(70,73,74),1,srgb(104,106,102)),srgb(24,24,25),dark)
+out height = clamp(.6-crack*.35-vein*.06+grain*.02,0,1)
+out normal = normal(height,$surface.scale,filter=sobel)
+out ao = 1
+out roughness = clamp(.24+crack*.3+dark*.1+grain*.08,0,1)
+out metallic = 0
+out coat_weight = 1-crack
+out coat_roughness = .03

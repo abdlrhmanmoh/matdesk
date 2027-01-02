@@ -3,7 +3,7 @@
 use crate::{Depth, Error, Pixels, RgbField, Run, Session, inspect::MAPS, linear_to_srgb};
 use crate::{
     Light, Lighting,
-    layers::{Body, COAT_ROUGH, Layers, SHEEN_ROUGH},
+    layers::{Body, COAT_ROUGH, FILM, Layers, SHEEN_ROUGH},
     pbr::{More, shade_glass},
     studio::{self, Glass, Grain},
 };
@@ -23,7 +23,9 @@ pub use sprite::{Ground, Sprite};
 ///
 /// `coat_weight` and `coat_roughness` are a clear, smooth layer over everything else,
 /// `sheen_weight`, `sheen_roughness` and `sheen_color` the fibers of cloth and suede.
-pub const OPTIONAL_MAPS: [&str; 11] = [
+/// `film_weight`, `film_thickness` in micrometers and `film_normal` are a thin film or fine
+/// plates whose color comes from light that meets itself: oil, tempered steel, labradorite.
+pub const OPTIONAL_MAPS: [&str; 14] = [
     "opacity",
     "emissive",
     "subsurface",
@@ -35,6 +37,9 @@ pub const OPTIONAL_MAPS: [&str; 11] = [
     "sheen_weight",
     "sheen_roughness",
     "sheen_color",
+    "film_weight",
+    "film_thickness",
+    "film_normal",
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -191,6 +196,9 @@ pub struct Material<'a> {
     coat: [Option<Pixels<'a, f32>>; 2],
     sheen: [Option<Pixels<'a, f32>>; 2],
     sheen_color: Option<&'a RgbField>,
+    /// Weight and thickness, and which way it lies.
+    film: [Option<Pixels<'a, f32>>; 2],
+    film_normal: Option<&'a RgbField>,
     ior: f32,
     body: Body,
     light: Lighting,
@@ -224,6 +232,10 @@ impl<'a> Material<'a> {
         if run.contains("sheen_color") && sheen_color.is_none() {
             return Err(Error::InvalidParameter("expected RGB sheen_color"));
         }
+        let film_normal = run.normal("film_normal");
+        if run.contains("film_normal") && film_normal.is_none() {
+            return Err(Error::InvalidParameter("expected tangent film_normal"));
+        }
         Ok(Self {
             opacity: optional("opacity", "expected scalar opacity")?,
             subsurface: optional("subsurface", "expected scalar subsurface")?,
@@ -239,6 +251,11 @@ impl<'a> Material<'a> {
                 optional("sheen_roughness", "expected scalar sheen_roughness")?,
             ],
             sheen_color,
+            film: [
+                optional("film_weight", "expected scalar film_weight")?,
+                optional("film_thickness", "expected scalar film_thickness")?,
+            ],
+            film_normal,
             ior: 1.5,
             body: Body::new(crate::Volume::default()),
             light: Light::Front.into(),
@@ -289,6 +306,9 @@ impl<'a> Material<'a> {
             self.sheen[0].is_some(),
             self.sheen[1].is_some(),
             self.sheen_color.is_some(),
+            self.film[0].is_some(),
+            self.film[1].is_some(),
+            self.film_normal.is_some(),
         ];
         let extra = OPTIONAL_MAPS.into_iter().zip(present);
         MAPS.into_iter()
@@ -298,7 +318,7 @@ impl<'a> Material<'a> {
     }
     /// What lies on a texel, if anything does.
     fn layers(&self, i: usize) -> Option<Layers> {
-        if self.coat[0].is_none() && self.sheen[0].is_none() {
+        if self.coat[0].is_none() && self.sheen[0].is_none() && self.film[0].is_none() {
             return None;
         }
         let at = |f: Option<Pixels<f32>>, none| f.map_or(none, |f| f[i]);
@@ -306,6 +326,7 @@ impl<'a> Material<'a> {
             [at(self.coat[0], 0.), at(self.coat[1], COAT_ROUGH)],
             [at(self.sheen[0], 0.), at(self.sheen[1], SHEEN_ROUGH)],
             self.sheen_color.map_or([1.; 3], |f| f.pixels()[i]),
+            [at(self.film[0], 0.), at(self.film[1], FILM)],
         )
     }
     fn image(&self, name: &str) -> Image {
@@ -333,6 +354,9 @@ impl<'a> Material<'a> {
             "coat_roughness" => gray(self.coat[1].expect("listed map")),
             "sheen_weight" => gray(self.sheen[0].expect("listed map")),
             "sheen_roughness" => gray(self.sheen[1].expect("listed map")),
+            "film_weight" => gray(self.film[0].expect("listed map")),
+            "film_thickness" => gray(self.film[1].expect("listed map")),
+            "film_normal" => rgb(self.film_normal.expect("listed map"), depth, signed),
             "sheen_color" => rgb(self.sheen_color.expect("listed map"), depth, linear_to_srgb),
             _ => unreachable!("not a map"),
         }
@@ -372,6 +396,7 @@ impl<'a> Material<'a> {
                     grain,
                     glass,
                     layers: self.layers(i),
+                    film: self.film_normal.map_or(n, |f| f.pixels()[i]),
                     passed: self.subsurface.map(|f| self.body.passed(f[i], c)),
                 };
                 let lit = shade_glass(c, n, self.ao[i], kinds, more, light);

@@ -1,6 +1,6 @@
 //! What rays meet: a model with its maps, a ball or an endless ground of a tile, raised by
 //! its height, and the backdrop of a studio.
-use crate::layers::{Body, COAT_ROUGH, Layers, SHEEN_ROUGH};
+use crate::layers::{Body, COAT_ROUGH, FILM, Layers, SHEEN_ROUGH};
 use crate::mathlib::Math as _;
 use crate::model::{
     rays::Tree,
@@ -30,6 +30,9 @@ pub struct Maps {
     over: Option<Vec<[u8; 4]>>,
     /// Color of the sheen as in a file, where it is not white.
     fiber: Option<Vec<[u8; 4]>>,
+    /// Weight and thickness of a film, and X and Y of its normal from -1 to 1.
+    film: Option<Vec<[u8; 4]>>,
+    tilted: bool,
     /// Holes or thin glass anywhere.
     pub(super) open: bool,
 }
@@ -45,11 +48,14 @@ pub(super) struct Spot {
     pub grain: Option<Grain>,
     pub subsurface: f32,
     pub layers: Option<Layers>,
+    /// Normal of the film where it is not that of the surface.
+    pub film: Option<V>,
 }
 static LINEAR: LazyLock<[f32; 256]> =
     LazyLock::new(|| std::array::from_fn(|i| crate::srgb_to_linear(i as f32 / 255.)));
 
 /// Roughness of a coat and of sheen where no map has it.
+const USUAL_FILM: u8 = (255. * FILM + 0.5) as u8;
 const USUAL: [u8; 2] = [
     (255. * COAT_ROUGH + 0.5) as u8,
     (255. * SHEEN_ROUGH + 0.5) as u8,
@@ -80,6 +86,8 @@ impl Maps {
         let (coat, sheen) = (read("coat_weight")?, read("sheen_weight")?);
         let (coat_rough, sheen_rough) = (read("coat_roughness")?, read("sheen_roughness")?);
         let (fiber, under) = (read("sheen_color")?, read("subsurface")?);
+        let (film, apart) = (read("film_weight")?, read("film_thickness")?);
+        let lies = read("film_normal")?;
         let all = [
             &rough,
             &metal,
@@ -94,6 +102,9 @@ impl Maps {
             &sheen_rough,
             &fiber,
             &under,
+            &film,
+            &apart,
+            &lies,
         ];
         if normal.size != size
             || all
@@ -132,6 +143,18 @@ impl Maps {
                 .collect(),
             glow: glow.is_some().then(|| {
                 let texel = |i| [0, 1, 2, 3].map(|c| if c < 3 { byte(&glow, i, c, 0) } else { 0 });
+                (0..count).map(texel).collect()
+            }),
+            tilted: lies.is_some(),
+            film: film.is_some().then(|| {
+                let texel = |i| {
+                    [
+                        byte(&film, i, 0, 0),
+                        byte(&apart, i, 0, USUAL_FILM),
+                        byte(&lies, i, 0, 128),
+                        byte(&lies, i, 1, 128),
+                    ]
+                };
                 (0..count).map(texel).collect()
             }),
             over: (coat.is_some() || sheen.is_some()).then(|| {
@@ -176,6 +199,8 @@ impl Maps {
         let (sheen, sheen_rough) = (gray("sheen_weight"), gray("sheen_roughness"));
         let fiber = run.color("sheen_color").map(|f| f.pixels());
         let under = gray("subsurface");
+        let (film, apart) = (gray("film_weight"), gray("film_thickness"));
+        let lies = run.normal("film_normal").map(|f| f.pixels());
         let byte = |x: f32| (x.clamp(0., 1.) * 255.).round() as u8;
         let seen = |x: f32| byte(crate::linear_to_srgb(x.clamp(0., 1.)));
         let short = |x: f32| (x.clamp(-1., 1.) * 32767.).round() as i16;
@@ -198,6 +223,8 @@ impl Maps {
             grain: None,
             over: None,
             fiber: None,
+            film: None,
+            tilted: false,
             open: false,
         };
         fill(&mut maps.base, &|i| {
@@ -239,6 +266,23 @@ impl Maps {
             })?;
             maps.fiber = Some(out);
         }
+        if let Some(film) = film {
+            let mut out = vec![];
+            fill(&mut out, &|i| {
+                let [x, y] = lies.map_or([128; 2], |f| {
+                    let [x, y, _] = unit(f[i]);
+                    [x, y].map(|x| byte(0.5 + 0.5 * x))
+                });
+                [
+                    byte(film[i]),
+                    apart.map_or(USUAL_FILM, |f| byte(f[i])),
+                    x,
+                    y,
+                ]
+            })?;
+            maps.film = Some(out);
+            maps.tilted = lies.is_some();
+        }
         if let Some(strength) = strength {
             let mut out = vec![];
             fill(&mut out, &|i| {
@@ -268,6 +312,8 @@ impl Maps {
             grain: None,
             over: None,
             fiber: None,
+            film: None,
+            tilted: false,
             open: false,
         }
     }
@@ -338,14 +384,20 @@ impl Maps {
             clear: clear * (1. - metal),
             cover: self.cover(uv),
             subsurface: under,
-            layers: self.over.as_ref().and_then(|list| {
-                let [a, b, c, d] = mixed(list);
-                let white = || [1.; 3];
-                Layers::new(
-                    [a, b],
-                    [c, d],
-                    self.fiber.as_ref().map_or_else(white, |f| color(f)),
-                )
+            layers: (self.over.is_some() || self.film.is_some())
+                .then(|| {
+                    let none = [0.; 4];
+                    let [a, b, c, d] = self.over.as_ref().map_or(none, |list| mixed(list));
+                    let [film, apart, ..] = self.film.as_ref().map_or(none, |list| mixed(list));
+                    let fiber = self.fiber.as_ref().map_or([1.; 3], |f| color(f));
+                    Layers::new([a, b], [c, d], fiber, [film, apart])
+                })
+                .flatten(),
+            film: self.film.as_ref().filter(|_| self.tilted).map(|list| {
+                let [_, _, x, y] = mixed(list);
+                // 128 stands for 0.
+                let [x, y] = [x, y].map(|x| (x * 255. - 128.) / 127.);
+                [x, y, (1. - x * x - y * y).max(1e-4).sqrt()]
             }),
             glow: self.glow.as_ref().map_or([0.; 3], |g| color(g)),
             grain: self.grain.as_ref().and_then(|list| {
@@ -449,6 +501,8 @@ pub(super) struct Place {
     pub flat: V,
     pub round: V,
     pub normal: V,
+    /// Upright on the film in the surface.
+    pub film: V,
     /// Where light leaves from, clear of the corners of a coarse shape.
     pub start: V,
     pub spot: Spot,
@@ -810,8 +864,9 @@ impl Scene {
         if dot(flat, round) < 0. {
             flat = mul(flat, -1.);
         }
-        let [x, y, z] = spot.normal;
-        let mut normal = unit(add(add(mul(along, x), mul(across, y)), mul(mixed, z)));
+        let turned = |[x, y, z]: V| unit(add(add(mul(along, x), mul(across, y)), mul(mixed, z)));
+        let mut normal = turned(spot.normal);
+        let film = spot.film.filter(|_| own).map(turned);
         let outside = dot(flat, way) < 0.;
         if !outside {
             [flat, round, normal] = [flat, round, normal].map(|n| mul(n, -1.));
@@ -831,12 +886,17 @@ impl Scene {
             _ => point,
         };
         let normal = facing(normal, flat, mul(way, -1.));
+        let film = film.map_or(normal, |n| {
+            let n = if outside { n } else { mul(n, -1.) };
+            facing(n, flat, mul(way, -1.))
+        });
         let grain = spot.grain.filter(|_| own);
         Place {
             point,
             flat,
             round,
             normal,
+            film,
             start,
             grain: grain.map(|g| (g.along(normal, along, across), g.strength)),
             spot,

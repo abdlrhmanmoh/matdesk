@@ -1012,6 +1012,8 @@ pub(crate) struct More {
     pub grain: Option<studio::Grain>,
     pub glass: Option<studio::Glass>,
     pub layers: Option<Layers>,
+    /// Normal of a film in the surface.
+    pub film: [f32; 3],
     /// Share of the matte light that comes through the body, and its color.
     pub passed: Option<(f32, [f32; 3])>,
 }
@@ -1029,6 +1031,7 @@ pub(crate) fn shade_glass(
         grain,
         glass,
         layers,
+        film,
         passed,
     } = more;
     const WINDOW: [f32; 3] = [-0.6, 0.48, 0.64];
@@ -1061,6 +1064,8 @@ pub(crate) fn shade_glass(
             eye,
             normal: upright,
             view: [0., 0., 1.],
+            film: studio::lay(film),
+            rough: r,
         };
         let lamps = [(WINDOW, [key; 3]), (WINDOW, [0.; 3])];
         l.seen(&spot, all, lamps, light.light)
@@ -1079,7 +1084,7 @@ pub(crate) fn shade_glass(
         let Some(seen) = &seen else {
             return light.expose(light.light.front() * a * front + through);
         };
-        let front = a * front * seen.under + seen.coat[i] + a * seen.fiber[i];
-        light.expose(light.light.front() * front + through * seen.under)
+        let front = a * front * seen.under[i] + seen.coat[i] + a * seen.fiber[i];
+        light.expose(light.light.front() * front + through * seen.under[i])
     })
 }

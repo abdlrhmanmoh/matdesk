@@ -1586,6 +1586,10 @@ const MATERIALS: &[(&str, &str)] = &[
         "carbon_fiber",
         include_str!("../examples/carbon_fiber.matdesk"),
     ),
+    (
+        "labradorite",
+        include_str!("../examples/labradorite.matdesk"),
+    ),
     ("suede", include_str!("../examples/suede.matdesk")),
     (
         "exposed_aggregate",

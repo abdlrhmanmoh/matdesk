@@ -54,12 +54,12 @@ fn bright(picture: &[u8]) -> f64 {
 fn zero_changes_nothing_and_one_does() {
     let plain = looks("", Light::Front);
     let final_plain = last("");
-    let none = "out coat_weight=0\nout sheen_weight=0\nout subsurface=0";
+    let none = "out coat_weight=0\nout sheen_weight=0\nout subsurface=0\nout film_weight=0";
     assert_eq!(final_plain, last(none));
-    for map in ["coat_weight", "sheen_weight", "subsurface"] {
+    for map in ["coat_weight", "sheen_weight", "subsurface", "film_weight"] {
         assert_ne!(final_plain, last(&format!("out {map}=1")), "{map}");
     }
-    for map in ["coat_weight", "sheen_weight"] {
+    for map in ["coat_weight", "sheen_weight", "film_weight"] {
         assert_eq!(plain, looks(&format!("out {map}=0"), Light::Front), "{map}");
         let on = looks(&format!("out {map}=1"), Light::Front);
         for (a, b) in plain.iter().zip(&on) {
@@ -73,6 +73,13 @@ fn zero_changes_nothing_and_one_does() {
         )
     };
     assert_ne!(rough(0.05), rough(0.6));
+    let film = |more: &str| looks(&format!("out film_weight=1\n{more}"), Light::Front);
+    assert_ne!(
+        film("out film_thickness=.2"),
+        film("out film_thickness=.32")
+    );
+    let leaning = "out film_normal=normal_decode(rgb(.7,.5,.9))";
+    assert_ne!(film(""), film(leaning));
     let red = "out sheen_weight=1\nout sheen_color=rgb(1,0,0)";
     assert_ne!(
         looks(red, Light::Front),
@@ -115,7 +122,7 @@ fn layers_are_files_of_their_own_and_change_no_other() {
         images.filter(|(n, _)| *n != "preview").collect::<Vec<_>>()
     };
     let plain = files("");
-    let all = "out coat_weight=1\nout coat_roughness=.1\nout sheen_weight=.5\nout sheen_roughness=.4\nout sheen_color=rgb(1,.5,.2)";
+    let all = "out coat_weight=1\nout coat_roughness=.1\nout sheen_weight=.5\nout sheen_roughness=.4\nout sheen_color=rgb(1,.5,.2)\nout film_weight=.5\nout film_thickness=.3\nout film_normal=normal(0,1)";
     let more = files(all);
     assert_eq!(more[..6], plain[..]);
     let names: Vec<_> = more[6..].iter().map(|(n, _)| *n).collect();
